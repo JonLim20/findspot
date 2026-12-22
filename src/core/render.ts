@@ -40,7 +40,7 @@ export function renderView(scene: Scene, view: View, brightness: number, hideClo
       const [lo, hi] = percentiles(data[0], [0.02, 0.98], clear);
       paintScore(out, data[0], [lo, hi], GREY, brightness);
     } else {
-      const gamma = 2 ** -brightness;
+      let gamma = 2 ** -brightness;
       const tables = data.map((d) => {
         const [lo, hi] = percentiles(d, [0.02, 0.98], clear);
         return { lo, span: hi > lo ? hi - lo : 1 };
@@ -50,6 +50,8 @@ export function renderView(scene: Scene, view: View, brightness: number, hideClo
       if (view.id === 'natural' && scene.units === 'reflectance') {
         const span = Math.max(...tables.map((t) => t.span));
         for (const t of tables) t.span = span;
+        // A few bright roofs set the top of that scale, so lift the rest a little.
+        gamma *= 0.75;
       }
       for (let i = 0; i < n; i++) {
         const r = data[0][i];
