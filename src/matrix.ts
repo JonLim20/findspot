@@ -268,7 +268,7 @@ export function reportText(o: Outcome): string {
     out.push(
       x.how === 'anywhere'
         ? `It was tested with ${say(n, 'check point')} drawn at random from the whole map (seed ${x.seed}).`
-        : `It was tested with ${say(n, 'check point')} drawn at random within each class of the map (stratified random sampling, seed ${x.seed}), ${x.how === 'equal' ? 'the same number for each class' : 'shared out halfway between an equal number for each class and a number in proportion to its area'}: ${listed(x.strata.map((h, i) => `${h.name} ${x.points.filter((p) => p.stratum === i && typeof p.answer === 'number').length}`))}.`,
+        : `It was tested with ${say(n, 'check point')} drawn at random within each class of the map (stratified random sampling, seed ${x.seed}), ${x.how === 'equal' ? 'the same number for each class' : 'shared out halfway between an equal number for each class and a number in proportion to its area'}: ${listed(x.strata.map((h, i) => `${x.points.filter((p) => p.stratum === i && typeof p.answer === 'number').length} in ${h.name}`))}.`,
       `Each point stands for one pixel, whose class was judged by eye from imagery${x.blind ? ' without seeing the map' : ''}.`,
       left.unsure ? `${say(left.unsure, 'point')} could not be judged and ${left.unsure === 1 ? 'was' : 'were'} left out.` : '',
       'Accuracies and areas are weighted by the share of the map that each part of the sample stands for (Olofsson and others 2014; Stehman 2014).',

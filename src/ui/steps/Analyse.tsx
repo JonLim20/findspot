@@ -446,7 +446,7 @@ function KeepExamples() {
             s.unsavedExamples.value = false;
           }}
         >
-          Save these examples
+          Download these examples
         </button>
       )}
       <button type="button" class="link" data-tip="Opens points with a class: a file saved here, or any GeoJSON, KML, GPX, GeoPackage or shapefile. The class is read from a column called “class”, or else from the name of each point." onClick={() => file.current?.click()}>

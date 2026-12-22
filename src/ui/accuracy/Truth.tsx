@@ -318,7 +318,7 @@ export function Asking() {
           Look at it in Google Maps
         </a>
       )}
-      <div class="row between">
+      <div class="row between ends">
         <Button kind="quiet" id="ask-back" tip="Goes back to the point before, to look again or change your answer." disabled={at === 0} onClick={() => a.askStep(-1)}>
           Back
         </Button>

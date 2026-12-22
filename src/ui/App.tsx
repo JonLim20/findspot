@@ -464,7 +464,7 @@ function Help() {
         <dt>
           <kbd>Ctrl</kbd> <kbd>Z</kbd>
         </dt>
-        <dd>Take back the last example you clicked for Teach, or the last step in Outline</dd>
+        <dd>Take back the last example you clicked for Teach, the last step in Outline, or the last place you marked in Check accuracy</dd>
         <dt>
           <kbd>Space</kbd>
         </dt>
@@ -473,6 +473,14 @@ function Help() {
           <kbd>Esc</kbd>
         </dt>
         <dd>Stop drawing, tracing, pinning or clicking examples</dd>
+        <dt>
+          <kbd>1</kbd> to <kbd>9</kbd>
+        </dt>
+        <dd>In Check accuracy, answer a check point with that class. 0 says that you cannot tell, and Backspace goes back</dd>
+        <dt>
+          <kbd>Enter</kbd>
+        </dt>
+        <dd>Close the area you are drawing in Check accuracy</dd>
       </dl>
       <h2>Your own points, lines and areas</h2>
       <p>Drop a file anywhere on the page, as {SAY_FORMATS}. It lies over the map at every step, and Layers lists it. Any outline in it can become your study area, and the methods then stay inside it.</p>

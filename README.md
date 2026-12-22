@@ -24,7 +24,7 @@ Every option is on the screen. Beside the choices sit small questions, such as �
 | Outline | Where exactly is the edge of this feature? | Segment Anything, a deep learning model |
 | Find alike | Where else is there something like this? | Similarity search with a deep learning model |
 
-You can save a picture for a report, the result or the image itself as a GeoTIFF for QGIS or ArcGIS, the outlines of shapes and traced features, a list of places to check, your training examples to open again later, and a recipe file that records how the result was made. A switch hides the exact location of sensitive sites.
+You can save a picture for a report, the result or the image itself as a GeoTIFF for QGIS or ArcGIS, the outlines of shapes and traced features, a list of places to check, your training examples and check points to open again later, and a recipe file that records how the result was made. A switch hides the exact location of sensitive sites.
 
 Results are leads to check, not proof.
 
@@ -50,6 +50,24 @@ Bands mostly repeat each other. A principal component analysis mixes them into n
 
 - **Split screen** stands above the map at every step. Each side shows a view, a date or a result, and you drag the line between them.
 - **Layers** lists your own files and the results of all analyses of the open image. Drag results into another order, switch them on and off, and fade one to see the next. The saved picture shows them as you stacked them.
+
+## Check how right a map is
+
+**Check accuracy**, at the bottom right, opens a small window over the map. It leads through an accuracy assessment with a confusion matrix, also called an error matrix, in five parts that you can open in any order.
+
+1. **Map.** Choose which result to test, and say what each of its classes stands for on the ground.
+2. **Ground truth.** Say what is really there, in one of four ways:
+   - *Random check points.* Findspot draws points in every class, hides the map, and asks what is in each one. This is the only way that says how right the whole map is.
+   - *Points you know,* clicked on the map.
+   - *Areas you draw* around ground you are sure of.
+   - *A file.* Points or areas from any map file with a column of classes, or a GeoTIFF with a class number in every pixel, such as ESA WorldCover.
+3. **Train, test.** Split your places into some that teach a map and others that test it. Neighbours stay on the same side, because a test point beside a training point proves little. The training places go to Teach with one click.
+4. **Matrix.** Overall, user’s and producer’s accuracy with their 95% margins, and warnings where the figures should not be trusted. Click a number to see its places on the map.
+5. **Report.** A paragraph for your methods section, the matrix as a CSV table, and your places.
+
+**Download the points and areas you made** as GeoJSON or KML. Both open in QGIS, the KML in Google Earth too, and Findspot opens either again with its classes and its split.
+
+The sums follow [Olofsson and others (2014)](https://doi.org/10.1016/j.rse.2014.02.015) and [Stehman (2014)](https://doi.org/10.1080/01431161.2014.930207), and the tests repeat the worked examples of both papers. Areas and overall accuracy are weighted by how much of the map each class covers. Kappa is there for those who must report it, with the reasons why many specialists no longer do.
 
 ## Bands and indices
 

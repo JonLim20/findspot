@@ -79,7 +79,7 @@ export function AccuracyWindow() {
     setOff({ x: off.x + dx, y: off.y + dy });
   };
   return (
-    <section ref={box} class={`accuracy ${now === 'matrix' && a.classesNow.value.length > 5 ? 'wide' : ''}`} aria-label="Check accuracy" style={{ translate: `${off.x}px ${off.y}px` }}>
+    <section ref={box} class={`accuracy ${now === 'matrix' && a.classesNow.value.length > 3 ? 'wide' : ''}`} aria-label="Check accuracy" style={{ translate: `${off.x}px ${off.y}px`, '--classes': a.classesNow.value.length }}>
       <header
         class="row between"
         onPointerDown={(e) => {
@@ -167,7 +167,7 @@ function MapPart() {
               <strong>Ground truth that is better than the map.</strong> A visit, a sharper image or a survey. The same image looked at twice proves little.
             </li>
           </ul>
-          <Papers list={[{ id: 'stehmanFoody', on: 'the main issues, one by one' }, { id: 'olofsson', on: 'the way of working that this window follows' }, { id: 'stehmanWickham', on: 'a short guide' }]} />
+          <Papers list={[{ id: 'stehmanFoody', on: 'the main issues, one by one' }, { id: 'olofsson', on: 'the way of working that this window follows' }, { id: 'stehman', on: 'the formulas it uses' }, { id: 'stehmanWickham', on: 'a short guide' }]} />
         </Prompt>
         <Prompt id="which-map" ask="Which of my results can be tested?">
           <p>Any result with classes: Group, Teach and Compare. A result that marks something is tested as a map of two classes, the feature and its background. That goes for outlines, for shapes of one form, and for the strongest part of a score.</p>

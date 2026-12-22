@@ -78,6 +78,7 @@ export const PAPERS = {
   olofsson: { authors: 'Olofsson, P., Foody, G. M., Herold, M., Stehman, S. V., Woodcock, C. E. and Wulder, M. A.', year: 2014, title: 'Good practices for estimating area and assessing accuracy of land change', where: 'Remote Sensing of Environment 148, 42–57', url: doi('10.1016/j.rse.2014.02.015') },
 
   // Testing a map
+  stehman: { authors: 'Stehman, S. V.', year: 2014, title: 'Estimating area and map accuracy for stratified random sampling when the strata are different from the map classes', where: 'International Journal of Remote Sensing 35, 4923–4939', url: doi('10.1080/01431161.2014.930207') },
   stehmanFoody: { authors: 'Stehman, S. V. and Foody, G. M.', year: 2019, title: 'Key issues in rigorous accuracy assessment of land cover products', where: 'Remote Sensing of Environment 231, 111199', url: doi('10.1016/j.rse.2019.05.018') },
   stehmanWickham: { authors: 'Stehman, S. V. and Wickham, J.', year: 2020, title: 'A guide for evaluating and reporting map data quality', where: 'Landscape Ecology 35, 1263–1267', url: doi('10.1007/s10980-020-01029-1'), free: true },
   congalton: { authors: 'Congalton, R. G.', year: 1991, title: 'A review of assessing the accuracy of classifications of remotely sensed data', where: 'Remote Sensing of Environment 37(1), 35–46', url: doi('10.1016/0034-4257(91)90048-B') },

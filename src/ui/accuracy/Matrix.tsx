@@ -121,7 +121,8 @@ function Table({ o }: { o: m.Outcome }) {
               {classes.map((c) => (
                 <th scope="col" key={c.id} class={short ? 'slant' : ''}>
                   <span>
-                    <i class="dot" style={{ background: c.color }} /> {c.name}
+                    <i class="dot" style={{ background: c.color }} />
+                    <ClassName name={c.name} />
                   </span>
                 </th>
               ))}
@@ -134,7 +135,10 @@ function Table({ o }: { o: m.Outcome }) {
             {classes.map((c, i) => (
               <tr key={c.id}>
                 <th scope="row">
-                  <i class="dot" style={{ background: c.color }} /> {c.name}
+                  <span>
+                    <i class="dot" style={{ background: c.color }} />
+                    <ClassName name={c.name} />
+                  </span>
                 </th>
                 {classes.map((g, j) => {
                   const n = is.counts[i][j];
@@ -168,6 +172,17 @@ function Table({ o }: { o: m.Outcome }) {
       </div>
       {!every && !now && <p class="small muted">Click a number to see those places on the map.</p>}
     </section>
+  );
+}
+
+/** A name that may be cut short, but never loses the number that tells it from its neighbours. */
+function ClassName({ name }: { name: string }) {
+  const [, stem, number] = /^(.*?)(\s\d+)?$/.exec(name)!;
+  return (
+    <>
+      <span class="stem">{stem}</span>
+      {number && <span>{number}</span>}
+    </>
   );
 }
 
