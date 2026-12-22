@@ -1,5 +1,5 @@
 import { focusOn } from '../../actions';
-import { sayDate, sayDetail, sayShare, trim } from '../../core/describe';
+import { sayDate, sayDetail, sayShare, sayWhen, trim } from '../../core/describe';
 import { boxesOverlap, boxSizeKm, gridBox, pixelSizeM } from '../../core/geo';
 import type { BandKey } from '../../core/types';
 import * as s from '../../state';
@@ -20,7 +20,7 @@ export function LookStep() {
     <>
       <h1>Take a look around</h1>
       <p class="lead">
-        {scene.date ? `${sayDate(scene.date)}. ` : ''}
+        {scene.date ? `${sayWhen(scene)}. ` : ''}
         {sayDetail(size)}.
       </p>
       {scene.notes.map((n) => (
@@ -61,8 +61,8 @@ export function LookStep() {
       {scene.cloud && cloudy > 0.002 && (
         <Toggle
           id="hide-cloud"
-          label={`Hide cloud and its shadow (${sayShare(cloudy)} of your area)`}
-          tip="Uses the satellite’s own cloud map and leaves those places out of every analysis. It is not perfect: bright roofs and pale soil are sometimes mistaken for cloud."
+          label={scene.mosaic ? `Hide places with too few clear dates (${sayShare(cloudy)} of your area)` : `Hide cloud and its shadow (${sayShare(cloudy)} of your area)`}
+          tip={scene.mosaic ? 'Leaves these places out of the picture and of every analysis, because too few dates were clear there.' : 'Uses the satellite’s own cloud map and leaves those places out of every analysis. It is not perfect: bright roofs and pale soil are sometimes mistaken for cloud.'}
           on={s.hideCloud.value}
           onChange={(v) => (s.hideCloud.value = v)}
         />
@@ -85,7 +85,15 @@ export function LookStep() {
         <dl>
           <dt>Source</dt>
           <dd>{scene.sensorName}</dd>
-          {scene.sources.length > 0 && (
+          {scene.mosaic && (
+            <>
+              <dt>Made by</dt>
+              <dd>{{ mean: 'Average (mean)', median: 'Middle value (median)', typical: 'Most typical date (medoid)', newest: 'Newest clear date' }[scene.mosaic.blend]}</dd>
+              <dt>Dates</dt>
+              <dd>{scene.mosaic.dates.map((d) => sayDate(d)).join(', ')}</dd>
+            </>
+          )}
+          {scene.sources.length > 0 && !scene.mosaic && (
             <>
               <dt>Scene</dt>
               <dd class="ids">{scene.sources.join(', ')}</dd>
@@ -258,6 +266,7 @@ function SpotCard() {
           </li>
         ))}
       </ul>
+      {r.looks !== undefined && <p class="small muted">Worked out from {r.looks} clear date{r.looks === 1 ? '' : 's'}.</p>}
       {scene.kind === 'optical' && scene.units === 'reflectance' && (
         <Prompt id="read-spot" ask="How do I read these numbers?">
           <ul class="plain">

@@ -386,7 +386,7 @@ export function groupItems(items: StacItem[], sensor: Sensor, archive: Archive, 
 
 const version = (it: StacItem): string => `${it.properties['s2:processing_baseline'] ?? ''}|${it.properties.updated ?? ''}|${it.id}`;
 
-function coverageOf(items: StacItem[], [w, s, e, n]: LngLatBox): number {
+export function coverageOf(items: StacItem[], [w, s, e, n]: LngLatBox): number {
   let hit = 0;
   const N = 12;
   for (let i = 0; i < N; i++) {
@@ -454,7 +454,7 @@ export function rankCandidates(list: Candidate[], today: string): Candidate[] {
 
 const tokens = new Map<string, { value: string; until: number }>();
 
-async function signedHref(href: string, archive: Archive, signal?: AbortSignal): Promise<string> {
+export async function signedHref(href: string, archive: Archive, signal?: AbortSignal): Promise<string> {
   if (!archive.signed) return href;
   const cached = tokens.get(archive.collection);
   if (cached && cached.until > Date.now() + 120_000) return `${href}?${cached.value}`;
@@ -465,7 +465,7 @@ async function signedHref(href: string, archive: Archive, signal?: AbortSignal):
   return `${href}?${json.token}`;
 }
 
-function itemEpsg(it: StacItem): number | null {
+export function itemEpsg(it: Pick<StacItem, 'properties'>): number | null {
   const code = it.properties['proj:epsg'] ?? String(it.properties['proj:code'] ?? '').replace('EPSG:', '');
   return Number(code) || null;
 }
@@ -567,7 +567,7 @@ export async function loadCandidate(
   };
 }
 
-async function gridFor(c: Candidate, area: LngLatBox, open: (href: string) => Promise<OpenRaster>): Promise<Grid> {
+export async function gridFor(c: Candidate, area: LngLatBox, open: (href: string) => Promise<OpenRaster>): Promise<Grid> {
   const first = c.items[0];
   const asset = Object.values(c.archive.assets)[0]!.split('#')[0];
   let epsg = itemEpsg(first);
@@ -612,7 +612,7 @@ function isCloud(id: SensorId, q: number): boolean {
 }
 
 /** A coarse grid over the area, for quick looks. */
-function quickGrid(it: StacItem, area: LngLatBox, width: number, height?: number): Grid | null {
+export function quickGrid(it: Pick<StacItem, 'properties'>, area: LngLatBox, width: number, height?: number): Grid | null {
   const epsg = itemEpsg(it);
   const proj = epsg ? projForEpsg(epsg) : null;
   if (!proj) return null;

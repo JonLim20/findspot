@@ -1,7 +1,7 @@
 import type { JobName, Jobs } from './jobs';
 
-/** Runs a job in a fresh worker. Aborting stops it at once. */
-export function runJob<K extends JobName>(name: K, input: Jobs[K]['in'], onProgress: (p: number, label: string) => void, signal: AbortSignal): Promise<Jobs[K]['out']> {
+/** Runs a job in a fresh worker. Aborting stops it at once. Large arrays named in "give" move there without a copy. */
+export function runJob<K extends JobName>(name: K, input: Jobs[K]['in'], onProgress: (p: number, label: string) => void, signal: AbortSignal, give: Transferable[] = []): Promise<Jobs[K]['out']> {
   return new Promise((resolve, reject) => {
     const worker = new Worker(new URL('./analysis.worker.ts', import.meta.url), { type: 'module' });
     const stop = (): void => {
@@ -29,6 +29,6 @@ export function runJob<K extends JobName>(name: K, input: Jobs[K]['in'], onProgr
       stop();
       reject(new Error(e.message || 'The analysis stopped unexpectedly.'));
     };
-    worker.postMessage({ name, input });
+    worker.postMessage({ name, input }, give);
   });
 }

@@ -1,4 +1,5 @@
 import { batch, computed, effect, signal, type Signal } from '@preact/signals';
+import type { BlendId } from './core/composite';
 import type { AnalysisResult, BandKey, LngLat, LngLatBox, MethodId, Scene, Spot } from './core/types';
 import type { Form } from './core/shapes';
 import type { GoalId } from './core/suggest';
@@ -6,6 +7,7 @@ import { viewsFor } from './core/views';
 import type { BandLayout } from './sources/bandNames';
 import type { Candidate, SensorId, SortBy } from './sources/catalogue';
 import type { LocalImage } from './sources/local';
+import type { Choosing, MosaicSettings } from './sources/mosaic';
 
 export const STEPS = [
   { id: 'place', name: 'Place', tip: 'Choose where to look, or open your own image.' },
@@ -17,7 +19,10 @@ export const STEPS = [
 export type StepId = (typeof STEPS)[number]['id'];
 
 /** Where the open image came from, so it can be read again in more detail or for another date. */
-export type Source = { type: 'archive'; candidate: Candidate } | { type: 'file'; image: LocalImage; layout: BandLayout };
+export type Source =
+  | { type: 'archive'; candidate: Candidate }
+  | { type: 'file'; image: LocalImage; layout: BandLayout }
+  | { type: 'mosaic'; chosen: Candidate[]; settings: MosaicSettings; choosing: Choosing; from: string; to: string };
 
 export type MapMode = 'none' | 'draw' | 'spot' | 'teach' | 'pin';
 
@@ -109,7 +114,7 @@ export const clip = signal(0.02);
 export const brightness = signal(0);
 export const imageOpacity = signal(1);
 export const hideCloud = signal(true);
-export const spotReading = signal<{ at: LngLat; values: { label: string; value: number }[] } | null>(null);
+export const spotReading = signal<{ at: LngLat; values: { label: string; value: number }[]; /** Clear dates behind this pixel of a mosaic. */ looks?: number } | null>(null);
 
 export const goal = signal<GoalId>('unsure');
 export const openMethod = signal<MethodId | null>(null);
@@ -189,3 +194,26 @@ export function showScene(next: Scene, from: Source | null): void {
 
 let nextId = 1;
 export const newId = (): number => nextId++;
+
+// ---------- Mosaic ----------
+
+/** Whether the Image step offers single pictures or a mosaic of them. */
+export const imageMode = signal<'single' | 'mosaic'>('single');
+
+export const mosaicSettings = signal<Omit<MosaicSettings, 'blend'> & { /** Null until the user picks one. */ blend: BlendId | null }>({
+  blend: null,
+  remove: { cloud: true, thin: true, shadow: true, snow: true },
+  margin: 60,
+  keepSpecks: true,
+  findMissed: true,
+  fewest: 1,
+  coarser: 1,
+});
+/** How dates are chosen, beside the months and the period that the whole Image step shares. */
+export const mosaicChoosing = signal<Pick<Choosing, 'maxCloud' | 'most' | 'pick'>>({ maxCloud: 50, most: 20, pick: 'spread' });
+/** Radar direction. Null takes whichever has more pictures. */
+export const mosaicPass = signal<string | null>(null);
+/** Dates switched on or off by hand, by picture id. */
+export const mosaicByHand = signal<ReadonlyMap<string, boolean>>(new Map());
+/** Coarse cloud maps of the area, by picture id. Null where one could not be read. */
+export const mosaicCovers = signal<ReadonlyMap<string, Uint8Array | null>>(new Map());

@@ -11,7 +11,7 @@ import { crc32, deflateSync } from 'node:zlib';
 import { fromArrayBuffer } from 'geotiff';
 import { chromium } from 'playwright-core';
 import { preview } from 'vite';
-import { makePlanetFile } from './planetFile.mjs';
+import { makePlanetFile, tiff } from './planetFile.mjs';
 
 const here = fileURLToPath(new URL('.', import.meta.url));
 const root = join(here, '../..');
@@ -36,6 +36,90 @@ function plainPng(size, colour) {
   head.set([8, 2, 0, 0, 0], 8);
   const row = Buffer.from([0, ...Array(size).fill(colour).flat()]);
   return Buffer.concat([Buffer.from('89504e470d0a1a0a', 'hex'), chunk('IHDR', head), chunk('IDAT', deflateSync(Buffer.concat(Array(size).fill(row)))), chunk('IEND', Buffer.alloc(0))]);
+}
+
+/** Every control must explain itself, and nothing may be wider than the panel. */
+async function tipped(t, screen) {
+  const bare = await t.page.evaluate(() =>
+    [...document.querySelectorAll('button, input, select, summary, a')]
+      .filter((e) => e.checkVisibility() && !e.closest('.maplibregl-map') && !(e.getAttribute('data-tip') ?? '').trim())
+      .map((e) => e.outerHTML.slice(0, 120)),
+  );
+  assert.deepEqual(bare, [], `no tip on ${screen}`);
+  const wide = await t.page.evaluate(() => {
+    const p = document.querySelector('.panel .body');
+    return p.scrollWidth - p.clientWidth;
+  });
+  assert.ok(wide <= 0, `${screen} is ${wide} px too wide`);
+}
+
+/** Opens every question in turn and checks what it says. */
+async function answered(t, screen) {
+  const asks = await t.page.locator('.ask').allInnerTexts();
+  assert.ok(asks.length > 0, `no questions on ${screen}`);
+  for (let i = 0; i < asks.length; i++) {
+    await t.page.locator('.ask').nth(i).click();
+    assert.equal(await t.page.locator('.answer').count(), 1, 'one answer at a time');
+    await tipped(t, `${screen}, ${asks[i]}`);
+  }
+  await t.page.locator('.prompt.open .ask').click();
+}
+
+const CORS = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-expose-headers': '*' };
+
+/** The made-up land that the mosaic scenario photographs: fields in squares, and a clearing that appears in 2025. */
+const GROUND = { left: 370000, top: 1488000, size: 20, across: 600 };
+const SHADES = { blue: [500, 700], green: [800, 1000], red: [600, 1300], rededge1: [1500, 1700], nir: [3200, 2400], swir16: [1800, 2600], swir22: [900, 1700] };
+const isSoil = (x, y, year) => (Math.floor(x / 40) + Math.floor(y / 40)) % 2 === 1 || (year >= 2025 && x > 260 && x < 340 && y > 260 && y < 340);
+
+/**
+ * One band of one date, with a cloud that wanders. In the third month the archive's map misses the cloud, in the
+ * fifth the whole picture is cloudy, and one bright roof is called cloud every time.
+ */
+function photograph(year, month, asset) {
+  const { across, left, top, size } = GROUND;
+  const pixels = new Uint16Array(across * across);
+  const cx = 150 + ((month * 97) % 300);
+  const cy = 150 + ((month * 151) % 300);
+  for (let y = 0, i = 0; y < across; y++) {
+    for (let x = 0; x < across; x++, i++) {
+      const cloud = month === 5 || (Math.abs(x - cx) < 45 && Math.abs(y - cy) < 45);
+      const roof = x >= 310 && x < 312 && y >= 300 && y < 302;
+      if (asset === 'scl') pixels[i] = roof || (cloud && month !== 3) ? 9 : 4;
+      else pixels[i] = cloud ? 7000 : SHADES[asset][isSoil(x, y, year) ? 1 : 0] + (month % 2 ? 20 : -20);
+    }
+  }
+  return tiff({ width: across, height: across, pixels, left, top, size, epsg: 32648 });
+}
+
+/** A stand-in archive with one picture a month, which serves whole files in the pieces that are asked for. */
+async function cloudyArchive(page) {
+  const months = [2024, 2025].flatMap((year) => Array.from({ length: 12 }, (_, i) => ({ year, month: i + 1, day: `${year}-${String(i + 1).padStart(2, '0')}-10T03:44:00Z` })));
+  await page.route('**/earth-search.aws.element84.com/**', (r) => {
+    if (r.request().method() === 'OPTIONS') return r.fulfill({ status: 204, headers: CORS });
+    const [from, to] = JSON.parse(r.request().postData()).datetime.split('/').map((d) => Date.parse(d));
+    const features = months
+      .filter((m) => Date.parse(m.day) >= from && Date.parse(m.day) <= to)
+      .map(({ year, month, day }) => ({
+        id: `S2B_48PUV_${year}_${month}`,
+        geometry: { type: 'Polygon', coordinates: [[[103, 13], [105, 13], [105, 14], [103, 14], [103, 13]]] },
+        assets: Object.fromEntries([...Object.keys(SHADES), 'scl'].map((k) => [k, { href: `https://files.test/${year}/${month}/${k}.tif` }])),
+        properties: { datetime: day, platform: 'sentinel-2b', 'grid:code': 'MGRS-48PUV', 'proj:epsg': 32648, 'eo:cloud_cover': 20, 'earthsearch:boa_offset_applied': true },
+      }));
+    return r.fulfill({ json: { features, links: [] }, headers: CORS });
+  });
+  const made = new Map();
+  await page.route('https://files.test/**', (r) => {
+    if (r.request().method() === 'OPTIONS') return r.fulfill({ status: 204, headers: CORS });
+    const { pathname } = new URL(r.request().url());
+    const [, year, month, asset] = pathname.match(/^\/(\d+)\/(\d+)\/(\w+)\.tif$/);
+    if (!made.has(pathname)) made.set(pathname, photograph(Number(year), Number(month), asset));
+    const all = made.get(pathname);
+    const [, a, b] = (r.request().headers().range ?? '').match(/bytes=(\d+)-(\d*)/) ?? [];
+    if (a === undefined) return r.fulfill({ body: all, headers: CORS });
+    const end = Math.min(all.length - 1, b ? Number(b) : all.length - 1);
+    return r.fulfill({ status: 206, body: all.subarray(Number(a), end + 1), headers: { ...CORS, 'content-range': `bytes ${a}-${end}/${all.length}` } });
+  });
 }
 
 const scenarios = {
@@ -342,6 +426,94 @@ const scenarios = {
     assert.equal(await t.page.locator('[data-source]').count(), 7);
   },
 
+  /** Many cloudy dates become one clear picture, which must match the ground beneath them. */
+  async mosaic(t) {
+    await cloudyArchive(t.page);
+    await t.page.fill('#place', '13.41, 103.87');
+    await t.page.click('.found button');
+    await t.page.click('#next');
+    await t.page.click('[data-source=landsatMss]');
+    assert.equal(await t.page.getAttribute('.chips button:has-text("Mosaic")', 'aria-disabled'), 'true');
+    await t.page.click('.back');
+    await t.page.click('[data-source=sentinel2]');
+    await t.page.fill('#date-from', '2025-01-01');
+    await t.page.fill('#date-to', '2025-12-31');
+    await t.page.click('text=Mosaic of a period');
+    const make = t.page.locator('#make-mosaic:not([aria-disabled])');
+    await make.waitFor();
+    assert.equal(await make.innerText(), 'Combine 11 dates', 'the month that is all cloud is skipped');
+    assert.equal(await t.page.locator('.dot').count(), 12);
+    await t.shot('panel');
+
+    // Months, dots, the list and the limit all change the same choice, and none of them starts the cloud check again.
+    await t.page.click('.months button >> nth=0');
+    assert.equal(await make.innerText(), 'Open this date');
+    await t.page.click('.months button >> nth=0');
+    await t.page.locator('.dot.used').first().click();
+    assert.equal(await make.innerText(), 'Combine 10 dates');
+    await t.page.click('text=Choose dates by hand');
+    await t.page.click('text=Undo my change');
+    assert.equal(await make.innerText(), 'Combine 11 dates');
+    await t.page.click('text=Choose dates by hand');
+    await t.page.fill('#mosaic-cloud', '100');
+    assert.equal(await make.innerText(), 'Combine 11 dates', 'a picture with nothing clear in it is never read');
+    await t.page.fill('#mosaic-cloud', '0');
+    assert.match(await t.page.locator('#make-mosaic').innerText(), /^(Open this date|Combine [2-9] dates)$/, 'a strict limit leaves few');
+    await t.page.fill('#mosaic-cloud', '50');
+    await t.page.click('text=Finer cloud settings');
+    await tipped(t, 'Mosaic');
+    await answered(t, 'Mosaic');
+    await t.shot('settings');
+
+    await make.click();
+    await t.page.waitForSelector('text=Take a look around');
+    await t.idle();
+    await t.shot('look');
+    await t.page.click('.choice:has-text("Clear dates")');
+    await t.clickImage(0.5, 0.5);
+    assert.match(await t.panel(), /\d+ clear dates/);
+    await t.shot('looks');
+
+    await t.page.click('.steps button >> nth=4');
+    const file = await t.download('#save-bands');
+    assert.match(file.name, /-bands\.tif$/);
+    const image = await (await fromArrayBuffer(file.buffer)).getImage();
+    const [left, top] = image.getOrigin();
+    const [step] = image.getResolution();
+    const [, green, red] = await image.readRasters();
+    let worst = 0;
+    for (let y = 0; y < image.getHeight(); y++) {
+      for (let x = 0; x < image.getWidth(); x++) {
+        const gx = Math.floor((left + (x + 0.5) * step - GROUND.left) / GROUND.size);
+        const gy = Math.floor((GROUND.top - top + (y + 0.5) * step) / GROUND.size);
+        const i = y * image.getWidth() + x;
+        const soil = isSoil(gx, gy, 2025) ? 1 : 0;
+        for (const [band, shades] of [[green, SHADES.green], [red, SHADES.red]]) worst = Math.max(worst, Math.abs(band[i] - shades[soil] / 10_000));
+      }
+    }
+    assert.ok(worst < 0.0021, `off by up to ${worst}, so cloud got in`);
+    const recipe = JSON.parse((await t.download('#save-recipe')).data);
+    assert.equal(JSON.stringify(recipe).match(/2025-\d\d-10/g).length >= 11, true);
+
+    // The clearing of 2025 is what differs from the same months of 2024.
+    await t.page.click('.steps button >> nth=3');
+    await t.method('Compare');
+    await t.page.click('#second-mosaic');
+    await t.page.waitForSelector('#run:not([aria-disabled])');
+    await tipped(t, 'Compare with a mosaic');
+    await t.shot('second');
+    await t.run();
+    assert.match(await t.panel(), /2024[\s\S]*2025/);
+    await t.shot('change');
+
+    // The file opens again as a picture of one's own, with its bands known.
+    await t.page.click('.steps button >> nth=1');
+    if (await t.page.locator('.back').count()) await t.page.click('.back');
+    await t.page.setInputFiles('#own-image-2', { name: file.name, mimeType: 'image/tiff', buffer: file.data });
+    await t.page.waitForSelector('text=Is this right?');
+    await t.shot('again');
+  },
+
   /** Someone who knows the field: prompts off, own bands, own settings, and the figures behind the map. */
   async expert(t) {
     await t.practice(false);
@@ -387,30 +559,8 @@ const scenarios = {
 
   /** Every control on every screen must explain itself. */
   async tips(t) {
-    const check = async (screen) => {
-      const bare = await t.page.evaluate(() =>
-        [...document.querySelectorAll('button, input, select, summary, a')]
-          .filter((e) => e.checkVisibility() && !e.closest('.maplibregl-map') && !(e.getAttribute('data-tip') ?? '').trim())
-          .map((e) => e.outerHTML.slice(0, 120)),
-      );
-      assert.deepEqual(bare, [], `no tip on ${screen}`);
-      const wide = await t.page.evaluate(() => {
-        const p = document.querySelector('.panel .body');
-        return p.scrollWidth - p.clientWidth;
-      });
-      assert.ok(wide <= 0, `${screen} is ${wide} px too wide`);
-    };
-    /** Opens every question in turn and checks what it says. */
-    const answers = async (screen) => {
-      const asks = await t.page.locator('.ask').allInnerTexts();
-      assert.ok(asks.length > 0, `no questions on ${screen}`);
-      for (let i = 0; i < asks.length; i++) {
-        await t.page.locator('.ask').nth(i).click();
-        assert.equal(await t.page.locator('.answer').count(), 1, 'one answer at a time');
-        await check(`${screen}, ${asks[i]}`);
-      }
-      await t.page.locator('.prompt.open .ask').click();
-    };
+    const check = (screen) => tipped(t, screen);
+    const answers = (screen) => answered(t, screen);
     await check('Place');
     await t.page.fill('#place', '13.41, 103.87');
     await t.page.click('.found button');

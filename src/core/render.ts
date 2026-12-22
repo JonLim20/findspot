@@ -21,6 +21,8 @@ export function rampTable(stops: string[]): Uint8Array {
   return out;
 }
 
+/** From no clear dates to all of them. */
+const LOOKS = ['#f4f1e6', '#a9d3cf', '#3d9398', '#0a4a52'];
 const GREY = ['#14181a', '#f7f8f7'];
 
 /** Paints a view of the image. brightness runs from -1 (darker) to 1 (brighter). clip is the share of pixels at each end that go fully dark or bright. */
@@ -28,6 +30,11 @@ export function renderView(scene: Scene, view: View, brightness: number, hideClo
   const n = scene.grid.width * scene.grid.height;
   const out = new Uint8ClampedArray(n * 4);
   const hide = hideCloud ? scene.cloud : null;
+  if (view.looks) {
+    const { looks, dates } = scene.mosaic!;
+    paintScore(out, Float32Array.from(looks), [0, dates.length], LOOKS, brightness);
+    return out;
+  }
   if (view.measure) {
     const m = measureById(view.measure);
     const v = computeMeasure(m, scene);

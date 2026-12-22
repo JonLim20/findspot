@@ -1,6 +1,6 @@
 import { useState } from 'preact/hooks';
 import * as s from '../../state';
-import { fileStem, makeGeoTiff, makePicture, placesFile, recipe, saveFile, shapesFile } from '../export';
+import { fileStem, makeBandsFile, makeGeoTiff, makePicture, placesFile, recipe, saveFile, shapesFile } from '../export';
 import { flyToPoint } from '../MapView';
 import { Button, Hint, Icon, Prompt, Toggle } from '../parts';
 import { Legend } from './Analyse';
@@ -12,10 +12,10 @@ export function SaveStep() {
   const places = s.spots.value.length + s.pins.value.length;
   const hide = s.hideLocation.value;
 
-  const save = async (name: string, what: string, make: () => Blob | Promise<Blob>): Promise<void> => {
+  const save = async (name: string, what: string, make: () => Blob | Promise<Blob>, stem = fileStem()): Promise<void> => {
     setFailed(false);
     try {
-      saveFile(`${fileStem()}${name}`, await make());
+      saveFile(`${stem}${name}`, await make());
       setSaved(what);
     } catch (e) {
       console.error(e);
@@ -59,6 +59,12 @@ export function SaveStep() {
               <span class="small muted">For QGIS and ArcGIS (GeoJSON)</span>
             </li>
           )}
+          <li>
+            <Button id="save-bands" disabled={hide} tip={hide ? 'Switched off while the exact location is hidden.' : 'Every band of the open image or mosaic as a GeoTIFF, for your own work in QGIS or ArcGIS. You can also open it here again.'} onClick={() => void save('-bands.tif', 'The image file', makeBandsFile, fileStem(s.scene.value?.title))}>
+              <Icon name="download" /> Image bands
+            </Button>
+            <span class="small muted">The image itself (GeoTIFF)</span>
+          </li>
           <li>
             <Button id="save-places" disabled={places === 0} tip={places ? 'Your pins and any suggested places, as GeoJSON.' : 'Drop a pin first, or ask “Where should I look first?” on a result.'} onClick={() => void save('-places.geojson', 'The places', placesFile)}>
               <Icon name="download" /> Places to check
@@ -115,6 +121,9 @@ function WhichFile() {
       <ul class="plain">
         <li>
           <strong>To carry on in QGIS or ArcGIS:</strong> the map file. It holds the values themselves, so you can measure and combine them there.
+        </li>
+        <li>
+          <strong>To work on the picture itself there:</strong> image bands. This is also how to keep a mosaic, since no archive holds it.
         </li>
         <li>
           <strong>To go and look:</strong> places to check. Phones and GPS apps that read GeoJSON can open it.

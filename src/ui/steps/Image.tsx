@@ -6,6 +6,7 @@ import type { LngLatBox, SensorKind } from '../../core/types';
 import { areaThumbnail, bandNames, clearByMonth, narrow, previewUrl, reaches, sceneFacts, SENSORS, sensorById, yearsOf, type Candidate, type Sensor, type SensorId, type SortBy } from '../../sources/catalogue';
 import * as s from '../../state';
 import { Button, Hint, Icon, More, Options, Prompt, Slider } from '../parts';
+import { MosaicPanel } from './Mosaic';
 
 export function ImageStep() {
   return s.sourceChosen.value ? <Scenes /> : <Sources />;
@@ -145,12 +146,21 @@ const SORTS: { id: SortBy; name: string }[] = [
   { id: 'clearest', name: 'Clearest first' },
 ];
 
+const MODES = [
+  { id: 'single', name: 'One date', tip: 'Choose a single picture from the list.' },
+  { id: 'mosaic', name: 'Mosaic of a period', tip: 'Average many dates into one picture, with the cloud taken out.' },
+] as const;
+
+/** Pictures must line up to be combined, and the oldest Landsats do not. */
+const canBlend = (sensor: Sensor): boolean => sensor.hasDates && sensor.id !== 'landsatMss';
+
 function Scenes() {
   const sensor = sensorById(s.sensorId.value);
   const range = s.dateRange.value;
   const dates = currentRange();
   const ready = s.area.value !== null;
   const local = s.source.value?.type === 'file';
+  const mosaic = s.imageMode.value === 'mosaic' && canBlend(sensor);
 
   useEffect(() => {
     if (ready && !s.candidates.value && s.searchState.value.state === 'idle') void search();
@@ -167,6 +177,19 @@ function Scenes() {
       </div>
       {sensor.caution && <p class="explain small">{sensor.caution}</p>}
       {local && <p class="small muted">You have {s.isPractice.value ? 'the practice image' : 'your own image'} open. Opening a picture here replaces it.</p>}
+      {sensor.hasDates && (
+        <div class="chips" role="group" aria-label="One date or many">
+          {MODES.map((m) => {
+            const on = mosaic === (m.id === 'mosaic');
+            const open = m.id === 'single' || canBlend(sensor);
+            return (
+              <button type="button" key={m.id} class={on ? 'on' : ''} aria-pressed={on} aria-disabled={!open || undefined} data-tip={open ? m.tip : 'Not for this source. Its pictures can sit a kilometre apart, so a mosaic would only blur them.'} onClick={() => open && (s.imageMode.value = m.id)}>
+                {m.name}
+              </button>
+            );
+          })}
+        </div>
+      )}
       {sensor.hasDates && (
         <section class="filters">
           <div class="row dates-row">
@@ -195,7 +218,7 @@ function Scenes() {
             ))}
           </div>
           <Months />
-          {sensor.hasCloud && (
+          {sensor.hasCloud && !mosaic && (
             <Slider
               id="max-cloud"
               inline
@@ -208,14 +231,16 @@ function Scenes() {
               onInput={(v) => (s.maxCloud.value = v)}
             />
           )}
-          <div class="prompts side">
-            <WhichSeason sensor={sensor} />
-            {sensor.hasCloud && <HowCloudy />}
-            {sensor.kind === 'radar' && <WhichPass />}
-          </div>
+          {!mosaic && (
+            <div class="prompts side">
+              <WhichSeason sensor={sensor} />
+              {sensor.hasCloud && <HowCloudy />}
+              {sensor.kind === 'radar' && <WhichPass />}
+            </div>
+          )}
         </section>
       )}
-      <Results />
+      {mosaic && s.candidates.value?.length ? <MosaicPanel /> : <Results />}
     </>
   );
 }

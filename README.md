@@ -9,7 +9,7 @@ Browse satellite and aerial images, see what your eyes cannot, and find patterns
 Every option is on the screen. Beside the choices sit small questions, such as “How much cloud is too much?”. Click one to see how a specialist would decide, or hide them all with **Prompts** at the top.
 
 1. **Place.** Search for a place, type coordinates, draw a box, or open your own image. A practice image of Angkor is one click away.
-2. **Image.** Choose from the full catalogue of sources, each with who made it and where it is read from. Then filter every scene by date, month and cloud, with small previews of your own area.
+2. **Image.** Choose from the full catalogue of sources, each with who made it and where it is read from. Then filter every scene by date, month and cloud, with small previews of your own area. Open one date, or combine a period into one cloud-free mosaic.
 3. **Look.** See the picture in natural colour, infrared and other views, or mix any three bands. Click a spot to see what it reflects.
 4. **Analyse.** Pick a method. A diagram shows how it works, and you choose its bands and settings. Each result comes with the figures behind it, such as accuracy tables and band weights.
 5. **Save.** Compare the result with the picture, then download it.
@@ -22,9 +22,19 @@ Every option is on the screen. Beside the choices sit small questions, such as �
 | Compare | What has changed? | Index difference |
 | Shapes | Is anything here a regular shape? | Superpixels and region merging, with form measures |
 
-You can save a picture for a report, a GeoTIFF for QGIS or ArcGIS, the outlines of shapes, a list of places to check, and a recipe file that records how the result was made. A switch hides the exact location of sensitive sites.
+You can save a picture for a report, the result or the image itself as a GeoTIFF for QGIS or ArcGIS, the outlines of shapes, a list of places to check, and a recipe file that records how the result was made. A switch hides the exact location of sensitive sites.
 
 Results are leads to check, not proof.
+
+## Mosaics of a period
+
+Clouds move and the ground stays. A mosaic reads the same area on many dates, takes out cloud and shadow pixel by pixel, and combines what is left into one picture. It works with every dated source except Landsat MSS, whose scenes do not line up well enough.
+
+- **Choose the dates.** Set a period, months, a cloud limit and how many dates to use. A chart shows cloud over your own area on every date. Click a dot, or use the list, to switch a date on or off.
+- **Choose the cloud filter.** Take out cloud, thin cloud, shadow, or snow, with a margin around them. Findspot also compares dates with each other to find cloud that the satellite missed.
+- **Choose how to combine.** Average (mean), middle value (median), most typical date (medoid) or newest clear date.
+
+A mosaic works like any other picture in Look, Analyse and Save. The view **Clear dates** shows how many dates stand behind each pixel, and **Compare** can make the same mosaic for another year.
 
 ## Your images stay with you
 

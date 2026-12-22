@@ -63,6 +63,20 @@ export interface Scene {
   sources: string[];
   /** Plain warnings to show beside the image. */
   notes: string[];
+  /** Set when the picture was made from several dates. "date" is then the middle of the period. */
+  mosaic?: MosaicFacts;
+}
+
+export interface MosaicFacts {
+  from: string;
+  to: string;
+  dates: string[];
+  blend: 'mean' | 'median' | 'typical' | 'newest';
+  /** Clear dates behind each pixel. */
+  looks: Uint8Array;
+  /** Share of looks left out as cloud or shadow that the satellite's own map had missed. */
+  missed: number;
+  settings: Record<string, unknown>;
 }
 
 /** West, south, east, north in degrees. */

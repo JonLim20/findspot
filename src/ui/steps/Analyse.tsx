@@ -3,7 +3,7 @@ import {
   addClass, compareChoice, examplesInside, findSpots, FORMS, highlightChoice, MIN_EXAMPLES, openPracticeSecond, openSecond, pickFile,
   recutShapes, renameGroup, runCompare, runGroup, runHighlight, runShapes, runTeach, searchSecond, CLASS_IDEAS, MOST_CLASSES,
 } from '../../actions';
-import { sayArea, sayDate, sayShare } from '../../core/describe';
+import { sayArea, sayShare, sayWhen } from '../../core/describe';
 import { MEASURES, measureById, measureProblem } from '../../core/measures';
 import { SPOTLIGHT, topThreshold } from '../../core/render';
 import { bestMeasure, suggestMethods } from '../../core/suggest';
@@ -18,6 +18,7 @@ import { Button, Choice, Hint, Icon, More, Slider, Toggle } from '../parts';
 import { CandidateList } from './Image';
 import { ChoosingAMethod, MethodPrompts, openMethod, ResultPrompts } from './MethodHelp';
 import { Numbers } from './Numbers';
+import { SecondMosaic } from './Mosaic';
 
 export function AnalyseStep() {
   const open = s.openMethod.value;
@@ -331,11 +332,11 @@ function CompareSettings() {
       <div class="dates">
         <div>
           <span class="small muted">Your image</span>
-          <strong>{sayDate(scene.date)}</strong>
+          <strong>{sayWhen(scene)}</strong>
         </div>
         <div class={picked ? '' : 'empty'}>
           <span class="small muted">Compared with</span>
-          <strong>{picked ? sayDate(picked.scene.date) : 'Not chosen yet'}</strong>
+          <strong>{picked ? sayWhen(picked.scene) : 'Not chosen yet'}</strong>
         </div>
       </div>
       {picked ? (
@@ -346,6 +347,8 @@ function CompareSettings() {
         <Button tip="Opens the same place six years earlier, from the same satellite and the same season." onClick={() => void openPracticeSecond()}>
           Use the practice image from January 2020
         </Button>
+      ) : src?.type === 'mosaic' ? (
+        <SecondMosaic />
       ) : src?.type === 'archive' ? (
         <SecondDate />
       ) : (

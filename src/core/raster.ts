@@ -40,10 +40,14 @@ export interface OpenRaster {
 
 export class PlainError extends Error {}
 
+// Reading in blocks fetches a file's whole header at once, rather than in a dozen round trips. geotiff.js documents
+// these two settings but leaves them out of its types.
+const REMOTE: Parameters<typeof fromUrl>[1] & { blockSize: number; cacheSize: number } = { allowFullFile: true, blockSize: 65_536, cacheSize: 64 };
+
 export async function openRaster(source: string | Blob, signal?: AbortSignal): Promise<OpenRaster> {
   let tiff: GeoTIFF;
   try {
-    tiff = typeof source === 'string' ? await fromUrl(source, { allowFullFile: true }, signal) : await fromBlob(source, signal);
+    tiff = typeof source === 'string' ? await fromUrl(source, REMOTE, signal) : await fromBlob(source, signal);
   } catch (e) {
     if (signal?.aborted) throw e;
     throw new PlainError(
