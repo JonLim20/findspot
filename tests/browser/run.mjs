@@ -691,7 +691,7 @@ const scenarios = {
     await t.practice(false);
     // The list opens on what is on the map, and the arrow keys step through it whether it is open or closed.
     await t.see('Towns and roads');
-    assert.match(await t.panel(), /Buildings and roads look pink/);
+    assert.match(await t.panel(), /what is built stands out in purple/);
     await t.page.press('#view', 'ArrowUp');
     assert.match(await t.page.locator('#view').innerText(), /Fields and moisture/);
     await t.page.click('#view');

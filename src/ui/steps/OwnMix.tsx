@@ -89,7 +89,7 @@ export function OwnMix({ children }: { children?: ComponentChildren }) {
       )}
       <div class="explain">
         <p>{s.view.value?.tip}</p>
-        {mix.count > 1 && <Papers list={[{ id: 'riebeek', on: 'how to read a picture in colours we cannot see' }]} />}
+        <Papers list={[mix.count > 1 ? { id: 'riebeek', on: 'how to read a picture in colours we cannot see' } : { id: 'crameri', on: 'how colours mislead, and which do not' }]} />
       </div>
       {children}
       <div class="prompts">
