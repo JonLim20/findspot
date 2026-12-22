@@ -27,21 +27,33 @@ export interface BlendOutput {
   missed: number;
 }
 
-export function blendDates(o: BlendInput, report: (p: number, label: string) => void): BlendOutput {
-  report(0, 'Taking out cloud and shadow');
-  const size = o.width * o.height;
-  const dates = o.bands[0].length;
-  const use = Array.from({ length: dates }, (_, d) => (o.cover ? usable(o.cover[d], o.width, o.height, o.mask) : new Uint8Array(size).fill(1)));
+/** Some rows of a finished mosaic, with the counts behind its share of missed cloud. */
+export interface BlendRows extends Omit<BlendOutput, 'missed'> {
+  looked: number;
+  dropped: number;
+}
+
+/** How many rows away a cloud can still change a pixel: the margin around it, and the search for bright roofs. */
+export const reachOf = (m: MaskOptions): number => Math.ceil(m.margin) + 2 * Math.ceil(m.specks);
+
+/** Blends some rows of the picture. The first "above" and last "below" rows only show where cloud lies near the edge. */
+export function blendRows(all: BlendInput, above: number, below: number): BlendRows {
+  const from = above * all.width;
+  const to = (all.height - below) * all.width;
+  const size = to - from;
+  const dates = all.bands[0].length;
+  const use = Array.from({ length: dates }, (_, d) => (all.cover ? usable(all.cover[d], all.width, all.height, all.mask).subarray(from, to) : new Uint8Array(size).fill(1)));
+  const o = { ...all, bands: all.bands.map((stack) => stack.map((d) => d.subarray(from, to))) };
   for (let d = 0; d < dates; d++) for (const stack of o.bands) for (let i = 0; i < size; i++) if (stack[d][i] === EMPTY) use[d][i] = 0;
 
-  let missed = 0;
+  let looked = 0;
+  let dropped = 0;
   if (o.findMissed) {
-    report(0.2, 'Looking for cloud the satellite missed');
     const stack = (key: BandKey): Int16Array[] | undefined => o.bands[o.keys.indexOf(key)];
     const green = stack('green');
-    const all = countLooks(use).reduce((a, b) => a + b, 0);
+    for (const n of countLooks(use)) looked += n;
     const limits = { brighter: 0.04 * o.scale, darker: 0.04 * o.scale };
-    if (green) missed = dropMissed({ green, blue: stack('blue'), red: stack('red'), nir: stack('nir'), swir: stack('swir1') }, use, limits) / (all || 1);
+    if (green) dropped = dropMissed({ green, blue: stack('blue'), red: stack('red'), nir: stack('nir'), swir: stack('swir1') }, use, limits);
   }
 
   const looks = countLooks(use);
@@ -50,11 +62,10 @@ export function blendDates(o: BlendInput, report: (p: number, label: string) => 
   let pick: Uint8Array | null = null;
   if (o.blend === 'newest') pick = firstUsable(use, Array.from({ length: dates }, (_, d) => dates - 1 - d));
   if (o.blend === 'typical') pick = mostTypical(o.bands, use);
-  const bands = o.bands.map((stack, b) => {
-    report(0.4 + (0.6 * b) / o.bands.length, 'Combining the dates');
+  const bands = o.bands.map((stack) => {
     const v = pick ? take(stack, pick) : o.blend === 'mean' ? mean(stack, use, o.decibels) : median(stack, use);
     for (let i = 0; i < size; i++) v[i] /= o.scale;
     return v;
   });
-  return { bands, hidden, looks, missed };
+  return { bands, hidden, looks, looked, dropped };
 }

@@ -7,7 +7,9 @@ import type { BandKey, Grid } from '../../src/core/types';
 import { guessBands } from '../../src/sources/bandNames';
 import { sensorById, type Candidate } from '../../src/sources/catalogue';
 import { choosePictures, coverOf, expectLooks, judge, likeliest, megabytes, usualBlend, type Choosing } from '../../src/sources/mosaic';
-import { blendDates, type BlendInput } from '../../src/worker/blend';
+import { blendRows, type BlendInput } from '../../src/worker/blend';
+import { runners } from '../../src/worker/jobs';
+import { seededRandom } from '../../src/core/stats';
 
 const ALL = { cloud: true, thin: true, shadow: true, snow: true };
 const s2 = sensorById('sentinel2');
@@ -98,33 +100,51 @@ describe('combining dates', () => {
     scale: 10_000,
     ...part,
   });
-  const run = (part: Partial<BlendInput>) => blendDates(input(part), () => {});
+  const run = async (part: Partial<BlendInput>) => runners.mosaic(input(part), () => {});
 
-  it('counts the clear dates behind each pixel and hides places with too few', () => {
-    const out = run({ fewest: 3 });
+  it('counts the clear dates behind each pixel and hides places with too few', async () => {
+    const out = await run({ fewest: 3 });
     expect([...out.looks]).toEqual([3, 2]);
     expect([...out.hidden]).toEqual([0, 1]);
     expect(out.bands[0][0]).toBeCloseTo(0.04, 5);
     expect(out.bands[0][1]).toBeCloseTo(0.015, 5);
   });
-  it('takes the newest clear date, or the most typical one, whole', () => {
-    const newest = run({ blend: 'newest' });
+  it('takes the newest clear date, or the most typical one, whole', async () => {
+    const newest = await run({ blend: 'newest' });
     expect([...newest.bands[0]].map((v) => Math.round(v * 1e4))).toEqual([900, 200]);
     expect([...newest.bands[1]].map((v) => Math.round(v * 1e4))).toEqual([5000, 3100]);
-    const typical = run({ blend: 'typical' });
+    const typical = await run({ blend: 'typical' });
     expect(Math.round(typical.bands[0][0] * 1e4)).toBe(200);
     expect(Math.round(typical.bands[1][0] * 1e4)).toBe(3100);
   });
-  it('leaves a place blank when no date is clear there', () => {
-    const out = run({ cover: [COVER.cloud, COVER.thin, COVER.snow].map((c) => new Uint8Array([0, c])) });
+  it('leaves a place blank when no date is clear there', async () => {
+    const out = await run({ cover: [COVER.cloud, COVER.thin, COVER.snow].map((c) => new Uint8Array([0, c])) });
     expect(out.looks[1]).toBe(0);
     expect(out.hidden[1]).toBe(1);
     expect(out.bands[0][1]).toBeNaN();
   });
-  it('drops a date at a pixel where any band is missing, so that bands never mix dates', () => {
+  it('drops a date at a pixel where any band is missing, so that bands never mix dates', async () => {
     const bands = input({}).bands;
     bands[1][0][0] = EMPTY;
-    expect([...run({ bands }).looks]).toEqual([2, 2]);
+    expect([...(await run({ bands })).looks]).toEqual([2, 2]);
+  });
+  it('gives the same picture whether it is made whole or in pieces, down to the cloud edges', async () => {
+    const [width, height, dates] = [37, 210, 7];
+    const random = seededRandom(4);
+    const bands = ['green', 'blue', 'red'].map(() => Array.from({ length: dates }, () => Int16Array.from({ length: width * height }, () => 500 + random() * 200 + (random() < 0.02 ? 3000 : 0))));
+    // Clouds of every size, some of them small enough to pass for roofs.
+    const cover = Array.from({ length: dates }, () => {
+      const c = new Uint8Array(width * height);
+      for (let k = 0; k < 12; k++) {
+        const [x, y, r] = [random() * width, random() * height, 1 + random() * 9];
+        for (let i = 0; i < c.length; i++) if (Math.hypot((i % width) - x, Math.floor(i / width) - y) < r) c[i] = COVER.cloud;
+      }
+      return c;
+    });
+    const all = input({ keys: ['green', 'blue', 'red'] as BandKey[], bands, cover, width, height, mask: { remove: ALL, margin: 4, specks: 3 }, findMissed: true, fewest: 2 });
+    const { looked, dropped, ...whole } = blendRows(all, 0, 0);
+    expect(dropped).toBeGreaterThan(20);
+    expect(await runners.mosaic(all, () => {})).toEqual({ ...whole, missed: dropped / looked });
   });
 });
 
