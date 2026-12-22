@@ -1,17 +1,17 @@
 # Jtec Findspot
 
-Browse satellite and aerial images, see what your eyes cannot, and find patterns in them. Findspot is made for people who have never done remote sensing before. It runs in a web browser on a laptop or desktop computer. There is nothing to install, no account and no key.
+Browse satellite and aerial images, see what your eyes cannot, and find patterns in them. It is made for people who have never done remote sensing before, and for people who do it every day. It runs in a web browser on a laptop or desktop computer. There is nothing to install, no account and no key.
 
 **Open it: https://jonlim20.github.io/jtec-findspot/**
 
 ## What it does
 
-Findspot takes you through five steps.
+Every option is on the screen. Beside the choices sit small questions, such as “How much cloud is too much?”. Click one to see how a specialist would decide, or hide them all with **Prompts** at the top.
 
 1. **Place.** Search for a place, type coordinates, draw a box, or open your own image. A practice image of Angkor is one click away.
-2. **Image.** Pick a satellite picture from small previews. Cloud over your own area is checked first.
-3. **Look.** See the picture in natural colour, infrared and other views. Click a spot to see what it reflects.
-4. **Analyse.** Read how a method works, with a diagram, before you run it. Findspot points out a good place to start, and every method stays open to you.
+2. **Image.** Choose from the full catalogue of sources, each with who made it and where it is read from. Then filter every scene by date, month and cloud, with small previews of your own area.
+3. **Look.** See the picture in natural colour, infrared and other views, or mix any three bands. Click a spot to see what it reflects.
+4. **Analyse.** Pick a method. A diagram shows how it works, and you choose its bands and settings. Each result comes with the figures behind it, such as accuracy tables and band weights.
 5. **Save.** Compare the result with the picture, then download it.
 
 | Method | The question it answers | Technical name |
@@ -36,10 +36,15 @@ Files you open are read and analysed on your own computer. They are never upload
 
 **From free archives:**
 
-| Images | Archive |
-| --- | --- |
-| Sentinel-2 | [Earth Search](https://github.com/Element84/earth-search), with [Microsoft Planetary Computer](https://planetarycomputer.microsoft.com) in reserve |
-| Landsat, Sentinel-1 radar, Copernicus elevation, NAIP | Microsoft Planetary Computer |
+| Images | Pixel | Years | Made by | Read from |
+| --- | --- | --- | --- | --- |
+| Sentinel-2 L2A | 10 m | 2015 to now | ESA Copernicus | [Earth Search](https://github.com/Element84/earth-search), with [Microsoft Planetary Computer](https://planetarycomputer.microsoft.com) in reserve |
+| Landsat 4, 5, 8 and 9 | 30 m | 1982 to now | NASA and USGS | Planetary Computer |
+| Landsat 7 | 30 m | 1999 to 2024 | NASA and USGS | Planetary Computer |
+| Landsat 1 to 5 MSS | 60 m | 1972 to 2013 | NASA and USGS | Planetary Computer |
+| NAIP aerial photos, United States only | 1 m or finer | 2010 to now | US Department of Agriculture | Planetary Computer |
+| Sentinel-1 RTC radar | 10 m | 2014 to now | ESA Copernicus, processed by Catalyst | Planetary Computer |
+| Copernicus DEM GLO-30 elevation | 30 m | One edition | ESA Copernicus, from DLR and Airbus | Planetary Computer |
 
 ## Run it on your own computer
 
@@ -77,7 +82,7 @@ Every push to `main` is tested, built and published to GitHub Pages by `.github/
 - Place search: [Nominatim](https://nominatim.org), with [Photon](https://photon.komoot.io) in reserve. Both use OpenStreetMap data.
 - Built with [MapLibre GL JS](https://maplibre.org), [geotiff.js](https://geotiffjs.github.io), [Proj4js](http://proj4js.org), [Preact](https://preactjs.com) and the [Figtree](https://github.com/erikdkennedy/figtree) typeface.
 
-The published research behind each method is linked inside the app, under **Show me the detail**.
+The published research behind each method is linked inside the app, under **Formula and papers**.
 
 ## Licence
 

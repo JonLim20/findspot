@@ -50,7 +50,7 @@ export const METHODS: Record<MethodId, MethodText> = {
     technical: 'random forest classification',
     question: 'Can I map land cover?',
     steps: ['You click examples', 'Many small trees vote', 'A map, with doubts marked'],
-    what: 'You name the classes you want and click a few examples of each. A hundred decision trees learn from them, then vote on every other pixel. Places unlike your examples are striped, so you know where not to trust the map.',
+    what: 'You name the classes you want and click a few examples of each. Many small decision trees learn from them, then vote on every other pixel. Places unlike your examples are striped, so you know where not to trust the map.',
     goodFor: ['Land cover maps with your own classes', 'Finding more of something you can already recognise', 'Results you need to report, because it tests itself'],
     misleads: ['It can only choose between classes you taught. Forget water, and water will be called something else.', 'Examples from one corner may not suit the rest of the area.'],
     needs: 'At least two classes with 5 examples each. 20 or more, spread out, is much better.',
