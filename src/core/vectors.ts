@@ -135,44 +135,52 @@ export function roomAround(b: LngLatBox): LngLatBox {
   return [size.width < LEAST_KM ? least[0] : wide[0], size.height < LEAST_KM ? least[1] : wide[1], size.width < LEAST_KM ? least[2] : wide[2], size.height < LEAST_KM ? least[3] : wide[3]];
 }
 
+/** Visits every run of pixels, from one column up to another, whose middles lie inside an area. Holes are left out. */
+export function eachRun(grid: Grid, rings: Rings, visit: (row: number, from: number, to: number) => void): void {
+  const { width, height } = grid;
+  const { fromLngLat } = converter(grid.proj);
+  const edges = rings.map((r) =>
+    r.map(([lng, lat]): [number, number] => {
+      const [x, y] = fromLngLat(lng, lat);
+      return [(x - grid.left) / grid.resX, (grid.top - y) / grid.resY];
+    }),
+  );
+  // Where the edges cross the middle line of each row of pixels, two by two, lies the inside.
+  const crossings = new Map<number, number[]>();
+  for (const ring of edges) {
+    for (let i = 1; i < ring.length; i++) {
+      const [a, b] = ring[i - 1][1] < ring[i][1] ? [ring[i - 1], ring[i]] : [ring[i], ring[i - 1]];
+      const last = Math.min(height, Math.ceil(b[1] - 0.5));
+      for (let row = Math.max(0, Math.ceil(a[1] - 0.5)); row < last; row++) {
+        const x = a[0] + ((row + 0.5 - a[1]) / (b[1] - a[1])) * (b[0] - a[0]);
+        const list = crossings.get(row);
+        if (list) list.push(x);
+        else crossings.set(row, [x]);
+      }
+    }
+  }
+  for (const [row, list] of crossings) {
+    list.sort((a, b) => a - b);
+    for (let k = 0; k + 1 < list.length; k += 2) {
+      const from = Math.max(0, Math.ceil(list[k] - 0.5));
+      const to = Math.min(width, Math.ceil(list[k + 1] - 0.5));
+      if (to > from) visit(row, from, to);
+    }
+  }
+}
+
 /** Marks with 1 every pixel whose middle lies outside all the areas. Holes in an area are outside too. */
 export function outsideMask(grid: Grid, areas: Rings[]): { outside: Uint8Array; inside: number } {
   const { width, height } = grid;
   const outside = new Uint8Array(width * height).fill(1);
-  const { fromLngLat } = converter(grid.proj);
   let inside = 0;
   for (const rings of areas) {
-    const edges = rings.map((r) =>
-      r.map(([lng, lat]): [number, number] => {
-        const [x, y] = fromLngLat(lng, lat);
-        return [(x - grid.left) / grid.resX, (grid.top - y) / grid.resY];
-      }),
-    );
-    // Where the edges cross the middle line of each row of pixels, two by two, lies the inside.
-    const crossings = new Map<number, number[]>();
-    for (const ring of edges) {
-      for (let i = 1; i < ring.length; i++) {
-        const [a, b] = ring[i - 1][1] < ring[i][1] ? [ring[i - 1], ring[i]] : [ring[i], ring[i - 1]];
-        const last = Math.min(height, Math.ceil(b[1] - 0.5));
-        for (let row = Math.max(0, Math.ceil(a[1] - 0.5)); row < last; row++) {
-          const x = a[0] + ((row + 0.5 - a[1]) / (b[1] - a[1])) * (b[0] - a[0]);
-          const list = crossings.get(row);
-          if (list) list.push(x);
-          else crossings.set(row, [x]);
-        }
+    eachRun(grid, rings, (row, from, to) => {
+      for (let i = row * width + from; i < row * width + to; i++) {
+        inside += outside[i];
+        outside[i] = 0;
       }
-    }
-    for (const [row, list] of crossings) {
-      list.sort((a, b) => a - b);
-      for (let k = 0; k + 1 < list.length; k += 2) {
-        const to = Math.min(width, Math.ceil(list[k + 1] - 0.5));
-        for (let col = Math.max(0, Math.ceil(list[k] - 0.5)); col < to; col++) {
-          const i = row * width + col;
-          inside += outside[i];
-          outside[i] = 0;
-        }
-      }
-    }
+    });
   }
   return { outside, inside };
 }
