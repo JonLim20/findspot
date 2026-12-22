@@ -20,8 +20,9 @@ Findspot takes you through five steps.
 | Group | What kinds of ground are here? | K-means clustering |
 | Teach | Can I map land cover? | Random forest, with unreliable places marked |
 | Compare | What has changed? | Index difference |
+| Shapes | Is anything here a regular shape? | Superpixels and region merging, with form measures |
 
-You can save a picture for a report, a GeoTIFF for QGIS or ArcGIS, a list of places to check, and a recipe file that records how the result was made. A switch hides the exact location of sensitive sites.
+You can save a picture for a report, a GeoTIFF for QGIS or ArcGIS, the outlines of shapes, a list of places to check, and a recipe file that records how the result was made. A switch hides the exact location of sensitive sites.
 
 Results are leads to check, not proof.
 

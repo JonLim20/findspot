@@ -1,5 +1,6 @@
 import { batch, computed, signal } from '@preact/signals';
 import type { AnalysisResult, LngLat, LngLatBox, MethodId, Scene, Spot } from './core/types';
+import type { Form } from './core/shapes';
 import type { GoalId } from './core/suggest';
 import { viewsFor } from './core/views';
 import type { BandLayout } from './sources/bandNames';
@@ -80,6 +81,12 @@ export const compareMeasure = signal<string | null>(null);
 export const compareStrict = signal(3);
 export const compareRemoveShift = signal(true);
 export const second = signal<{ scene: Scene; source: Source | null } | null>(null);
+
+/** 0 gives the smallest shapes and 1 the biggest. */
+export const shapeSize = signal(0.5);
+export const shapeForm = signal<Form>('any');
+/** 0 accepts shapes loosely like the form and 1 only nearly perfect ones. */
+export const shapeCloseness = signal(0.4);
 
 export const teachClasses = signal<TeachClass[]>([]);
 export const teachActive = signal<number | null>(null);

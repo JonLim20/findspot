@@ -129,6 +129,42 @@ function ComparePicture() {
   );
 }
 
+/** 1 is a rectangular pond, 2 an uneven field, and 0 the ground around them. */
+const piece = (c: number, r: number): number => (c >= 1 && c <= 4 && r >= 1 && r <= 2 ? 1 : (r === 4 && c >= 3 && c <= 5) || (r === 5 && c >= 1 && c <= 5) || (r === 6 && c >= 2 && c <= 3) ? 2 : 0);
+
+/** Whole pieces: no gaps inside a piece, and a line wherever two meet. */
+function Pieces({ x, y, fill, line }: { x: number; y: number; fill: string[]; line: (a: number, b: number) => string | null }) {
+  const cells = Array.from({ length: N * N }, (_, i) => ({ c: i % N, r: Math.floor(i / N) }));
+  const edges = cells.flatMap(({ c, r }) => [
+    { d: `M${(c + 1) * CELL} ${r * CELL}v${CELL}`, colour: c < N - 1 && piece(c, r) !== piece(c + 1, r) ? line(piece(c, r), piece(c + 1, r)) : null },
+    { d: `M${c * CELL} ${(r + 1) * CELL}h${CELL}`, colour: r < N - 1 && piece(c, r) !== piece(c, r + 1) ? line(piece(c, r), piece(c, r + 1)) : null },
+  ]);
+  return (
+    <g transform={`translate(${x} ${y})`}>
+      <rect width={N * CELL} height={N * CELL} rx="4" fill={fill[0]} />
+      {cells.map(({ c, r }) => piece(c, r) > 0 && <rect key={`${c} ${r}`} x={c * CELL} y={r * CELL} width={CELL} height={CELL} fill={fill[piece(c, r)]} shape-rendering="crispEdges" />)}
+      {edges.map((e) => e.colour && <path key={e.d} d={e.d} stroke={e.colour} stroke-width="2.500" stroke-linecap="round" />)}
+    </g>
+  );
+}
+
+function ShapesPicture() {
+  const raw = [
+    ['#5f8f66', '#588860', '#66966d'],
+    ['#3d7089', '#457892', '#376980'],
+    ['#c2a06f', '#b99765', '#caa979'],
+  ];
+  return (
+    <Frame label="Neighbouring pixels that look alike join into whole pieces, and the rectangular piece lights up.">
+      <Pixels x={4} y={10} fill={(c, r) => raw[piece(c, r)][(c * 5 + r * 3) % 3]} />
+      <Arrow x={106} />
+      <Pieces x={131} y={10} fill={['#5f8f66', '#3d7089', '#c2a06f']} line={() => '#ffe14d'} />
+      <Arrow x={233} />
+      <Pieces x={258} y={10} fill={['#38544a', '#ffe14d', '#645c4a']} line={(a, b) => (a === 1 || b === 1 ? '#fff6c2' : null)} />
+    </Frame>
+  );
+}
+
 export function MethodPicture({ id }: { id: MethodId }) {
   switch (id) {
     case 'highlight':
@@ -139,5 +175,7 @@ export function MethodPicture({ id }: { id: MethodId }) {
       return <TeachPicture />;
     case 'compare':
       return <ComparePicture />;
+    case 'shapes':
+      return <ShapesPicture />;
   }
 }

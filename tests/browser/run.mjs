@@ -132,7 +132,7 @@ const scenarios = {
     await t.practice();
     await t.page.click('.goal:has-text("Changes over time")');
     assert.match(await t.page.locator('.methods li:has(strong:text-is("Compare"))').innerText(), /Good place to start/);
-    assert.equal(await t.page.locator('.methods li').count(), 4, 'every method stays open');
+    assert.equal(await t.page.locator('.methods li').count(), 5, 'every method stays open');
     await t.shot('suggestions');
     await t.method('Compare');
     await t.page.click('text=Use the practice image from January 2020');
@@ -151,6 +151,61 @@ const scenarios = {
     await t.page.mouse.up();
     assert.equal(await handle.getAttribute('aria-valuenow'), String(Math.round((760 / 1440) * 100)));
     await t.shot('divider');
+  },
+
+  async shapes(t) {
+    await t.practice();
+    await t.page.click('.goal:has-text("Enclosures and regular shapes")');
+    assert.match(await t.page.locator('.methods li:has(strong:text-is("Shapes"))').innerText(), /Good place to start/);
+    await t.method('Shapes');
+    await t.shot('explain');
+    await t.run();
+    const number = async () => Number((await t.page.locator('.lit').innerText()).replace(/,/g, '').match(/\d+/)[0]);
+    const slide = async (id, v) => {
+      await t.page.locator(id).fill(String(v));
+      await t.page.waitForTimeout(150);
+    };
+    await t.shot('every-shape');
+    const middle = await number();
+    await slide('#shape-size', 0.2);
+    assert.ok((await number()) > middle * 3, 'smaller shapes are more numerous');
+    await t.shot('smaller');
+    await slide('#shape-size', 0.5);
+    assert.equal(await number(), middle, 'the same place on the slider gives the same shapes');
+
+    await t.page.click('.choice:has-text("Rectangular")');
+    await t.page.waitForSelector('h1:text-is("Rectangular shapes")');
+    const roughly = await number();
+    await slide('#shape-closeness', 0.8);
+    assert.ok((await number()) < roughly, 'a closer match leaves fewer shapes');
+    await slide('#shape-closeness', 0.4);
+    await t.page.click('text=Where should I look first?');
+    assert.equal(await t.page.locator('.spot-mark').count(), Math.min(10, roughly));
+    await t.shot('rectangles');
+    // The island of Angkor Wat, inside its moat.
+    await t.clickImage(0.6, 0.63);
+    assert.match(await t.page.locator('.under-pointer').innerText(), /^[\d.]+ ha, 1(\.\d)? km by \d{3} m\. Fills \d{2}% of a rectangle$/);
+    await t.page.click('.choice:has-text("Long and thin")');
+    await t.page.waitForSelector('h1:text-is("Long and thin shapes")');
+    assert.equal(await t.page.locator('.spot-mark').count(), 0, 'old numbers go when the shapes change');
+    await t.shot('long');
+
+    await t.page.click('text=Check and save');
+    const lit = await number();
+    const saved = JSON.parse((await t.download('#save-shapes')).data);
+    assert.equal(saved.features.length, lit);
+    const one = saved.features[0];
+    assert.ok(one.properties.length_m / one.properties.width_m > 3);
+    assert.deepEqual(one.geometry.coordinates[0].at(0), one.geometry.coordinates[0].at(-1), 'rings are closed');
+    const [lng, lat] = one.geometry.coordinates[0][0];
+    assert.ok(lng > 103.8 && lng < 103.95 && lat > 13.38 && lat < 13.46, `${lng}, ${lat} is at Angkor`);
+    await t.download('#save-tiff');
+    await t.download('#save-picture');
+    const recipe = JSON.parse((await t.download('#save-recipe')).data);
+    assert.equal(recipe.result.settings.form, 'long');
+    await t.shot('save');
+    await t.page.click('#hide-location');
+    assert.equal(await t.page.getAttribute('#save-shapes', 'aria-disabled'), 'true');
   },
 
   /** A file laid out like PlanetScope's eight-band product: 3 m pixels, 2,666 by 2,400. */
@@ -191,6 +246,12 @@ const scenarios = {
     await t.method('Group');
     await t.run();
     await t.shot('group');
+    await t.page.click('.back');
+    await t.method('Shapes');
+    await t.run();
+    await t.page.click('.choice:has-text("Rectangular")');
+    await t.page.waitForSelector('h1:text-is("Rectangular shapes")');
+    await t.shot('shapes');
   },
 
   async box(t) {
@@ -246,7 +307,7 @@ const scenarios = {
     await check('Look');
     await t.page.click('#next');
     await check('Analyse');
-    for (const name of ['Highlight', 'Group', 'Teach', 'Compare']) {
+    for (const name of ['Highlight', 'Group', 'Teach', 'Compare', 'Shapes']) {
       await t.method(name);
       await t.page.click('.more summary');
       await check(name);

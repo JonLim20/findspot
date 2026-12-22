@@ -58,6 +58,7 @@ export const METHODS: Record<MethodId, MethodText> = {
     sources: [
       { label: 'Breiman 2001, random forests', url: 'https://doi.org/10.1023/A:1010933404324' },
       { label: 'Belgiu and Drăguţ 2016, random forests in remote sensing', url: 'https://doi.org/10.1016/j.isprsjprs.2016.01.011' },
+      { label: 'Haralick and others 1973, on texture', url: 'https://doi.org/10.1109/TSMC.1973.4309314' },
       { label: 'Meyer and Pebesma 2021, marking where a map is unreliable', url: 'https://doi.org/10.1111/2041-210X.13650' },
     ],
   },
@@ -72,5 +73,21 @@ export const METHODS: Record<MethodId, MethodText> = {
     needs: 'A second image of the same place, from the same kind of satellite.',
     run: 'Compare the dates',
     sources: [{ label: 'Singh 1989, review of change detection', url: 'https://doi.org/10.1080/01431168908903939' }],
+  },
+  shapes: {
+    name: 'Shapes',
+    technical: 'superpixels and region merging',
+    question: 'Is anything here a regular shape?',
+    steps: ['Your image', 'Lookalike neighbours join', 'Regular shapes light up'],
+    what: 'Shapes joins neighbouring pixels that look alike until the image is made of whole pieces, such as ponds, fields and clearings. Then it measures the form of each piece, so you can light up the ones that are rectangular, round, or long and thin.',
+    goodFor: ['Enclosures, moats, ponds and straight banks', 'Things you know by their form more than by their colour', 'Outlines to open in QGIS'],
+    misleads: ['Fields, roads and buildings are regular too, so a match is a lead and not proof.', 'A feature broken up by trees or shadow can join its surroundings and be missed.'],
+    needs: 'Nothing from you. Once the shapes appear, you can change their size and pick out a form, and the map follows as you go.',
+    run: 'Find the shapes',
+    sources: [
+      { label: 'Achanta and Süsstrunk 2017, small even pieces', url: 'https://openaccess.thecvf.com/content_cvpr_2017/html/Achanta_Superpixels_and_Polygons_CVPR_2017_paper.html' },
+      { label: 'Beaulieu and Goldberg 1989, joining step by step', url: 'https://doi.org/10.1109/34.16711' },
+      { label: 'Koepfler and others 1994, which neighbours to join first', url: 'https://doi.org/10.1137/0731015' },
+    ],
   },
 };

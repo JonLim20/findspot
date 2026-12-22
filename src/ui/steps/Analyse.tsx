@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import {
-  addClass, compareChoice, examplesInside, findSpots, highlightChoice, MIN_EXAMPLES, openPracticeSecond, openSecond, pickFile,
-  runCompare, runGroup, runHighlight, runTeach, searchSecond, CLASS_IDEAS, MOST_CLASSES,
+  addClass, compareChoice, examplesInside, findSpots, FORMS, highlightChoice, MIN_EXAMPLES, openPracticeSecond, openSecond, pickFile,
+  recutShapes, runCompare, runGroup, runHighlight, runShapes, runTeach, searchSecond, CLASS_IDEAS, MOST_CLASSES,
 } from '../../actions';
 import { sayArea, sayDate, sayShare } from '../../core/describe';
 import { MEASURES, measureById, measureProblem } from '../../core/measures';
@@ -60,7 +60,7 @@ function MethodList() {
           );
         })}
       </ul>
-      <p class="small muted">Coming later: Shapes, which gathers pixels into whole fields and buildings, and Outline, which traces the edge of a feature from one click.</p>
+      <p class="small muted">Coming later: Outline, which traces the edge of a feature from one click.</p>
     </>
   );
 }
@@ -81,7 +81,7 @@ function BackToMethods() {
   );
 }
 
-const RUN: Record<MethodId, () => Promise<void>> = { highlight: runHighlight, group: runGroup, teach: runTeach, compare: runCompare };
+const RUN: Record<MethodId, () => Promise<void>> = { highlight: runHighlight, group: runGroup, teach: runTeach, compare: runCompare, shapes: runShapes };
 
 function ExplainCard({ id }: { id: MethodId }) {
   const m = METHODS[id];
@@ -165,7 +165,12 @@ function Detail({ id }: { id: MethodId }) {
       )}
       {id === 'highlight' && score === 'pca' && <p>Bands are put on a common scale, then combined into three new pictures that hold as much of the variation as possible. They are shown as red, green and blue.</p>}
       {id === 'group' && <p>Bands are put on a common scale. Centres are learned from up to 20,000 pixels spread over the image, with four careful starts, and then every pixel joins its nearest centre.</p>}
-      {id === 'teach' && <p>100 trees. Each click teaches a 3 by 3 pixel patch. Whole clicks are held back from each tree, so the score is an honest test on examples it has not seen. Stripes mark pixels further from your examples than those examples are from one another, or where under half of the vote agrees.</p>}
+      {id === 'teach' && <p>100 trees. Each click teaches a 3 by 3 pixel patch, and the trees also see how rough and how even the ground looks around it. Whole clicks are held back from each tree, so the score is an honest test on examples it has not seen. Stripes mark pixels further from your examples than those examples are from one another, or where under half of the vote agrees.</p>}
+      {id === 'shapes' && (
+        <p>
+          Bands are put on a common scale and the image is cut into small pieces about 5 pixels wide. Then the two most alike neighbours join, over and over. Alike means that little detail is lost for each step of border that goes. A rectangular shape is scored by how much of the smallest rectangle around it lies inside its outer edge, a round one by how much of a circle, and a long one by length over width. Holes count as part of the shape, so a moat scores as the enclosure it surrounds.
+        </p>
+      )}
       {id === 'compare' && (
         <>
           <p>Later minus earlier. A change counts when it is larger than the ordinary scatter between the dates, measured by the median absolute deviation.</p>
@@ -173,7 +178,7 @@ function Detail({ id }: { id: MethodId }) {
           <Toggle id="shift" label="Ignore change shared by the whole area" tip="Takes off any overall shift, such as a greener season, so that local change stands out." on={s.compareRemoveShift.value} onChange={(v) => (s.compareRemoveShift.value = v)} />
         </>
       )}
-      {id !== 'highlight' && (
+      {id !== 'highlight' && id !== 'shapes' && (
         <Toggle id="tidy" label="Tidy up single specks" tip="Replaces lone pixels with the class around them. Thin lines are kept. Turn it off to see the raw result." on={s.tidy.value > 0} onChange={(v) => (s.tidy.value = v ? 1 : 0)} />
       )}
       <p class="small">
@@ -409,6 +414,7 @@ function ResultCard() {
     <>
       <BackToMethods />
       <h1>{r.title}</h1>
+      {r.shapes && <ShapeControls />}
       <Legend />
       <section>
         <h2>What it shows</h2>
@@ -418,14 +424,14 @@ function ResultCard() {
         <h2>Before you trust it</h2>
         <ul class="plain">{r.checks.map((t) => <li key={t}>{t}</li>)}</ul>
       </section>
-      {(r.kind === 'score' || r.method === 'compare') && <SpotList />}
+      {(r.kind === 'score' || r.method === 'compare' || (r.shapes?.form !== 'any' && r.shapes?.match.some((m) => m > 0))) && <SpotList />}
       <Slider id="result-fade" label="Fade the result" tip="Fades the result so you can see the picture underneath." value={s.resultOpacity.value} min={0} max={1} step={0.05} low="Picture" high="Result" onInput={(v) => (s.resultOpacity.value = v)} />
       <div class="run">
         <Button kind="main" tip="Check it against the picture, then download it." onClick={() => (s.step.value = 'save')}>
           Check and save
         </Button>
-        <Button tip={`Go back to ${m.name}’s settings. This result stays until you run it again.`} onClick={() => (s.methodFace.value = 'explain')}>
-          Change settings
+        <Button tip={r.shapes ? 'Read again how Shapes works. This result stays until you run it again.' : `Go back to ${m.name}’s settings. This result stays until you run it again.`} onClick={() => (s.methodFace.value = 'explain')}>
+          {r.shapes ? 'How it works' : 'Change settings'}
         </Button>
       </div>
       {r.method === 'group' && (
@@ -438,6 +444,25 @@ function ResultCard() {
         </p>
       )}
     </>
+  );
+}
+
+function ShapeControls() {
+  const form = s.shapeForm.value;
+  const waiting = useRef(0);
+  // However fast a slider moves, the map is redrawn once per frame at most.
+  const change = (): void => {
+    cancelAnimationFrame(waiting.current);
+    waiting.current = requestAnimationFrame(recutShapes);
+  };
+  return (
+    <section class="controls">
+      <Slider id="shape-size" label="Size of the shapes" tip="Slide right to join shapes into bigger ones, and left to split them. Stop when the outlines fit the kind of feature you have in mind." value={s.shapeSize.value} min={0} max={1} step={0.025} low="Smaller" high="Bigger" onInput={(v) => ((s.shapeSize.value = v), change())} />
+      <Choice label="Which shapes to light up" value={form} options={FORMS} onChange={(id) => ((s.shapeForm.value = id), change())} />
+      {form !== 'any' && (
+        <Slider id="shape-closeness" label="How close the match must be" tip="Slide left if something you can see is not lit. Slide right if too much is." value={s.shapeCloseness.value} min={0} max={1} step={0.05} low="Roughly" high="Nearly perfect" onInput={(v) => ((s.shapeCloseness.value = v), change())} />
+      )}
+    </section>
   );
 }
 
@@ -475,6 +500,13 @@ export function Legend() {
       </div>
     );
   }
+  if (r.kind === 'shapes') {
+    return (
+      <p class="lit">
+        <i style={{ background: SPOTLIGHT }} /> {r.highLabel}
+      </p>
+    );
+  }
   if (r.kind === 'colour') return <p class="explain">Similar colours mean similar ground. Look for edges, lines and shapes.</p>;
   const rename = r.method === 'group';
   return (
@@ -509,9 +541,10 @@ export function Legend() {
 
 function SpotList() {
   const list = s.spots.value;
+  const shapes = s.result.value!.kind === 'shapes';
   if (list.length === 0) {
     return (
-      <Button tip="Lists the ten largest patches with the strongest scores and numbers them on the map." onClick={findSpots}>
+      <Button tip={shapes ? 'Lists the ten largest matches and numbers them on the map.' : 'Lists the ten largest patches with the strongest scores and numbers them on the map.'} onClick={findSpots}>
         <Icon name="pin" /> Where should I look first?
       </Button>
     );
@@ -519,7 +552,7 @@ function SpotList() {
   return (
     <section>
       <h2>Places worth a look</h2>
-      <p class="small muted">The largest strong patches. They are leads to check, not proof.</p>
+      <p class="small muted">{shapes ? 'The largest matches.' : 'The largest strong patches.'} They are leads to check, not proof.</p>
       <ol class="spots">
         {list.map((p) => (
           <li key={p.id}>

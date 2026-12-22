@@ -2,7 +2,9 @@ import { findChange } from '../core/change';
 import { applyForest, trainForest, unlikeExamples, type TrainingSet } from '../core/forest';
 import { kmeans } from '../core/kmeans';
 import { pca } from '../core/pca';
+import { buildShapes, type ShapeTree } from '../core/shapes';
 import { tidyLabels, validMask } from '../core/stats';
+import { texture } from '../core/texture';
 
 /** Work that runs away from the page so that it never freezes. */
 export interface Jobs {
@@ -12,6 +14,8 @@ export interface Jobs {
     in: { bands: Float32Array[]; hide: Uint8Array | null; training: TrainingSet; tidy: number; width: number; height: number };
     out: { labels: Uint8Array; unlike: Uint8Array; unsure: Uint8Array; importance: number[]; confusion: number[][] };
   };
+  texture: { in: { bands: Float32Array[]; hide: Uint8Array | null; width: number; height: number }; out: { rough: Float32Array; even: Float32Array } };
+  shapes: { in: { bands: Float32Array[]; hide: Uint8Array | null; width: number; height: number }; out: ShapeTree };
   change: {
     in: { before: Float32Array; after: Float32Array; hide: Uint8Array | null; strict: number; floor: number; removeShift: boolean; tidy: number; width: number; height: number };
     out: { difference: Float32Array; labels: Uint8Array; shift: number; threshold: number };
@@ -38,6 +42,13 @@ export const runners: { [K in JobName]: (input: Jobs[K]['in'], report: Report) =
     const unsure = new Uint8Array(mask.length);
     for (let i = 0; i < unsure.length; i++) if (mask[i] && agreement[i] < 0.5) unsure[i] = 1;
     return { labels: tidyLabels(labels, width, height, tidy), unlike, unsure, importance: forest.importance, confusion: forest.confusion };
+  },
+  texture({ bands, hide, width, height }, report) {
+    report(0, 'Measuring how rough the ground looks');
+    return texture(bands, validMask(bands, hide), width, height);
+  },
+  shapes({ bands, hide, width, height }, report) {
+    return buildShapes(bands, validMask(bands, hide), width, height, (p) => report(p, p < 0.5 ? 'Cutting the image into small pieces' : 'Joining pieces that look alike'));
   },
   change({ before, after, hide, strict, floor, removeShift, tidy, width, height }, report) {
     report(0.3, 'Subtracting one date from the other');

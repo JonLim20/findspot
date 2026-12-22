@@ -1,7 +1,7 @@
 import type { MethodId, Scene } from './types';
 import { MEASURES, measureProblem } from './measures';
 
-export type GoalId = 'unsure' | 'faint' | 'kinds' | 'landcover' | 'change' | 'water' | 'ground';
+export type GoalId = 'unsure' | 'faint' | 'form' | 'kinds' | 'landcover' | 'change' | 'water' | 'ground';
 
 export interface Goal {
   id: GoalId;
@@ -11,6 +11,7 @@ export interface Goal {
 
 export const GOALS: Goal[] = [
   { id: 'faint', label: 'Faint or buried features', tip: 'Crop marks, old walls, ditches and other traces that are hard to see in a normal picture.' },
+  { id: 'form', label: 'Enclosures and regular shapes', tip: 'Moats, ponds, walls, fields and anything else with a clear form.' },
   { id: 'kinds', label: 'Kinds of ground', tip: 'A quick sort of the area without knowing it beforehand.' },
   { id: 'landcover', label: 'A land cover map', tip: 'A map of classes you choose, such as forest, fields and water.' },
   { id: 'change', label: 'Changes over time', tip: 'Differences between two dates.' },
@@ -38,12 +39,19 @@ export function suggestMethods(goal: GoalId, scene: SceneFacts): Suggestion[] {
     group: 'A fast overview, with nothing to prepare.',
     teach: 'Takes a few minutes of clicking examples, and gives you classes you named yourself.',
     compare: 'Worth trying once you have a second date in mind.',
+    shapes: 'Picks out whole features by their form, with nothing to prepare.',
   };
   switch (goal) {
     case 'faint':
       start.highlight = 'Faint traces often show up as small differences in plants or soil, and this makes small differences visible.';
       also.compare = 'Marks can appear in one season and vanish in another, so a second date may help.';
       also.group = 'Can separate slightly different ground, but faint traces may get lost inside a bigger group.';
+      also.shapes = 'Works best on features with a clear edge, so very faint ones may be missed.';
+      break;
+    case 'form':
+      start.shapes = 'It cuts the image into whole pieces and lights up the rectangular, round, or long and thin ones.';
+      also.highlight = 'Can make an outline easier to see by eye.';
+      also.group = 'Sorts by colour alone, so it does not know one form from another.';
       break;
     case 'kinds':
       start.group = 'It sorts the whole area by itself, so you can see what is there before deciding anything.';
@@ -61,11 +69,13 @@ export function suggestMethods(goal: GoalId, scene: SceneFacts): Suggestion[] {
       start.highlight = `${bestMeasure('water', scene)?.name ?? 'A single score'} picks out water and damp ground directly.`;
       also.compare = 'Shows where water has come or gone between two dates.';
       also.group = 'Usually puts open water in a group of its own.';
+      also.shapes = 'Outlines ponds, moats and channels as whole pieces.';
       break;
     case 'ground':
       start.highlight = `${bestMeasure('ground', scene)?.name ?? 'A single score'} picks out open ground directly.`;
       start.compare = 'New digging, clearance and burning are clearest when you compare before and after.';
       also.teach = 'Useful if you can point to a few known examples.';
+      also.shapes = 'Outlines clearings and pits as whole pieces, if their edges are clear.';
       break;
     case 'unsure':
       start.group = 'It needs nothing from you and gives a quick feel for the area.';
@@ -76,7 +86,7 @@ export function suggestMethods(goal: GoalId, scene: SceneFacts): Suggestion[] {
     also.group = 'Works, though this image has few bands, so groups may be coarse.';
     also.teach = 'Works, though more bands would help it tell classes apart.';
   }
-  return (['highlight', 'group', 'teach', 'compare'] as const).map((method) => ({
+  return (['highlight', 'group', 'teach', 'compare', 'shapes'] as const).map((method) => ({
     method,
     start: method in start,
     reason: start[method] ?? also[method],
@@ -88,6 +98,7 @@ export function bestMeasure(goal: GoalId, scene: SceneFacts) {
   const order: Record<GoalId, string[]> = {
     unsure: ['ndvi', 'gli', 'rough', 'relief'],
     faint: ['ndvi', 'ndre', 'gli', 'relief', 'rvi'],
+    form: ['ndvi', 'gli', 'relief', 'rough'],
     kinds: ['ndvi', 'gli', 'rough', 'slope'],
     landcover: ['ndvi', 'gli', 'rvi', 'slope'],
     change: ['ndvi', 'gli', 'rough', 'relief'],
