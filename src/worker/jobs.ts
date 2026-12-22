@@ -47,7 +47,7 @@ export const runners: { [K in JobName]: (input: Jobs[K]['in'], report: Report) =
     const mask = validMask(bands, hide);
     const size = mask.length;
     const cores = new Cores(size * trees > WORTH_SHARING);
-    const card = cores.count > 1 ? graphicsHelper() : undefined;
+    const card = cores.shared ? graphicsHelper() : undefined;
     try {
       const lessons: { first: number; lesson: Lesson }[] = [];
       await cores.each('grow', training, piecesOf(trees, 5), (piece) => piece, (lesson, { from }) => lessons.push({ first: from, lesson }), { onProgress: (p) => report(p * 0.2, 'Learning from your examples') });

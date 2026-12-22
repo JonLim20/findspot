@@ -29,11 +29,13 @@ export type Helper = (queue: Queue) => Promise<void>;
  */
 export class Cores {
   readonly count: number;
+  /** False where everything is done here, piece by piece: for small jobs, and in browsers without workers inside workers. */
+  readonly shared: boolean;
   private readonly workers: Worker[] = [];
 
-  /** Without "many", or where the browser has no workers inside workers, everything is done here, piece by piece. */
-  constructor(many: boolean) {
-    this.count = many && typeof Worker !== 'undefined' ? Math.max(1, (navigator.hardwareConcurrency || 2) - 1) : 1;
+  constructor(worthSharing: boolean) {
+    this.shared = worthSharing && typeof Worker !== 'undefined';
+    this.count = this.shared ? Math.max(1, (navigator.hardwareConcurrency || 2) - 1) : 1;
   }
 
   /** Cuts pieces off with "cut", has them worked on, and hands each result to "keep". The order they finish in varies. */
@@ -61,9 +63,9 @@ export class Cores {
         tick();
       }
     };
-    const lanes = Math.min(this.count, pieces.length);
     const cores = async (): Promise<void> => {
-      if (lanes < 2) return lane((input) => strips[name](shared, input));
+      if (!this.shared) return lane((input) => strips[name](shared, input));
+      const lanes = Math.min(this.count, pieces.length);
       while (this.workers.length < lanes) this.workers.push(new Worker(new URL('./strip.worker.ts', import.meta.url), { type: 'module' }));
       const hired = this.workers.slice(0, lanes);
       for (const w of hired) w.postMessage({ name, shared });
