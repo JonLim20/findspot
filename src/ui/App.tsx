@@ -316,7 +316,7 @@ function ModeBanner() {
 function OutlineBanner({ note }: { note: string | null }) {
   const doing = s.outlineDoing.value;
   const active = s.outlines.value.find((o) => o.id === s.outlineActive.value);
-  const text = doing === 'reading' ? 'Reading this part of the picture' : doing === 'tracing' ? 'Tracing' : s.outlineMoving.value ? 'Drag to move the map' : active?.frame ? 'Click what it missed, or what it should leave out' : 'Drag a box around one feature';
+  const text = doing === 'reading' ? 'Reading this part of the picture' : doing === 'tracing' ? 'Tracing' : s.outlineMoving.value ? 'Drag to move the map' : active?.frame ? 'Click to add or take away' : 'Drag a box around one feature';
   return (
     <div class="banner" role="status">
       {doing && <i class="spin" />}
