@@ -47,6 +47,7 @@ export function TruthPart() {
         <Toggle id="blind" label="Hide the map’s answer meanwhile" tip="Takes the result off the map while you mark or answer, and puts it back afterwards. If you can see what the map says, you will agree with it more often than you should." on={a.blind.value} onChange={(v) => (a.blind.value = v)} />
       )}
       <Places />
+      <SaveSamples id="truth" />
       <div class="prompts">
         <Prompt id="good-truth" ask="What counts as ground truth?">
           <ul class="plain">
@@ -385,7 +386,7 @@ function ByHand({ mode }: { mode: 'known' | 'digitise' }) {
   );
 }
 
-/** What has been marked, with ways to look at it, mend it and take it away as a file. */
+/** What has been marked, with ways to look at it and mend it. */
 function Places() {
   const all = a.places.value;
   const by = new Map(a.classesNow.value.map((c) => [c.id, c]));
@@ -428,7 +429,6 @@ function Places() {
           Remove all
         </Button>
       </div>
-      <SaveSamples id="truth" />
     </More>
   );
 }
@@ -446,7 +446,7 @@ export function SaveSamples({ id }: { id: string }) {
   return (
     <div class="save-samples">
       <span class="small">
-        <strong>Save your {many(list.length, 'sample')}</strong> with their classes, and whether they train or test. Open the file here another day, or in other programs.
+        <strong>Download your {many(list.length, 'sample')}</strong> with {list.length === 1 ? 'its class' : 'their classes'}, to open here another day or in other programs.
       </span>
       <div class="row wrap">
         <Button id={`${id}-geojson`} tip={`GeoJSON, for QGIS and ArcGIS, and to open here again under “A file”.${secret}`} onClick={() => save(samplesGeoJson(list), 'geojson')}>

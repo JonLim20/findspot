@@ -171,7 +171,14 @@ async function recount(t) {
   const pixel = image.getResolution()[0];
   const utm = proj4(`+proj=utm +zone=${recipe.image.projection.slice(-2)} +datum=WGS84`);
   const counts = names.map(() => names.map(() => 0));
-  const share = names.map((n) => classes.find((c) => c.name.replace(/\?$/, '') === n).share);
+  // Ground beside the examples that taught the map is not part of the test, and so has no weight either.
+  const tested = labels.slice();
+  for (const e of recipe.examples ?? []) {
+    const [x, y] = utm.forward([e.lng, e.lat]);
+    const [col, row] = [Math.floor((x - left) / pixel), Math.floor((top - y) / pixel)];
+    for (let r = row - 2; r <= row + 2; r++) for (let c = col - 2; c <= col + 2; c++) if (r >= 0 && c >= 0 && r < image.getHeight() && c < image.getWidth()) tested[r * image.getWidth() + c] = 0;
+  }
+  const share = names.map((n) => tested.reduce((sum, v) => sum + (v === classes.find((c) => c.name.replace(/\?$/, '') === n).value ? 1 : 0), 0));
   for (const f of samples) {
     const [x, y] = utm.forward(f.geometry.coordinates);
     const label = labels[Math.floor((top - y) / pixel) * image.getWidth() + Math.floor((x - left) / pixel)];
@@ -181,8 +188,9 @@ async function recount(t) {
   assert.deepEqual(csv.slice(2, 2 + names.length).map((r) => r.slice(1, 1 + names.length).map(Number)), counts);
   const sum = (row) => row.reduce((a, b) => a + b, 0);
   const overall = counts.reduce((all, row, i) => all + (share[i] * row[i]) / sum(row), 0) / sum(share);
-  assert.ok(Math.abs(Number(csv.find((r) => r[0] === 'Overall accuracy')[1]) - overall) < 0.0002, 'each class counts by its share of the map');
-  assert.ok(Math.abs(recipe.accuracy_assessment.overall.value - overall) < 0.0002);
+  const said = Number(csv.find((r) => r[0] === 'Overall accuracy')[1]);
+  assert.ok(Math.abs(said - overall) < 0.0001, `each class counts by its share of the map: ${said} and not ${overall}`);
+  assert.ok(Math.abs(recipe.accuracy_assessment.overall.value - overall) < 0.0001);
   return samples.length;
 }
 

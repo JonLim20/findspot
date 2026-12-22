@@ -41,7 +41,7 @@ export function MatrixPart() {
       <div class="score">
         <strong id="overall">{m.sayEstimate(o.is.overall, every)}</strong>
         <span>
-          of {o.random ? 'the map' : m.sayUnits(o, m.countOf(o))} is right{o.random ? `, judged by ${m.sayUnits(o, m.countOf(o))}` : ''}{' '}
+          {o.random ? `of the map is right, judged by ${m.sayUnits(o, m.countOf(o))}` : `of ${m.sayUnits(o, m.countOf(o))} ${m.countOf(o) === 1 ? 'is' : 'are'} right`}{' '}
           <Hint
             tip={
               every
