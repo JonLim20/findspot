@@ -1,6 +1,6 @@
-import { batch } from '@preact/signals';
+import { batch, computed } from '@preact/signals';
 import { boxesOverlap, lngLatToPixel, pixelSizeM, pixelToLngLat, gridBox } from './core/geo';
-import { sayArea, sayDate, sayKm, sayShare, seasonGap, trim } from './core/describe';
+import { sayArea, sayDate, sayKm, sayShare, seasonGap, trim, sayWhen } from './core/describe';
 import { nameGroups } from './core/groups';
 import { computeMeasure, measureById, measureProblem, MEASURES } from './core/measures';
 import { PlainError } from './core/raster';
@@ -14,6 +14,7 @@ import type { TrainingSet } from './core/forest';
 import { checkLocalCloud, loadCandidate, rankCandidates, searchImages, sensorById, type Candidate } from './sources/catalogue';
 import { LAYOUTS, type BandLayout } from './sources/bandNames';
 import { loadLocal, openLocal, type LocalImage } from './sources/local';
+import { choosePictures, expectLooks, glanceAt, judge, loadMosaic, megabytes, passOf, usualBlend, type Choosing, type Glance, type MosaicSettings } from './sources/mosaic';
 import * as s from './state';
 import { runJob } from './worker/client';
 
@@ -50,6 +51,7 @@ export function setArea(box: LngLatBox, name = ''): void {
     s.mapMode.value = 'none';
     if (changed) {
       s.candidates.value = null;
+      s.mosaicByHand.value = new Map();
       s.searchState.value = { state: 'idle' };
     }
   });
@@ -227,7 +229,10 @@ export function focusOn(box: LngLatBox): Promise<void> {
         await showLocal(src.image, src.layout, box, { signal, onProgress: (share) => report(share, 'Reading the bands') });
         s.placeName.value = name;
       } else {
-        const scene = await loadCandidate(src.candidate, box, { signal, onProgress: (d, t, what) => report(d / t, what) });
+        const scene =
+          src.type === 'mosaic'
+            ? await blend(src.chosen, box, { ...src.settings, coarser: 1 }, signal, report)
+            : await loadCandidate(src.candidate, box, { signal, onProgress: (d, t, what) => report(d / t, what) });
         batch(() => {
           s.area.value = box;
           s.candidates.value = null;
@@ -249,7 +254,7 @@ export function readSpot(at: LngLat): void {
   }
   const i = p.row * scene.grid.width + p.col;
   const values = scene.bands.filter((b) => b.key !== 'shade').map((b) => ({ label: b.label, value: b.data[i] }));
-  s.spotReading.value = values.every((v) => Number.isFinite(v.value)) ? { at, values } : null;
+  s.spotReading.value = values.every((v) => Number.isFinite(v.value)) ? { at, values, looks: scene.mosaic?.looks[i] } : null;
 }
 
 // ---------- Analyse ----------
@@ -577,7 +582,7 @@ export function runCompare(): Promise<void> {
     ]);
     const changed = 1 - classes[2].share;
     const meaning = [
-      `Shows where “${word}” (${m.technical}) went down or up from ${sayDate(early.date)} to ${sayDate(late.date)}.`,
+      `Shows where “${word}” (${m.technical}) went down or up ${early.mosaic || late.mosaic ? `between ${sayWhen(early)} and ${sayWhen(late)}` : `from ${sayDate(early.date)} to ${sayDate(late.date)}`}.`,
       `${sayShare(changed)} of the area changed clearly.`,
     ];
     if (s.compareRemoveShift.value && Math.abs(r.shift) > m.floor / 2) {
@@ -596,7 +601,7 @@ export function runCompare(): Promise<void> {
       values: r.difference,
       meaning,
       checks,
-      settings: { score: id, strictness: s.compareStrict.value, removeSharedShift: s.compareRemoveShift.value, from: early.date ?? '', to: late.date ?? '' },
+      settings: { score: id, strictness: s.compareStrict.value, removeSharedShift: s.compareRemoveShift.value, from: early.mosaic ? sayWhen(early) : (early.date ?? ''), to: late.mosaic ? sayWhen(late) : (late.date ?? '') },
       figures: { threshold: r.threshold, sharedShift: r.shift, earlier: early.sources, later: late.sources },
     });
   });
@@ -727,3 +732,130 @@ export function addClass(name = ''): void {
 }
 
 export const layoutChoices = LAYOUTS;
+
+// ---------- Mosaic ----------
+
+let glanceControl: AbortController | null = null;
+
+/** Reads the cloud maps of the pictures that were found, so that dates can be chosen before anything large is read. */
+export async function readGlances(): Promise<void> {
+  const of = s.candidates.value;
+  const area = s.area.value;
+  if (!of || !area || s.mosaicGlances.value?.of === of) return;
+  glanceControl?.abort();
+  const { signal } = (glanceControl = new AbortController());
+  s.mosaicGlances.value = { of, got: [] };
+  let waiting: Glance[] = [];
+  const flush = (): void => {
+    const now = s.mosaicGlances.value;
+    if (!waiting.length || signal.aborted || now?.of !== of) return;
+    s.mosaicGlances.value = { of, got: [...now.got, ...waiting] };
+    waiting = [];
+  };
+  // Drawing every arrival on its own would keep the page busy.
+  const timer = window.setInterval(flush, 250);
+  try {
+    await glanceAt(of, area, (g) => waiting.push(g), signal);
+    flush();
+  } catch (e) {
+    if (!signal.aborted) console.warn('Cloud maps', e);
+  } finally {
+    window.clearInterval(timer);
+  }
+}
+
+/** Stops the reading, and forgets it so that it starts afresh next time. */
+export function stopGlances(): void {
+  glanceControl?.abort();
+  const now = s.mosaicGlances.value;
+  if (now && now.got.length < now.of.length) s.mosaicGlances.value = null;
+}
+
+/** What the present settings would combine. */
+export const mosaicPlan = computed(() => {
+  const now = s.mosaicGlances.value;
+  const area = s.area.value;
+  if (!now || !area || now.of !== s.candidates.value) return null;
+  const sensor = sensorById(s.sensorId.value);
+  const settings: MosaicSettings = { ...s.mosaicSettings.value, blend: s.mosaicSettings.value.blend ?? usualBlend(sensor) };
+  const judged = now.got.map((g) => judge(g, settings.remove));
+  const passes = new Map<string, number>();
+  for (const c of now.of) if (passOf(c)) passes.set(passOf(c)!, (passes.get(passOf(c)!) ?? 0) + 1);
+  const busiest = [...passes].sort((a, b) => b[1] - a[1])[0]?.[0] ?? null;
+  const wanted = s.mosaicPass.value;
+  const pass = wanted === 'both' ? null : wanted && passes.has(wanted) ? wanted : busiest;
+  const choosing: Choosing = { ...s.mosaicChoosing.value, pass, byHand: s.mosaicByHand.value };
+  const { chosen, passed } = choosePictures(judged, choosing);
+  return {
+    sensor,
+    settings,
+    choosing,
+    passes,
+    judged,
+    chosen,
+    passed,
+    waiting: now.of.length - now.got.length,
+    looks: expectLooks(chosen, settings.remove),
+    megabytes: chosen.length ? megabytes(chosen.map((g) => g.candidate), area, settings.coarser) : 0,
+  };
+});
+
+/** Reads and combines, with the worker doing the sums and a guess at the time left. */
+function blend(chosen: Candidate[], area: LngLatBox, settings: MosaicSettings, signal: AbortSignal, report: (p: number, label: string) => void, onto?: Grid): Promise<Scene> {
+  const began = performance.now();
+  return loadMosaic(chosen, area, settings, {
+    onto,
+    signal,
+    onProgress: (p, what) => {
+      const left = p > 0.08 ? ((performance.now() - began) / p) * (1 - p) : 0;
+      report(p, left > 8000 ? `${what}, about ${left > 90_000 ? `${Math.round(left / 60_000)} minutes` : `${Math.ceil(left / 10_000) * 10} seconds`} left` : what);
+    },
+    run: (input, onProgress) => runJob('mosaic', input, onProgress, signal, [...input.bands.flat(), ...(input.cover ?? [])].map((a) => a.buffer as ArrayBuffer)),
+  });
+}
+
+export function openMosaic(): Promise<void> {
+  const plan = mosaicPlan.value;
+  const area = s.area.value;
+  if (!plan || !area || !plan.chosen.length) return Promise.resolve();
+  const { settings, choosing } = plan;
+  const chosen = plan.chosen.map((g) => g.candidate);
+  const { from, to } = currentRange();
+  return whileBusy(
+    `Combining ${chosen.length} pictures`,
+    async (signal, report) => {
+      const scene = await blend(chosen, area, settings, signal, report);
+      batch(() => {
+        s.isPractice.value = false;
+        s.wholeBox.value = area;
+        s.showScene(scene, { type: 'mosaic', chosen, settings, choosing, from, to });
+        s.step.value = 'look';
+      });
+    },
+    () => void openMosaic(),
+  );
+}
+
+/** Makes the same mosaic for a period that began in another year, to compare with the open one. */
+export function openSecondMosaic(year: number): Promise<void> {
+  const src = s.source.value;
+  const main = s.scene.value;
+  if (src?.type !== 'mosaic' || !main) return Promise.resolve();
+  const shift = year - Number(src.from.slice(0, 4));
+  const move = (day: string): string => `${Number(day.slice(0, 4)) + shift}${day.slice(4)}`.replace(/-02-29$/, '-02-28');
+  return whileBusy(
+    `Making the same mosaic for ${year}`,
+    async (signal, report) => {
+      report(null, 'Looking for pictures');
+      const box = gridBox(main.grid);
+      const { found } = await searchImages(src.chosen[0].sensor, box, move(src.from), move(src.to), signal);
+      const got: Glance[] = [];
+      await glanceAt(found, box, (g) => got.push(g) && report(null, `Checking cloud, ${got.length} of ${found.length}`), signal);
+      const { chosen } = choosePictures(got.map((g) => judge(g, src.settings.remove)), { ...src.choosing, byHand: new Map() });
+      if (!chosen.length) throw new PlainError('No pictures from that period are clear enough. Try another year, or make the first mosaic again with more cloud allowed.');
+      const scene = await blend(chosen.map((g) => g.candidate), box, src.settings, signal, report, main.grid);
+      s.second.value = { scene, source: { ...src, chosen: chosen.map((g) => g.candidate), from: move(src.from), to: move(src.to) } };
+    },
+    () => void openSecondMosaic(year),
+  );
+}

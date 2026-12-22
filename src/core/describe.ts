@@ -1,9 +1,19 @@
+import type { Scene } from './types';
+
 /** Turns numbers into words a newcomer can use. */
 
 export function sayDate(iso: string | null): string {
   if (!iso) return 'Date unknown';
   const [y, m, d] = iso.split('-').map(Number);
   return new Date(Date.UTC(y, m - 1, d)).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' });
+}
+
+/** The date of a picture, or the period and number of dates behind a mosaic. */
+export function sayWhen(scene: Pick<Scene, 'date' | 'mosaic'>): string {
+  const m = scene.mosaic;
+  if (!m) return sayDate(scene.date);
+  if (m.dates.length === 1) return sayDate(m.from);
+  return `${sayDate(m.from)} to ${sayDate(m.to)} (${m.dates.length} dates)`;
 }
 
 export function sayCloud(percent: number | null): string {

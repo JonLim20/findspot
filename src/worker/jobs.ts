@@ -5,6 +5,7 @@ import { pca } from '../core/pca';
 import { buildShapes, type ShapeTree } from '../core/shapes';
 import { tidyLabels, validMask } from '../core/stats';
 import { texture } from '../core/texture';
+import { blendDates, type BlendInput, type BlendOutput } from './blend';
 
 /** Work that runs away from the page so that it never freezes. */
 export interface Jobs {
@@ -20,6 +21,7 @@ export interface Jobs {
     in: { before: Float32Array; after: Float32Array; hide: Uint8Array | null; strict: number; floor: number; removeShift: boolean; tidy: number; width: number; height: number };
     out: { difference: Float32Array; labels: Uint8Array; shift: number; threshold: number };
   };
+  mosaic: { in: BlendInput; out: BlendOutput };
 }
 
 export type JobName = keyof Jobs;
@@ -55,4 +57,5 @@ export const runners: { [K in JobName]: (input: Jobs[K]['in'], report: Report) =
     const r = findChange(before, after, validMask([before, after], hide), { strict, floor, removeShift });
     return { ...r, labels: tidyLabels(r.labels, width, height, tidy) };
   },
+  mosaic: (input, report) => blendDates(input, report),
 };

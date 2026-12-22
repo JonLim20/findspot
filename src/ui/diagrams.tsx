@@ -165,6 +165,28 @@ function ShapesPicture() {
   );
 }
 
+/** Three cloudy dates, the same with the cloud cut out, and the clear picture they make together. */
+export function MosaicPicture() {
+  const clouds = [[[0, 1], [1, 0], [1, 1], [2, 1], [1, 2]], [[4, 3], [5, 3], [5, 4], [6, 4], [4, 4]], [[2, 5], [3, 5], [3, 6], [4, 6], [2, 6]]];
+  const hidden = (k: number, c: number, r: number): boolean => clouds[k].some(([a, b]) => a === c && b === r);
+  const ground = (c: number, r: number, light: number): string => (wall(c, r) ? `hsl(34 38% ${57 + light}%)` : `hsl(${108 - wobble(c, r) * 14} 26% ${42 + light + wobble(c, r) * 5}%)`);
+  const small = (x: number, y: number, k: number, gap?: string) => (
+    <g transform={`translate(${x} ${y}) scale(0.62)`} key={k}>
+      <rect x="-3" y="-3" width="97" height="97" rx="6" fill="#fff" />
+      <Pixels x={0} y={0} fill={(c, r) => (hidden(k, c, r) ? (gap ?? ['#c9d5da', '#dbe4e7', '#bccbd1'][(c + r) % 3]) : ground(c, r, (k - 1) * 6))} />
+    </g>
+  );
+  return (
+    <Frame label="Several dates each have cloud in a different place. The cloud is cut out of each, and the clear pixels are combined into one picture without cloud.">
+      {[0, 1, 2].map((k) => small(4 + k * 18, 4 + k * 22, k))}
+      <Arrow x={110} />
+      {[0, 1, 2].map((k) => small(134 + k * 18, 4 + k * 22, k, '#ffffff'))}
+      <Arrow x={238} />
+      <Pixels x={260} y={10} fill={(c, r) => ground(c, r, 0)} />
+    </Frame>
+  );
+}
+
 export function MethodPicture({ id }: { id: MethodId }) {
   switch (id) {
     case 'highlight':

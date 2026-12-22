@@ -1,5 +1,5 @@
 import { converter, gridBox, pixelSizeM } from '../core/geo';
-import { sayArea, sayDate, sayKm, sayShare } from '../core/describe';
+import { sayArea, sayKm, sayShare, sayWhen } from '../core/describe';
 import { writeGeoTiff } from '../core/geotiffWrite';
 import { renderResult, renderView, SPOTLIGHT } from '../core/render';
 import { outlines } from '../core/shapes';
@@ -16,10 +16,15 @@ export function saveFile(name: string, data: Blob): void {
   window.setTimeout(() => URL.revokeObjectURL(a.href), 30_000);
 }
 
+/** The date, or the first and last dates of a mosaic. */
+function period(scene: Scene | null): string {
+  return scene?.mosaic ? `${scene.mosaic.from} to ${scene.mosaic.to}` : (scene?.date ?? '');
+}
+
 export function fileStem(): string {
   const r = s.result.value;
   const place = s.hideLocation.value ? '' : s.placeName.value.split(',')[0];
-  return ['findspot', place, r?.title ?? s.view.value?.name ?? 'image', s.scene.value?.date ?? '']
+  return ['findspot', place, r?.title ?? s.view.value?.name ?? 'image', period(s.scene.value)]
     .join('-')
     .toLowerCase()
     .replace(/\.tiff?\b/g, '')
@@ -62,7 +67,8 @@ export async function makePicture(): Promise<Blob> {
   c.fillText(fit(c, place ? `${title}, ${place}` : title, canvas.width - pad * 2), pad, pad + u * 1.6);
   c.fillStyle = '#55686d';
   font(u * 1.05);
-  const dates = r?.method === 'compare' && s.second.value ? [s.second.value.scene.date, scene.date].sort().map(sayDate).join(' to ') : sayDate(scene.date);
+  const pair = r?.method === 'compare' && s.second.value ? [s.second.value.scene, scene].sort((a, b) => (a.date ?? '').localeCompare(b.date ?? '')) : [scene];
+  const dates = pair.map(sayWhen).join(pair.some((x) => x.mosaic) ? ' and ' : ' to ');
   c.fillText([dates, scene.sensorName, r?.technical].filter(Boolean).join('  ·  '), pad, pad + u * 3.4);
 
   const top = pad + u * 4.6;
@@ -182,7 +188,23 @@ export async function makeGeoTiff(): Promise<Blob> {
     grid: r.grid,
     data,
     colours: r.kind === 'classes' ? new Map(r.classes!.map((c) => [c.value, c.color])) : undefined,
-    description: `${r.title} (${r.technical}). ${key ?? ''} Image: ${s.scene.value!.sensorName} ${s.scene.value!.date ?? ''}. Made with Jtec Findspot ${VERSION}.`,
+    description: `${r.title} (${r.technical}). ${key ?? ''} Image: ${s.scene.value!.sensorName} ${period(s.scene.value)}. Made with Jtec Findspot ${VERSION}.`,
+  });
+  return new Blob([bytes], { type: 'image/tiff' });
+}
+
+/** Every band of the open picture, for work in other programs. The names let Findspot recognise the bands if it is opened again. */
+export async function makeBandsFile(): Promise<Blob> {
+  const scene = s.scene.value!;
+  const bands = scene.bands.filter((b) => b.key !== 'shade');
+  const short: Partial<Record<string, string>> = { swir1: ' (SWIR 1)', swir2: ' (SWIR 2)' };
+  const units = { reflectance: 'Surface reflectance, 0 to 1', raw: 'Raw brightness', decibels: 'Decibels', metres: 'Metres' }[scene.units];
+  const hide = s.hideCloud.value ? scene.cloud : null;
+  const bytes = await writeGeoTiff({
+    grid: scene.grid,
+    data: bands.map((b) => (hide ? b.data.map((v, i) => (hide[i] ? NaN : v)) : b.data)),
+    names: bands.map((b) => b.label + (short[b.key] ?? '')),
+    description: `${scene.title}, ${sayWhen(scene)}. ${units}. ${scene.credit}. Made with Jtec Findspot ${VERSION}.`,
   });
   return new Blob([bytes], { type: 'image/tiff' });
 }
@@ -235,7 +257,7 @@ export function recipe(): Blob {
   const r = s.result.value;
   const hide = s.hideLocation.value;
   const box = gridBox(scene.grid).map((v) => (hide ? blur(v) : Number(v.toFixed(6))));
-  const facts = (x: Scene) => ({ date: x.date, sensor: x.sensorName, sources: hide ? ['hidden to protect the location'] : x.sources, credit: x.credit });
+  const facts = (x: Scene) => ({ date: x.date, sensor: x.sensorName, sources: hide ? ['hidden to protect the location'] : x.sources, credit: x.credit, mosaic: x.mosaic && { from: x.mosaic.from, to: x.mosaic.to, dates: x.mosaic.dates, combined_by: x.mosaic.blend, settings: x.mosaic.settings, share_dropped_as_missed_cloud: Number(x.mosaic.missed.toFixed(4)) } });
   const classes = s.teachClasses.value;
   const text = {
     made_with: `Jtec Findspot ${VERSION}`,

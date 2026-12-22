@@ -1,6 +1,6 @@
 import { useState } from 'preact/hooks';
 import * as s from '../../state';
-import { fileStem, makeGeoTiff, makePicture, placesFile, recipe, saveFile, shapesFile } from '../export';
+import { fileStem, makeBandsFile, makeGeoTiff, makePicture, placesFile, recipe, saveFile, shapesFile } from '../export';
 import { flyToPoint } from '../MapView';
 import { Button, Hint, Icon, Toggle } from '../parts';
 import { Legend } from './Analyse';
@@ -59,6 +59,12 @@ export function SaveStep() {
               <span class="small muted">For QGIS and ArcGIS (GeoJSON)</span>
             </li>
           )}
+          <li>
+            <Button id="save-bands" disabled={hide} tip={hide ? 'Switched off while the exact location is hidden.' : 'Every band of the open image or mosaic as a GeoTIFF, for your own work in QGIS or ArcGIS. You can also open it here again.'} onClick={() => void save('-bands.tif', 'The image file', makeBandsFile)}>
+              <Icon name="download" /> Image bands
+            </Button>
+            <span class="small muted">The image itself (GeoTIFF)</span>
+          </li>
           <li>
             <Button id="save-places" disabled={places === 0} tip={places ? 'Your pins and any suggested places, as GeoJSON.' : 'Drop a pin first, or ask “Where should I look first?” on a result.'} onClick={() => void save('-places.geojson', 'The places', placesFile)}>
               <Icon name="download" /> Places to check

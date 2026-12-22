@@ -5,6 +5,7 @@ import { sayCloud, sayDate, sayDetail, sayShare } from '../../core/describe';
 import type { LngLatBox } from '../../core/types';
 import * as s from '../../state';
 import { Button, Choice, Hint } from '../parts';
+import { MosaicPanel } from './Mosaic';
 
 const RANGES = [
   { id: 'recent', name: 'Past 3 months', tip: 'The newest pictures only.' },
@@ -88,7 +89,16 @@ export function ImageStep() {
           )}
         </div>
       )}
-      <Results />
+      <Choice
+        label="One date or many"
+        value={s.imageMode.value}
+        options={[
+          { id: 'single', name: 'One date', tip: 'Choose a single picture from the list.' },
+          { id: 'mosaic', name: 'Mosaic of a period', tip: 'Combine many dates into one picture, with cloud taken out.' },
+        ]}
+        onChange={(id) => (s.imageMode.value = id)}
+      />
+      {s.imageMode.value === 'mosaic' && s.candidates.value ? <MosaicPanel /> : <Results />}
     </>
   );
 }

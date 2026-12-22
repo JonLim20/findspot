@@ -10,6 +10,8 @@ export interface View {
   bands: BandKey[];
   /** Set when the view shows a measure instead of bands. */
   measure?: string;
+  /** Set when the view shows how many clear dates a mosaic had at each pixel. */
+  looks?: boolean;
 }
 
 const COLOUR_VIEWS: (View & { kinds: Scene['kind'][] })[] = [
@@ -32,6 +34,9 @@ export function viewsFor(scene: Scene): View[] {
     if (m.kinds.includes(scene.kind) && !measureProblem(m, scene)) {
       views.push({ id, name: m.name, technical: m.technical, tip: m.what, bands: [], measure: id });
     }
+  }
+  if (scene.mosaic) {
+    views.push({ id: 'looks', name: 'Clear dates', technical: `0 to ${scene.mosaic.dates.length} per pixel`, tip: 'Shows how many clear dates stand behind each pixel. Pale places rest on few dates, so cloud or haze may remain there. Click the picture to read the number.', bands: [], looks: true });
   }
   if (views.length === 0) {
     const keys = scene.bands.map((b) => b.key);
