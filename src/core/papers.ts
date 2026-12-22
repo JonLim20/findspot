@@ -87,6 +87,16 @@ export const PAPERS = {
   rosin: { authors: 'Rosin, P. L.', year: 1999, title: 'Measuring rectangularity', where: 'Machine Vision and Applications 11(4), 191–196', url: doi('10.1007/s001380050101') },
   trier: { authors: 'Trier, Ø. D., Larsen, S. Ø. and Solberg, R.', year: 2009, title: 'Automatic detection of circular structures in high-resolution satellite images of agricultural land', where: 'Archaeological Prospection 16(1), 1–15', url: doi('10.1002/arp.339') },
 
+  // Outline
+  kirillov: { authors: 'Kirillov, A. and others', year: 2023, title: 'Segment Anything', where: 'IEEE/CVF International Conference on Computer Vision, 4015–4026', url: 'https://openaccess.thecvf.com/content/ICCV2023/html/Kirillov_Segment_Anything_ICCV_2023_paper.html', free: true },
+  mobileSam: { authors: 'Zhang, C., Han, D., Qiao, Y., Kim, J. U., Bae, S.-H., Lee, S. and Hong, C. S.', year: 2023, title: 'Faster Segment Anything: Towards lightweight SAM for mobile applications', where: 'arXiv 2306.14289', url: 'https://arxiv.org/abs/2306.14289', free: true },
+  osco: { authors: 'Osco, L. P., Wu, Q., de Lemos, E. L., Gonçalves, W. N., Ramos, A. P. M., Li, J. and Marcato Junior, J.', year: 2023, title: 'The Segment Anything Model (SAM) for remote sensing applications: From zero to one shot', where: 'International Journal of Applied Earth Observation and Geoinformation 124, 103540', url: doi('10.1016/j.jag.2023.103540'), free: true },
+
+  // Find alike
+  maninis: { authors: 'Maninis, K.-K. and others', year: 2025, title: 'TIPS: Text-Image Pretraining with Spatial awareness', where: 'International Conference on Learning Representations', url: 'https://arxiv.org/abs/2410.16512', free: true },
+  guo: { authors: 'Guo, J. and others', year: 2025, title: 'DeepAndes: A self-supervised vision foundation model for multispectral remote sensing imagery of the Andes', where: 'IEEE Journal of Selected Topics in Applied Earth Observations and Remote Sensing 18, 26983–26999', url: doi('10.1109/JSTARS.2025.3619423'), free: true },
+  manning: { authors: 'Manning, C. D., Raghavan, P. and Schütze, H.', year: 2008, title: 'Introduction to Information Retrieval', where: 'Cambridge University Press, chapter 9', url: 'https://nlp.stanford.edu/IR-book/html/htmledition/the-rocchio71-algorithm-1.html', free: true },
+
   // Mosaics
   qiu: { authors: 'Qiu, S., Zhu, Z., Olofsson, P., Woodcock, C. E. and Jin, S.', year: 2023, title: 'Evaluation of Landsat image compositing algorithms', where: 'Remote Sensing of Environment 285, 113375', url: doi('10.1016/j.rse.2022.113375') },
   white: { authors: 'White, J. C., Wulder, M. A., Hobart, G. W., Luther, J. E., Hermosilla, T., Griffiths, P., Coops, N. C., Hall, R. J., Hostert, P., Dyk, A. and Guindon, L.', year: 2014, title: 'Pixel-based image compositing for large-area dense time series applications and science', where: 'Canadian Journal of Remote Sensing 40(3), 192–212', url: doi('10.1080/07038992.2014.945827') },

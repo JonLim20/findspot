@@ -1,12 +1,14 @@
-import { converter, gridBox, pixelSizeM } from '../core/geo';
+import { wantedInside } from '../alike';
+import { converter, gridBox, lngLatToPixel, pixelSizeM } from '../core/geo';
 import { sayArea, sayKm, sayShare, sayWhen } from '../core/describe';
 import { writeGeoTiff } from '../core/geotiffWrite';
 import { formulaOf } from '../core/indices';
 import { measureById } from '../core/measures';
 import { stopsFor } from '../core/ramps';
 import { layerRange, layerStops, limits, renderResult, renderView, SPOTLIGHT, USUAL_CUT } from '../core/render';
+import { toPolygons } from '../core/outline';
 import { outlines } from '../core/shapes';
-import type { LngLat, Scene } from '../core/types';
+import type { AnalysisResult, LngLat, Scene } from '../core/types';
 import { isLayer, layerKey, PAIRS, type View } from '../core/views';
 import * as s from '../state';
 import { sayValue, unitOf } from './LayerControls';
@@ -102,10 +104,25 @@ export async function makePicture(): Promise<Blob> {
   c.fillStyle = '#eef2f1';
   c.fillRect(pad, top, W, H);
   c.drawImage(layer(g.width, g.height, renderView(scene, view, s.brightness.value, s.hideCloud.value, s.clip.value)), pad, top, W, H);
-  if (r) {
+  const alike = r?.method === 'alike';
+  // Its places are the result, and the layer of scores would hide them.
+  const layered = r && (!alike || s.over.value === 'result');
+  if (layered) {
     c.globalAlpha = s.resultOpacity.value;
-    c.drawImage(layer(g.width, g.height, renderResult(r, { only: s.onlyClass.value, topShare: s.topShare.value, showUnreliable: s.showUnreliable.value, layer: s.styleOf(String(r.settings.score)) })), pad, top, W, H);
+    c.drawImage(layer(g.width, g.height, renderResult(r, { only: s.onlyClass.value, topShare: s.topShare.value, showUnreliable: s.showUnreliable.value, layer: s.styleOf(s.scoreOf(r)) })), pad, top, W, H);
     c.globalAlpha = 1;
+    r.outlines?.list.forEach((o, i) => numbered(c, i + 1, pad + (o.piece.left + o.piece.width / 2) * zoom, Math.max(top + u, top + o.piece.top * zoom - u * 1.1), u));
+  }
+  // What the user called wrong stays out of the picture. The file of places still has it.
+  const finds = alike ? s.spots.value.filter((p) => p.verdict !== 'wrong') : [];
+  if (alike) {
+    c.lineWidth = u * 0.22;
+    c.strokeStyle = SPOTLIGHT;
+    for (const e of wantedInside(scene)) c.strokeRect(pad + e.left * zoom, top + e.top * zoom, e.width * zoom, e.height * zoom);
+    for (const p of finds) {
+      const at = lngLatToPixel(g, p.lngLat);
+      if (at) numbered(c, p.id, pad + (at.col + 0.5) * zoom, top + (at.row + 0.5) * zoom, u);
+    }
   }
 
   const x = pad + W + u * 1.6;
@@ -177,8 +194,39 @@ export async function makePicture(): Promise<Blob> {
       c.fillStyle = '#12282d';
       font(u * 1.05, 550);
       wrap(c, r.highLabel!, x, y + u * 1.8, room, u * 1.35);
+    } else if (r.outlines) {
+      const { list } = r.outlines;
+      const most = Math.floor((H - u * 2) / (u * 2.7));
+      for (const [i, o] of list.slice(0, most).entries()) {
+        numbered(c, i + 1, x + u * 0.8, y - u * 0.25, u);
+        c.fillStyle = '#12282d';
+        font(u * 1.05, 550);
+        c.fillText(fit(c, o.name, room - u * 2.2), x + u * 2.2, y);
+        c.fillStyle = '#55686d';
+        font(u * 0.9);
+        c.fillText(fit(c, `${sayArea(o.size.areaM2)}, ${sayKm(o.size.length / 1000)} by ${sayKm(o.size.width / 1000)}`, room - u * 2.2), x + u * 2.2, y + u * 1.2);
+        y += u * 2.7;
+      }
+      if (list.length > most) c.fillText(`and ${list.length - most} more`, x + u * 2.2, y);
+    } else if (alike && !layered) {
+      c.lineWidth = u * 0.22;
+      c.strokeStyle = SPOTLIGHT;
+      c.strokeRect(x + u * 0.1, y - u * 0.95, u * 1.4, u * 1.4);
+      c.fillStyle = '#12282d';
+      font(u * 1.05, 550);
+      c.fillText('Example', x + u * 2.2, y);
+      y += u * 2.4;
+      const most = Math.floor((H - u * 5) / (u * 2.1));
+      for (const p of finds.slice(0, most)) {
+        numbered(c, p.id, x + u * 0.8, y - u * 0.25, u);
+        c.fillStyle = p.verdict ? '#12282d' : '#55686d';
+        font(u * 1.05, p.verdict ? 550 : 400);
+        c.fillText(p.verdict ? 'Looks right' : 'Not checked yet', x + u * 2.2, y);
+        y += u * 2.1;
+      }
+      if (finds.length > most) c.fillText(`and ${finds.length - most} more`, x + u * 2.2, y);
     } else {
-      const score = String(r.settings.score);
+      const score = s.scoreOf(r);
       if (s.topShare.value < 1) {
         c.fillStyle = SPOTLIGHT;
         c.fillRect(x, y - u, u * 1.3, u * 1.2);
@@ -210,6 +258,22 @@ export async function makePicture(): Promise<Blob> {
   return new Promise((done, fail) => canvas.toBlob((b) => (b ? done(b) : fail(new Error('The picture could not be made.'))), 'image/png'));
 }
 
+/** A number in a dark circle, as on the map. */
+function numbered(c: CanvasRenderingContext2D, n: number, x: number, y: number, u: number): void {
+  c.beginPath();
+  c.arc(x, y, u * 0.8, 0, Math.PI * 2);
+  c.fillStyle = '#12282d';
+  c.fill();
+  c.lineWidth = u * 0.12;
+  c.strokeStyle = '#fff';
+  c.stroke();
+  c.fillStyle = '#fff';
+  c.font = `700 ${u * 0.85}px "Figtree Variable", system-ui, sans-serif`;
+  c.textAlign = 'center';
+  c.fillText(String(n), x, y + u * 0.3);
+  c.textAlign = 'left';
+}
+
 function fit(c: CanvasRenderingContext2D, text: string, room: number): string {
   if (c.measureText(text).width <= room) return text;
   let t = text;
@@ -233,9 +297,9 @@ function wrap(c: CanvasRenderingContext2D, text: string, x: number, y: number, r
 
 export async function makeGeoTiff(): Promise<Blob> {
   const r = s.result.value!;
-  // Shapes are saved as their numbers, which match the numbers in the outlines file.
-  const data = r.shapes ? Float32Array.from(r.shapes.ids, (l) => (r.shapes!.match[l] > 0 || (r.shapes!.form === 'any' && l > 0) ? l : NaN)) : r.kind === 'classes' ? r.labels! : r.kind === 'score' ? r.values! : r.rgb![0];
-  const key = r.classes?.map((c) => `${c.value} = ${c.name}`).join('; ');
+  // Shapes and outlines are saved as their numbers, which match the numbers in the outlines file.
+  const data = r.outlines ? numbersOf(r) : r.shapes ? Float32Array.from(r.shapes.ids, (l) => (r.shapes!.match[l] > 0 || (r.shapes!.form === 'any' && l > 0) ? l : NaN)) : r.kind === 'classes' ? r.labels! : r.kind === 'score' ? r.values! : r.rgb![0];
+  const key = r.classes?.map((c) => `${c.value} = ${c.name}`).join('; ') ?? r.outlines?.list.map((o, i) => `${i + 1} = ${o.name}`).join('; ');
   const bytes = await writeGeoTiff({
     grid: r.grid,
     data,
@@ -243,6 +307,46 @@ export async function makeGeoTiff(): Promise<Blob> {
     description: `${r.title} (${r.technical}). ${key ?? ''} Image: ${s.scene.value!.sensorName} ${period(s.scene.value)}. Made with Jtec Findspot ${VERSION}.`,
   });
   return new Blob([bytes], { type: 'image/tiff' });
+}
+
+/** The number of the feature at each pixel. Small ones are written last, because they may lie inside large ones. */
+function numbersOf(r: AnalysisResult): Float32Array {
+  const { width, height } = r.grid;
+  const out = new Float32Array(width * height).fill(NaN);
+  const order = r.outlines!.list.map((o, i) => ({ o, n: i + 1 })).sort((a, b) => b.o.size.areaM2 - a.o.size.areaM2);
+  for (const { o, n } of order) {
+    const p = o.piece;
+    for (let i = 0; i < p.mask.length; i++) if (p.mask[i]) out[(p.top + Math.floor(i / p.width)) * width + p.left + (i % p.width)] = n;
+  }
+  return out;
+}
+
+/** The traced features with their names and measurements. */
+export function featuresFile(): Blob {
+  const metres = (v: number): number => Math.round(v * 10) / 10;
+  // An outline that is laid over another image is saved as it was traced.
+  const features = [...s.outlines.value, ...s.outlinesAway.value].map((shown, i) => {
+    const o = shown.home ? { ...shown.home, name: shown.name } : shown;
+    const polygons = toPolygons(o.piece, o.grid).map((rings) => rings.map((ring) => ring.map(([x, y]) => [Number(x.toFixed(7)), Number(y.toFixed(7))])));
+    return {
+      type: 'Feature',
+      properties: {
+        number: i + 1,
+        name: o.name,
+        area_m2: metres(o.size.areaM2),
+        area_with_holes_m2: metres(o.size.enclosedM2),
+        length_m: metres(o.size.length),
+        width_m: metres(o.size.width),
+        runs_off_image: o.cut,
+        clicks: o.clicks.length,
+        traced_on: o.view,
+        image: o.image,
+        method: 'Segment Anything (MobileSAM) in Jtec Findspot',
+      },
+      geometry: polygons.length === 1 ? { type: 'Polygon', coordinates: polygons[0] } : { type: 'MultiPolygon', coordinates: polygons },
+    };
+  });
+  return new Blob([JSON.stringify({ type: 'FeatureCollection', features })], { type: 'application/geo+json' });
 }
 
 /** Every band of the open picture, for work in other programs. The names let Findspot recognise the bands if it is opened again. */
@@ -270,7 +374,12 @@ export function placesFile(): Blob {
   const features = [
     ...s.spots.value.map((p) => ({
       type: 'Feature',
-      properties: { name: `Place ${p.id}`, kind: 'suggested by Findspot', area_m2: Math.round(p.areaM2), score: Number(p.score.toFixed(4)) },
+      properties: {
+        name: `Place ${p.id}`,
+        kind: 'suggested by Findspot',
+        // Find alike only says that a place looks like the example, and measures nothing.
+        ...(p.verdict === undefined ? { area_m2: Math.round(p.areaM2), score: Number(p.score.toFixed(4)) } : { likeness: Number(p.score.toFixed(4)), your_answer: p.verdict ?? 'not checked' }),
+      },
       geometry: { type: 'Point', coordinates: at(p.lngLat) },
     })),
     ...s.pins.value.map((p, i) => ({
@@ -303,6 +412,17 @@ export function shapesFile(): Blob {
   return new Blob([JSON.stringify({ type: 'FeatureCollection', features })], { type: 'application/geo+json' });
 }
 
+/** The examples, and how the user judged what was found. Without the last, no one could tell how good the search was. */
+function alikeFigures(hide: boolean): Record<string, unknown> {
+  const round = (v: number): number => Number(v.toFixed(6));
+  const count = (verdict: 'right' | 'wrong' | null): number => s.spots.value.filter((p) => p.verdict === verdict).length;
+  return {
+    examples_west_south_east_north: hide ? undefined : s.wanted.value.map((w) => w.box.map(round)),
+    rounds: s.alikeRounds.value.map((r) => ({ checked: r.judged, right: r.right })),
+    places: { right: count('right'), wrong: count('wrong'), not_checked: count(null) },
+  };
+}
+
 /** Everything needed to repeat the work or cite it. */
 export function recipe(): Blob {
   const scene = s.scene.value!;
@@ -326,10 +446,10 @@ export function recipe(): Blob {
           technical_name: r.technical,
           settings: r.settings,
           formula: r.settings.score && r.settings.score !== 'pca' ? measureById(String(r.settings.score)).formula : undefined,
-          colours: r.kind === 'score' ? layerFacts(formulaOf(String(r.settings.score)), s.styleOf(String(r.settings.score)) ? limits(r.values!, s.styleOf(String(r.settings.score))) : r.range!) : undefined,
+          colours: r.kind === 'score' ? layerFacts(formulaOf(s.scoreOf(r)), s.styleOf(s.scoreOf(r)) ? limits(r.values!, s.styleOf(s.scoreOf(r))) : r.range!) : undefined,
           classes: r.classes?.map((c) => ({ value: c.value, name: c.name, color: c.color, share: Number(c.share.toFixed(4)), area_m2: Math.round(c.areaM2) })),
           unreliable_share: r.unreliableShare,
-          figures: hide && r.method === 'compare' ? { ...r.figures, earlier: undefined, later: undefined } : r.figures,
+          figures: hide && r.method === 'compare' ? { ...r.figures, earlier: undefined, later: undefined } : r.method === 'alike' ? alikeFigures(hide) : r.figures,
           notes: [...r.meaning, ...(r.warning ? [r.warning] : []), ...r.checks],
         }
       : null,

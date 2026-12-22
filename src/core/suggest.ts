@@ -40,6 +40,8 @@ export function suggestMethods(goal: GoalId, scene: SceneFacts): Suggestion[] {
     teach: 'Takes a few minutes of clicking examples, and gives you classes you named yourself.',
     compare: 'Worth trying once you have a second date in mind.',
     shapes: 'Picks out whole features by their form, with nothing to prepare.',
+    outline: 'For something you can already see. It traces the edge so that you can measure it and take it to QGIS.',
+    alike: 'For when you have found one and want to know where the others are.',
   };
   switch (goal) {
     case 'faint':
@@ -47,11 +49,15 @@ export function suggestMethods(goal: GoalId, scene: SceneFacts): Suggestion[] {
       also.compare = 'Marks can appear in one season and vanish in another, so a second date may help.';
       also.group = 'Can separate slightly different ground, but faint traces may get lost inside a bigger group.';
       also.shapes = 'Works best on features with a clear edge, so very faint ones may be missed.';
+      also.outline = 'Useful once you have found a trace. The model needs an edge that you can see too.';
+      also.alike = 'Useful once you have found a clear one. It misses what can hardly be seen in the picture.';
       break;
     case 'form':
       start.shapes = 'It cuts the image into whole pieces and lights up the rectangular, round, or long and thin ones.';
       also.highlight = 'Can make an outline easier to see by eye.';
+      also.outline = 'Traces one enclosure or pond that you point at, where Shapes searches the whole image.';
       also.group = 'Sorts by colour alone, so it does not know one form from another.';
+      also.alike = 'Shapes goes by form alone. This goes by the whole look of an example that you mark.';
       break;
     case 'kinds':
       start.group = 'It sorts the whole area by itself, so you can see what is there before deciding anything.';
@@ -70,12 +76,15 @@ export function suggestMethods(goal: GoalId, scene: SceneFacts): Suggestion[] {
       also.compare = 'Shows where water has come or gone between two dates.';
       also.group = 'Usually puts open water in a group of its own.';
       also.shapes = 'Outlines ponds, moats and channels as whole pieces.';
+      also.outline = 'Water has a clear edge, so a single pond or moat is quick to trace and measure.';
+      also.alike = 'Mark one pond or moat, and it lists the others that look like it.';
       break;
     case 'ground':
       start.highlight = `${bestMeasure('ground', scene)?.name ?? 'A single score'} picks out open ground directly.`;
       start.compare = 'New digging, clearance and burning are clearest when you compare before and after.';
       also.teach = 'Useful if you can point to a few known examples.';
       also.shapes = 'Outlines clearings and pits as whole pieces, if their edges are clear.';
+      also.alike = 'Mark one pit or clearing, and it lists the others that look like it.';
       break;
     case 'unsure':
       start.group = 'It needs nothing from you and gives a quick feel for the area.';
@@ -86,7 +95,7 @@ export function suggestMethods(goal: GoalId, scene: SceneFacts): Suggestion[] {
     also.group = 'Works, though this image has few bands, so groups may be coarse.';
     also.teach = 'Works, though more bands would help it tell classes apart.';
   }
-  return (['highlight', 'group', 'teach', 'compare', 'shapes'] as const).map((method) => ({
+  return (['highlight', 'group', 'teach', 'compare', 'shapes', 'outline', 'alike'] as const).map((method) => ({
     method,
     start: method in start,
     reason: start[method] ?? also[method],

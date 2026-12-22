@@ -50,7 +50,7 @@ export async function graphicsCard(allowImitation = false): Promise<GPUDevice | 
   }
 }
 
-function isImitation(info: GPUAdapterInfo): boolean {
+export function isImitation(info: GPUAdapterInfo): boolean {
   return info.isFallbackAdapter || /swiftshader|llvmpipe|basic render/i.test(`${info.vendor} ${info.architecture} ${info.device} ${info.description}`);
 }
 

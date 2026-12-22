@@ -1,8 +1,9 @@
 import { useState } from 'preact/hooks';
 import * as s from '../../state';
-import { fileStem, makeBandsFile, makeGeoTiff, makePicture, placesFile, recipe, saveFile, shapesFile } from '../export';
+import { featuresFile, fileStem, makeBandsFile, makeGeoTiff, makePicture, placesFile, recipe, saveFile, shapesFile } from '../export';
 import { flyToPoint } from '../MapView';
 import { Button, Hint, Icon, Prompt, Toggle } from '../parts';
+import { sayTally } from './Alike';
 import { Legend } from './Analyse';
 
 export function SaveStep() {
@@ -17,7 +18,8 @@ export function SaveStep() {
     try {
       saveFile(`${stem}${name}`, await make());
       setSaved(what);
-      if (name === '-places.geojson') s.unsavedPins.value = false;
+      if (name === '-places.geojson') s.unsavedPins.value = s.unsavedVerdicts.value = false;
+      if (name === '-outlines.geojson') s.unsavedOutlines.value = false;
       if (name === '-recipe.json' && r?.method === 'teach' && !hide) s.unsavedExamples.value = false;
     } catch (e) {
       console.error(e);
@@ -30,7 +32,8 @@ export function SaveStep() {
       {r ? (
         <>
           <Toggle id="divider" label="Show the before and after line" tip="Puts a line across the map. The picture is on its left and your result is on its right." on={s.divider.value !== null} onChange={(v) => (s.divider.value = v ? 0.62 : null)} />
-          <Legend />
+          {r.method === 'alike' && <p>{sayTally(s.spots.value) ?? 'You have not said yet which of these places are right. The files will say so.'}</p>}
+          {(r.method !== 'alike' || s.over.value === 'result') && <Legend />}
           <HowToCheck />
         </>
       ) : (
@@ -48,11 +51,19 @@ export function SaveStep() {
             <span class="small muted">For reports and slides</span>
           </li>
           <li>
-            <Button id="save-tiff" disabled={!r || hide} tip={!r ? 'Run a method first.' : hide ? 'Switched off while the exact location is hidden.' : r.shapes ? 'A GeoTIFF that opens in the right place in QGIS or ArcGIS. Each pixel holds the number of its shape.' : 'A GeoTIFF that opens in the right place, with its colours, in QGIS or ArcGIS.'} onClick={() => void save('.tif', 'The map file', makeGeoTiff)}>
+            <Button id="save-tiff" disabled={!r || hide} tip={!r ? 'Run a method first.' : hide ? 'Switched off while the exact location is hidden.' : r.shapes || r.outlines ? `A GeoTIFF that opens in the right place in QGIS or ArcGIS. Each pixel holds the number of its ${r.shapes ? 'shape' : 'feature'}.` : 'A GeoTIFF that opens in the right place, with its colours, in QGIS or ArcGIS.'} onClick={() => void save('.tif', 'The map file', makeGeoTiff)}>
               <Icon name="download" /> Map file
             </Button>
             <span class="small muted">For QGIS and ArcGIS (GeoTIFF)</span>
           </li>
+          {r?.outlines && (
+            <li>
+              <Button id="save-outlines" disabled={hide || !r.outlines.list.length} tip={hide ? 'Switched off while the exact location is hidden.' : r.outlines.list.length ? 'Your traced features with their names, areas, lengths and widths, as GeoJSON.' : 'Trace a feature first.'} onClick={() => void save('-outlines.geojson', 'The outlines', featuresFile)}>
+                <Icon name="download" /> Outlines
+              </Button>
+              <span class="small muted">For QGIS and ArcGIS (GeoJSON)</span>
+            </li>
+          )}
           {r?.shapes && (
             <li>
               <Button id="save-shapes" disabled={hide} tip={hide ? 'Switched off while the exact location is hidden.' : 'The shapes shown on the map as outlines, each with its area, length and width, as GeoJSON.'} onClick={() => void save('-shapes.geojson', 'The outlines', shapesFile)}>
@@ -68,7 +79,7 @@ export function SaveStep() {
             <span class="small muted">The image itself (GeoTIFF)</span>
           </li>
           <li>
-            <Button id="save-places" disabled={places === 0} tip={places ? 'Your pins and any suggested places, as GeoJSON.' : 'Drop a pin first, or ask “Where should I look first?” on a result.'} onClick={() => void save('-places.geojson', 'The places', placesFile)}>
+            <Button id="save-places" disabled={places === 0} tip={places ? (r?.method === 'alike' ? 'Your pins and the suggested places, each with its likeness and your Yes or No, as GeoJSON.' : 'Your pins and any suggested places, as GeoJSON.') : 'Drop a pin first, or ask “Where should I look first?” on a result.'} onClick={() => void save('-places.geojson', 'The places', placesFile)}>
               <Icon name="download" /> Places to check
             </Button>
             <span class="small muted">{places ? `${places} place${places === 1 ? '' : 's'} (GeoJSON)` : 'None marked yet'}</span>

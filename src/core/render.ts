@@ -1,4 +1,4 @@
-import type { AnalysisResult, Scene, ShapeCut } from './types';
+import type { AnalysisResult, OutlinedFeature, Scene, ShapeCut } from './types';
 import { measureById } from './measures';
 import { RAMPS, stopsFor, type LayerStyle } from './ramps';
 import { percentiles } from './stats';
@@ -141,6 +141,8 @@ export interface ResultStyle {
   showUnreliable?: boolean;
   /** Only stripe the unreliable places and leave the rest clear, to see what lies beneath them. */
   onlyUnreliable?: boolean;
+  /** Fill the outline that is being worked on. */
+  working?: boolean;
   /** The user's own colours and limits for a score. */
   layer?: LayerStyle;
 }
@@ -177,6 +179,8 @@ export function renderResult(r: AnalysisResult, style: ResultStyle): Uint8Clampe
     else paintScore(out, r.values, style.layer ? limits(r.values, style.layer) : r.range!, stopsFor(r.ramp!, style.layer), 0, style.layer?.hideOutside);
   } else if (r.shapes) {
     drawShapes(out, r.shapes, r.grid.width);
+  } else if (r.outlines) {
+    drawOutlines(out, r.outlines.list, r.grid.width, style.working ? r.outlines.active : null, style.working ? 1 : Math.max(1, Math.round(Math.max(r.grid.width, r.grid.height) / 500)));
   } else if (r.rgb) {
     const t = r.rgb.map((d) => percentiles(d, [0.02, 0.98]));
     for (let i = 0; i < n; i++) {
@@ -227,6 +231,32 @@ function drawShapes(out: Uint8ClampedArray, { ids, form, match }: ShapeCut, widt
       if (start && i >= width) out.set([r, g, b, 255], i * 4);
     } else if (!match[l]) out.set([10, 24, 28, 105], i * 4);
     else out.set([r, g, b, start || ids[i + 1] !== l || ids[i + width] !== l ? 255 : 90], i * 4);
+  }
+}
+
+/**
+ * A bright line just inside each traced feature with a dark one around it, so that it shows on pale and dark ground. The one being worked on is filled as well.
+ * A line of one pixel shows the edge best while it is being corrected, and a wider one is easier to see in the whole picture.
+ */
+function drawOutlines(out: Uint8ClampedArray, list: OutlinedFeature[], width: number, active: number | null, line: number): void {
+  const [r, g, b] = hexToRgb(SPOTLIGHT);
+  const height = out.length / 4 / width;
+  for (const { id, piece: p } of [...list].sort((a, z) => Number(a.id === active) - Number(z.id === active))) {
+    const inside = (x: number, y: number): boolean => x >= 0 && y >= 0 && x < p.width && y < p.height && p.mask[y * p.width + x] === 1;
+    for (let y = -1; y <= p.height; y++) {
+      for (let x = -1; x <= p.width; x++) {
+        const [col, row] = [p.left + x, p.top + y];
+        if (col < 0 || row < 0 || col >= width || row >= height) continue;
+        const within = (d: number): boolean[] => [inside(x - d, y), inside(x + d, y), inside(x, y - d), inside(x, y + d)];
+        const o = (row * width + col) * 4;
+        if (inside(x, y)) {
+          let edge = false;
+          for (let d = 1; d <= line && !edge; d++) edge = !within(d).every(Boolean);
+          if (edge) out.set([r, g, b, 255], o);
+          else if (id === active) out.set([r, g, b, 64], o);
+        } else if (within(1).some(Boolean) && out[o + 3] !== 255) out.set([10, 24, 28, 150], o);
+      }
+    }
   }
 }
 

@@ -159,6 +159,195 @@ const scenarios = {
     assert.equal(await covered(), false);
   },
 
+  /** A box, corrections, one click with three sizes, and the files that come out. */
+  async outline(t) {
+    await t.practice();
+    await t.method('Outline');
+    await tipped(t, 'Outline, before');
+    await t.shot('explain');
+    await t.page.click('#run');
+    await t.page.waitForSelector('#trace', { timeout: 120_000 });
+    await t.idle();
+    await t.dragImage([0.455, 0.575], [0.665, 0.77]);
+    await t.traced(1);
+    await t.shot('box');
+    // The moat of Angkor Wat is about 1.5 by 1.3 km along its outer edge.
+    const whole = await t.hectares(0);
+    assert.ok(whole > 160 && whole < 220, `the moat and what it encloses came to ${whole} ha`);
+    // A click inside takes ground away, and a click can be undone.
+    await t.clickImage(0.555, 0.645);
+    await t.page.waitForSelector('.click-mark.less');
+    await t.traced(1);
+    const less = await t.hectares(0);
+    assert.ok(less < whole * 0.7, `${less} ha were left of ${whole}`);
+    await t.shot('less');
+    await t.page.keyboard.press('Control+z');
+    assert.equal(await t.hectares(0), whole);
+    // Ground outside is added.
+    await t.clickImage(0.44, 0.648);
+    await t.page.waitForSelector('.click-mark.more');
+    await t.traced(1);
+    const more = await t.hectares(0);
+    assert.ok(more > whole && more < whole * 1.3, `${whole} ha grew to ${more}`);
+    await t.shot('more');
+    await t.page.click('.banner >> text=Undo');
+    assert.equal(await t.hectares(0), whole);
+    await t.page.fill('.outlined input', 'Angkor Wat, outer edge of the moat');
+    // One click far away starts another feature, and offers three sizes.
+    await t.clickImage(0.12, 0.45);
+    await t.traced(2);
+    assert.equal(await t.page.locator('.outlined input').nth(1).inputValue(), 'Feature 2');
+    assert.equal(await t.page.locator('.outlined .choice').count(), 3);
+    const middling = await t.hectares(1);
+    await t.shot('click');
+    await t.page.click('.outlined .choice >> nth=2');
+    assert.ok((await t.hectares(1)) > middling);
+    await t.shot('large');
+    await tipped(t, 'Outline, result');
+    await answered(t, 'Outline, result');
+    // Holding the space bar moves the map and draws nothing.
+    const middle = () => t.page.evaluate(() => window.findspotMap.getCenter().toArray());
+    const before = await middle();
+    await t.page.locator('.maplibregl-canvas').focus();
+    await t.page.keyboard.down(' ');
+    await t.dragImage([0.6, 0.5], [0.5, 0.5]);
+    await t.page.keyboard.up(' ');
+    await t.settle();
+    assert.notDeepEqual(await middle(), before);
+    await t.traced(2);
+    await t.page.click('text=Check and save');
+    await t.shot('save');
+    const { features } = JSON.parse((await t.download('#save-outlines')).data);
+    assert.equal(features.length, 2);
+    assert.equal(features[0].properties.name, 'Angkor Wat, outer edge of the moat');
+    assert.ok(Math.abs(features[0].properties.area_m2 / 1e4 - whole) < 1);
+    assert.match(features[0].properties.image, /Sentinel-2.*2 January 2026/);
+    const lngs = features[0].geometry.coordinates.flat(Infinity).filter((_, i) => i % 2 === 0);
+    assert.ok(Math.min(...lngs) > 103.84 && Math.max(...lngs) < 103.89, 'the outline lies on Angkor Wat');
+    const tif = await t.download('#save-tiff');
+    const image = await (await fromArrayBuffer(tif.buffer)).getImage();
+    const [numbers] = await image.readRasters();
+    for (const n of [1, 2]) assert.ok(numbers.includes(n), `feature ${n} is in the GeoTIFF`);
+    assert.ok((await t.download('#save-picture')).data.length > 100_000);
+    const recipe = JSON.parse((await t.download('#save-recipe')).data);
+    assert.equal(recipe.result.figures.outlines.length, 2);
+    assert.equal(recipe.result.figures.outlines[0].box_in_pixels.length, 4);
+    // The model sees the picture as it is on the map, so another band or other colours are read afresh.
+    await t.page.click('.steps >> text=Look');
+    await t.page.click('text=Mix your own bands');
+    await t.page.click('text=1 band');
+    await t.page.selectOption('#mix-0', 'nir');
+    await t.page.click('.steps >> text=Analyse');
+    await t.zoomTo(0.55, 0.67, 0);
+    await t.page.click('#trace');
+    await t.dragImage([0.455, 0.575], [0.665, 0.77]);
+    await t.page.waitForSelector('.banner >> text=Reading this part of the picture');
+    await t.traced(3);
+    const infrared = await t.hectares(2);
+    assert.ok(infrared > 160 && infrared < 220, `in near-infrared the moat and what it encloses came to ${infrared} ha`);
+    await t.shot('one-band');
+    await t.page.click('text=Check and save');
+    const third = JSON.parse((await t.download('#save-outlines')).data).features[2];
+    assert.equal(third.properties.traced_on, 'Near-infrared only');
+  },
+
+  /** One temple in the forest leads to the others, and the user's answers put the rest in a new order. */
+  async alike(t) {
+    await t.practice();
+    await t.method('Find alike');
+    await tipped(t, 'Find alike, before');
+    assert.equal(await t.page.getAttribute('#run', 'aria-disabled'), 'true');
+    await t.page.click('#mark');
+    // A click is not a box.
+    await t.clickImage(0.3, 0.3);
+    await t.page.waitForSelector('.banner >> text=Press and drag');
+    await t.dragImage([0.756, 0.162], [0.794, 0.202]);
+    await t.page.waitForSelector('.examples canvas');
+    assert.match(await t.page.locator('#how-long').innerText(), /a few seconds|about .* (seconds|minute)/);
+    await answered(t, 'Find alike, before');
+    await t.shot('example');
+    // With the example off the screen, there is nothing to go by.
+    await t.page.click('.choice:has-text("What is on the screen")');
+    await t.zoomTo(0.2, 0.8, 1.5);
+    await t.page.waitForSelector('text=None of your examples is on the screen');
+    await t.page.click('.choice:has-text("The whole image")');
+    // A search can be stopped half way and started again.
+    await t.page.click('#run');
+    await t.page.waitForSelector('.working >> text=Reading the image', { timeout: 60_000 });
+    await t.page.click('.working >> text=Stop');
+    await t.idle();
+    assert.equal(await t.page.locator('.problem').count(), 0);
+    await t.page.click('#run');
+    await t.page.waitForSelector('.finds li', { timeout: 240_000 });
+    await t.idle();
+    const ids = () => t.page.locator('.controls > .finds .see b').allInnerTexts();
+    assert.deepEqual(await ids(), ['1', '2', '3', '4', '5', '6']);
+    assert.equal(await t.page.locator('.spot-mark').count(), 6);
+    await t.shot('finds');
+    await tipped(t, 'Find alike, result');
+    await answered(t, 'Find alike, result');
+    // Answers are counted, can be taken back, and start a new round.
+    assert.equal(await t.page.getAttribute('#learn', 'aria-disabled'), 'true');
+    const say = (n, answer) => t.page.click(`.controls > .finds li:nth-child(${n}) .${answer}`);
+    await say(1, 'yes');
+    await say(2, 'yes');
+    await say(3, 'no');
+    await say(4, 'no');
+    await say(4, 'no');
+    assert.match(await t.page.locator('#tally').innerText(), /2 of the 3 you have checked are right/);
+    await t.page.click('#learn');
+    assert.deepEqual(await ids(), ['7', '8', '9', '10', '11', '12']);
+    assert.match(await t.page.locator('#tally').innerText(), /In the last round it was 2 of 3/);
+    assert.deepEqual(await t.page.locator('.spot-mark.right').allInnerTexts(), ['1', '2']);
+    assert.deepEqual(await t.page.locator('.spot-mark.wrong').allInnerTexts(), ['3']);
+    await t.page.click('#more-finds');
+    assert.equal((await ids()).length, 12);
+    await t.page.click('.controls > .finds .see >> nth=0');
+    await t.settle();
+    await t.shot('close');
+    await t.page.click('#likeness-map');
+    await t.page.waitForSelector('.legend');
+    await t.shot('map');
+    await tipped(t, 'Find alike, likeness');
+    // The likeness takes the user's own colours, like any other score.
+    await t.page.click('text=Colours and range');
+    await t.page.click('#score-ramp');
+    await t.page.click('[role=option]:has-text("Viridis")');
+    await t.page.fill('#score-low-value', '0.3');
+    await t.page.press('#score-low-value', 'Enter');
+    assert.match(await t.page.locator('.legend .right b').first().innerText(), /^0\.\d\d$/);
+    await t.shot('colours');
+    await t.page.click('text=Check and save');
+    await t.shot('save');
+    const { features } = JSON.parse((await t.download('#save-places')).data);
+    assert.equal(features.length, 15);
+    assert.deepEqual(features.slice(0, 4).map((f) => f.properties.your_answer), ['right', 'right', 'wrong', 'not checked']);
+    for (const f of features) assert.ok(f.properties.likeness < 1 && f.geometry.coordinates[0] > 103.8 && f.geometry.coordinates[0] < 103.95);
+    const tif = await t.download('#save-tiff');
+    const [values] = await (await (await fromArrayBuffer(tif.buffer)).getImage()).readRasters();
+    assert.ok(values.some((v) => v > 0.5) && values.some((v) => v < 0.1), 'the GeoTIFF holds the likeness');
+    assert.ok((await t.download('#save-picture')).data.length > 100_000);
+    const { figures, colours } = JSON.parse((await t.download('#save-recipe')).data).result;
+    assert.deepEqual(figures.places, { right: 2, wrong: 1, not_checked: 12 });
+    assert.deepEqual(figures.rounds, [{ checked: 3, right: 2 }]);
+    assert.equal(colours.colour_ramp, 'viridis');
+    assert.equal(colours.colours_from, 0.3);
+    assert.equal(figures.examples_west_south_east_north.length, 1);
+    // A second example starts a new search, and the answers given so far still count.
+    await t.page.click('.steps >> text=Analyse');
+    await t.page.click('text=Change the examples');
+    await t.zoomTo(0.5, 0.5, -1.5);
+    await t.page.click('#mark');
+    await t.dragImage([0.862, 0.316], [0.892, 0.352]);
+    await t.page.waitForFunction(() => document.querySelectorAll('.examples canvas').length === 2);
+    await t.page.click('#run');
+    await t.page.waitForSelector('.finds li', { timeout: 240_000 });
+    await t.idle();
+    assert.equal((await ids())[0], '4');
+    assert.match(await t.page.locator('#tally').innerText(), /2 of the 3 you have checked are right/);
+    await t.shot('second');
+  },
+
   /** Two places side by side, and the score that tells them apart. */
   async spots(t) {
     await t.practice(false);
@@ -339,7 +528,7 @@ const scenarios = {
     await t.page.click('text=Which method suits my question?');
     await t.page.click('.goal:has-text("Changes over time")');
     assert.match(await t.page.locator('.methods li:has(strong:text-is("Compare"))').innerText(), /Good place to start/);
-    assert.equal(await t.page.locator('.methods li').count(), 5, 'every method stays open');
+    assert.equal(await t.page.locator('.methods li').count(), 7, 'every method stays open');
     await t.shot('suggestions');
     await t.method('Compare');
     await t.page.click('text=Use the practice image from January 2020');
@@ -470,6 +659,48 @@ const scenarios = {
     await t.page.click('.choice:has-text("Rectangular")');
     await t.page.waitForSelector('h1:text-is("Rectangular shapes")');
     await t.shot('shapes');
+    // An outline keeps its size when the image is opened with other pixels, and can be corrected where it was traced.
+    const outline = async () => {
+      await t.page.click('#run');
+      await t.page.waitForSelector('#trace', { timeout: 120_000 });
+      await t.idle();
+    };
+    await t.page.click('.back');
+    await t.method('Outline');
+    await outline();
+    await t.dragImage([0.3, 0.3], [0.7, 0.7]);
+    await t.traced(1);
+    const fine = await t.hectares(0);
+    await t.shot('outline-fine');
+    await t.page.click('.steps button >> nth=2');
+    await t.page.click('text=Show the whole image again');
+    await t.idle();
+    await t.page.click('#next');
+    await outline();
+    await t.traced(1);
+    assert.equal(await t.hectares(0), fine);
+    await t.page.click('.outlined .number');
+    await t.page.waitForSelector('text=This was traced on an image with other pixels');
+    await t.shot('outline-coarse');
+    // A closer look at another part leaves it out of sight, and still saves it.
+    await t.page.click('.steps button >> nth=2');
+    await t.page.evaluate(() => {
+      const m = window.findspotMap;
+      const [nw, , se] = m.getSource('image').coordinates;
+      m.jumpTo({ center: [nw[0] * 0.88 + se[0] * 0.12, nw[1] * 0.88 + se[1] * 0.12], zoom: m.getZoom() + 0.5 });
+    });
+    await t.settle();
+    await t.page.click('text=Focus on what I see');
+    await t.idle();
+    await t.page.click('#next');
+    await outline();
+    await t.page.waitForSelector('text=One more lies outside this image');
+    await t.dragImage([0.3, 0.3], [0.7, 0.7]);
+    await t.traced(1);
+    await t.shot('outline-away');
+    await t.page.click('text=Check and save');
+    const { features } = JSON.parse((await t.download('#save-outlines')).data);
+    assert.deepEqual(features.map((f) => f.properties.name).sort(), ['Feature 1', 'Feature 2']);
   },
 
   async box(t) {
@@ -884,7 +1115,7 @@ const scenarios = {
     await t.page.click('#next');
     await check('Analyse');
     await answers('Analyse');
-    for (const name of ['Highlight', 'Group', 'Teach', 'Compare', 'Shapes']) {
+    for (const name of ['Highlight', 'Group', 'Teach', 'Compare', 'Shapes', 'Outline', 'Find alike']) {
       await t.method(name);
       for (const title of ['Fine settings', 'What exactly is calculated']) {
         const more = t.page.locator(`details:has(summary:text-is("${title}"))`);
@@ -1040,16 +1271,42 @@ async function tools(browser, name, address) {
     async clickMap(x, y) {
       await page.mouse.click(x * 1440, y * 860);
     },
-    /** Clicks a place given as shares of the image's width and height. */
-    async clickImage(x, y) {
-      const at = await page.evaluate(([fx, fy]) => {
+    /** Where a place in the image, given as shares of its width and height, is on the screen. */
+    onScreen(x, y) {
+      return page.evaluate(([fx, fy]) => {
         const m = window.findspotMap;
         const c = m.getSource('image').coordinates.map((p) => m.project(p));
         const top = [c[0].x + (c[1].x - c[0].x) * fx, c[0].y + (c[1].y - c[0].y) * fx];
         const low = [c[3].x + (c[2].x - c[3].x) * fx, c[3].y + (c[2].y - c[3].y) * fx];
         return [top[0] + (low[0] - top[0]) * fy, top[1] + (low[1] - top[1]) * fy];
       }, [x, y]);
-      await page.mouse.click(...at);
+    },
+    async clickImage(x, y) {
+      await page.mouse.click(...(await t.onScreen(x, y)));
+    },
+    async dragImage(from, to) {
+      await page.mouse.move(...(await t.onScreen(...from)));
+      await page.mouse.down();
+      await page.mouse.move(...(await t.onScreen(...to)), { steps: 5 });
+      await page.mouse.up();
+    },
+    /** Puts a place in the image in the middle of the map, this many levels closer than now. */
+    async zoomTo(x, y, closer) {
+      await page.evaluate(([fx, fy, z]) => {
+        const m = window.findspotMap;
+        const [nw, , se] = m.getSource('image').coordinates;
+        m.jumpTo({ center: [nw[0] + (se[0] - nw[0]) * fx, nw[1] + (se[1] - nw[1]) * fy], zoom: m.getZoom() + z });
+      }, [x, y, closer]);
+      await t.settle();
+    },
+    /** Waits until the model has answered, which can take many seconds when it must look at a new part of the picture. */
+    async traced(features) {
+      await page.waitForFunction((n) => document.querySelectorAll('.outlined > li').length === n && !document.querySelector('.banner .spin'), features, { timeout: 90_000 });
+    },
+    /** The area in the list of outlines, in hectares. */
+    async hectares(n) {
+      const text = await page.locator('.outlined > li').nth(n).locator('.figure').innerText();
+      return Number.parseFloat(text) * (/km/.test(text) ? 100 : 1);
     },
     async download(button) {
       const [d] = await Promise.all([page.waitForEvent('download'), page.click(button)]);

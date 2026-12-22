@@ -1,3 +1,4 @@
+import type { Piece } from './outline';
 import type { Form, Shape, ShapeTree } from './shapes';
 
 /** Names Findspot uses for bands, whichever satellite or file they came from. */
@@ -83,7 +84,7 @@ export interface MosaicFacts {
 export type LngLatBox = [number, number, number, number];
 export type LngLat = [number, number];
 
-export type MethodId = 'highlight' | 'group' | 'teach' | 'compare' | 'shapes';
+export type MethodId = 'highlight' | 'group' | 'teach' | 'compare' | 'shapes' | 'outline' | 'alike';
 
 export interface ClassInfo {
   /** Value in the label raster, from 1. */
@@ -103,6 +104,8 @@ export interface Spot {
   areaM2: number;
   /** Mean score in the patch. */
   score: number;
+  /** What the user said about a place that Find alike suggested. Null until they have. */
+  verdict?: 'right' | 'wrong' | null;
 }
 
 /** The image cut into shapes at the size the user chose. */
@@ -118,13 +121,23 @@ export interface ShapeCut {
   match: Float32Array;
 }
 
+/** A feature the user traced with the outline model. */
+export interface OutlinedFeature {
+  id: number;
+  name: string;
+  piece: Piece;
+  size: Shape;
+  /** True when it runs off the image, so that its true size is larger. */
+  cut: boolean;
+}
+
 export interface AnalysisResult {
   method: MethodId;
   title: string;
   technical: string;
   grid: Grid;
-  /** 'classes' uses labels, 'score' uses values, 'colour' uses rgb, 'shapes' uses shapes. */
-  kind: 'classes' | 'score' | 'colour' | 'shapes';
+  /** 'classes' uses labels, 'score' uses values, 'colour' uses rgb, 'shapes' uses shapes, 'outlines' uses outlines. */
+  kind: 'classes' | 'score' | 'colour' | 'shapes' | 'outlines';
   labels?: Uint8Array;
   classes?: ClassInfo[];
   values?: Float32Array;
@@ -135,6 +148,7 @@ export interface AnalysisResult {
   /** Three stretched components for a colour picture. */
   rgb?: [Float32Array, Float32Array, Float32Array];
   shapes?: ShapeCut;
+  outlines?: { list: OutlinedFeature[]; /** The one being worked on. */ active: number | null };
   /** 1 where the method itself says not to trust the map. */
   unreliable?: Uint8Array;
   unreliableShare?: number;

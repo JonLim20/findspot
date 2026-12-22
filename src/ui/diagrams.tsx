@@ -187,6 +187,78 @@ export function MosaicPicture() {
   );
 }
 
+/** A pond with one corner that the first answer misses. */
+const pond = (c: number, r: number): boolean => c >= 1 && c <= 5 && r >= 2 && r <= 5 && !(c === 5 && r === 2) && !(c === 1 && r === 5);
+const missed = (c: number, r: number): boolean => pond(c, r) && c >= 4 && r >= 4;
+
+/** A bright line round the cells that "inside" picks. */
+function Edge({ x, y, inside }: { x: number; y: number; inside: (c: number, r: number) => boolean }) {
+  const cells = Array.from({ length: N * N }, (_, i) => ({ c: i % N, r: Math.floor(i / N) })).filter(({ c, r }) => inside(c, r));
+  const lines = cells.flatMap(({ c, r }) => [!inside(c, r - 1) && `M${c * CELL} ${r * CELL}h${CELL}`, !inside(c, r + 1) && `M${c * CELL} ${(r + 1) * CELL}h${CELL}`, !inside(c - 1, r) && `M${c * CELL} ${r * CELL}v${CELL}`, !inside(c + 1, r) && `M${(c + 1) * CELL} ${r * CELL}v${CELL}`]);
+  return <path transform={`translate(${x - 0.75} ${y - 0.75})`} d={lines.filter(Boolean).join('')} fill="none" stroke="#ffe14d" stroke-width="3" stroke-linecap="round" />;
+}
+
+function OutlinePicture() {
+  const ground = (c: number, r: number): string => (pond(c, r) ? ['#3d7089', '#457892', '#376980'][(c * 5 + r * 3) % 3] : ['#5f8f66', '#588860', '#66966d'][(c * 5 + r * 3) % 3]);
+  return (
+    <Frame label="You draw a box around a pond. The model traces its edge but misses a corner. You click the corner, and the outline takes it in.">
+      <Pixels x={4} y={10} fill={ground} />
+      <rect x="11" y="29" width="76" height="66" rx="2" fill="none" stroke="#fff" stroke-width="3.500" />
+      <Arrow x={106} />
+      <Pixels x={131} y={10} fill={ground} />
+      <Edge x={131} y={10} inside={(c, r) => pond(c, r) && !missed(c, r)} />
+      <Arrow x={233} />
+      <Pixels x={258} y={10} fill={ground} />
+      <Edge x={258} y={10} inside={pond} />
+      <circle cx="322" cy="75" r="7" fill="#fff" stroke="#12282d" stroke-width="1.500" />
+      <path d="M322 71.500v7M318.500 75h7" stroke="#12282d" stroke-width="1.800" stroke-linecap="round" />
+    </Frame>
+  );
+}
+
+/** Three mounds in fields. The first is the example. */
+const MOUNDS = [[1, 1], [4, 2], [2, 5]];
+const mound = (c: number, r: number): number => MOUNDS.findIndex(([a, b]) => c >= a && c <= a + 1 && r >= b && r <= b + 1);
+
+function AlikePicture() {
+  const ground = (c: number, r: number): string => {
+    if (mound(c, r) >= 0) return ['#d2b483', '#c5a573', '#dcc093', '#cdae7c'][(c + r * 2) % 4];
+    if (r === 0 || (c === 6 && r > 3)) return ['#3d7089', '#457892'][(c + r) % 2];
+    return ['#5f8f66', '#588860', '#66966d'][(c * 5 + r * 3) % 3];
+  };
+  const box = (x: number, [c, r]: number[], colour: string) => <rect x={x + c * CELL - 2.5} y={10 + r * CELL - 2.5} width={2 * CELL + 3.5} height={2 * CELL + 3.5} rx="2" fill="none" stroke={colour} stroke-width="3" />;
+  // Each row stands for one place: how strongly the model sees each of six things in it.
+  const rows = [[9, 3, 7, 2, 8, 4], [2, 8, 3, 7, 1, 6], [8, 4, 7, 2, 7, 5], [3, 7, 2, 9, 2, 5], [9, 2, 6, 3, 8, 4]];
+  return (
+    <Frame label="You draw a box around one mound. The model turns every place into a row of numbers. Two other places have nearly the same row, and they are the other two mounds.">
+      <Pixels x={4} y={10} fill={ground} />
+      {box(4, MOUNDS[0], '#ffe14d')}
+      <Arrow x={106} />
+      <g transform="translate(131 12)">
+        {rows.map((bars, i) => (
+          <g key={i} transform={`translate(0 ${i * 18})`}>
+            {i % 2 === 0 && <rect x="-3" y="-2" width="97" height="17.500" rx="3" fill={i === 0 ? '#ffe98a' : '#fff6cf'} />}
+            {bars.map((v, k) => (
+              <rect key={k} x={3 + k * 15} y={13.5 - v * 1.35} width="10" height={v * 1.35} rx="1.500" fill={i % 2 === 0 ? '#5b378a' : '#a9b7bb'} />
+            ))}
+          </g>
+        ))}
+      </g>
+      <Arrow x={233} />
+      <Pixels x={258} y={10} fill={ground} />
+      {box(258, MOUNDS[0], '#ffe14d')}
+      {MOUNDS.slice(1).map((m, i) => (
+        <g key={i}>
+          <circle cx={258 + (m[0] + 1) * CELL - 0.75} cy={10 + (m[1] + 1) * CELL - 0.75} r="9.500" fill="#12282d" stroke="#fff" stroke-width="2" />
+          <text x={258 + (m[0] + 1) * CELL - 0.75} y={14 + (m[1] + 1) * CELL - 0.5} style={{ fill: '#fff', fontWeight: 700 }}>
+            {i + 1}
+          </text>
+        </g>
+      ))}
+    </Frame>
+  );
+}
+
 export function MethodPicture({ id }: { id: MethodId }) {
   switch (id) {
     case 'highlight':
@@ -199,5 +271,9 @@ export function MethodPicture({ id }: { id: MethodId }) {
       return <ComparePicture />;
     case 'shapes':
       return <ShapesPicture />;
+    case 'outline':
+      return <OutlinePicture />;
+    case 'alike':
+      return <AlikePicture />;
   }
 }
