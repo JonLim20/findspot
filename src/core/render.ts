@@ -165,16 +165,12 @@ export function renderResult(r: AnalysisResult, style: ResultStyle): Uint8Clampe
     return out;
   }
   if (r.kind === 'classes' && r.labels && r.classes) {
-    const colours = new Map(r.classes.map((c) => [c.value, hexToRgb(c.color)]));
-    for (let i = 0; i < n; i++) {
-      const l = r.labels[i];
-      const c = colours.get(l);
-      if (!c || (style.only && style.only !== l)) continue;
-      out[i * 4] = c[0];
-      out[i * 4 + 1] = c[1];
-      out[i * 4 + 2] = c[2];
-      out[i * 4 + 3] = 255;
-    }
+    // A table of finished pixels keeps up with a colour that is being dragged. Values without a class stay clear.
+    const table = new Uint8ClampedArray(256 * 4);
+    for (const c of r.classes) if (!style.only || style.only === c.value) table.set([...hexToRgb(c.color), 255], c.value * 4);
+    const pixels = new Uint32Array(out.buffer);
+    const colours = new Uint32Array(table.buffer);
+    for (let i = 0; i < n; i++) pixels[i] = colours[r.labels[i]];
   } else if (r.kind === 'score' && r.values) {
     const share = style.topShare ?? 1;
     if (share < 1) spotlight(out, r.values, topThreshold(r.values, share), !style.noShade);

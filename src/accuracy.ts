@@ -1,6 +1,7 @@
 import { batch, computed, effect, signal, untracked } from '@preact/signals';
-import { changeExamples, CLASS_IDEAS, freeColour, MOST_CLASSES, sayOnMap, whileBusy } from './actions';
+import { changeExamples, freeColour, MOST_CLASSES, sayOnMap, whileBusy } from './actions';
 import { allocate, commonest, drawSample, nameCodes, plainName, sameClass, splitPlaces, type Allocation } from './core/accuracy';
+import { CLASS_IDEAS } from './core/classColours';
 import { COLUMNS } from './core/examples';
 import { converter, lngLatToPixel, pixelSizeM, pixelToLngLat } from './core/geo';
 import { PlainError, rasterPixelSize, readOntoGrid } from './core/raster';
@@ -632,7 +633,8 @@ function teachClass(list: s.TeachClass[], c: TruthClass): s.TeachClass {
   const old = sameClass(list, c.name);
   if (old) return old;
   if (list.length >= MOST_CLASSES) throw new PlainError(`Teach can keep ${MOST_CLASSES} classes apart, and this would make more. Remove one of its classes, or leave a class of yours out of the training places.`);
-  const fresh = { id: s.newId(), name: c.name, color: freeColour(list, c.name, c.color) };
+  const color = freeColour(list, c.name, c.color);
+  const fresh = { id: s.newId(), name: c.name, color, usual: color };
   list.push(fresh);
   return fresh;
 }

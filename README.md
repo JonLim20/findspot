@@ -69,6 +69,14 @@ Bands mostly repeat each other. A principal component analysis mixes them into n
 
 The sums follow [Olofsson and others (2014)](https://doi.org/10.1016/j.rse.2014.02.015) and [Stehman (2014)](https://doi.org/10.1080/01431161.2014.930207), and the tests repeat the worked examples of both papers. Areas and overall accuracy are weighted by how much of the map each class covers. Kappa is there for those who must report it, with the reasons why many specialists no longer do.
 
+## Colours of a map
+
+Group, Teach and Compare sort the ground into classes, and you choose the colours.
+
+- **Click a colour in the key** to change it. The map, the layers and the examples you clicked follow at once, and so do the picture, the GeoTIFF and the recipe you save.
+- **Ready sets** stand under “Which colours should I choose?”. One keeps every class easy to tell apart for people with colour blindness too, and Compare has three pairs of colours for drops and rises.
+- Findspot says so when two of your colours look almost the same, and one click puts the usual ones back. A new run of Group or Compare takes over your colours for the classes it finds again.
+
 ## Bands and indices
 
 - **Suggested views.** Natural colour, infrared, towns and roads, and ready indices for plants, water, bare soil and built-up ground.
@@ -211,6 +219,7 @@ Every push to `main` is tested, built and published to GitHub Pages by `.github/
 - Place search: [Nominatim](https://nominatim.org), with [Photon](https://photon.komoot.io) in reserve. Both use OpenStreetMap data.
 - Built with [MapLibre GL JS](https://maplibre.org), [geotiff.js](https://geotiffjs.github.io), [Proj4js](http://proj4js.org), [Preact](https://preactjs.com), [ONNX Runtime Web](https://onnxruntime.ai), [toGeoJSON](https://github.com/placemark/togeojson), [shpjs](https://github.com/calvinmetcalf/shapefile-js), [sql.js](https://sql.js.org), [fflate](https://github.com/101arrowz/fflate) and the [Figtree](https://github.com/erikdkennedy/figtree) typeface.
 - Colour ramps: Viridis, Magma and Cividis from [Matplotlib](https://matplotlib.org) (CC0), Batlow and Vik from the [Scientific colour maps](https://www.fabiocrameri.ch/colourmaps/) by Fabio Crameri (MIT), and Turbo from [Google](https://research.google/blog/turbo-an-improved-rainbow-colormap-for-visualization/) (Apache 2.0).
+- Colours for change: two of the three sets are from [ColorBrewer](https://colorbrewer2.org) by Cynthia Brewer, Mark Harrower and Pennsylvania State University (Apache 2.0).
 - Outline uses [MobileSAM](https://github.com/ChaoningZhang/MobileSAM) by Zhang and others (2023), which builds on [Segment Anything](https://github.com/facebookresearch/segment-anything) by Meta AI. Both are under the Apache 2.0 licence. The converted files come from [Acly/MobileSAM](https://huggingface.co/Acly/MobileSAM).
 - Find alike uses [TIPS](https://github.com/google-deepmind/tips) by Maninis and others (2025) at Google DeepMind. The weights are under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) and were converted for Findspot, as `public/models/tips-s14/README.md` explains.
 

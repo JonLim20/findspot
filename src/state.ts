@@ -37,6 +37,8 @@ export interface TeachClass {
   id: number;
   name: string;
   color: string;
+  /** The colour it began with. */
+  usual: string;
 }
 export interface Example {
   id: number;
@@ -187,6 +189,8 @@ function readable(id: unknown): boolean {
 }
 /** Colours and limits the user gave to a single band or score, by band or score. They hold wherever it is shown. */
 export const layerStyles = signal<Record<string, LayerStyle>>({});
+/** Colours the user gave to classes that other runs find too, such as “Dropped a lot”. New results take them over. */
+export const classColours = signal<Readonly<Record<string, string>>>({});
 /** What the scores of a result are called, to find the user's colours for them. */
 export const scoreOf = (r: AnalysisResult): string => (r.pca && r.pca.shown !== 'mix' ? `component ${r.pca.shown}` : String(r.settings.score ?? r.method));
 /** The user's colours and limits for a score, wherever it is shown. */

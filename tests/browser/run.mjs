@@ -624,13 +624,13 @@ const scenarios = {
     await t.practice();
     await t.method('Group');
     await t.run();
-    const names = t.page.locator('.keys input');
+    const names = t.page.locator('.keys input[type=text]');
     assert.equal(await names.count(), 6);
     await names.first().fill('Moats and ponds');
     await names.first().press('Enter');
-    await t.page.locator('.swatch').first().click();
+    await t.page.locator('.keys .alone').first().click();
     await t.shot('one-group');
-    await t.page.locator('.swatch').first().click();
+    await t.page.locator('.keys .alone').first().click();
     await t.shot('result');
     await t.page.click('text=Check and save');
     await t.shot('save');
@@ -708,10 +708,14 @@ const scenarios = {
     await t.shot('result');
     await t.page.click('#unreliable');
     await t.shot('without-stripes');
+    // A colour changed on the map changes the examples too.
+    await t.page.locator('.keys li:has-text("Forest") input[type=color]').fill('#ff8000');
     // Back to the examples, with stripes on the picture where the map is unsure.
     await t.page.click('text=Add examples');
     assert.match(await t.page.locator('.segments .on').innerText(), /Unsure places/);
     await t.shot('unsure');
+    const forest = await t.page.locator('.classes input[type=text]').evaluateAll((all) => all.findIndex((e) => e.value === 'Forest'));
+    assert.equal(await t.page.locator('.classes input[type=color]').nth(forest).inputValue(), '#ff8000');
     // Without its water the map would call the moats something else, and the app asks about that.
     const water = await t.page.locator('.classes input[type=text]').evaluateAll((all) => all.findIndex((e) => e.value === 'Water'));
     await t.page.locator('.classes li').nth(water).locator('button:text-is("×")').click();
@@ -785,6 +789,101 @@ const scenarios = {
     await t.page.waitForSelector('.panel >> text=Random forest classification');
     await t.idle();
     assert.equal(await t.page.locator('.layer-name').count(), 2, 'the new forest takes the place of the old one');
+  },
+
+  /** The colours of classes: one by one, as a set, back again, and in everything that is saved. */
+  async colours(t) {
+    await t.practice();
+    await t.method('Group');
+    await t.run();
+    const pickers = t.page.locator('.keys input[type=color]');
+    assert.equal(await pickers.count(), 6);
+    const all = () => pickers.evaluateAll((list) => list.map((e) => e.value));
+    const usual = await all();
+    /** How many pixels of the result have each colour. */
+    const painted = () =>
+      t.page.evaluate(() => {
+        const c = window.findspotMap.getSource('result').canvas;
+        const d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data;
+        const n = {};
+        for (let i = 0; i < d.length; i += 4) {
+          const hex = `#${[d[i], d[i + 1], d[i + 2]].map((v) => v.toString(16).padStart(2, '0')).join('')}`;
+          n[hex] = (n[hex] ?? 0) + 1;
+        }
+        return n;
+      });
+    const before = await painted();
+    assert.equal(await t.page.locator('#usual-colours').count(), 0);
+    await tipped(t, 'the key');
+    await pickers.first().fill('#ff00ff');
+    const after = await painted();
+    assert.equal(after['#ff00ff'], before[usual[0]], 'the same places in the new colour');
+    assert.equal(after[usual[0]], undefined);
+    // Two colours that cannot be told apart are pointed out.
+    await pickers.nth(1).fill('#fe02fd');
+    assert.match(await t.page.locator('.legend .note').innerText(), /look almost the same/);
+    await t.shot('look-the-same');
+    await pickers.nth(1).fill('#ff8000');
+    assert.equal(await t.page.locator('.legend .note').count(), 0);
+    await t.shot('changed');
+
+    await t.page.click('text=Check and save');
+    assert.deepEqual((await all()).slice(0, 2), ['#ff00ff', '#ff8000']);
+    const tif = await t.download('#save-tiff');
+    const image = await (await fromArrayBuffer(tif.buffer)).getImage();
+    const recipe = JSON.parse((await t.download('#save-recipe')).data);
+    const { value, color } = recipe.result.classes[0];
+    assert.equal(color, '#ff00ff');
+    const map = await image.fileDirectory.loadValue('ColorMap');
+    assert.deepEqual([0, 1, 2].map((i) => map[i * 256 + value] / 257), [255, 0, 255], 'the colour table that QGIS reads');
+    const png = await t.download('#save-picture');
+    const shown = await t.page.evaluate(async (data) => {
+      const b = await createImageBitmap(new Blob([Uint8Array.from(atob(data), (x) => x.charCodeAt(0))]));
+      const c = new OffscreenCanvas(b.width, b.height).getContext('2d');
+      c.drawImage(b, 0, 0);
+      const d = c.getImageData(0, 0, b.width, b.height).data;
+      let n = 0;
+      for (let i = 0; i < d.length; i += 4) if (d[i] === 255 && d[i + 1] === 0 && d[i + 2] === 255) n++;
+      return n;
+    }, png.data.toString('base64'));
+    assert.ok(shown > 100, `${shown} pixels of the saved picture have the new colour`);
+
+    // Another number of groups keeps the colour of a kind of ground that is found again.
+    await t.page.click('.steps button >> nth=3');
+    await t.page.selectOption('#again', '5');
+    await t.page.waitForFunction(() => document.querySelectorAll('.keys li').length === 5);
+    await t.idle();
+    const firstName = await t.page.locator('.keys input[type=text]').first().inputValue();
+    if (firstName === recipe.result.classes[0].name) assert.equal((await all())[0], '#ff00ff');
+
+    await t.page.click('.ask:has-text("Which colours should I choose?")');
+    await tipped(t, 'choosing colours');
+    await t.page.click('.options button:has-text("Easy to tell apart")');
+    assert.equal(new Set(await all()).size, 5);
+    assert.equal(await t.page.locator('.options .on').innerText().then((x) => x.split('\n')[0]), 'Easy to tell apart');
+    await t.shot('far-apart');
+    await t.page.click('#usual-colours');
+    assert.equal(await t.page.locator('#usual-colours').count(), 0);
+    assert.match(await t.page.locator('.options .on').innerText(), /The usual colours/);
+
+    // Colours for change hold for the next score too.
+    await t.page.click('text=All methods');
+    await t.method('Compare');
+    await t.page.click('text=Use the practice image from January 2020');
+    await t.page.waitForSelector('.dates >> text=14 January 2020');
+    await t.run();
+    if (!(await t.page.locator('.answer').count())) await t.page.click('.ask:has-text("Which colours should I choose?")');
+    await t.page.click('.options button:has-text("Red and blue")');
+    const change = ['#ca0020', '#f4a582', '#f7f7f7', '#92c5de', '#0571b0'];
+    assert.deepEqual(await all(), change);
+    assert.match(await t.page.locator('.stack > .active .chip').getAttribute('style'), /202, 0, 32.*5, 113, 176/, 'the list of layers follows');
+    await t.shot('change');
+    const title = await t.page.locator('.panel h1').innerText();
+    const other = await t.page.locator('#again option').evaluateAll((list) => list.find((o) => !o.selected).value);
+    await t.page.selectOption('#again', other);
+    await t.page.waitForFunction((old) => document.querySelector('.panel h1').innerText !== old, title);
+    await t.idle();
+    assert.deepEqual(await all(), change);
   },
 
   async compare(t) {
@@ -1298,7 +1397,7 @@ const scenarios = {
     assert.equal(await t.page.locator('table thead th').count(), 7, 'six bands are left');
     await t.shot('numbers');
     // Two groups given one name become one.
-    const names = t.page.locator('.keys input');
+    const names = t.page.locator('.keys input[type=text]');
     const before = await t.page.locator('.keys li .small').allInnerTexts();
     await names.nth(1).fill(await names.nth(0).inputValue());
     await names.nth(1).press('Enter');

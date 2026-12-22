@@ -1,8 +1,8 @@
 import { signal } from '@preact/signals';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import * as a from '../../accuracy';
-import { CLASS_IDEAS } from '../../actions';
 import { expectedMargin, sameClass, type Allocation } from '../../core/accuracy';
+import { CLASS_IDEAS } from '../../core/classColours';
 import { sayShare } from '../../core/describe';
 import { pixelSizeM } from '../../core/geo';
 import { samplesGeoJson, samplesKml } from '../../core/samples';
