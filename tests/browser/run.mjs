@@ -3,14 +3,14 @@
 //   npm run test:browser -- teach compare              only some
 //   npm run test:browser -- live                       real satellite archives (needs the internet)
 import assert from 'node:assert/strict';
-import { mkdirSync, readFileSync, rmSync } from 'node:fs';
+import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { crc32, deflateSync } from 'node:zlib';
 import { fromArrayBuffer } from 'geotiff';
 import { chromium } from 'playwright-core';
-import { preview } from 'vite';
+import { build, preview } from 'vite';
 import { makePlanetFile, tiff } from './planetFile.mjs';
 
 const here = fileURLToPath(new URL('.', import.meta.url));
@@ -737,6 +737,41 @@ const scenarios = {
     assert.ok(tip.x >= panel.x + panel.width);
   },
 
+  /** The graphics card must count votes exactly as the processor does. Chrome imitates a card where there is none. */
+  async graphics(t) {
+    const entry = join(tmpdir(), 'findspot-graphics.ts');
+    writeFileSync(entry, `export * from ${JSON.stringify(join(root, 'src/worker/graphics.ts'))}; export * from ${JSON.stringify(join(root, 'src/core/forest.ts'))};`);
+    const [{ output }] = await build({ root, configFile: false, logLevel: 'error', build: { write: false, minify: false, target: 'es2022', lib: { entry, formats: ['es'] } } });
+    const said = await t.page.evaluate(async (code) => {
+      const { graphicsCard, graphicsHelper, trainForest, applyForest } = await import(URL.createObjectURL(new Blob([code], { type: 'text/javascript' })));
+      if (!(await graphicsCard(true))) return 'no card';
+      if (await graphicsCard()) return 'took an imitation for a real card';
+      // Three kinds of ground in four bands, with a hole in the picture.
+      const size = 60_000;
+      let seed = 1;
+      const random = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+      const kind = Uint8Array.from({ length: size }, () => random() * 3);
+      const bands = Array.from({ length: 4 }, (_, b) => Float32Array.from(kind, (k) => ((k * (b + 1)) % 3) * 0.05 + random() * 0.15));
+      const mask = Uint8Array.from({ length: size }, (_, i) => (i > 20_000 && i < 29_000 ? 0 : 1));
+      const rows = Array.from({ length: 300 }, (_, i) => i * 50);
+      const { trees } = trainForest({ x: Float32Array.from(rows.flatMap((i) => bands.map((b) => b[i]))), y: Uint8Array.from(rows, (i) => kind[i]), group: Int32Array.from(rows), features: 4, classes: 3 }, { trees: 60 });
+      const pieces = [[0, 7_000], [7_000, 25_000], [25_000, 28_000], [28_000, size]].map(([from, to]) => ({ from, to }));
+      const card = { labels: new Uint8Array(size), unsure: new Uint8Array(size) };
+      let done = 0;
+      await graphicsHelper(true).label(
+        trees,
+        ({ from, to }) => ({ bands: bands.map((b) => b.slice(from, to)), mask: mask.slice(from, to) }),
+        (out, { from }) => (card.labels.set(out.labels, from), card.unsure.set(out.unsure, from)),
+      )({ left: pieces, pace: () => 0, done: () => done++ });
+      const cores = applyForest({ trees }, bands, mask);
+      const differ = (key) => cores[key].filter((v, i) => v !== card[key][i]).length;
+      return { done, labels: differ('labels'), unsure: differ('unsure'), sure: cores.unsure.filter((v) => v).length };
+    }, output[0].code);
+    if (said === 'no card') return console.log('        this Chrome has no graphics card and does not imitate one, so nothing was compared');
+    assert.deepEqual({ ...said, sure: 0 }, { done: 4, labels: 0, unsure: 0, sure: 0 });
+    assert.ok(said.sure > 100, 'the trees should disagree somewhere, or this compares little');
+  },
+
   async small(t) {
     await t.page.setViewportSize({ width: 390, height: 800 });
     await t.page.waitForSelector('text=Findspot needs a bigger screen');
@@ -843,7 +878,7 @@ const all = { ...scenarios, ...online };
 const names = asked.length ? asked : Object.keys(scenarios);
 const server = await preview({ root, preview: { port: 0, host: '127.0.0.1' }, logLevel: 'warn' });
 const proxy = process.env.HTTPS_PROXY ? { server: process.env.HTTPS_PROXY, bypass: 'localhost,127.0.0.1' } : undefined;
-const browser = await chromium.launch({ channel: 'chrome', proxy, args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
+const browser = await chromium.launch({ channel: 'chrome', proxy, args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist', '--enable-unsafe-webgpu'] });
 let failed = 0;
 const queue = [...names];
 const worker = async () => {

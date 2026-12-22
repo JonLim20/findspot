@@ -61,8 +61,8 @@ export const runners: { [K in JobName]: (input: Jobs[K]['in'], report: Report) =
         unsure.set(out.unsure, from);
       };
       await cores.each('label', forest.trees, piecesOf(size, 16_384), cut, place, {
-        onProgress: (p) => report(0.2 + p * 0.55, 'Labelling every pixel'),
-        helper: card?.(forest.trees, cut, place),
+        onProgress: (p) => report(0.2 + p * 0.55, `Labelling every pixel${cores.count > 1 ? ` with ${cores.count} processor cores` : ''}${card?.helps() ? ' and your graphics card' : ''}`),
+        helper: card?.label(forest.trees, cut, place),
       });
 
       const unlike = new Uint8Array(size);

@@ -253,9 +253,9 @@ export async function readOntoGrid(
       const data = await readWindow(image, win, samples, decoderPool(), cache, options.signal);
       const w = win[2] - win[0];
       const h = win[3] - win[1];
-      for (let s = 0; s < samples.length; s++) {
-        sampleBlock(data[s], w, h, win[0], win[1], at, out[s], grid.width, rowStart, rows, r.nodata, options.smooth ?? false, sub);
-      }
+      const from = { data, w, h, x0: win[0], y0: win[1], nodata: r.nodata };
+      if (options.smooth && sub === 1) for (let s = 0; s < samples.length; s++) blendBlock(from, data[s], at, out[s], grid.width, rowStart, rows);
+      else sampleBlock(from, at, out, grid.width, rowStart, rows, sub);
     }
     rowStart += rows;
     options.onProgress?.(rowStart / grid.height);
@@ -298,21 +298,56 @@ function windowFor(
   return win[2] > win[0] && win[3] > win[1] ? win : null;
 }
 
-function sampleBlock(
-  src: ArrayLike<number>,
-  w: number,
-  h: number,
-  x0: number,
-  y0: number,
-  at: (col: number, row: number) => [number, number],
-  dst: Float32Array,
-  width: number,
-  rowStart: number,
-  rows: number,
-  nodata: number | null,
-  smooth: boolean,
-  sub: number,
-): void {
+/** Part of a file, one array per band. x0 and y0 are where it begins in the whole image. */
+interface Block {
+  data: ArrayLike<number>[];
+  w: number;
+  h: number;
+  x0: number;
+  y0: number;
+  nodata: number | null;
+}
+
+type Locate = (col: number, row: number) => [number, number];
+
+/** Fills rows of the grid with the source pixel at each place or, when "sub" is above 1, with the average of sub by sub of them. */
+function sampleBlock({ data, w, h, x0, y0, nodata }: Block, at: Locate, out: Float32Array[], width: number, rowStart: number, rows: number, sub: number): void {
+  const each = sub * sub;
+  // Finding a place takes longer than reading it, so each row's places are found once for all bands.
+  const places = new Int32Array(width * each);
+  const nudge = sub > 1 ? 0 : 1e-6;
+  for (let row = rowStart; row < rowStart + rows; row++) {
+    for (let col = 0, k = 0; col < width; col++) {
+      for (let q = 0; q < sub; q++) {
+        for (let p = 0; p < sub; p++, k++) {
+          const [u, v] = at(col + (p + 0.5) / sub, row + (q + 0.5) / sub);
+          const i = Math.floor(u + nudge) - x0;
+          const j = Math.floor(v + nudge) - y0;
+          places[k] = i < 0 || j < 0 || i >= w || j >= h ? -1 : j * w + i;
+        }
+      }
+    }
+    for (let b = 0; b < data.length; b++) {
+      const src = data[b];
+      const dst = out[b];
+      for (let col = 0, k = 0, o = row * width; col < width; col++, o++) {
+        let sum = 0;
+        let n = 0;
+        for (const end = k + each; k < end; k++) {
+          if (places[k] < 0) continue;
+          const x = src[places[k]];
+          if (x !== x || x === nodata) continue;
+          sum += x;
+          n++;
+        }
+        if (n > 0) dst[o] = sum / n;
+      }
+    }
+  }
+}
+
+/** Fills rows of the grid by blending the four nearest source pixels. */
+function blendBlock({ w, h, x0, y0, nodata }: Block, src: ArrayLike<number>, at: Locate, dst: Float32Array, width: number, rowStart: number, rows: number): void {
   const get = (i: number, j: number): number => {
     if (i < 0 || j < 0 || i >= w || j >= h) return NaN;
     const v = src[j * w + i];
@@ -320,46 +355,24 @@ function sampleBlock(
   };
   for (let row = rowStart; row < rowStart + rows; row++) {
     for (let col = 0; col < width; col++) {
-      let value = NaN;
-      if (sub > 1) {
-        let sum = 0;
-        let n = 0;
-        for (let q = 0; q < sub; q++) {
-          for (let p = 0; p < sub; p++) {
-            const [u, v] = at(col + (p + 0.5) / sub, row + (q + 0.5) / sub);
-            const x = get(Math.floor(u) - x0, Math.floor(v) - y0);
-            if (x === x) {
-              sum += x;
-              n++;
-            }
-          }
-        }
-        if (n > 0) value = sum / n;
-      } else {
-        const [u, v] = at(col + 0.5, row + 0.5);
-        if (smooth) {
-          const fu = u - 0.5 - x0;
-          const fv = v - 0.5 - y0;
-          const i = Math.floor(fu);
-          const j = Math.floor(fv);
-          const s = fu - i;
-          const t = fv - j;
-          let sum = 0;
-          let weight = 0;
-          for (const [di, dj, k] of [[0, 0, (1 - s) * (1 - t)], [1, 0, s * (1 - t)], [0, 1, (1 - s) * t], [1, 1, s * t]] as const) {
-            const x = get(i + di, j + dj);
-            if (x === x && k > 0) {
-              sum += x * k;
-              weight += k;
-            }
-          }
-          const centre = get(Math.floor(u) - x0, Math.floor(v) - y0);
-          if (weight > 0 && centre === centre) value = sum / weight;
-        } else {
-          value = get(Math.floor(u + 1e-6) - x0, Math.floor(v + 1e-6) - y0);
+      const [u, v] = at(col + 0.5, row + 0.5);
+      const fu = u - 0.5 - x0;
+      const fv = v - 0.5 - y0;
+      const i = Math.floor(fu);
+      const j = Math.floor(fv);
+      const s = fu - i;
+      const t = fv - j;
+      let sum = 0;
+      let weight = 0;
+      for (const [di, dj, k] of [[0, 0, (1 - s) * (1 - t)], [1, 0, s * (1 - t)], [0, 1, (1 - s) * t], [1, 1, s * t]] as const) {
+        const x = get(i + di, j + dj);
+        if (x === x && k > 0) {
+          sum += x * k;
+          weight += k;
         }
       }
-      if (value === value) dst[row * width + col] = value;
+      const centre = get(Math.floor(u) - x0, Math.floor(v) - y0);
+      if (weight > 0 && centre === centre) dst[row * width + col] = sum / weight;
     }
   }
 }

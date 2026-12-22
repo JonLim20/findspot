@@ -54,10 +54,14 @@ function isImitation(info: GPUAdapterInfo): boolean {
   return info.isFallbackAdapter || /swiftshader|llvmpipe|basic render/i.test(`${info.vendor} ${info.architecture} ${info.device} ${info.description}`);
 }
 
+type Cut = (piece: Piece) => { bands: Float32Array[]; mask: Uint8Array };
+type Place = (out: Labelled, piece: Piece) => void;
+
 /** Starts waking the card, which takes a moment, and returns a way to give it work once the trees are grown. */
-export function graphicsHelper(allowImitation = false): (trees: Trees, cut: (piece: Piece) => { bands: Float32Array[]; mask: Uint8Array }, place: (out: Labelled, piece: Piece) => void) => Helper {
+export function graphicsHelper(allowImitation = false): { helps: () => boolean; label: (trees: Trees, cut: Cut, place: Place) => Helper } {
   const waking = graphicsCard(allowImitation);
-  return (trees, cut, place) => async (queue) => {
+  let helped = false;
+  const label = (trees: Trees, cut: Cut, place: Place): Helper => async (queue) => {
     const device = await waking;
     if (!device) return;
     let taken: Piece[] = [];
@@ -83,6 +87,7 @@ export function graphicsHelper(allowImitation = false): (trees: Trees, cut: (pie
           place(out, piece);
           queue.done(piece);
         });
+        helped = true;
         perPiece = (performance.now() - began) / taken.length;
         taken = [];
       }
@@ -94,6 +99,7 @@ export function graphicsHelper(allowImitation = false): (trees: Trees, cut: (pie
       device.destroy();
     }
   };
+  return { helps: () => helped, label };
 }
 
 /** Prepares the card to count votes, and tries it on a few pixels, because a wrong map would be worse than a slow one. */
