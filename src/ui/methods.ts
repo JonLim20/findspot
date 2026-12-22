@@ -1,0 +1,76 @@
+import type { MethodId } from '../core/types';
+
+export interface MethodText {
+  name: string;
+  technical: string;
+  question: string;
+  /** Captions under the three parts of the picture. */
+  steps: [string, string, string];
+  what: string;
+  goodFor: string[];
+  misleads: string[];
+  needs: string;
+  run: string;
+  sources: { label: string; url: string }[];
+}
+
+export const METHODS: Record<MethodId, MethodText> = {
+  highlight: {
+    name: 'Highlight',
+    technical: 'band indices and principal components',
+    question: 'Can I make faint features stand out?',
+    steps: ['Your image', 'Each pixel gets a score', 'High scores stand out'],
+    what: 'Highlight compares how strongly each pixel reflects different kinds of light, including some your eyes cannot see. It turns that into one score and colours the map by it.',
+    goodFor: ['Bringing out plants, water or bare soil', 'Crop marks and other small differences', 'A quick first look'],
+    misleads: ['A high score shows what the ground reflects, not what caused it.', 'Season, recent rain and shadows all change the score.'],
+    needs: 'Nothing from you. Just choose what to highlight.',
+    run: 'Highlight it',
+    sources: [
+      { label: 'Tucker 1979, on plant scores', url: 'https://doi.org/10.1016/0034-4257(79)90013-0' },
+      { label: 'Agapiou and others 2013, on finding buried sites', url: 'https://doi.org/10.3390/rs5126560' },
+    ],
+  },
+  group: {
+    name: 'Group',
+    technical: 'k-means clustering',
+    question: 'What kinds of ground are here?',
+    steps: ['Your image', 'Similar pixels gather', 'One colour per group'],
+    what: 'Group sorts every pixel into a few piles of lookalikes. It does not know what the piles are. You decide that afterwards by looking at them.',
+    goodFor: ['Getting to know an area you have not seen before', 'Seeing which kinds of ground the image can tell apart', 'Planning classes for Teach'],
+    misleads: ['Different things that reflect light alike end up together, such as pale soil and rooftops.', 'It always makes the number of groups you ask for, even if fewer or more would be natural.'],
+    needs: 'Only the number of groups. Six is a sensible start.',
+    run: 'Sort into groups',
+    sources: [
+      { label: 'Lloyd 1982, k-means', url: 'https://doi.org/10.1109/TIT.1982.1056489' },
+      { label: 'Arthur and Vassilvitskii 2007, better starting points', url: 'https://dl.acm.org/doi/10.5555/1283383.1283494' },
+    ],
+  },
+  teach: {
+    name: 'Teach',
+    technical: 'random forest classification',
+    question: 'Can I map land cover?',
+    steps: ['You click examples', 'Many small trees vote', 'A map, with doubts marked'],
+    what: 'You name the classes you want and click a few examples of each. A hundred decision trees learn from them, then vote on every other pixel. Places unlike your examples are striped, so you know where not to trust the map.',
+    goodFor: ['Land cover maps with your own classes', 'Finding more of something you can already recognise', 'Results you need to report, because it tests itself'],
+    misleads: ['It can only choose between classes you taught. Forget water, and water will be called something else.', 'Examples from one corner may not suit the rest of the area.'],
+    needs: 'At least two classes with 5 examples each. 20 or more, spread out, is much better.',
+    run: 'Make the map',
+    sources: [
+      { label: 'Breiman 2001, random forests', url: 'https://doi.org/10.1023/A:1010933404324' },
+      { label: 'Belgiu and Drăguţ 2016, random forests in remote sensing', url: 'https://doi.org/10.1016/j.isprsjprs.2016.01.011' },
+      { label: 'Meyer and Pebesma 2021, marking where a map is unreliable', url: 'https://doi.org/10.1111/2041-210X.13650' },
+    ],
+  },
+  compare: {
+    name: 'Compare',
+    technical: 'index differencing',
+    question: 'What has changed?',
+    steps: ['One date', 'Another date', 'Only the difference'],
+    what: 'Compare gives both dates the same score, such as plant health, and subtracts one from the other. Places that hardly moved fade away, and real changes stay.',
+    goodFor: ['Clearance, digging, building and burning', 'Floods and drying', 'Marks that show in one season only'],
+    misleads: ['Different seasons look like change. Dates from the same time of year work best.', 'Harvests, haze and shadows can look like change too.'],
+    needs: 'A second image of the same place, from the same kind of satellite.',
+    run: 'Compare the dates',
+    sources: [{ label: 'Singh 1989, review of change detection', url: 'https://doi.org/10.1080/01431168908903939' }],
+  },
+};

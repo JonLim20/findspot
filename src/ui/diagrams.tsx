@@ -1,0 +1,143 @@
+import type { MethodId } from '../core/types';
+
+/** Small pictures that show how each method thinks. Colours match what the method paints on the map. */
+
+const N = 7;
+const CELL = 13;
+
+function Pixels({ x, y, fill }: { x: number; y: number; fill: (c: number, r: number) => string }) {
+  return (
+    <g transform={`translate(${x} ${y})`}>
+      {Array.from({ length: N * N }, (_, i) => {
+        const c = i % N;
+        const r = Math.floor(i / N);
+        return <rect key={i} x={c * CELL} y={r * CELL} width={CELL - 1.5} height={CELL - 1.5} rx="2" fill={fill(c, r)} />;
+      })}
+    </g>
+  );
+}
+
+const Arrow = ({ x }: { x: number }) => (
+  <path d={`M${x} 56h16m-6-6l6 6l-6 6`} fill="none" stroke="#7d9296" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
+);
+
+const Frame = ({ label, children }: { label: string; children: preact.ComponentChildren }) => (
+  <svg viewBox="0 0 352 112" class="diagram" role="img" aria-label={label}>
+    {children}
+  </svg>
+);
+
+/** The hidden shape in the examples: a faint square enclosure. */
+const wall = (c: number, r: number): boolean => c >= 1 && c <= 5 && r >= 1 && r <= 5 && (c === 1 || c === 5 || r === 1 || r === 5);
+const wobble = (c: number, r: number): number => ((c * 7 + r * 13) % 5) / 5;
+
+function HighlightPicture() {
+  return (
+    <Frame label="A faint shape in the image becomes clear once every pixel is given a score and the scores are coloured.">
+      <Pixels x={4} y={10} fill={(c, r) => (wall(c, r) ? `hsl(92 26% ${50 + wobble(c, r) * 5}%)` : `hsl(88 27% ${55 + wobble(c, r) * 5}%)`)} />
+      <Arrow x={106} />
+      <g transform="translate(136 14)">
+        <rect x="8" y="58" width="20" height="26" rx="3" fill="#c2543f" />
+        <rect x="40" y="14" width="20" height="70" rx="3" fill="#6d4e9c" />
+        <path d="M0 84.500h70" stroke="#7d9296" stroke-width="1.500" />
+        <text x="18" y="97">red</text>
+        <text x="50" y="97">infrared</text>
+        <path d="M66 14h6v44h-6" fill="none" stroke="#12282d" stroke-width="1.500" />
+        <text x="82" y="40" class="strong">0.6</text>
+      </g>
+      <Arrow x={236} />
+      <Pixels x={258} y={10} fill={(c, r) => (wall(c, r) ? '#0c5a35' : wobble(c, r) > 0.5 ? '#dbe3ae' : '#c6d998')} />
+    </Frame>
+  );
+}
+
+const KIND = (c: number, r: number): number => (r + c * 0.6 < 4 ? 0 : c > 3 && r > 2 ? 2 : 1);
+
+function GroupPicture() {
+  const raw = [
+    ['#3f7a52', '#4b8459', '#46805a'],
+    ['#b98f63', '#c39b70', '#b58a5f'],
+    ['#3a6c86', '#427590', '#35667f'],
+  ];
+  const flat = ['#17693c', '#c98a4b', '#2a7fb8'];
+  const cloud = [
+    { x: 22, y: 26, k: 0 },
+    { x: 62, y: 38, k: 1 },
+    { x: 34, y: 72, k: 2 },
+  ];
+  const jig = [[-9, -5], [4, -9], [9, 3], [-3, 6], [0, -1], [7, 10], [-10, 7]];
+  return (
+    <Frame label="Pixels with similar colours are gathered into groups, and each group gets one colour on the map.">
+      <Pixels x={4} y={10} fill={(c, r) => raw[KIND(c, r)][(c * 5 + r * 3) % 3]} />
+      <Arrow x={106} />
+      <g transform="translate(138 8)">
+        {cloud.map((g) => (
+          <g key={g.k}>
+            <circle cx={g.x} cy={g.y} r="18" fill={flat[g.k]} fill-opacity="0.14" stroke={flat[g.k]} stroke-width="1.500" stroke-dasharray="4 3" />
+            {jig.map(([dx, dy], i) => (
+              <circle key={i} cx={g.x + dx} cy={g.y + dy} r="2.800" fill={raw[g.k][i % 3]} />
+            ))}
+          </g>
+        ))}
+      </g>
+      <Arrow x={236} />
+      <Pixels x={258} y={10} fill={(c, r) => flat[KIND(c, r)]} />
+    </Frame>
+  );
+}
+
+function TeachPicture() {
+  const flat = ['#1c7a3e', '#e3a72f'];
+  const kind = (c: number, r: number): number => (c + r * 0.7 < 5.2 ? 0 : 1);
+  const tree = (x: number, vote: number) => (
+    <g transform={`translate(${x} 18)`} key={x}>
+      <path d="M12 4L4 20M12 4L20 20M20 20l-5 14M20 20l5 14" stroke="#7d9296" stroke-width="1.800" fill="none" stroke-linecap="round" />
+      {[[12, 4], [4, 20], [20, 20], [15, 34], [25, 34]].map(([a, b], i) => (
+        <circle key={i} cx={a} cy={b} r="3.200" fill="#fff" stroke="#55686d" stroke-width="1.500" />
+      ))}
+      <rect x="4" y="50" width="18" height="18" rx="4" fill={flat[vote]} />
+    </g>
+  );
+  return (
+    <Frame label="You click examples, many decision trees vote on every pixel, and the map marks places that look unfamiliar.">
+      <Pixels x={4} y={10} fill={(c, r) => (kind(c, r) === 0 ? ['#4d8560', '#437a57'][(c + r) % 2] : ['#c7ab7a', '#bfa06d'][(c * r) % 2])} />
+      {[[1, 1, 0], [3, 2, 0], [0, 4, 0], [5, 4, 1], [4, 6, 1], [6, 2, 1]].map(([c, r, k], i) => (
+        <circle key={i} cx={4 + c * CELL + 5.700} cy={10 + r * CELL + 5.700} r="5" fill={flat[k]} stroke="#fff" stroke-width="2" />
+      ))}
+      <Arrow x={106} />
+      {[tree(132, 0), tree(164, 1), tree(196, 0)]}
+      <Arrow x={236} />
+      <Pixels x={258} y={10} fill={(c, r) => (c > 4 && r < 2 ? '#4a5458' : flat[kind(c, r)])} />
+      <g stroke="#fff" stroke-width="2.500">
+        <path d="M325 20l8-8M325 32l20-20M333 36l14-14" />
+      </g>
+    </Frame>
+  );
+}
+
+function ComparePicture() {
+  const base = (c: number, r: number): string => ['#5f9468', '#578b60', '#689c70'][(c * 3 + r * 5) % 3];
+  const cleared = (c: number, r: number): boolean => c >= 3 && c <= 5 && r >= 2 && r <= 4;
+  return (
+    <Frame label="The earlier image is subtracted from the later one, which leaves only the places that changed.">
+      <Pixels x={4} y={10} fill={base} />
+      <path d="M105 56h16" stroke="#7d9296" stroke-width="2.500" stroke-linecap="round" />
+      <Pixels x={131} y={10} fill={(c, r) => (cleared(c, r) ? '#cfae7c' : base(c, r))} />
+      <path d="M233 52h16M233 60h16" stroke="#7d9296" stroke-width="2.500" stroke-linecap="round" />
+      <Pixels x={258} y={10} fill={(c, r) => (cleared(c, r) ? '#8f3b1b' : '#e4e8e4')} />
+    </Frame>
+  );
+}
+
+export function MethodPicture({ id }: { id: MethodId }) {
+  switch (id) {
+    case 'highlight':
+      return <HighlightPicture />;
+    case 'group':
+      return <GroupPicture />;
+    case 'teach':
+      return <TeachPicture />;
+    case 'compare':
+      return <ComparePicture />;
+  }
+}

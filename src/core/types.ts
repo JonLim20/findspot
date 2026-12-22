@@ -1,0 +1,118 @@
+/** Names Findspot uses for bands, whichever satellite or file they came from. */
+export type BandKey =
+  | 'coastal' | 'blue' | 'greenI' | 'green' | 'yellow' | 'red'
+  | 'rededge' | 'nir' | 'nir2' | 'swir1' | 'swir2'
+  | 'vv' | 'vh'
+  | 'height' | 'slope' | 'relief' | 'shade'
+  | `band${number}`;
+
+export interface Band {
+  key: BandKey;
+  /** Plain name shown to the user. */
+  label: string;
+  /** NaN marks pixels without data. */
+  data: Float32Array;
+}
+
+/** A north-up pixel grid in a map projection. */
+export interface Grid {
+  /** Definition understood by proj4. */
+  proj: string;
+  /** EPSG code when there is one; needed for tidy exports. */
+  epsg?: number;
+  /** Raw GeoTIFF keys of a local file, reused on export when there is no EPSG code. */
+  geoKeys?: RawGeoKeys;
+  /** Left edge and top edge, in projection units. */
+  left: number;
+  top: number;
+  /** Pixel size, both positive. */
+  resX: number;
+  resY: number;
+  width: number;
+  height: number;
+}
+
+export interface RawGeoKeys {
+  directory: number[];
+  doubles?: number[];
+  ascii?: string;
+}
+
+export type SensorKind = 'optical' | 'radar' | 'elevation';
+export type Units = 'reflectance' | 'raw' | 'decibels' | 'metres';
+
+export interface Scene {
+  id: string;
+  title: string;
+  /** ISO date (yyyy-mm-dd) or null when unknown. */
+  date: string | null;
+  sensorId: string;
+  sensorName: string;
+  kind: SensorKind;
+  units: Units;
+  grid: Grid;
+  bands: Band[];
+  /** 1 where the satellite's own quality layer reports cloud or cloud shadow. */
+  cloud: Uint8Array | null;
+  /** Finest pixel size the source holds, in metres. */
+  nativeRes: number;
+  credit: string;
+  /** Where the pixels came from, for the recipe file. */
+  sources: string[];
+  /** Plain warnings to show beside the image. */
+  notes: string[];
+}
+
+/** West, south, east, north in degrees. */
+export type LngLatBox = [number, number, number, number];
+export type LngLat = [number, number];
+
+export type MethodId = 'highlight' | 'group' | 'teach' | 'compare';
+
+export interface ClassInfo {
+  /** Value in the label raster, from 1. */
+  value: number;
+  name: string;
+  color: string;
+  /** Share of analysed pixels, 0 to 1. */
+  share: number;
+  areaM2: number;
+  /** A careful guess such as "Looks like water", or a description. */
+  hint?: string;
+}
+
+export interface Spot {
+  id: number;
+  lngLat: LngLat;
+  areaM2: number;
+  /** Mean score in the patch. */
+  score: number;
+}
+
+export interface AnalysisResult {
+  method: MethodId;
+  title: string;
+  technical: string;
+  grid: Grid;
+  /** 'classes' uses labels, 'score' uses values, 'colour' uses rgb. */
+  kind: 'classes' | 'score' | 'colour';
+  labels?: Uint8Array;
+  classes?: ClassInfo[];
+  values?: Float32Array;
+  range?: [number, number];
+  ramp?: string[];
+  lowLabel?: string;
+  highLabel?: string;
+  /** Three stretched components for a colour picture. */
+  rgb?: [Float32Array, Float32Array, Float32Array];
+  /** 1 where the method itself says not to trust the map. */
+  unreliable?: Uint8Array;
+  unreliableShare?: number;
+  /** Sentences explaining the result. */
+  meaning: string[];
+  /** What to check before relying on it. */
+  checks: string[];
+  settings: Record<string, string | number | boolean>;
+  /** Extra numbers for the recipe file. */
+  figures?: Record<string, unknown>;
+}

@@ -1,0 +1,642 @@
+import { batch } from '@preact/signals';
+import { boxesOverlap, lngLatToPixel, pixelSizeM, pixelToLngLat, gridBox } from './core/geo';
+import { sayDate, sayShare, seasonGap, trim } from './core/describe';
+import { nameGroups } from './core/groups';
+import { computeMeasure, measureById, measureProblem, MEASURES } from './core/measures';
+import { PlainError } from './core/raster';
+import { largestPatches } from './core/spots';
+import { percentiles } from './core/stats';
+import { bestMeasure } from './core/suggest';
+import type { AnalysisResult, Band, ClassInfo, Grid, LngLat, LngLatBox, Scene } from './core/types';
+import { topThreshold } from './core/render';
+import type { TrainingSet } from './core/forest';
+import { checkLocalCloud, loadCandidate, rankCandidates, searchImages, sensorById, type Candidate } from './sources/catalogue';
+import { LAYOUTS, type BandLayout } from './sources/bandNames';
+import { loadLocal, openLocal, type LocalImage } from './sources/local';
+import * as s from './state';
+import { runJob } from './worker/client';
+
+const isAbort = (e: unknown): boolean => e instanceof DOMException && e.name === 'AbortError';
+
+/** Runs something slow with a progress bar, a Stop button and plain error messages. */
+async function whileBusy(title: string, work: (signal: AbortSignal, report: (p: number | null, label: string) => void) => Promise<void>, retry?: () => void): Promise<void> {
+  const control = new AbortController();
+  const cancel = (): void => control.abort();
+  s.problem.value = null;
+  s.busy.value = { title, label: '', progress: null, cancel };
+  try {
+    await work(control.signal, (progress, label) => {
+      if (!control.signal.aborted) s.busy.value = { title, label, progress, cancel };
+    });
+  } catch (e) {
+    if (!isAbort(e) && !control.signal.aborted) {
+      console.error(e);
+      const message = e instanceof PlainError ? e.message : 'Something went wrong, and it was not your doing. Trying again often helps.';
+      s.problem.value = { message, retry };
+    }
+  } finally {
+    s.busy.value = null;
+  }
+}
+
+// ---------- Place ----------
+
+export function setArea(box: LngLatBox, name = ''): void {
+  batch(() => {
+    const changed = s.area.value?.join() !== box.join();
+    s.area.value = box;
+    s.placeName.value = name;
+    s.mapMode.value = 'none';
+    if (changed) {
+      s.candidates.value = null;
+      s.searchState.value = { state: 'idle' };
+    }
+  });
+}
+
+// ---------- Image ----------
+
+export const today = (): string => {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+};
+
+function monthsAgo(n: number): string {
+  const d = new Date();
+  d.setMonth(d.getMonth() - n);
+  return d.toISOString().slice(0, 10);
+}
+
+export function currentRange(): { from: string; to: string } {
+  const r = s.dateRange.value;
+  const sensor = sensorById(s.sensorId.value);
+  if (r.preset === 'custom') return { from: r.from || monthsAgo(12), to: r.to || today() };
+  const months = r.preset === 'recent' ? 3 : r.preset === 'three' ? 36 : sensor.lookBackMonths || 12;
+  return { from: monthsAgo(months), to: today() };
+}
+
+let searchControl: AbortController | null = null;
+
+/** How many of the likeliest pictures to check for cloud over the user's own area. */
+const CHECKED = 12;
+
+export async function search(): Promise<void> {
+  const area = s.area.value;
+  if (!area) return;
+  searchControl?.abort();
+  const control = (searchControl = new AbortController());
+  s.searchState.value = { state: 'searching' };
+  s.candidates.value = null;
+  try {
+    const { from, to } = currentRange();
+    const { found } = await searchImages(sensorById(s.sensorId.value), area, from, to, control.signal);
+    const checked = await checkLocalCloud(found.slice(0, CHECKED), area, control.signal);
+    if (control.signal.aborted) return;
+    s.candidates.value = rankCandidates([...checked, ...found.slice(CHECKED)], to);
+    s.searchState.value = { state: 'idle' };
+  } catch (e) {
+    if (control.signal.aborted) return;
+    s.searchState.value = { state: 'failed', message: e instanceof PlainError ? e.message : 'The search did not work. Check your connection and try again.' };
+  }
+}
+
+export function openCandidate(c: Candidate): Promise<void> {
+  return whileBusy(
+    `Opening ${c.date ? sayDate(c.date) : c.sensor.name}`,
+    async (signal, report) => {
+      const area = s.area.value!;
+      const scene = await loadCandidate(c, area, { signal, onProgress: (d, t, what) => report(d / t, what) });
+      batch(() => {
+        s.isPractice.value = false;
+        s.wholeBox.value = area;
+        s.showScene(scene, { type: 'archive', candidate: c });
+        s.step.value = 'look';
+      });
+    },
+    () => void openCandidate(c),
+  );
+}
+
+/** Opens a file the user picked, then asks them to confirm what its bands are. */
+export function pickFile(file: File, purpose: 'main' | 'second' = 'main'): Promise<void> {
+  return whileBusy('Opening your image', async (_signal, report) => {
+    report(null, 'Reading the file on your computer');
+    const image = await openLocal(file, file.name);
+    let layout = image.guess.layout;
+    const src = s.source.value;
+    // A second date from the same sensor almost certainly has the same bands.
+    if (purpose === 'second' && src?.type === 'file' && src.image.raster.bandCount === image.raster.bandCount) layout = src.layout;
+    s.pendingFile.value = { image, layout, purpose };
+  });
+}
+
+export function confirmFile(): Promise<void> {
+  const p = s.pendingFile.value;
+  if (!p) return Promise.resolve();
+  return whileBusy('Opening your image', async (signal, report) => {
+    report(null, 'Reading the bands');
+    const reading = { signal, onProgress: (share: number) => report(share, 'Reading the bands') };
+    if (p.purpose === 'second') {
+      const main = s.scene.value!;
+      if (!boxesOverlap(p.image.box, gridBox(main.grid))) throw new PlainError('This image shows a different place from the first one, so there is nothing to compare.');
+      const scene = await loadLocal(p.image, p.layout, null, { ...reading, onto: main.grid });
+      batch(() => {
+        s.second.value = { scene, source: { type: 'file', image: p.image, layout: p.layout } };
+        s.pendingFile.value = null;
+      });
+      return;
+    }
+    await showLocal(p.image, p.layout, null, reading);
+    batch(() => {
+      s.pendingFile.value = null;
+      s.isPractice.value = false;
+    });
+  });
+}
+
+async function showLocal(image: LocalImage, layout: BandLayout, area: LngLatBox | null, reading: { signal?: AbortSignal; onProgress?: (share: number) => void } = {}): Promise<void> {
+  const scene = await loadLocal(image, layout, area, reading);
+  batch(() => {
+    s.area.value = gridBox(scene.grid);
+    if (!area) {
+      s.placeName.value = image.name;
+      s.wholeBox.value = image.box;
+    }
+    s.candidates.value = null;
+    s.showScene(scene, { type: 'file', image, layout });
+    s.step.value = 'look';
+  });
+}
+
+export const PRACTICE = { main: 'angkor-2026-01-02', earlier: 'angkor-2020-01-14' };
+
+async function fetchPractice(name: string, signal: AbortSignal, report: (p: number | null, l: string) => void): Promise<LocalImage> {
+  const res = await fetch(`${import.meta.env.BASE_URL}practice/${name}.tif`, { signal });
+  if (!res.ok || !res.body) throw new PlainError('The practice image did not download. Check your connection and try again.');
+  const total = Number(res.headers.get('content-length')) || 0;
+  const parts: BlobPart[] = [];
+  let got = 0;
+  const reader = res.body.getReader();
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    parts.push(value as Uint8Array<ArrayBuffer>);
+    got += value.length;
+    report(total ? got / total : null, `${trim(got / 1e6)} MB`);
+  }
+  const date = name.slice(-10);
+  const image = await openLocal(new Blob(parts), `Angkor, ${sayDate(date)}`, `Contains modified Copernicus Sentinel data ${date.slice(0, 4)}`);
+  // The practice files are Sentinel-2 surface reflectance stored as whole numbers.
+  image.guess = { ...image.guess, units: 'reflectance', scale: 1 / 10_000, date, notes: [] };
+  image.sensorName = 'Sentinel-2';
+  return image;
+}
+
+export function openPractice(): Promise<void> {
+  return whileBusy('Fetching the practice image', async (signal, report) => {
+    const image = await fetchPractice(PRACTICE.main, signal, report);
+    await showLocal(image, image.guess.layout, null);
+    batch(() => {
+      s.placeName.value = 'Angkor, Cambodia';
+      s.isPractice.value = true;
+    });
+  }, () => void openPractice());
+}
+
+export function openPracticeSecond(): Promise<void> {
+  return whileBusy('Fetching the earlier practice image', async (signal, report) => {
+    const image = await fetchPractice(PRACTICE.earlier, signal, report);
+    const scene = await loadLocal(image, image.guess.layout, null, { onto: s.scene.value!.grid, signal });
+    s.second.value = { scene, source: { type: 'file', image, layout: image.guess.layout } };
+  }, () => void openPracticeSecond());
+}
+
+// ---------- Look ----------
+
+/** Reads a smaller part of the same image again, in as much detail as the source allows. */
+export function focusOn(box: LngLatBox): Promise<void> {
+  const src = s.source.value;
+  if (!src) return Promise.resolve();
+  return whileBusy(
+    'Reading this part of the image',
+    async (signal, report) => {
+      const keepView = s.viewId.value;
+      if (src.type === 'file') {
+        const name = s.placeName.value;
+        await showLocal(src.image, src.layout, box, { signal, onProgress: (share) => report(share, 'Reading the bands') });
+        s.placeName.value = name;
+      } else {
+        const scene = await loadCandidate(src.candidate, box, { signal, onProgress: (d, t, what) => report(d / t, what) });
+        batch(() => {
+          s.area.value = box;
+          s.candidates.value = null;
+          s.showScene(scene, src);
+        });
+      }
+      s.viewId.value = keepView;
+    },
+    () => void focusOn(box),
+  );
+}
+
+export function readSpot(at: LngLat): void {
+  const scene = s.scene.value;
+  const p = scene && lngLatToPixel(scene.grid, at);
+  if (!scene || !p) {
+    s.spotReading.value = null;
+    return;
+  }
+  const i = p.row * scene.grid.width + p.col;
+  const values = scene.bands.filter((b) => b.key !== 'shade').map((b) => ({ label: b.label, value: b.data[i] }));
+  s.spotReading.value = values.every((v) => Number.isFinite(v.value)) ? { at, values } : null;
+}
+
+// ---------- Analyse ----------
+
+/** Bands that carry information for the pattern methods. */
+export function analysisBands(scene: Scene): Band[] {
+  return scene.bands.filter((b) => b.key !== 'shade');
+}
+
+const hideMask = (scene: Scene): Uint8Array | null => (s.hideCloud.value ? scene.cloud : null);
+
+function classTable(labels: Uint8Array, grid: Grid, names: { value: number; name: string; color: string; hint?: string }[]): ClassInfo[] {
+  const counts = new Array<number>(256).fill(0);
+  for (const l of labels) counts[l]++;
+  const total = labels.length - counts[0] || 1;
+  const px = pixelSizeM(grid);
+  return names.map((n) => ({ ...n, share: counts[n.value] / total, areaM2: counts[n.value] * px.x * px.y }));
+}
+
+function showResult(r: AnalysisResult): void {
+  batch(() => {
+    s.result.value = r;
+    s.onlyClass.value = null;
+    s.topShare.value = 1;
+    s.showUnreliable.value = true;
+    s.resultOpacity.value = 1;
+    s.spots.value = [];
+    s.mapMode.value = 'none';
+    s.methodFace.value = 'result';
+  });
+}
+
+export function highlightChoice(scene: Scene): string {
+  const chosen = s.highlightMeasure.value;
+  if (chosen === 'pca') return 'pca';
+  if (chosen && !measureProblem(measureById(chosen), scene)) return chosen;
+  return bestMeasure(s.goal.value, scene)?.id ?? 'pca';
+}
+
+export function runHighlight(): Promise<void> {
+  const scene = s.scene.value!;
+  const id = highlightChoice(scene);
+  return whileBusy('Highlighting', async (signal, report) => {
+    const hide = hideMask(scene);
+    if (id === 'pca') {
+      const bands = analysisBands(scene);
+      const r = await runJob('pca', { bands: bands.map((b) => b.data), hide }, report, signal);
+      const share = r.explained.reduce((a, b) => a + b, 0);
+      while (r.components.length < 3) r.components.push(r.components[0]);
+      showResult({
+        method: 'highlight',
+        title: 'Strongest patterns',
+        technical: 'Principal component analysis',
+        grid: scene.grid,
+        kind: 'colour',
+        rgb: r.components.slice(0, 3) as [Float32Array, Float32Array, Float32Array],
+        meaning: [
+          `These three colours hold ${sayShare(share)} of all the variation in your image.`,
+          'The colours have no fixed meaning. Look for shapes and edges that you could not see before.',
+        ],
+        checks: ['A pattern here is only a difference. Compare it with the natural colour view to see what causes it.'],
+        settings: { score: 'pca' },
+        figures: { explained: r.explained, loadings: r.loadings, bands: bands.map((b) => b.key) },
+      });
+      return;
+    }
+    report(0.5, 'Scoring every pixel');
+    const m = measureById(id);
+    const values = computeMeasure(m, scene);
+    if (hide) for (let i = 0; i < values.length; i++) if (hide[i]) values[i] = NaN;
+    const [lo, hi] = percentiles(values, [0.02, 0.98]);
+    showResult({
+      method: 'highlight',
+      title: m.name,
+      technical: m.technical,
+      grid: scene.grid,
+      kind: 'score',
+      values,
+      range: [lo, hi],
+      ramp: m.ramp,
+      lowLabel: m.low,
+      highLabel: m.high,
+      meaning: [m.what, `High scores mean ${lower(m.high)}. Low scores mean ${lower(m.low)}.`],
+      checks: [m.misleads],
+      settings: { score: id },
+      figures: { range: [lo, hi] },
+    });
+  });
+}
+
+const lower = (t: string): string => t.charAt(0).toLowerCase() + t.slice(1);
+
+export function runGroup(): Promise<void> {
+  const scene = s.scene.value!;
+  const k = s.groupCount.value;
+  return whileBusy('Sorting into groups', async (signal, report) => {
+    const bands = analysisBands(scene);
+    const { width, height } = scene.grid;
+    const r = await runJob('group', { bands: bands.map((b) => b.data), hide: hideMask(scene), k, tidy: s.tidy.value, width, height }, report, signal);
+    const names = nameGroups(r.centres, bands, scene.units);
+    const order = names.map((_, i) => i).sort((a, b) => names[a].order - names[b].order);
+    const guessed = names.some((n) => n.guessed);
+    showResult({
+      method: 'group',
+      title: `${k} groups`,
+      technical: 'K-means clustering',
+      grid: scene.grid,
+      kind: 'classes',
+      labels: r.labels,
+      classes: classTable(r.labels, scene.grid, order.map((i) => ({ value: i + 1, name: names[i].name, color: names[i].color }))),
+      meaning: [
+        'Pixels with the same colour look alike to the satellite.',
+        guessed
+          ? 'The names are Findspot’s guesses, which is why they end in a question mark. Rename them once you know better.'
+          : 'Findspot cannot guess what these groups are, so you can name them yourself.',
+      ],
+      checks: ['One group can mix different things that reflect light in the same way, such as pale soil and rooftops.', 'Check a few places in each group against the picture before you trust its name.'],
+      settings: { groups: k, tidy: s.tidy.value },
+      figures: { centres: r.centres, bands: bands.map((b) => b.key) },
+    });
+  });
+}
+
+/** Fewest examples per class before Teach can run. */
+export const MIN_EXAMPLES = 5;
+
+export function examplesInside(scene: Scene): Map<number, { col: number; row: number }[]> {
+  const out = new Map<number, { col: number; row: number }[]>();
+  for (const c of s.teachClasses.value) out.set(c.id, []);
+  for (const e of s.examples.value) {
+    const p = lngLatToPixel(scene.grid, e.at);
+    if (p) out.get(e.classId)?.push(p);
+  }
+  return out;
+}
+
+export function buildTraining(scene: Scene, bands: Float32Array[], hide: Uint8Array | null): { training: TrainingSet; classes: s.TeachClass[] } {
+  const inside = examplesInside(scene);
+  const classes = s.teachClasses.value.filter((c) => (inside.get(c.id)?.length ?? 0) >= MIN_EXAMPLES);
+  const x: number[] = [];
+  const y: number[] = [];
+  const group: number[] = [];
+  let g = 0;
+  const { width, height } = scene.grid;
+  classes.forEach((c, ci) => {
+    for (const p of inside.get(c.id)!) {
+      let any = false;
+      // Each click teaches the pixel and its eight neighbours.
+      for (let dy = -1; dy <= 1; dy++) {
+        for (let dx = -1; dx <= 1; dx++) {
+          const col = p.col + dx;
+          const row = p.row + dy;
+          if (col < 0 || row < 0 || col >= width || row >= height) continue;
+          const i = row * width + col;
+          if (hide?.[i] || !bands.every((b) => Number.isFinite(b[i]))) continue;
+          for (const b of bands) x.push(b[i]);
+          y.push(ci);
+          group.push(g);
+          any = true;
+        }
+      }
+      if (any) g++;
+    }
+  });
+  return { training: { x: Float32Array.from(x), y: Uint8Array.from(y), group: Int32Array.from(group), features: bands.length, classes: classes.length }, classes };
+}
+
+export function runTeach(): Promise<void> {
+  const scene = s.scene.value!;
+  return whileBusy('Learning from your examples', async (signal, report) => {
+    const hide = hideMask(scene);
+    const bands = analysisBands(scene);
+    // Ready-made scores help the method learn from few examples.
+    const extra = MEASURES.filter((m) => ['ndvi', 'ndwi', 'bsi', 'gli', 'rvi'].includes(m.id) && m.kinds.includes(scene.kind) && !measureProblem(m, scene));
+    const features = [...bands.map((b) => b.data), ...extra.map((m) => computeMeasure(m, scene))];
+    const names = [...bands.map((b) => b.label), ...extra.map((m) => m.name)];
+    const { training, classes } = buildTraining(scene, features, hide);
+    if (classes.length < 2) throw new PlainError(`Findspot needs at least two classes with ${MIN_EXAMPLES} examples each, inside the picture and away from cloud.`);
+    const { width, height } = scene.grid;
+    const r = await runJob('teach', { bands: features, hide, training, tidy: s.tidy.value, width, height }, report, signal);
+
+    const right = r.confusion.reduce((a, row, i) => a + row[i], 0);
+    const tested = r.confusion.flat().reduce((a, b) => a + b, 0);
+    let worst = { n: 0, a: 0, b: 0 };
+    r.confusion.forEach((row, a) => row.forEach((n, b) => a !== b && n > worst.n && (worst = { n, a, b })));
+    const unreliable = new Uint8Array(r.labels.length);
+    let bad = 0;
+    let seen = 0;
+    for (let i = 0; i < unreliable.length; i++) {
+      if (r.labels[i]) seen++;
+      if (r.unlike[i] || r.unsure[i]) {
+        unreliable[i] = 1;
+        bad++;
+      }
+    }
+    const share = bad / (seen || 1);
+    const top = r.importance.map((v, i) => ({ v, i })).sort((a, b) => b.v - a.v).slice(0, 2).map((t) => names[t.i].toLowerCase());
+    const meaning = [
+      `When tested on examples it had not seen, it got ${right} of ${tested} right.`,
+      `${sayShare(share)} of the map is marked as unreliable, because the ground there looks unlike your examples or the method was torn between classes.`,
+      `It relied most on ${top.join(' and ')}.`,
+    ];
+    const checks: string[] = [];
+    if (worst.n > 0) checks.push(`It most often mistook ${classes[worst.a].name} for ${classes[worst.b].name}. A few more examples of both would help.`);
+    if (share > 0.15) checks.push('Add examples inside the striped areas, then run it again. The map should improve.');
+    if (tested < 60) checks.push(`${tested} examples is a small test, so treat the score as a rough guide.`);
+    checks.push('Your examples decide the score. It is only fair if they are spread across the whole area.');
+    showResult({
+      method: 'teach',
+      title: 'Your land cover map',
+      technical: 'Random forest classification',
+      grid: scene.grid,
+      kind: 'classes',
+      labels: r.labels,
+      classes: classTable(r.labels, scene.grid, classes.map((c, i) => ({ value: i + 1, name: c.name, color: c.color }))),
+      unreliable,
+      unreliableShare: share,
+      meaning,
+      checks,
+      settings: { trees: 100, tidy: s.tidy.value },
+      figures: { classes: classes.map((c) => c.name), confusion: r.confusion, importance: Object.fromEntries(names.map((n, i) => [n, r.importance[i]])) },
+    });
+  });
+}
+
+const CHANGE_COLOURS = { strongLoss: '#8f3b1b', loss: '#dc9a6a', same: '#eceeea', gain: '#7db9c2', strongGain: '#14606e' };
+
+export function compareChoice(scene: Scene): string | null {
+  const chosen = s.compareMeasure.value;
+  if (chosen && !measureProblem(measureById(chosen), scene)) return chosen;
+  return bestMeasure(s.goal.value === 'unsure' ? 'change' : s.goal.value, scene)?.id ?? null;
+}
+
+export function runCompare(): Promise<void> {
+  const main = s.scene.value!;
+  const other = s.second.value!.scene;
+  const id = compareChoice(main);
+  return whileBusy('Comparing the two dates', async (signal, report) => {
+    if (!id) throw new PlainError('This image has no bands that Compare can score. Name its bands first, or use Group.');
+    const m = measureById(id);
+    const missing = measureProblem(m, other);
+    if (missing) throw new PlainError(`The second image cannot be scored for ${m.name.toLowerCase()}. ${missing}`);
+    const mainFirst = !main.date || !other.date || main.date <= other.date;
+    const [early, late] = mainFirst ? [main, other] : [other, main];
+    const { width, height } = main.grid;
+    const hide = combine(hideMask(early), hideMask(late));
+    const r = await runJob(
+      'change',
+      { before: computeMeasure(m, early), after: computeMeasure(m, late), hide, strict: s.compareStrict.value, floor: m.floor, removeShift: s.compareRemoveShift.value, tidy: s.tidy.value, width, height },
+      report,
+      signal,
+    );
+    const word = m.name.toLowerCase();
+    const classes = classTable(r.labels, main.grid, [
+      { value: 1, name: 'Dropped a lot', color: CHANGE_COLOURS.strongLoss },
+      { value: 2, name: 'Dropped', color: CHANGE_COLOURS.loss },
+      { value: 3, name: 'No clear change', color: CHANGE_COLOURS.same },
+      { value: 4, name: 'Rose', color: CHANGE_COLOURS.gain },
+      { value: 5, name: 'Rose a lot', color: CHANGE_COLOURS.strongGain },
+    ]);
+    const changed = 1 - classes[2].share;
+    const meaning = [
+      `Shows where “${word}” (${m.technical}) went down or up from ${sayDate(early.date)} to ${sayDate(late.date)}.`,
+      `${sayShare(changed)} of the area changed clearly.`,
+    ];
+    if (s.compareRemoveShift.value && Math.abs(r.shift) > m.floor / 2) {
+      meaning.push(`The whole area went ${r.shift > 0 ? 'up' : 'down'} a little, perhaps because of the season. Findspot took that off, so what you see is local change.`);
+    }
+    const checks = ['A change in the score is not always a change on the ground. Harvests, rain, shadows and haze can all cause it.'];
+    if (early.date && late.date && seasonGap(early.date, late.date) > 45) checks.unshift('These dates are from different seasons, so many differences may simply be seasonal.');
+    showResult({
+      method: 'compare',
+      title: `Change in ${word}`,
+      technical: `${m.technical} difference`,
+      grid: main.grid,
+      kind: 'classes',
+      labels: r.labels,
+      classes,
+      values: r.difference,
+      meaning,
+      checks,
+      settings: { score: id, strictness: s.compareStrict.value, removeSharedShift: s.compareRemoveShift.value, from: early.date ?? '', to: late.date ?? '' },
+      figures: { threshold: r.threshold, sharedShift: r.shift, earlier: early.sources, later: late.sources },
+    });
+  });
+}
+
+function combine(a: Uint8Array | null, b: Uint8Array | null): Uint8Array | null {
+  if (!a || !b) return a ?? b;
+  return a.map((v, i) => v | b[i]);
+}
+
+/** Finds pictures from the same satellite, near the same time of year, in another year. */
+export async function searchSecond(year: number, signal: AbortSignal): Promise<Candidate[]> {
+  const scene = s.scene.value!;
+  const src = s.source.value;
+  if (src?.type !== 'archive' || !scene.date) return [];
+  const mid = Date.parse(`${year}${scene.date.slice(4)}`.replace('02-29', '02-28'));
+  const day = 86_400_000;
+  const iso = (t: number): string => new Date(t).toISOString().slice(0, 10);
+  const { found } = await searchImages(src.candidate.sensor, gridBox(scene.grid), iso(mid - 60 * day), iso(Math.min(Date.now(), mid + 60 * day)), signal);
+  const cost = (c: Candidate): number => (c.localCloud ?? c.cloud ?? 0) + (c.date ? seasonGap(c.date, scene.date!) * 0.25 : 0) + (1 - c.coverage) * 120;
+  const best = found.filter((c) => c.date !== scene.date).sort((a, b) => cost(a) - cost(b)).slice(0, CHECKED);
+  return (await checkLocalCloud(best, gridBox(scene.grid), signal)).sort((a, b) => cost(a) - cost(b));
+}
+
+export function openSecond(c: Candidate): Promise<void> {
+  const main = s.scene.value!;
+  return whileBusy(
+    `Opening ${sayDate(c.date)}`,
+    async (signal, report) => {
+      const scene = await loadCandidate(c, gridBox(main.grid), { onto: main.grid, signal, onProgress: (d, t, what) => report(d / t, what) });
+      s.second.value = { scene, source: { type: 'archive', candidate: c } };
+    },
+    () => void openSecond(c),
+  );
+}
+
+// ---------- Places worth a look ----------
+
+export function findSpots(): void {
+  const r = s.result.value;
+  if (!r) return;
+  const { width, height } = r.grid;
+  let marked: Uint8Array;
+  let score: Float32Array;
+  if (r.method === 'compare') {
+    marked = r.labels!.map((l) => (l === 1 || l === 5 ? 1 : 0));
+    score = r.values!;
+  } else if (r.kind === 'score') {
+    const share = Math.min(0.05, s.topShare.value);
+    const from = topThreshold(r.values!, share);
+    marked = Uint8Array.from(r.values!, (v) => (v >= from ? 1 : 0));
+    score = r.values!;
+    s.topShare.value = share;
+  } else return;
+  const px = pixelSizeM(r.grid);
+  s.spots.value = largestPatches(marked, score, width, height, { keep: 10, minPixels: 6 }).map((p, i) => ({
+    id: i + 1,
+    lngLat: pixelToLngLat(r.grid, p.col, p.row),
+    areaM2: p.pixels * px.x * px.y,
+    score: p.score,
+  }));
+}
+
+/** What the result says under a map position. */
+export function describeAt(at: LngLat): string | null {
+  const r = s.result.value;
+  if (!r) return null;
+  const p = lngLatToPixel(r.grid, at);
+  if (!p) return null;
+  const i = p.row * r.grid.width + p.col;
+  if (r.kind === 'classes') {
+    const c = r.classes!.find((x) => x.value === r.labels![i]);
+    if (!c) return 'No data here';
+    return r.unreliable?.[i] ? `${c.name}, but not reliable here` : c.name;
+  }
+  if (r.kind === 'score') {
+    const v = r.values![i];
+    return Number.isFinite(v) ? `${r.title}: ${v.toFixed(2)}` : 'No data here';
+  }
+  return null;
+}
+
+/** Class ideas in colours people expect. Every pair stays apart for colour-blind readers too. */
+export const CLASS_IDEAS: { name: string; color: string }[] = [
+  { name: 'Forest', color: '#155a30' },
+  { name: 'Fields', color: '#fce078' },
+  { name: 'Water', color: '#2b7fe1' },
+  { name: 'Bare ground', color: '#b06d26' },
+  { name: 'Grass', color: '#58c341' },
+  { name: 'Buildings', color: '#e72898' },
+];
+const OWN_COLOURS = ['#581a9b', '#6fd1f5', ...CLASS_IDEAS.map((i) => i.color).reverse()];
+export const MOST_CLASSES = OWN_COLOURS.length;
+
+export function addClass(name = ''): void {
+  const list = s.teachClasses.value;
+  const used = new Set(list.map((c) => c.color));
+  const usual = CLASS_IDEAS.find((i) => i.name === name)?.color;
+  const color = usual && !used.has(usual) ? usual : (OWN_COLOURS.find((c) => !used.has(c)) ?? OWN_COLOURS[0]);
+  const c = { id: s.newId(), name: name || `Class ${list.length + 1}`, color };
+  batch(() => {
+    s.teachClasses.value = [...list, c];
+    s.teachActive.value = c.id;
+    // Clicking examples is always the next thing to do.
+    s.mapMode.value = 'teach';
+  });
+}
+
+export const layoutChoices = LAYOUTS;

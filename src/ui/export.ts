@@ -1,0 +1,236 @@
+import { gridBox, pixelSizeM } from '../core/geo';
+import { sayArea, sayDate, sayKm, sayShare } from '../core/describe';
+import { writeGeoTiff } from '../core/geotiffWrite';
+import { renderResult, renderView, SPOTLIGHT } from '../core/render';
+import type { LngLat, Scene } from '../core/types';
+import * as s from '../state';
+
+const VERSION = '0.1.0';
+
+export function saveFile(name: string, data: Blob): void {
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(data);
+  a.download = name;
+  a.click();
+  window.setTimeout(() => URL.revokeObjectURL(a.href), 30_000);
+}
+
+export function fileStem(): string {
+  const r = s.result.value;
+  const place = s.hideLocation.value ? '' : s.placeName.value.split(',')[0];
+  return ['findspot', place, r?.title ?? s.view.value?.name ?? 'image', s.scene.value?.date ?? '']
+    .join('-')
+    .toLowerCase()
+    .replace(/\.tiff?\b/g, '')
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-|-$/g, '');
+}
+
+function layer(width: number, height: number, rgba: Uint8ClampedArray<ArrayBuffer>): HTMLCanvasElement {
+  const c = document.createElement('canvas');
+  c.width = width;
+  c.height = height;
+  c.getContext('2d')!.putImageData(new ImageData(rgba, width, height), 0, 0);
+  return c;
+}
+
+/** A finished picture with title, key, scale bar and credit, ready for a report. */
+export async function makePicture(): Promise<Blob> {
+  await document.fonts.ready;
+  const scene = s.scene.value!;
+  const r = s.result.value;
+  const g = scene.grid;
+  const zoom = Math.max(1, Math.min(3, Math.round(1600 / g.width)));
+  const W = g.width * zoom;
+  const H = g.height * zoom;
+  const u = Math.max(15, W / 62);
+  const pad = u * 1.6;
+  const keyWidth = r && r.kind !== 'colour' ? Math.max(u * 18, W * 0.26) : 0;
+  const canvas = document.createElement('canvas');
+  canvas.width = Math.round(W + pad * 2 + keyWidth);
+  canvas.height = Math.round(H + pad * 2 + u * 7.4);
+  const c = canvas.getContext('2d')!;
+  const font = (size: number, weight = 400): void => void (c.font = `${weight} ${size}px "Figtree Variable", system-ui, sans-serif`);
+  c.fillStyle = '#fff';
+  c.fillRect(0, 0, canvas.width, canvas.height);
+  c.fillStyle = '#12282d';
+  c.textBaseline = 'alphabetic';
+  font(u * 1.9, 650);
+  const place = s.hideLocation.value ? '' : s.placeName.value;
+  const title = r ? r.title : s.view.value!.name;
+  c.fillText(fit(c, place ? `${title}, ${place}` : title, canvas.width - pad * 2), pad, pad + u * 1.6);
+  c.fillStyle = '#55686d';
+  font(u * 1.05);
+  const dates = r?.method === 'compare' && s.second.value ? [s.second.value.scene.date, scene.date].sort().map(sayDate).join(' to ') : sayDate(scene.date);
+  c.fillText([dates, scene.sensorName, r?.technical].filter(Boolean).join('  ·  '), pad, pad + u * 3.4);
+
+  const top = pad + u * 4.6;
+  c.imageSmoothingEnabled = false;
+  c.fillStyle = '#eef2f1';
+  c.fillRect(pad, top, W, H);
+  c.drawImage(layer(g.width, g.height, renderView(scene, s.view.value!, s.brightness.value, s.hideCloud.value)), pad, top, W, H);
+  if (r) {
+    c.globalAlpha = s.resultOpacity.value;
+    c.drawImage(layer(g.width, g.height, renderResult(r, { only: s.onlyClass.value, topShare: s.topShare.value, showUnreliable: s.showUnreliable.value })), pad, top, W, H);
+    c.globalAlpha = 1;
+  }
+
+  if (r && keyWidth) {
+    const x = pad + W + u * 1.6;
+    let y = top + u;
+    const room = keyWidth - u * 2;
+    if (r.kind === 'classes') {
+      for (const k of r.classes!) {
+        c.fillStyle = k.color;
+        c.fillRect(x, y - u * 0.9, u * 1.3, u * 1.3);
+        c.strokeStyle = 'rgba(18,40,45,.25)';
+        c.strokeRect(x, y - u * 0.9, u * 1.3, u * 1.3);
+        c.fillStyle = '#12282d';
+        font(u * 1.05, 550);
+        c.fillText(fit(c, k.name, room - u * 2), x + u * 2, y);
+        c.fillStyle = '#55686d';
+        font(u * 0.9);
+        c.fillText(`${sayShare(k.share)}, ${sayArea(k.areaM2)}`, x + u * 2, y + u * 1.2);
+        y += u * 3.1;
+      }
+      if (r.unreliable && s.showUnreliable.value) {
+        c.save();
+        c.beginPath();
+        c.rect(x, y - u * 0.9, u * 1.3, u * 1.3);
+        c.clip();
+        c.fillStyle = '#4a5458';
+        c.fillRect(x, y - u * 0.9, u * 1.3, u * 1.3);
+        c.strokeStyle = '#fff';
+        c.lineWidth = u * 0.22;
+        for (let d = -2; d < 4; d++) {
+          c.beginPath();
+          c.moveTo(x + d * u * 0.5, y + u * 0.5);
+          c.lineTo(x + d * u * 0.5 + u * 1.5, y - u);
+          c.stroke();
+        }
+        c.restore();
+        c.fillStyle = '#12282d';
+        font(u * 1.05, 550);
+        c.fillText('Unreliable', x + u * 2, y);
+      }
+    } else {
+      const lit = s.topShare.value < 1;
+      const grad = c.createLinearGradient(x, 0, x + room, 0);
+      r.ramp!.forEach((h, i) => grad.addColorStop(i / (r.ramp!.length - 1), h));
+      c.fillStyle = lit ? SPOTLIGHT : grad;
+      c.fillRect(x, y - u, lit ? u * 1.3 : room, u * 1.2);
+      c.fillStyle = '#12282d';
+      font(u * 0.95);
+      if (lit) wrap(c, `The strongest ${Math.max(1, Math.round(s.topShare.value * 100))}%: ${r.highLabel}`, x, y + u * 1.8, room, u * 1.25);
+      else {
+        y = wrap(c, `Pale: ${r.lowLabel}`, x, y + u * 1.8, room, u * 1.25);
+        wrap(c, `Dark: ${r.highLabel}`, x, y + u * 0.4, room, u * 1.25);
+      }
+    }
+  }
+
+  // Scale bar in a round number of kilometres or metres.
+  const metresPerPx = pixelSizeM(g).x / zoom;
+  const target = metresPerPx * W * 0.22;
+  const p = 10 ** Math.floor(Math.log10(target));
+  const len = [5, 2, 1].map((k) => k * p).find((v) => v <= target) ?? p;
+  const base = top + H + u * 1.5;
+  c.fillStyle = '#12282d';
+  c.fillRect(pad, base, len / metresPerPx, u * 0.28);
+  font(u * 0.95, 550);
+  c.fillText(sayKm(len / 1000), pad + len / metresPerPx + u * 0.6, base + u * 0.45);
+  c.fillStyle = '#55686d';
+  font(u * 0.82);
+  c.fillText(fit(c, [scene.credit, 'Made with Jtec Findspot. Results are leads to check on the ground.'].filter(Boolean).join('. '), canvas.width - pad * 2), pad, base + u * 2);
+  return new Promise((done, fail) => canvas.toBlob((b) => (b ? done(b) : fail(new Error('The picture could not be made.'))), 'image/png'));
+}
+
+function fit(c: CanvasRenderingContext2D, text: string, room: number): string {
+  if (c.measureText(text).width <= room) return text;
+  let t = text;
+  while (t.length > 1 && c.measureText(`${t}…`).width > room) t = t.slice(0, -1);
+  return `${t.trimEnd()}…`;
+}
+
+function wrap(c: CanvasRenderingContext2D, text: string, x: number, y: number, room: number, line: number): number {
+  let row = '';
+  for (const word of text.split(' ')) {
+    const next = row ? `${row} ${word}` : word;
+    if (c.measureText(next).width > room && row) {
+      c.fillText(row, x, y);
+      y += line;
+      row = word;
+    } else row = next;
+  }
+  c.fillText(row, x, y);
+  return y + line;
+}
+
+export async function makeGeoTiff(): Promise<Blob> {
+  const r = s.result.value!;
+  const data = r.kind === 'classes' ? r.labels! : r.kind === 'score' ? r.values! : r.rgb![0];
+  const key = r.classes?.map((c) => `${c.value} = ${c.name}`).join('; ');
+  const bytes = await writeGeoTiff({
+    grid: r.grid,
+    data,
+    colours: r.kind === 'classes' ? new Map(r.classes!.map((c) => [c.value, c.color])) : undefined,
+    description: `${r.title} (${r.technical}). ${key ?? ''} Image: ${s.scene.value!.sensorName} ${s.scene.value!.date ?? ''}. Made with Jtec Findspot ${VERSION}.`,
+  });
+  return new Blob([bytes], { type: 'image/tiff' });
+}
+
+/** About 10 km: enough to say which region, not which site. */
+const blur = (v: number): number => Math.round(v * 10) / 10;
+
+export function placesFile(): Blob {
+  const hide = s.hideLocation.value;
+  const at = (p: LngLat): LngLat => (hide ? [blur(p[0]), blur(p[1])] : [Number(p[0].toFixed(6)), Number(p[1].toFixed(6))]);
+  const features = [
+    ...s.spots.value.map((p) => ({
+      type: 'Feature',
+      properties: { name: `Place ${p.id}`, kind: 'suggested by Findspot', area_m2: Math.round(p.areaM2), score: Number(p.score.toFixed(4)) },
+      geometry: { type: 'Point', coordinates: at(p.lngLat) },
+    })),
+    ...s.pins.value.map((p, i) => ({
+      type: 'Feature',
+      properties: { name: `Pin ${String.fromCharCode(65 + (i % 26))}`, kind: 'marked by you', note: p.note },
+      geometry: { type: 'Point', coordinates: at(p.at) },
+    })),
+  ];
+  return new Blob([JSON.stringify({ type: 'FeatureCollection', features }, null, 2)], { type: 'application/geo+json' });
+}
+
+/** Everything needed to repeat the work or cite it. */
+export function recipe(): Blob {
+  const scene = s.scene.value!;
+  const r = s.result.value;
+  const hide = s.hideLocation.value;
+  const box = gridBox(scene.grid).map((v) => (hide ? blur(v) : Number(v.toFixed(6))));
+  const facts = (x: Scene) => ({ date: x.date, sensor: x.sensorName, sources: hide ? ['hidden to protect the location'] : x.sources, credit: x.credit });
+  const classes = s.teachClasses.value;
+  const text = {
+    made_with: `Jtec Findspot ${VERSION}`,
+    made_on: new Date().toISOString(),
+    location: hide ? 'rounded to about 10 km' : 'exact',
+    place: hide ? null : s.placeName.value || null,
+    area_west_south_east_north: box,
+    image: { ...facts(scene), units: scene.units, bands: scene.bands.map((b) => b.key), pixel_size: [scene.grid.resX, scene.grid.resY], projection: scene.grid.epsg ? `EPSG:${scene.grid.epsg}` : scene.grid.proj, cloud_hidden: Boolean(scene.cloud) && s.hideCloud.value },
+    second_image: r?.method === 'compare' && s.second.value ? facts(s.second.value.scene) : undefined,
+    result: r
+      ? {
+          method: r.method,
+          technical_name: r.technical,
+          settings: r.settings,
+          classes: r.classes?.map((c) => ({ value: c.value, name: c.name, color: c.color, share: Number(c.share.toFixed(4)), area_m2: Math.round(c.areaM2) })),
+          unreliable_share: r.unreliableShare,
+          figures: hide && r.method === 'compare' ? { ...r.figures, earlier: undefined, later: undefined } : r.figures,
+          notes: [...r.meaning, ...r.checks],
+        }
+      : null,
+    examples:
+      r?.method === 'teach' && !hide
+        ? s.examples.value.map((e) => ({ class: classes.find((c) => c.id === e.classId)?.name, lng: Number(e.at[0].toFixed(6)), lat: Number(e.at[1].toFixed(6)) }))
+        : undefined,
+  };
+  return new Blob([JSON.stringify(text, null, 2)], { type: 'application/json' });
+}

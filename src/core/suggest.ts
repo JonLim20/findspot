@@ -1,0 +1,102 @@
+import type { MethodId, Scene } from './types';
+import { MEASURES, measureProblem } from './measures';
+
+export type GoalId = 'unsure' | 'faint' | 'kinds' | 'landcover' | 'change' | 'water' | 'ground';
+
+export interface Goal {
+  id: GoalId;
+  label: string;
+  tip: string;
+}
+
+export const GOALS: Goal[] = [
+  { id: 'faint', label: 'Faint or buried features', tip: 'Crop marks, old walls, ditches and other traces that are hard to see in a normal picture.' },
+  { id: 'kinds', label: 'Kinds of ground', tip: 'A quick sort of the area without knowing it beforehand.' },
+  { id: 'landcover', label: 'A land cover map', tip: 'A map of classes you choose, such as forest, fields and water.' },
+  { id: 'change', label: 'Changes over time', tip: 'Differences between two dates.' },
+  { id: 'water', label: 'Water and damp ground', tip: 'Rivers, moats, ponds, floods and moist soil.' },
+  { id: 'ground', label: 'Bare or disturbed ground', tip: 'Digging, ploughing, clearance, fire and erosion.' },
+];
+
+/**
+ * A suggestion never hides or blocks a method. It adds a sentence to each one, and marks one or two as
+ * good places to start.
+ */
+export interface Suggestion {
+  method: MethodId;
+  /** True for the one or two methods worth trying first. */
+  start: boolean;
+  reason: string;
+}
+
+type SceneFacts = Pick<Scene, 'bands' | 'units' | 'kind' | 'nativeRes'>;
+
+export function suggestMethods(goal: GoalId, scene: SceneFacts): Suggestion[] {
+  const start: Partial<Record<MethodId, string>> = {};
+  const also: Record<MethodId, string> = {
+    highlight: 'Quick, and needs nothing from you.',
+    group: 'A fast overview, with nothing to prepare.',
+    teach: 'Takes a few minutes of clicking examples, and gives you classes you named yourself.',
+    compare: 'Worth trying once you have a second date in mind.',
+  };
+  switch (goal) {
+    case 'faint':
+      start.highlight = 'Faint traces often show up as small differences in plants or soil, and this makes small differences visible.';
+      also.compare = 'Marks can appear in one season and vanish in another, so a second date may help.';
+      also.group = 'Can separate slightly different ground, but faint traces may get lost inside a bigger group.';
+      break;
+    case 'kinds':
+      start.group = 'It sorts the whole area by itself, so you can see what is there before deciding anything.';
+      also.teach = 'A good next step once Group has shown you what is there.';
+      break;
+    case 'landcover':
+      start.teach = 'You choose the classes and show a few examples of each, so the map uses your categories.';
+      also.group = 'Handy as a first look, to see which classes the image can tell apart.';
+      break;
+    case 'change':
+      start.compare = 'It lines up two dates and marks where they differ.';
+      also.highlight = 'Shows a single date. Useful for getting to know the area first.';
+      break;
+    case 'water':
+      start.highlight = `${bestMeasure('water', scene)?.name ?? 'A single score'} picks out water and damp ground directly.`;
+      also.compare = 'Shows where water has come or gone between two dates.';
+      also.group = 'Usually puts open water in a group of its own.';
+      break;
+    case 'ground':
+      start.highlight = `${bestMeasure('ground', scene)?.name ?? 'A single score'} picks out open ground directly.`;
+      start.compare = 'New digging, clearance and burning are clearest when you compare before and after.';
+      also.teach = 'Useful if you can point to a few known examples.';
+      break;
+    case 'unsure':
+      start.group = 'It needs nothing from you and gives a quick feel for the area.';
+      also.highlight = 'Also quick. It shows one thing at a time, such as plants or water.';
+      break;
+  }
+  if (scene.bands.length < 3 && scene.kind !== 'elevation') {
+    also.group = 'Works, though this image has few bands, so groups may be coarse.';
+    also.teach = 'Works, though more bands would help it tell classes apart.';
+  }
+  return (['highlight', 'group', 'teach', 'compare'] as const).map((method) => ({
+    method,
+    start: method in start,
+    reason: start[method] ?? also[method],
+  }));
+}
+
+/** Best first score for a goal, among those the image can support. */
+export function bestMeasure(goal: GoalId, scene: SceneFacts) {
+  const order: Record<GoalId, string[]> = {
+    unsure: ['ndvi', 'gli', 'rough', 'relief'],
+    faint: ['ndvi', 'ndre', 'gli', 'relief', 'rvi'],
+    kinds: ['ndvi', 'gli', 'rough', 'slope'],
+    landcover: ['ndvi', 'gli', 'rvi', 'slope'],
+    change: ['ndvi', 'gli', 'rough', 'relief'],
+    water: ['ndwi', 'ndmi', 'rough', 'relief', 'gli'],
+    ground: ['bsi', 'nbr', 'redness', 'rough', 'slope'],
+  };
+  for (const id of order[goal]) {
+    const m = MEASURES.find((x) => x.id === id)!;
+    if (m.kinds.includes(scene.kind) && !measureProblem(m, scene)) return m;
+  }
+  return null;
+}

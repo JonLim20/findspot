@@ -1,0 +1,348 @@
+import { useEffect, useRef, useState } from 'preact/hooks';
+import { confirmFile, layoutChoices, pickFile } from '../actions';
+import { capital } from '../sources/local';
+import { BAND_NAMES } from '../core/measures';
+import type { BandKey } from '../core/types';
+import * as s from '../state';
+import { MapView, zoomBy } from './MapView';
+import { Button, Icon, Logo, More, Problem, TipLayer, Working } from './parts';
+import { AnalyseStep } from './steps/Analyse';
+import { ImageStep } from './steps/Image';
+import { LookStep } from './steps/Look';
+import { PlaceStep } from './steps/Place';
+import { SaveStep } from './steps/Save';
+
+const SMALLEST = 900;
+
+export function App() {
+  const [wide, setWide] = useState(window.innerWidth >= SMALLEST);
+  useEffect(() => {
+    const check = (): void => setWide(window.innerWidth >= SMALLEST);
+    window.addEventListener('resize', check);
+    return () => window.removeEventListener('resize', check);
+  }, []);
+  return (
+    <>
+      {!wide && <TooSmall />}
+      {/* Kept alive while hidden so that narrowing a window by accident loses nothing. */}
+      <div class="app" hidden={!wide}>
+        <Workspace />
+      </div>
+    </>
+  );
+}
+
+function TooSmall() {
+  return (
+    <main class="too-small">
+      <Logo />
+      <h1>Findspot needs a bigger screen</h1>
+      <p>It reads and analyses large images, so it is made for laptops and desktop computers. Open this page on one, or make this window wider.</p>
+    </main>
+  );
+}
+
+function Workspace() {
+  const [dropping, setDropping] = useState(false);
+  const body = useRef<HTMLDivElement>(null);
+  const step = s.step.value;
+  useEffect(() => {
+    body.current?.scrollTo(0, 0);
+  }, [step, s.openMethod.value, s.methodFace.value, s.pendingFile.value]);
+  useEffect(() => {
+    // Modes belong to the step that started them.
+    s.mapMode.value = 'none';
+    if (step !== 'save') s.divider.value = null;
+    else if (s.result.value) s.divider.value = 0.62;
+  }, [step]);
+  return (
+    <div
+      class={`workspace ${dropping ? 'dropping' : ''}`}
+      onDragOver={(e) => {
+        e.preventDefault();
+        setDropping(true);
+      }}
+      onDragLeave={(e) => {
+        if (e.currentTarget === e.target || !e.relatedTarget) setDropping(false);
+      }}
+      onDrop={(e) => {
+        e.preventDefault();
+        setDropping(false);
+        const f = e.dataTransfer?.files[0];
+        if (f) void pickFile(f);
+      }}
+    >
+      <MapView />
+      <aside class="panel" aria-label="Findspot steps">
+        <header>
+          <a class="brand" href="./" data-tip="Start again from the beginning." onClick={(e) => { if (s.scene.value && !window.confirm('Start again? Anything you have not saved will be lost.')) e.preventDefault(); }}>
+            <Logo /> <span>Jtec Findspot</span>
+          </a>
+          <Button kind="quiet" tip="How Findspot works, where its images come from, and what happens to yours." onClick={() => (s.helpOpen.value = true)}>
+            <Icon name="help" /> Help
+          </Button>
+        </header>
+        <Steps />
+        <div class="body" ref={body}>
+          <Problem />
+          {s.pendingFile.value ? <ConfirmBands /> : <CurrentStep />}
+        </div>
+        <Working />
+        {!s.pendingFile.value && <Footer />}
+      </aside>
+      <MapButtons />
+      <ModeBanner />
+      <Divider />
+      {dropping && <div class="drop-message">Drop your GeoTIFF to open it</div>}
+      <Help />
+      <TipLayer />
+    </div>
+  );
+}
+
+function CurrentStep() {
+  switch (s.step.value) {
+    case 'place':
+      return <PlaceStep />;
+    case 'image':
+      return <ImageStep />;
+    case 'look':
+      return <LookStep />;
+    case 'analyse':
+      return <AnalyseStep />;
+    case 'save':
+      return <SaveStep />;
+  }
+}
+
+function Steps() {
+  const at = s.STEPS.findIndex((x) => x.id === s.step.value);
+  return (
+    <nav class="steps" aria-label="Steps">
+      {s.STEPS.map((x, i) => {
+        const open = s.reachable.value[x.id];
+        return (
+          <button type="button" key={x.id} class={i === at ? 'now' : i < at ? 'past' : ''} aria-current={i === at ? 'step' : undefined} aria-disabled={!open || undefined} data-tip={open ? x.tip : `${x.tip} Finish the steps before it first.`} onClick={() => open && !s.busy.value && ((s.pendingFile.value = null), (s.step.value = x.id))}>
+            <i />
+            {x.name}
+          </button>
+        );
+      })}
+    </nav>
+  );
+}
+
+const NEXT: Record<s.StepId, { to: s.StepId; label: string; tip: string } | null> = {
+  place: { to: 'image', label: 'Next: choose a picture', tip: 'See which satellite pictures exist for this place.' },
+  image: { to: 'look', label: 'Next: look around', tip: 'Look at the image you have open.' },
+  look: { to: 'analyse', label: 'Next: analyse it', tip: 'See what each method can tell you about this image.' },
+  analyse: { to: 'save', label: 'Next: check and save', tip: 'Compare the result with the picture and download it.' },
+  save: null,
+};
+
+function Footer() {
+  const step = s.step.value;
+  const next = NEXT[step];
+  const i = s.STEPS.findIndex((x) => x.id === step);
+  // Inside a method card, the card's own button is the one thing to press.
+  if (step === 'analyse' && s.openMethod.value) return null;
+  const ready = next && s.reachable.value[next.to] && !(step === 'analyse' && !s.result.value);
+  if (!ready && i === 0) return null;
+  return (
+    <footer class="row between">
+      {i > 0 ? (
+        <Button kind="quiet" tip="Go back one step. Nothing is lost." onClick={() => (s.step.value = s.STEPS[i - 1].id)}>
+          Back
+        </Button>
+      ) : (
+        <span />
+      )}
+      {ready && next && (
+        <Button kind="main" id="next" tip={next.tip} disabled={s.busy.value !== null} onClick={() => (s.step.value = next.to)}>
+          {next.label}
+        </Button>
+      )}
+    </footer>
+  );
+}
+
+function ConfirmBands() {
+  const p = s.pendingFile.value!;
+  const { image, layout, purpose } = p;
+  const r = image.raster;
+  const count = Math.min(16, r.hasAlpha ? r.bandCount - 1 : r.bandCount);
+  const fits = layoutChoices.filter((l) => l.bands.length === count || l.id === 'unknown');
+  const options = image.guess.layout.id === 'named' ? [image.guess.layout, ...fits] : fits;
+  const custom = layout.id === 'custom';
+  const keys = Array.from({ length: count }, (_, i): BandKey => layout.bands[i] ?? `band${i + 1}`);
+  const setKey = (i: number, key: BandKey): void => {
+    const bands = keys.slice();
+    bands[i] = key;
+    s.pendingFile.value = { ...p, layout: { id: 'custom', label: 'My own order', tip: '', bands, kind: 'optical' } };
+  };
+  return (
+    <>
+      <h1>Is this right?</h1>
+      <p class="lead">
+        {image.guess.sure ? 'This looks like ' : 'This might be '}
+        <strong>{image.guess.layout.label}</strong>, because {image.guess.because}.
+      </p>
+      {image.guess.notes.map((n) => (
+        <p key={n} class="note">
+          {n}
+        </p>
+      ))}
+      {options.length > 0 && (
+        <div class="field">
+          <label for="layout">What kind of image is it?</label>
+          <select
+            id="layout"
+            data-tip="Tells Findspot which band is which. The wrong choice gives odd colours, and you can always open the file again."
+            value={custom ? 'custom' : layout.id}
+            onChange={(e) => {
+              const l = options.find((x) => x.id === e.currentTarget.value);
+              if (l) s.pendingFile.value = { ...p, layout: l };
+            }}
+          >
+            {options.map((l) => (
+              <option key={l.id} value={l.id}>
+                {l.label}
+              </option>
+            ))}
+            {custom && <option value="custom">My own order</option>}
+          </select>
+        </div>
+      )}
+      <More title={`Check the ${count} band${count === 1 ? '' : 's'} one by one`} tip="Change what a single band is called.">
+        <ol class="bands">
+          {keys.map((k, i) => (
+            <li key={i}>
+              <label for={`band-${i}`}>Band {i + 1}</label>
+              <select id={`band-${i}`} data-tip={`What band ${i + 1} records.`} value={k} onChange={(e) => setKey(i, e.currentTarget.value as BandKey)}>
+                <option value={`band${i + 1}`}>Not sure</option>
+                {Object.entries(BAND_NAMES)
+                  .filter(([key]) => !['slope', 'relief'].includes(key))
+                  .map(([key, name]) => (
+                    <option key={key} value={key}>
+                      {capital(name!)}
+                    </option>
+                  ))}
+              </select>
+            </li>
+          ))}
+        </ol>
+      </More>
+      <p class="small muted">
+        {image.name}, {r.width.toLocaleString('en-GB')} by {r.height.toLocaleString('en-GB')} pixels. It stays on your computer.
+      </p>
+      <div class="run">
+        <Button kind="main" id="confirm-bands" tip={purpose === 'main' ? 'Open the image on the map.' : 'Use this as the second date.'} disabled={s.busy.value !== null} onClick={() => void confirmFile()}>
+          Yes, open it
+        </Button>
+        <Button kind="quiet" tip="Go back without opening this file." onClick={() => (s.pendingFile.value = null)}>
+          Cancel
+        </Button>
+      </div>
+    </>
+  );
+}
+
+function MapButtons() {
+  const sat = s.background.value === 'satellite';
+  return (
+    <div class="map-buttons">
+      <Button kind="icon" tip="Zoom in" onClick={() => zoomBy(1)}>
+        <Icon name="plus" />
+      </Button>
+      <Button kind="icon" tip="Zoom out" onClick={() => zoomBy(-1)}>
+        <Icon name="minus" />
+      </Button>
+      <Button kind="icon" tip={sat ? 'Show the street map behind your image' : 'Show a satellite background instead of the street map. It is only for finding your way.'} pressed={sat} onClick={() => (s.background.value = sat ? 'map' : 'satellite')}>
+        <Icon name="layers" />
+      </Button>
+    </div>
+  );
+}
+
+function ModeBanner() {
+  const mode = s.mapMode.value;
+  const c = s.teachClasses.value.find((x) => x.id === s.teachActive.value);
+  const text = mode === 'draw' ? 'Press and drag across the area you want' : mode === 'pin' ? 'Click where you want the pin' : mode === 'teach' && c ? `Click places that are ${c.name.toLowerCase()}` : null;
+  if (!text) return null;
+  return (
+    <div class="banner" role="status">
+      {mode === 'teach' && c && <i style={{ background: c.color }} />}
+      {text}
+      <Button kind="quiet" tip="Stop this and use the map normally. The Escape key does the same." onClick={() => (s.mapMode.value = 'none')}>
+        {mode === 'teach' ? 'Done' : 'Cancel'}
+      </Button>
+    </div>
+  );
+}
+
+function Divider() {
+  const d = s.divider.value;
+  if (d === null || !s.result.value || s.step.value !== 'save') return null;
+  const move = (x: number): void => void (s.divider.value = Math.min(0.98, Math.max(0.02, x / window.innerWidth)));
+  return (
+    <div class="divider" style={{ left: `${d * 100}%` }}>
+      <span class="side left">Picture</span>
+      <span class="side right">Result</span>
+      <button
+        type="button"
+        role="slider"
+        aria-label="Before and after line"
+        aria-valuemin={0}
+        aria-valuemax={100}
+        aria-valuenow={Math.round(d * 100)}
+        data-tip="Drag left or right. The arrow keys work too."
+        onPointerDown={(e) => e.currentTarget.setPointerCapture(e.pointerId)}
+        onPointerMove={(e) => e.currentTarget.hasPointerCapture(e.pointerId) && move(e.clientX)}
+        onKeyDown={(e) => {
+          if (e.key === 'ArrowLeft') move(window.innerWidth * (d - 0.02));
+          if (e.key === 'ArrowRight') move(window.innerWidth * (d + 0.02));
+        }}
+      >
+        <svg viewBox="0 0 24 24" class="icon" aria-hidden="true">
+          <path d="M9 7l-5 5l5 5M15 7l5 5l-5 5" />
+        </svg>
+      </button>
+    </div>
+  );
+}
+
+function Help() {
+  const ref = useRef<HTMLDialogElement>(null);
+  const open = s.helpOpen.value;
+  useEffect(() => {
+    if (open) ref.current?.showModal();
+    else ref.current?.close();
+  }, [open]);
+  return (
+    <dialog ref={ref} class="help" onClose={() => (s.helpOpen.value = false)} aria-label="Help">
+      <h1>How Findspot works</h1>
+      <ol>
+        {s.STEPS.map((x) => (
+          <li key={x.id}>
+            <strong>{x.name}.</strong> {x.tip}
+          </li>
+        ))}
+      </ol>
+      <p>Hover over anything to see what it does, or click a question mark. You can go back at any time without losing your work.</p>
+      <h2>Your images stay with you</h2>
+      <p>Files you open are read and analysed on this computer. They are never uploaded. When you search for satellite pictures or place names, the services that answer can see which area you asked about. For a sensitive site, work from your own files and skip the search.</p>
+      <h2>Results are leads, not proof</h2>
+      <p>Every method shows where ground looks similar, different or changed. Only a visit or other evidence can say what is there.</p>
+      <h2>Where the images come from</h2>
+      <p>
+        Satellite pictures come from <a href="https://github.com/Element84/earth-search" target="_blank" rel="noreferrer" data-tip="About the Earth Search archive.">Earth Search</a> and{' '}
+        <a href="https://planetarycomputer.microsoft.com" target="_blank" rel="noreferrer" data-tip="About Microsoft Planetary Computer.">Microsoft Planetary Computer</a>, which need no account. The map is by{' '}
+        <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer" data-tip="About OpenStreetMap.">OpenStreetMap</a> contributors, and place search is by <a href="https://photon.komoot.io" target="_blank" rel="noreferrer" data-tip="About the Photon place search.">Photon</a>. Findspot itself is{' '}
+        <a href="https://github.com/JonLim20/jtec-findspot" target="_blank" rel="noreferrer" data-tip="See the code on GitHub.">open source</a>.
+      </p>
+      <Button kind="main" tip="Close this and carry on." onClick={() => (s.helpOpen.value = false)}>
+        Got it
+      </Button>
+    </dialog>
+  );
+}

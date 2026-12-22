@@ -1,0 +1,154 @@
+import { useEffect, useRef, useState } from 'preact/hooks';
+import { openPractice, pickFile, setArea } from '../../actions';
+import { sayDetail, sayKm } from '../../core/describe';
+import { boxAround, boxSizeKm } from '../../core/geo';
+import { findPlaces, type Place } from '../../sources/places';
+import { MAX_PIXELS } from '../../sources/local';
+import * as s from '../../state';
+import { flyTo, visibleBox } from '../MapView';
+import { Button, Hint, Icon } from '../parts';
+
+export function PlaceStep() {
+  const file = useRef<HTMLInputElement>(null);
+  return (
+    <>
+      <h1>Where do you want to look?</h1>
+      <PlaceSearch />
+      <div class="stack">
+        <Button tip="Then press and drag across the map to mark the area you want to study." pressed={s.mapMode.value === 'draw'} onClick={() => (s.mapMode.value = s.mapMode.value === 'draw' ? 'none' : 'draw')}>
+          <Icon name="box" /> Draw a box on the map
+        </Button>
+        <Button
+          tip="Uses everything you can see on the map right now as your area."
+          onClick={() => {
+            const b = visibleBox();
+            if (b) setArea(b, '');
+          }}
+        >
+          <Icon name="view" /> Use what the map shows now
+        </Button>
+        <Button tip="Opens a GeoTIFF such as a PlanetScope, Maxar or drone image. It stays on your computer and is never uploaded." onClick={() => file.current?.click()}>
+          <Icon name="file" /> Open my own image
+        </Button>
+        <input
+          ref={file}
+          id="own-image"
+          type="file"
+          accept=".tif,.tiff,.gtiff,image/tiff"
+          hidden
+          onChange={(e) => {
+            const f = e.currentTarget.files?.[0];
+            e.currentTarget.value = '';
+            if (f) void pickFile(f);
+          }}
+        />
+      </div>
+      <AreaSummary />
+      <button type="button" class="practice" data-tip="Opens a small, cloud-free satellite image of Angkor so you can try every step without searching. About 5 MB." onClick={() => void openPractice()}>
+        <img src={`${import.meta.env.BASE_URL}practice/angkor.jpg`} alt="" width="84" height="76" />
+        <span>
+          <strong>New to this? Practise on Angkor</strong>
+          <span class="muted small">A ready-made image with temples, moats, forest and fields.</span>
+        </span>
+      </button>
+    </>
+  );
+}
+
+function PlaceSearch() {
+  const [text, setText] = useState('');
+  const [places, setPlaces] = useState<Place[] | null>(null);
+  const [state, setState] = useState<'idle' | 'busy' | 'failed'>('idle');
+  const control = useRef<AbortController | null>(null);
+  const chosen = useRef('');
+
+  const look = async (q: string, typing: boolean): Promise<void> => {
+    control.current?.abort();
+    if (q.trim().length < 3) {
+      setPlaces(null);
+      return;
+    }
+    const c = (control.current = new AbortController());
+    setState('busy');
+    try {
+      const found = await findPlaces(q.trim(), typing, c.signal);
+      setPlaces(found);
+      setState('idle');
+    } catch {
+      if (!c.signal.aborted) setState('failed');
+    }
+  };
+  useEffect(() => {
+    if (text === chosen.current) return;
+    const t = window.setTimeout(() => void look(text, true), 450);
+    return () => window.clearTimeout(t);
+  }, [text]);
+
+  const choose = (p: Place): void => {
+    chosen.current = p.name;
+    setText(p.name);
+    setPlaces(null);
+    const size = boxSizeKm(p.box);
+    // A whole country is too much to analyse at once, and a single house too little.
+    const box = size.width > 25 || size.height > 25 ? boxAround(p.centre, 12) : size.width < 2 && size.height < 2 ? boxAround(p.centre, 5) : p.box;
+    setArea(box, p.name);
+    flyTo(box);
+  };
+  return (
+    <form
+      class="search"
+      role="search"
+      onSubmit={(e) => {
+        e.preventDefault();
+        if (places?.length) choose(places[0]);
+        else void look(text, false);
+      }}
+    >
+      <label for="place" class="visually-hidden">
+        Place name or coordinates
+      </label>
+      <Icon name="search" />
+      <input id="place" type="search" autocomplete="off" placeholder="A place, or 13.41, 103.87" value={text} data-tip="Type a town, site or landmark. You can also type latitude and longitude." onInput={(e) => setText(e.currentTarget.value)} />
+      {state === 'busy' && <span class="small muted">Looking</span>}
+      {places && (
+        <ul class="found">
+          {places.length === 0 && <li class="muted pad">No place by that name. Try a nearby town, or type coordinates.</li>}
+          {places.map((p) => (
+            <li key={`${p.name}${p.centre}`}>
+              <button type="button" data-tip="Go here and mark an area around it." onClick={() => choose(p)}>
+                <strong>{p.name}</strong>
+                <span class="muted small">{p.detail}</span>
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+      {state === 'failed' && <p class="small muted pad">Place search is not answering. Press Enter to try once more, or move the map by hand and draw a box.</p>}
+    </form>
+  );
+}
+
+export function AreaSummary() {
+  const a = s.area.value;
+  if (!a) return <p class="muted small">Nothing chosen yet. An area of 5 to 15 km across is a good size to begin with.</p>;
+  const size = boxSizeKm(a);
+  const fits = Math.sqrt((size.width * size.height * 1e6) / MAX_PIXELS);
+  const huge = size.width > 400 || size.height > 400;
+  return (
+    <div class="summary">
+      <div>
+        <strong>{s.placeName.value || 'Your area'}</strong>
+        <span class="muted">
+          {' '}
+          {sayKm(size.width)} by {sayKm(size.height)}
+        </span>{' '}
+        <Hint tip="The outline on the map shows the area Findspot will read. Draw another box to change it." />
+      </div>
+      {huge ? (
+        <p class="small">This is a very large area. Pick something under 400 km across, or a single picture will not cover it.</p>
+      ) : (
+        fits > 11 && <p class="small muted">This is a wide area, so Findspot will read it more coarsely. {sayDetail(fits)}. Choose a smaller area for finer detail.</p>
+      )}
+    </div>
+  );
+}

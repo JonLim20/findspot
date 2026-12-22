@@ -1,0 +1,157 @@
+import type { AnalysisResult, Scene } from './types';
+import { computeMeasure, measureById } from './measures';
+import { percentiles } from './stats';
+import type { View } from './views';
+
+export function hexToRgb(hex: string): [number, number, number] {
+  const n = parseInt(hex.slice(1), 16);
+  return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
+}
+
+/** 256 colours along a list of stops. */
+export function rampTable(stops: string[]): Uint8Array {
+  const rgb = stops.map(hexToRgb);
+  const out = new Uint8Array(256 * 3);
+  for (let i = 0; i < 256; i++) {
+    const p = (i / 255) * (rgb.length - 1);
+    const a = Math.min(rgb.length - 2, Math.floor(p));
+    const t = p - a;
+    for (let c = 0; c < 3; c++) out[i * 3 + c] = Math.round(rgb[a][c] * (1 - t) + rgb[a + 1][c] * t);
+  }
+  return out;
+}
+
+const GREY = ['#14181a', '#f7f8f7'];
+
+/** Paints a view of the image. brightness runs from -1 (darker) to 1 (brighter). */
+export function renderView(scene: Scene, view: View, brightness: number, hideCloud: boolean): Uint8ClampedArray<ArrayBuffer> {
+  const n = scene.grid.width * scene.grid.height;
+  const out = new Uint8ClampedArray(n * 4);
+  const hide = hideCloud ? scene.cloud : null;
+  if (view.measure) {
+    const m = measureById(view.measure);
+    const v = computeMeasure(m, scene);
+    const range = percentiles(v, [0.02, 0.98], hide ? invert(hide) : null);
+    paintScore(out, v, [range[0], range[1]], m.ramp, brightness);
+  } else {
+    const data = view.bands.map((k) => scene.bands.find((b) => b.key === k)!.data);
+    const clear = hide ? invert(hide) : null;
+    if (data.length === 1) {
+      const [lo, hi] = percentiles(data[0], [0.02, 0.98], clear);
+      paintScore(out, data[0], [lo, hi], GREY, brightness);
+    } else {
+      const gamma = 2 ** -brightness;
+      const tables = data.map((d) => {
+        const [lo, hi] = percentiles(d, [0.02, 0.98], clear);
+        return { lo, span: hi > lo ? hi - lo : 1 };
+      });
+      // True colour needs one brightness scale for all three bands. Separate scales turn dry fields purple.
+      // Uncalibrated bands have no common scale, so they keep their own.
+      if (view.id === 'natural' && scene.units === 'reflectance') {
+        const span = Math.max(...tables.map((t) => t.span));
+        for (const t of tables) t.span = span;
+      }
+      for (let i = 0; i < n; i++) {
+        const r = data[0][i];
+        const g = data[1][i];
+        const b = data[2][i];
+        if (r !== r || g !== g || b !== b) continue;
+        const o = i * 4;
+        out[o] = 255 * Math.min(1, Math.max(0, (r - tables[0].lo) / tables[0].span)) ** gamma;
+        out[o + 1] = 255 * Math.min(1, Math.max(0, (g - tables[1].lo) / tables[1].span)) ** gamma;
+        out[o + 2] = 255 * Math.min(1, Math.max(0, (b - tables[2].lo) / tables[2].span)) ** gamma;
+        out[o + 3] = 255;
+      }
+    }
+  }
+  if (hide) for (let i = 0; i < n; i++) if (hide[i]) out[i * 4 + 3] = 0;
+  return out;
+}
+
+function invert(mask: Uint8Array): Uint8Array {
+  const out = new Uint8Array(mask.length);
+  for (let i = 0; i < mask.length; i++) out[i] = mask[i] ? 0 : 1;
+  return out;
+}
+
+function paintScore(out: Uint8ClampedArray, v: Float32Array, [lo, hi]: [number, number], ramp: string[], brightness = 0): void {
+  const table = rampTable(ramp);
+  const span = hi > lo ? hi - lo : 1;
+  const gamma = 2 ** -brightness;
+  for (let i = 0; i < v.length; i++) {
+    const x = v[i];
+    if (x !== x) continue;
+    const t = Math.round(255 * Math.min(1, Math.max(0, (x - lo) / span)) ** gamma);
+    out[i * 4] = table[t * 3];
+    out[i * 4 + 1] = table[t * 3 + 1];
+    out[i * 4 + 2] = table[t * 3 + 2];
+    out[i * 4 + 3] = 255;
+  }
+}
+
+export interface ResultStyle {
+  /** Show only this class. */
+  only?: number | null;
+  /** Show only scores in this top share, 0 to 1. */
+  topShare?: number;
+  showUnreliable?: boolean;
+}
+
+export function renderResult(r: AnalysisResult, style: ResultStyle): Uint8ClampedArray<ArrayBuffer> {
+  const n = r.grid.width * r.grid.height;
+  const out = new Uint8ClampedArray(n * 4);
+  if (r.kind === 'classes' && r.labels && r.classes) {
+    const colours = new Map(r.classes.map((c) => [c.value, hexToRgb(c.color)]));
+    for (let i = 0; i < n; i++) {
+      const l = r.labels[i];
+      const c = colours.get(l);
+      if (!c || (style.only && style.only !== l)) continue;
+      out[i * 4] = c[0];
+      out[i * 4 + 1] = c[1];
+      out[i * 4 + 2] = c[2];
+      out[i * 4 + 3] = 255;
+    }
+  } else if (r.kind === 'score' && r.values) {
+    const share = style.topShare ?? 1;
+    if (share < 1) spotlight(out, r.values, topThreshold(r.values, share));
+    else paintScore(out, r.values, r.range!, r.ramp!);
+  } else if (r.rgb) {
+    const t = r.rgb.map((d) => percentiles(d, [0.02, 0.98]));
+    for (let i = 0; i < n; i++) {
+      if (r.rgb[0][i] !== r.rgb[0][i]) continue;
+      for (let c = 0; c < 3; c++) out[i * 4 + c] = (255 * (r.rgb[c][i] - t[c][0])) / (t[c][1] - t[c][0] || 1);
+      out[i * 4 + 3] = 255;
+    }
+  }
+  if (style.showUnreliable && r.unreliable) {
+    // Diagonal stripes read as "crossed out" without needing a colour of their own.
+    const w = r.grid.width;
+    for (let i = 0; i < n; i++) {
+      if (!r.unreliable[i] || out[i * 4 + 3] === 0) continue;
+      const x = i % w;
+      const y = (i - x) / w;
+      const on = (x + y) % 6 < 3;
+      out[i * 4] = on ? 255 : 74;
+      out[i * 4 + 1] = on ? 255 : 84;
+      out[i * 4 + 2] = on ? 255 : 88;
+    }
+  }
+  return out;
+}
+
+/** Bright enough to find on dark forest and pale soil alike. */
+export const SPOTLIGHT = '#ffe14d';
+
+/** Lights up the highest scores and lays a thin shade over the rest, so the picture still shows. */
+function spotlight(out: Uint8ClampedArray, v: Float32Array, from: number): void {
+  const c = hexToRgb(SPOTLIGHT);
+  for (let i = 0; i < v.length; i++) {
+    if (v[i] !== v[i]) continue;
+    const lit = v[i] >= from;
+    out.set(lit ? [c[0], c[1], c[2], 255] : [10, 24, 28, 105], i * 4);
+  }
+}
+
+export function topThreshold(values: Float32Array, share: number): number {
+  return percentiles(values, [1 - share], null, 200_000)[0];
+}

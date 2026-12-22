@@ -1,0 +1,64 @@
+/** Turns numbers into words a newcomer can use. */
+
+export function sayDate(iso: string | null): string {
+  if (!iso) return 'Date unknown';
+  const [y, m, d] = iso.split('-').map(Number);
+  return new Date(Date.UTC(y, m - 1, d)).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' });
+}
+
+export function sayCloud(percent: number | null): string {
+  if (percent === null) return 'Cloud cover not recorded';
+  if (percent < 1) return 'Clear sky';
+  if (percent < 10) return 'A few clouds';
+  if (percent < 35) return 'Partly cloudy';
+  if (percent < 70) return 'Mostly cloudy';
+  return 'Very cloudy';
+}
+
+export function sayDetail(metres: number): string {
+  const size = metres < 1 ? `${Math.round(metres * 100)} cm` : `${metres < 10 ? trim(metres) : Math.round(metres)} m`;
+  const like =
+    metres < 0.7 ? 'you can make out people-sized things'
+    : metres < 1.6 ? 'about the size of a table'
+    : metres < 4 ? 'about the size of a car'
+    : metres < 7 ? 'about the size of a small room or van'
+    : metres < 14 ? 'about the size of a house'
+    : metres < 25 ? 'about the size of a large house plot'
+    : metres < 45 ? 'about a third of a football pitch long'
+    : 'several buildings across';
+  return `Each pixel is ${size}, ${like}`;
+}
+
+export function trim(x: number, digits = 1): string {
+  return x.toFixed(digits).replace(/\.0+$/, '');
+}
+
+export function sayArea(m2: number): string {
+  if (m2 < 10_000) return `${Math.round(m2).toLocaleString('en-GB')} m²`;
+  if (m2 < 1_000_000) return `${trim(m2 / 10_000)} ha`;
+  return `${m2 < 100_000_000 ? trim(m2 / 1_000_000) : Math.round(m2 / 1_000_000).toLocaleString('en-GB')} km²`;
+}
+
+export function sayShare(s: number): string {
+  if (s > 0 && s < 0.01) return 'under 1%';
+  return `${Math.round(s * 100)}%`;
+}
+
+export function sayKm(km: number): string {
+  return km < 1 ? `${Math.round(km * 1000)} m` : `${trim(km)} km`;
+}
+
+/** Days between two calendar dates ignoring the year, from 0 to 183. */
+export function seasonGap(a: string, b: string): number {
+  const day = (s: string): number => {
+    const [, m, d] = s.split('-').map(Number);
+    return (Date.UTC(2001, m - 1, d) - Date.UTC(2001, 0, 1)) / 86_400_000;
+  };
+  const gap = Math.abs(day(a) - day(b));
+  return Math.min(gap, 365 - gap);
+}
+
+export function list(items: string[]): string {
+  if (items.length <= 1) return items[0] ?? '';
+  return `${items.slice(0, -1).join(', ')} and ${items[items.length - 1]}`;
+}
