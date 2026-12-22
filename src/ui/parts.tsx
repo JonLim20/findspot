@@ -134,7 +134,17 @@ export function Problem() {
   return (
     <div class="problem" role="alert">
       <p>{p.message}</p>
+      {p.detail && (
+        <More title="What the browser said" tip="A few technical words. They help whoever looks into it, so please pass them on.">
+          <p class="small">{p.detail}</p>
+        </More>
+      )}
       <div class="row">
+        {p.reload && (
+          <Button id="reload" tip="Opens the newest version. The image and the results on this page are not kept, so save what you need first." onClick={() => location.reload()}>
+            Load the page again
+          </Button>
+        )}
         {p.retry && (
           <Button tip="Do the same thing once more." onClick={p.retry}>
             Try again

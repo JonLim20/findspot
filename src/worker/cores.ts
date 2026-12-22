@@ -1,4 +1,5 @@
 import { buffersIn } from './buffers';
+import StripWorker from './strip.worker?worker&inline';
 import { strips, type StripName, type Strips } from './strips';
 
 export interface Piece {
@@ -66,7 +67,7 @@ export class Cores {
     const cores = async (): Promise<void> => {
       if (!this.shared) return lane((input) => strips[name](shared, input));
       const lanes = Math.min(this.count, pieces.length);
-      while (this.workers.length < lanes) this.workers.push(new Worker(new URL('./strip.worker.ts', import.meta.url), { type: 'module' }));
+      while (this.workers.length < lanes) this.workers.push(new StripWorker());
       const hired = this.workers.slice(0, lanes);
       for (const w of hired) w.postMessage({ name, shared });
       await Promise.all(hired.map((w) => lane((input) => ask(w, input))));

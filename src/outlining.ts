@@ -99,7 +99,7 @@ export function runOutline(view: LngLatBox | null): Promise<void> {
         const model = await ready(report).catch((e) => {
           if (signal.aborted) throw e;
           console.error(e);
-          throw new PlainError('The outline model could not be loaded. Check that you are online, and try again.');
+          throw new PlainError('The outline model could not be loaded. Check that you are online, and try again.', { cause: e });
         });
         carryOver(scene);
         report(null, model.graphics ? 'Reading the picture' : 'Reading the picture, which takes a few seconds on this computer');

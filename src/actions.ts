@@ -18,6 +18,7 @@ import { LAYOUTS, type BandLayout } from './sources/bandNames';
 import { loadLocal, openLocal, type LocalImage } from './sources/local';
 import { choosePictures, expectLooks, glanceAt, judge, likeliest, loadMosaic, megabytes, passOf, usualBlend, type Choosing, type Glance, type MosaicSettings } from './sources/mosaic';
 import * as s from './state';
+import { isOutOfDate } from './version';
 import { runJob } from './worker/client';
 
 const isAbort = (e: unknown): boolean => e instanceof DOMException && e.name === 'AbortError';
@@ -35,12 +36,20 @@ export async function whileBusy(title: string, work: (signal: AbortSignal, repor
   } catch (e) {
     if (!isAbort(e) && !control.signal.aborted) {
       console.error(e);
-      const message = e instanceof PlainError ? e.message : 'Something went wrong, and it was not your doing. Trying again often helps.';
-      s.problem.value = { message, retry };
+      s.problem.value = await explain(title, e, retry);
     }
   } finally {
     s.busy.value = null;
   }
+}
+
+/** Puts an error in plain words. A reason that is known is already plain, unless something else lies behind it. */
+async function explain(doing: string, e: unknown, retry?: () => void): Promise<s.Problem> {
+  const known = e instanceof PlainError;
+  if (known && e.cause === undefined) return { message: e.message, retry };
+  if (await isOutOfDate()) return { message: 'Findspot was updated after you opened this page, and this part of the older version is no longer there. Save anything you still need, then load the page again.', reload: true };
+  if (known) return { message: e.message, retry };
+  return { message: 'Something went wrong, and it was not your doing. Trying again often helps.', retry, detail: `${doing}: ${e instanceof Error ? e.message : String(e)}` };
 }
 
 // ---------- Place ----------

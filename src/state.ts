@@ -261,7 +261,15 @@ export const pins = signal<Pin[]>([]);
 export const hideLocation = signal(false);
 
 export const busy = signal<Busy | null>(null);
-export const problem = signal<{ message: string; retry?: () => void } | null>(null);
+export interface Problem {
+  message: string;
+  retry?: () => void;
+  /** The page is older than the site, so only loading it again helps. */
+  reload?: boolean;
+  /** What the browser said, for whoever has to find out why. */
+  detail?: string;
+}
+export const problem = signal<Problem | null>(null);
 export const helpOpen = signal(false);
 
 export const views = computed(() => (scene.value ? viewsFor(scene.value, { mix: mix.value, index: indexId.value, kept: keptIndices.value }) : []));

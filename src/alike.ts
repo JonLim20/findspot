@@ -114,7 +114,7 @@ export function runAlike(): Promise<void> {
       ).catch((e) => {
         if (!(e instanceof NoModel)) throw e;
         console.error(e);
-        throw new PlainError('The model could not be loaded. Check that you are online, and try again.');
+        throw new PlainError('The model could not be loaded. Check that you are online, and try again.', { cause: e });
       });
       s.readingPace.value = read.pace;
       const seen = seenSquares(plan, p.rgba, width, height);

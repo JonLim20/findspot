@@ -731,6 +731,28 @@ const scenarios = {
     await t.shot('no-archive');
   },
 
+  /** The site is updated while the page is open, and the files of the older version are gone. */
+  async updated(t) {
+    await t.practice();
+    await t.method('Highlight');
+    await t.run();
+    await t.page.context().route('**/assets/**', (r) => r.fulfill({ status: 404, body: '' }));
+    await t.page.route((u) => u.pathname === '/', (r) => r.fulfill({ contentType: 'text/html', body: '<script type="module" src="./assets/index-newer.js"></script>' }));
+    for (const name of ['Group', 'Shapes']) {
+      await t.page.click('.back');
+      await t.method(name);
+      await t.run();
+      assert.equal(await t.page.locator('.problem').count(), 0, `${name} still runs`);
+    }
+    await t.page.click('.back');
+    await t.method('Outline');
+    await t.page.click('#run');
+    await t.page.waitForSelector('.problem >> text=Findspot was updated after you opened this page');
+    await t.shot('reload');
+    assert.equal(await t.page.locator('#reload').count(), 1);
+    t.errors.length = 0;
+  },
+
   /** A stand-in archive that answers in pages, to check the list of pictures and its filters. */
   async scenes(t) {
     const day = (n) => new Date(Date.UTC(2026, 11, 20) - n * 5 * 86_400_000);
