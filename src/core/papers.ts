@@ -128,6 +128,16 @@ export const PAPERS = {
   zhang: { authors: 'Zhang, Y., Guindon, B. and Cihlar, J.', year: 2002, title: 'An image transform to characterize and compensate for spatial variations in thin cloud contamination of Landsat images', where: 'Remote Sensing of Environment 82(2–3), 173–187', url: doi('10.1016/S0034-4257(02)00034-2') },
   baetens: { authors: 'Baetens, L., Desjardins, C. and Hagolle, O.', year: 2019, title: 'Validation of Copernicus Sentinel-2 cloud masks obtained from MAJA, Sen2Cor, and FMask processors using reference cloud masks generated with a supervised active learning procedure', where: 'Remote Sensing 11(4), 433', url: doi('10.3390/rs11040433'), free: true },
   foga: { authors: 'Foga, S. and others', year: 2017, title: 'Cloud detection algorithm comparison and validation for operational Landsat data products', where: 'Remote Sensing of Environment 194, 379–390', url: doi('10.1016/j.rse.2017.03.026') },
+
+  // Resampling
+  parker: { authors: 'Parker, J. A., Kenyon, R. V. and Troxel, D. E.', year: 1983, title: 'Comparison of interpolating methods for image resampling', where: 'IEEE Transactions on Medical Imaging 2(1), 31–39', url: doi('10.1109/TMI.1983.4307610') },
+  keys: { authors: 'Keys, R. G.', year: 1981, title: 'Cubic convolution interpolation for digital image processing', where: 'IEEE Transactions on Acoustics, Speech, and Signal Processing 29(6), 1153–1160', url: doi('10.1109/TASSP.1981.1163711') },
+  hou: { authors: 'Hou, H. S. and Andrews, H. C.', year: 1978, title: 'Cubic splines for image interpolation and digital filtering', where: 'IEEE Transactions on Acoustics, Speech, and Signal Processing 26(6), 508–517', url: doi('10.1109/TASSP.1978.1163154') },
+  duchon: { authors: 'Duchon, C. E.', year: 1979, title: 'Lanczos filtering in one and two dimensions', where: 'Journal of Applied Meteorology 18(8), 1016–1022', url: doi('10.1175/1520-0450(1979)018<1016:LFIOAT>2.0.CO;2') },
+  bian: { authors: 'Bian, L. and Butler, R.', year: 1999, title: 'Comparing effects of aggregation methods on statistical and spatial properties of simulated spatial data', where: 'Photogrammetric Engineering and Remote Sensing 65(1), 73–84', url: 'https://asprs.org/wp-content/uploads/pers/1999journal/jan/1999_jan_73-84.pdf', free: true },
+  dikshit: { authors: 'Dikshit, O. and Roy, D. P.', year: 1996, title: 'An empirical investigation of image resampling effects upon the spectral and textural supervised classification of a high spatial resolution multispectral image', where: 'Photogrammetric Engineering and Remote Sensing 62(9), 1085–1092', url: 'https://asprs.org/wp-content/uploads/pers/1996journal/sep/1996_sep_1085-1092.pdf', free: true },
+  gann: { authors: 'Gann, D. and Richards, J.', year: 2023, title: 'Scaling of classification systems: effects of class precision on detection accuracy from medium resolution multispectral data', where: 'Landscape Ecology 38, 659–687', url: 'https://par.nsf.gov/biblio/10468726', free: true },
+  gdal: { authors: 'GDAL contributors', year: 2026, title: 'gdalwarp', where: 'GDAL documentation', url: 'https://gdal.org/en/stable/programs/gdalwarp.html', free: true },
 } satisfies Record<string, Paper>;
 
 export type PaperId = keyof typeof PAPERS;

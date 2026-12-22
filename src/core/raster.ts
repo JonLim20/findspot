@@ -176,7 +176,7 @@ export async function readOntoGrid(
   r: OpenRaster,
   samples: number[],
   grid: Grid,
-  options: { smooth?: boolean; categorical?: boolean; signal?: AbortSignal; onProgress?: (share: number) => void } = {},
+  options: { smooth?: boolean; categorical?: boolean; signal?: AbortSignal; onProgress?: (share: number) => void; cache?: BlockCache } = {},
 ): Promise<Float32Array[]> {
   const size = grid.width * grid.height;
   const out = samples.map(() => new Float32Array(size).fill(NaN));
@@ -239,7 +239,7 @@ export async function readOntoGrid(
     ];
   };
 
-  const cache: BlockCache = new Map();
+  const cache: BlockCache = options.cache ?? new Map();
   for (let rowStart = 0; rowStart < grid.height; ) {
     // Read in slices if the source window would be too large to hold in memory.
     let rows = grid.height - rowStart;

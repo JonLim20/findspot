@@ -10,7 +10,7 @@ Every option is on the screen. Beside the choices sit small questions, such as â
 
 1. **Place.** Search for a place, type coordinates, draw a box, open your own image, or use an outline from a KML or shapefile. A practice image of Angkor is one click away.
 2. **Image.** Choose from the full catalogue of sources, each with who made it and where it is read from. Then filter every scene by date, month and cloud, with small previews of your own area. Open one date, or combine a period into one cloud-free mosaic.
-3. **Look.** Pick a suggested view from a menu that says what each one is good for, mix your own bands, or make your own index. Step to the next or previous date with one click. Click up to four spots to compare what they reflect, and Findspot names the score that tells them apart best.
+3. **Look.** Pick a suggested view from a menu that says what each one is good for, mix your own bands, or make your own index. Step to the next or previous date with one click. Click up to four spots to compare what they reflect, and Findspot names the score that tells them apart best. Resample the image to larger or smaller pixels.
 4. **Analyse.** Pick a method. The suggested start is **Highlight** with a principal component analysis (PCA), and every other method is open from the beginning. A diagram shows how it works, and you choose its bands and settings. Each result comes with the figures behind it, such as accuracy tables and band weights. Before a run, Findspot points out what a specialist would stop at in your own work, such as two dates from different seasons or examples that all lie in one corner. You decide what to do about it.
 5. **Save.** Compare the result with the picture, then download it.
 
@@ -84,6 +84,23 @@ Group, Teach and Compare sort the ground into classes, and you choose the colour
 - **Make your own index.** Compare two bands, or type any formula, such as `CIg = NIR / green - 1`. A list of published ones can be used as they are or changed. Findspot reads the formula itself and never runs it as code. Your index then works in Highlight and Compare too, and you can keep it for later visits.
 
 Two indices are for built-up ground: NDBI, and PISI for images without shortwave infrared, such as PlanetScope.
+
+## Resample to another pixel size
+
+Under **Look**, give the image larger or smaller pixels, for example to match a coarser satellite or to calm noise. A close-up shows your own image before and after, and follows every choice.
+
+| Method | What it does |
+| --- | --- |
+| Nearest neighbour | Copies the closest pixel, so no new values appear |
+| Bilinear, Cubic, Cubic B-spline, Lanczos | Blend the pixels around, from plain to sharpest or smoothest |
+| Average, Median, Majority, Minimum, Maximum | Look at all the ground under each new pixel |
+
+- **Always from the original.** However many sizes you try, Findspot starts from the image as it was opened. If it opened a large file coarsely, it goes back to the finer pixels in the file. One click undoes it.
+- **Clouds stay out.** A new pixel is cloudy when at least half its ground is. Otherwise it is made from the clear part alone.
+- **Radar and heights.** Radar is blended as power, not as decibels. Slope and relief are worked out again from the new heights.
+- **Everything follows.** All methods, a second date for Compare, the downloads and the recipe file use the new pixels. An image can have up to 5 million of them.
+
+The automatic tests compare the results with [GDAL](https://gdal.org), the library behind QGIS. They agree, apart from these cases. When pixels get smaller, GDAL turns cubic into bilinear along the outer edge of the image. Where a new pixel cuts through old ones, GDAL's median and majority count those old ones in full, and Findspot counts the part. Lanczos was not compared at three times the width, where GDAL reads only some of the pixels.
 
 ## Mosaics of a period
 

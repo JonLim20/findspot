@@ -650,3 +650,8 @@ kbd { padding: 1px 7px; border: 1px solid #c5d5d3; border-bottom-width: 2px; bor
 .spot-mark.wrong { opacity: 0.75; }
 .small-finds { grid-template-columns: repeat(4, 1fr); }
 .small-finds .verdict button { min-height: 28px; font-size: 13px; }
+
+/* Resampling */
+.before-after { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 10px; }
+.before-after canvas { display: block; width: 100%; height: auto; border-radius: 10px; background: #dfe8e7; }
+.before-after figcaption { grid-column: 1 / -1; }

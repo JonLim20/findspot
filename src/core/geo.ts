@@ -169,6 +169,7 @@ export function gridForArea(
     resY,
     width: Math.max(1, Math.ceil((e.right - left) / resX - 1e-6)),
     height: Math.max(1, Math.ceil((top - e.bottom) / resY - 1e-6)),
+    ...(step > 1 ? { step } : {}),
   };
 }
 

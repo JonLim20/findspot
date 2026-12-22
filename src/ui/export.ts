@@ -8,6 +8,7 @@ import { stopsFor } from '../core/ramps';
 import { layerRange, layerStops, limits, renderResult, renderView, SPOTLIGHT, USUAL_CUT } from '../core/render';
 import { toPolygons } from '../core/outline';
 import { outlines } from '../core/shapes';
+import { mapPixel, sayResampled } from '../core/resample';
 import type { AnalysisResult, Grid, LngLat, Scene } from '../core/types';
 import { sayContents, type Shape } from '../core/vectors';
 import { isLayer, layerKey, PAIRS, type View } from '../core/views';
@@ -467,7 +468,7 @@ export async function makeBandsFile(): Promise<Blob> {
     grid: scene.grid,
     data: bands.map((b) => (hide ? b.data.map((v, i) => (hide[i] ? NaN : v)) : b.data)),
     names: bands.map((b) => b.label + (short[b.key] ?? '')),
-    description: `${scene.title}, ${sayWhen(scene)}. ${units}. ${scene.credit}. Made with Findspot ${VERSION}.`,
+    description: `${scene.title}, ${sayWhen(scene)}. ${units}.${scene.resampled ? ` Resampled from ${sayResampled(scene)}.` : ''} ${scene.credit}. Made with Findspot ${VERSION}.`,
   });
   return new Blob([bytes], { type: 'image/tiff' });
 }
@@ -563,7 +564,8 @@ export function recipe(): Blob {
   const r = s.result.value;
   const hide = s.hideLocation.value;
   const box = gridBox(scene.grid).map((v) => (hide ? blur(v) : Number(v.toFixed(6))));
-  const facts = (x: Scene) => ({ date: x.date, sensor: x.sensorName, sources: hide ? ['hidden to protect the location'] : x.sources, credit: x.credit, mosaic: x.mosaic && { from: x.mosaic.from, to: x.mosaic.to, dates: x.mosaic.dates, combined_by: x.mosaic.blend, settings: x.mosaic.settings, share_dropped_as_missed_cloud: Number(x.mosaic.missed.toFixed(4)) } });
+  const metres = (g: Grid): number => Number(mapPixel(g).x.toFixed(4));
+  const facts = (x: Scene) => ({ date: x.date, sensor: x.sensorName, sources: hide ? ['hidden to protect the location'] : x.sources, credit: x.credit, mosaic: x.mosaic && { from: x.mosaic.from, to: x.mosaic.to, dates: x.mosaic.dates, combined_by: x.mosaic.blend, settings: x.mosaic.settings, share_dropped_as_missed_cloud: Number(x.mosaic.missed.toFixed(4)) }, resampled: x.resampled && { method: x.resampled.method, from_pixels_of_m: metres(x.resampled.from), to_pixels_of_m: metres(x.grid) } });
   const classes = s.teachClasses.value;
   const text = {
     made_with: `Findspot ${VERSION}`,
