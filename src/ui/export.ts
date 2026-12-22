@@ -114,9 +114,9 @@ export async function makePicture(): Promise<Blob> {
   c.fillStyle = '#eef2f1';
   c.fillRect(pad, top, W, H);
   c.drawImage(layer(g.width, g.height, renderView(scene, view, s.brightness.value, s.hideCloud.value, s.clip.value)), pad, top, W, H);
-  for (const l of [...stack].reverse()) {
+  for (const [i, l] of [...stack].reverse().entries()) {
     c.globalAlpha = l.opacity;
-    c.drawImage(layer(g.width, g.height, renderResult(l.result, { only: l.onlyClass, topShare: l.topShare, showUnreliable: l.showUnreliable, layer: s.styleOf(s.scoreOf(l.result)) })), pad, top, W, H);
+    c.drawImage(layer(g.width, g.height, renderResult(l.result, { only: l.onlyClass, topShare: l.topShare, showUnreliable: l.showUnreliable, layer: s.styleOf(s.scoreOf(l.result)), noShade: i > 0 })), pad, top, W, H);
     c.globalAlpha = 1;
     l.result.outlines?.list.forEach((o, i) => numbered(c, i + 1, pad + (o.piece.left + o.piece.width / 2) * zoom, Math.max(top + u, top + o.piece.top * zoom - u * 1.1), u));
   }

@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { paintComponent, pca } from '../../src/core/pca';
 import { finely, leaders, leaning, readPattern, strongOnes } from '../../src/core/patterns';
+import { renderResult } from '../../src/core/render';
 import { pcaFirst, suggestMethods } from '../../src/core/suggest';
-import type { Band, BandKey, Scene } from '../../src/core/types';
+import type { AnalysisResult, Band, BandKey, Scene } from '../../src/core/types';
 
 const named = (...keys: BandKey[]) => keys.map((key) => ({ key, label: { nir: 'Near-infrared', red: 'Red', blue: 'Blue', green: 'Green', swir1: 'Shortwave infrared 1' }[key as string] ?? key }));
 
@@ -78,6 +79,16 @@ describe('reading a component', () => {
 
   it('writes small shares with a decimal', () => {
     expect([0.764, 0.0702, 0.0004, 0].map(finely)).toEqual(['76%', '7.0%', '<0.1%', '0.0%']);
+  });
+});
+
+describe('the strongest part of a score', () => {
+  const score = { kind: 'score', grid: { width: 10, height: 1 }, values: Float32Array.from({ length: 10 }, (_, i) => i), range: [0, 9], ramp: 'grey' } as unknown as AnalysisResult;
+  const alpha = (noShade: boolean) => [...renderResult(score, { topShare: 0.1, noShade })].filter((_, i) => i % 4 === 3);
+
+  it('dims the picture around it, but leaves the colours of another result alone', () => {
+    expect(new Set(alpha(false))).toEqual(new Set([105, 255]));
+    expect(alpha(true)).toEqual(alpha(false).map((a) => (a === 105 ? 0 : a)));
   });
 });
 

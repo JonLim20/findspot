@@ -139,6 +139,8 @@ export interface ResultStyle {
   /** Show only scores in this top share, 0 to 1. */
   topShare?: number;
   showUnreliable?: boolean;
+  /** Leave out the shade around what is lit up. Over another result it would change the colours that its key explains. */
+  noShade?: boolean;
   /** Only stripe the unreliable places and leave the rest clear, to see what lies beneath them. */
   onlyUnreliable?: boolean;
   /** Fill the outline that is being worked on. */
@@ -175,10 +177,10 @@ export function renderResult(r: AnalysisResult, style: ResultStyle): Uint8Clampe
     }
   } else if (r.kind === 'score' && r.values) {
     const share = style.topShare ?? 1;
-    if (share < 1) spotlight(out, r.values, topThreshold(r.values, share));
+    if (share < 1) spotlight(out, r.values, topThreshold(r.values, share), !style.noShade);
     else paintScore(out, r.values, style.layer ? limits(r.values, style.layer) : r.range!, stopsFor(r.ramp!, style.layer), 0, style.layer?.hideOutside);
   } else if (r.shapes) {
-    drawShapes(out, r.shapes, r.grid.width);
+    drawShapes(out, r.shapes, r.grid.width, !style.noShade);
   } else if (r.outlines) {
     drawOutlines(out, r.outlines.list, r.grid.width, style.working ? r.outlines.active : null, style.working ? 1 : Math.max(1, Math.round(Math.max(r.grid.width, r.grid.height) / 500)));
   } else if (r.rgb) {
@@ -209,17 +211,17 @@ export function renderResult(r: AnalysisResult, style: ResultStyle): Uint8Clampe
 export const SPOTLIGHT = '#ffe14d';
 
 /** Lights up the highest scores and lays a thin shade over the rest, so the picture still shows. */
-function spotlight(out: Uint8ClampedArray, v: Float32Array, from: number): void {
+function spotlight(out: Uint8ClampedArray, v: Float32Array, from: number, shade: boolean): void {
   const c = hexToRgb(SPOTLIGHT);
   for (let i = 0; i < v.length; i++) {
     if (v[i] !== v[i]) continue;
-    const lit = v[i] >= from;
-    out.set(lit ? [c[0], c[1], c[2], 255] : [10, 24, 28, 105], i * 4);
+    if (v[i] >= from) out.set([c[0], c[1], c[2], 255], i * 4);
+    else if (shade) out.set([10, 24, 28, 105], i * 4);
   }
 }
 
 /** Outlines every shape or, when a form was chosen, lights up the matches and dims the rest. */
-function drawShapes(out: Uint8ClampedArray, { ids, form, match }: ShapeCut, width: number): void {
+function drawShapes(out: Uint8ClampedArray, { ids, form, match }: ShapeCut, width: number, shade: boolean): void {
   const [r, g, b] = hexToRgb(SPOTLIGHT);
   for (let i = 0; i < ids.length; i++) {
     const l = ids[i];
@@ -229,8 +231,9 @@ function drawShapes(out: Uint8ClampedArray, { ids, form, match }: ShapeCut, widt
     const start = (x > 0 && ids[i - 1] !== l) || ids[i - width] !== l;
     if (form === 'any') {
       if (start && i >= width) out.set([r, g, b, 255], i * 4);
-    } else if (!match[l]) out.set([10, 24, 28, 105], i * 4);
-    else out.set([r, g, b, start || ids[i + 1] !== l || ids[i + width] !== l ? 255 : 90], i * 4);
+    } else if (!match[l]) {
+      if (shade) out.set([10, 24, 28, 105], i * 4);
+    } else out.set([r, g, b, start || ids[i + 1] !== l || ids[i + width] !== l ? 255 : 90], i * 4);
   }
 }
 

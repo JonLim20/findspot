@@ -276,15 +276,16 @@ function start(container: HTMLElement): () => void {
         const { left, right } = f;
         results.keepOnly(s.layers.value.flatMap((l) => [l.id, `unsure ${l.id}`]));
         const working = s.step.value === 'analyse';
-        const piece = (l: s.Layer, unsure: boolean, side: Piece['side']): Piece => {
+        const piece = (l: s.Layer, unsure: boolean, side: Piece['side'], noShade: boolean): Piece => {
           const layer = s.styleOf(s.scoreOf(l.result));
           const mine = working && Boolean(l.result.outlines);
-          const picture = results.get(unsure ? `unsure ${l.id}` : l.id, l.result.grid, [l.result, l.onlyClass, l.topShare, l.showUnreliable, unsure, layer, mine], () => renderResult(l.result, { only: l.onlyClass, topShare: l.topShare, showUnreliable: l.showUnreliable, onlyUnreliable: unsure, layer, working: mine }));
+          const picture = results.get(unsure ? `unsure ${l.id}` : l.id, l.result.grid, [l.result, l.onlyClass, l.topShare, l.showUnreliable, unsure, layer, mine, noShade], () => renderResult(l.result, { only: l.onlyClass, topShare: l.topShare, showUnreliable: l.showUnreliable, onlyUnreliable: unsure, layer, working: mine, noShade }));
           return { picture, opacity: l.opacity, side };
         };
-        const up = (list: s.Layer[]): s.Layer[] => [...list].reverse();
+        /** From the lowest to the topmost, because that is the order of painting. */
+        const paint = ({ layers, unsure }: s.Face, side: Piece['side']): Piece[] => [...layers].reverse().map((l, i) => piece(l, unsure, side, i > 0));
         const same = left.unsure === right.unsure && left.layers.length === right.layers.length && left.layers.every((l, i) => l === right.layers[i]);
-        const pieces = same ? up(left.layers).map((l) => piece(l, left.unsure, 'both')) : [...up(left.layers).map((l) => piece(l, left.unsure, 'left')), ...up(right.layers).map((l) => piece(l, right.unsure, 'right'))];
+        const pieces = same ? paint(left, 'both') : [...paint(left, 'left'), ...paint(right, 'right')];
         if (!pieces.length) return found.remove();
         found.set(scene.grid, pieces, lineX());
       }),

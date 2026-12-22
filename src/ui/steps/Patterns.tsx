@@ -17,7 +17,8 @@ const bandOf = (key: string) => s.scene.value!.bands.find((b) => b.key === key)!
 export function Components({ p }: { p: PcaTable }) {
   const n = p.explained.length;
   const strong = strongOnes(p.explained);
-  const even = 1 / n;
+  // With a decimal where it has one, or 13% would be said to be more than 13%.
+  const even = `${Number((100 / n).toFixed(1))}%`;
   const { shown } = p;
   const reading = shown === 'mix' ? null : readPattern(p.loadings[shown - 1], p.bands.map(bandOf));
   return (
@@ -46,7 +47,7 @@ export function Components({ p }: { p: PcaTable }) {
       </div>
       <p class="row between small muted">
         <span class="key strong-key">
-          Holds more than {finely(even)} <Hint tip={`With ${n} bands, each would hold ${finely(even)} if they shared the differences evenly. A component above that says more than any one band could, so it is worth a look by itself.`} />
+          Holds more than {even} <Hint tip={`With ${n} bands, each would hold ${even} if they shared the differences evenly. A component above that says more than any one band could, so it is worth a look by itself.`} />
         </span>
         {n > 1 && (
           <button type="button" id="component-mix" class={`btn small ${shown === 'mix' ? 'on' : ''}`} aria-pressed={shown === 'mix'} data-tip="Shows the first three components together, as red, green and blue. Good for an overview once you have seen them one by one." onClick={() => showComponent(shown === 'mix' ? 1 : 'mix')}>
