@@ -257,7 +257,7 @@ function WhichView() {
       { view: 'edge', label: 'Differences inside a forest or one field', why: 'Red edge. It still changes where plants are so dense that the other views look the same all over.' },
       { view: 'soil', label: 'Soil, rock and old ground', why: 'Shortwave infrared. Clay, sand, burnt ground and stone differ here when they look alike in colour.' },
       { view: 'farm', label: 'Damp hollows, buried ditches and old channels', why: 'Shortwave infrared is soaked up by water, so damp ground turns darker than dry ground beside it.' },
-      { view: 'urban', label: 'Towns, roads and new building', why: 'Shortwave infrared with red. Buildings and roads turn pink to purple against green plants. Built-up ground (NDBI) turns the same idea into one score.' },
+      { view: 'urban', label: 'Towns, roads and new building', why: 'Shortwave infrared with red. Buildings and roads stand out in purple, pink or cream against green plants. Built-up ground (NDBI) turns the same idea into one score.' },
       { view: 'pisi', label: 'Buildings, without shortwave infrared', why: 'Roofs and paving. Made from blue and near-infrared alone, so it also works on PlanetScope.' },
       { view: 'ndwi', label: 'Where the water is', why: 'One score for water, which separates it from shadow better than colour does.' },
       { view: 'natural', label: 'Checking what something is', why: 'Natural colour. Go back to it whenever another view shows something odd, to rule out a road, a roof or a cloud.' },

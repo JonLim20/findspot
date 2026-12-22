@@ -89,27 +89,29 @@ export function tidyLabels(labels: Uint8Array, width: number, height: number, pa
   let cur = labels;
   const counts = new Uint8Array(256);
   for (let p = 0; p < passes; p++) {
-    const next = new Uint8Array(cur.length);
+    const next = cur.slice();
     for (let y = 0; y < height; y++) {
+      const up = Math.max(0, y - 1);
+      const down = Math.min(height - 1, y + 1);
       for (let x = 0; x < width; x++) {
-        const i = y * width + x;
-        const own = cur[i];
+        const own = cur[y * width + x];
         if (own === 0) continue;
-        counts.fill(0);
+        const left = Math.max(0, x - 1);
+        const right = Math.min(width - 1, x + 1);
+        let most = 0;
         let best = own;
-        for (let dy = -1; dy <= 1; dy++) {
-          const yy = y + dy;
-          if (yy < 0 || yy >= height) continue;
-          for (let dx = -1; dx <= 1; dx++) {
-            const xx = x + dx;
-            if (xx < 0 || xx >= width) continue;
-            const l = cur[yy * width + xx];
-            if (l) counts[l]++;
+        for (let yy = up; yy <= down; yy++) {
+          for (let i = yy * width + left; i <= yy * width + right; i++) {
+            const l = cur[i];
+            if (l && ++counts[l] > most) {
+              most = counts[l];
+              best = l;
+            }
           }
         }
+        for (let yy = up; yy <= down; yy++) for (let i = yy * width + left; i <= yy * width + right; i++) counts[cur[i]] = 0;
         // Change only on a clear majority so that thin lines such as roads and walls survive.
-        for (let l = 1; l < 256; l++) if (counts[l] > counts[best]) best = l;
-        next[i] = counts[best] >= 5 ? best : own;
+        if (most >= 5) next[y * width + x] = best;
       }
     }
     cur = next;

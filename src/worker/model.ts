@@ -1,4 +1,5 @@
 /// <reference lib="webworker" />
+import { isImitation } from './graphics';
 
 /** What the workers that run a vision model have in common. */
 
@@ -6,7 +7,7 @@
 export async function hasGraphicsCard(): Promise<boolean> {
   if (!('Suspending' in WebAssembly)) return false;
   const adapter = await navigator.gpu?.requestAdapter().catch(() => null);
-  return Boolean(adapter) && !adapter!.info?.isFallbackAdapter;
+  return Boolean(adapter) && !isImitation(adapter!.info);
 }
 
 /** Fetches a file and unpacks it, unless the server or the browser has already done so. */

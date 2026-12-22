@@ -12,7 +12,7 @@ export interface TrainingSet {
 }
 
 export interface Forest {
-  trees: Tree[];
+  trees: Trees;
   features: number;
   classes: number;
   /** Share of the total split quality that each feature provided. */
@@ -21,22 +21,60 @@ export interface Forest {
   confusion: number[][];
 }
 
-interface Tree {
-  feature: Int16Array;
-  threshold: Float32Array;
-  left: Int32Array;
-  right: Int32Array;
-  /** Class shares at each leaf, classes values per node. */
-  share: Float32Array;
+/**
+ * Every tree in flat lists of whole numbers. Processor cores and graphics cards round decimals differently, but they
+ * all count whole numbers alike, so every computer draws the same map from the same examples.
+ */
+export interface Trees {
+  /**
+   * Four numbers per node: the feature it looks at, its threshold (see inOrder), 1 if it splits or 0 if it is a leaf,
+   * and how far the right branch lies beyond the left one. The left branch is always the next node.
+   */
+  nodes: Int32Array;
+  /** What each node gives each class, in steps of 1 / VOTE. */
+  votes: Uint32Array;
+  /** First node of each tree. */
+  roots: Int32Array;
+  features: number;
+  classes: number;
+}
+
+/** A tree's whole vote. The votes of 500 trees still fit in the 24 bits below a label. */
+const VOTE = 2 ** 15;
+
+/** Decimals as whole numbers that sort the same way, changed in place. */
+function inOrder(x: Float32Array<ArrayBuffer>): Int32Array<ArrayBuffer> {
+  const bits = new Int32Array(x.buffer, x.byteOffset, x.length);
+  for (let i = 0; i < x.length; i++) {
+    x[i] += 0; // Turns -0 into 0, which must not sort apart.
+    const b = bits[i];
+    bits[i] = b ^ ((b >> 31) & 0x7fffffff);
+  }
+  return bits;
+}
+
+/** What some of the trees learnt. */
+export interface Lesson {
+  trees: Trees;
+  /** Split quality from each feature, one row per tree. Adding them up in the order of the trees always rounds alike. */
+  importance: Float64Array;
+  /** Votes for each class at each click, from the trees that had not seen it. */
+  unseen: Float64Array;
 }
 
 /** Random forest (Breiman 2001). Whole clicks are drawn for each tree, so the check on unseen clicks is fair. */
-export function trainForest(
-  t: TrainingSet,
-  options: { trees?: number; seed?: number; onProgress?: (p: number) => void } = {},
-): Forest {
+export function trainForest(t: TrainingSet, options: { trees?: number; seed?: number; onProgress?: (p: number) => void } = {}): Forest {
   const { trees: count = 100, seed = 11, onProgress } = options;
-  const random = seededRandom(seed);
+  const lessons: Lesson[] = [];
+  for (let k = 0; k < count; k += 10) {
+    lessons.push(growTrees(t, k, Math.min(count, k + 10), seed));
+    onProgress?.(Math.min(1, (k + 10) / count));
+  }
+  return joinLessons(t, lessons);
+}
+
+/** Grows the trees numbered from "from" up to but not including "to". Each has its own random numbers, so any core can grow it. */
+export function growTrees(t: TrainingSet, from: number, to: number, seed = 11): Lesson {
   const n = t.y.length;
   const byClass: number[][] = Array.from({ length: t.classes }, () => []);
   const members = new Map<number, number[]>();
@@ -48,12 +86,13 @@ export function trainForest(
     }
     members.get(g)!.push(i);
   }
+  const clicks = [...members];
   const mtry = Math.max(1, Math.round(Math.sqrt(t.features)));
-  const importance = new Float64Array(t.features);
-  const votes = new Map<number, Float64Array>();
-  const trees: Tree[] = [];
-
-  for (let k = 0; k < count; k++) {
+  const importance = new Float64Array((to - from) * t.features);
+  const unseen = new Float64Array(clicks.length * t.classes);
+  const grown: Tree[] = [];
+  for (let k = from; k < to; k++) {
+    const random = seededRandom(seed + k * 7919);
     const used = new Set<number>();
     const rows: number[] = [];
     for (const groups of byClass) {
@@ -63,24 +102,54 @@ export function trainForest(
         rows.push(...members.get(g)!);
       }
     }
-    const tree = growTree(t, rows, mtry, random, importance);
-    trees.push(tree);
-    for (const [g, list] of members) {
-      if (used.has(g)) continue;
-      const v = votes.get(g) ?? new Float64Array(t.classes);
+    const tree = growTree(t, rows, mtry, random, importance.subarray((k - from) * t.features, (k - from + 1) * t.features));
+    grown.push(tree);
+    clicks.forEach(([g, list], at) => {
+      if (used.has(g)) return;
       for (const s of list) {
         const leaf = findLeaf(tree, t.x, s * t.features);
-        for (let c = 0; c < t.classes; c++) v[c] += tree.share[leaf * t.classes + c];
+        for (let c = 0; c < t.classes; c++) unseen[at * t.classes + c] += tree.votes[leaf * t.classes + c];
       }
-      votes.set(g, v);
-    }
-    if (k % 10 === 9) onProgress?.((k + 1) / count);
+    });
   }
+  return { trees: joinTrees(grown.map((g) => ({ nodes: Int32Array.from(g.nodes), votes: Uint32Array.from(g.votes), roots: Int32Array.of(0), features: t.features, classes: t.classes }))), importance, unseen };
+}
 
-  const confusion = Array.from({ length: t.classes }, () => new Array<number>(t.classes).fill(0));
-  for (const [g, v] of votes) confusion[t.y[members.get(g)![0]]][argMax(v)]++;
+export function joinLessons(t: TrainingSet, lessons: Lesson[]): Forest {
+  const importance = new Float64Array(t.features);
+  for (const l of lessons) for (let i = 0; i < l.importance.length; i++) importance[i % t.features] += l.importance[i];
   const total = importance.reduce((a, b) => a + b, 0) || 1;
-  return { trees, features: t.features, classes: t.classes, importance: Array.from(importance, (x) => x / total), confusion };
+  const classOf = new Map<number, number>();
+  t.group.forEach((g, i) => classOf.has(g) || classOf.set(g, t.y[i]));
+  const confusion = Array.from({ length: t.classes }, () => new Array<number>(t.classes).fill(0));
+  [...classOf.values()].forEach((c, at) => {
+    const v = new Float64Array(t.classes);
+    for (const l of lessons) for (let k = 0; k < t.classes; k++) v[k] += l.unseen[at * t.classes + k];
+    // A click that every tree had seen cannot be tested.
+    if (v.some((x) => x > 0)) confusion[c][argMax(v)]++;
+  });
+  return { trees: joinTrees(lessons.map((l) => l.trees)), features: t.features, classes: t.classes, importance: Array.from(importance, (x) => x / total), confusion };
+}
+
+function joinTrees(all: Trees[]): Trees {
+  const nodes = new Int32Array(all.reduce((a, t) => a + t.nodes.length, 0));
+  const votes = new Uint32Array(all.reduce((a, t) => a + t.votes.length, 0));
+  const roots: number[] = [];
+  let at = 0;
+  for (const t of all) {
+    nodes.set(t.nodes, at * 4);
+    votes.set(t.votes, at * t.classes);
+    for (const r of t.roots) roots.push(r + at);
+    at += t.nodes.length / 4;
+  }
+  return { nodes, votes, roots: Int32Array.from(roots), features: all[0].features, classes: all[0].classes };
+}
+
+/** One tree while it grows. The first two lists are laid out as in Trees. */
+interface Tree {
+  nodes: number[];
+  votes: number[];
+  threshold: number[];
 }
 
 function argMax(v: ArrayLike<number>): number {
@@ -89,29 +158,25 @@ function argMax(v: ArrayLike<number>): number {
   return best;
 }
 
-function findLeaf(tree: Tree, x: ArrayLike<number>, offset: number): number {
+function findLeaf({ nodes, threshold }: Tree, x: ArrayLike<number>, offset: number): number {
   let node = 0;
-  while (tree.feature[node] >= 0) node = x[offset + tree.feature[node]] <= tree.threshold[node] ? tree.left[node] : tree.right[node];
+  while (nodes[node * 4 + 2]) node += x[offset + nodes[node * 4]] <= threshold[node] ? 1 : 1 + nodes[node * 4 + 3];
   return node;
 }
 
 function growTree(t: TrainingSet, rows: number[], mtry: number, random: () => number, importance: Float64Array): Tree {
-  const feature: number[] = [];
+  const nodes: number[] = [];
   const threshold: number[] = [];
-  const left: number[] = [];
-  const right: number[] = [];
-  const share: number[] = [];
+  const votes: number[] = [];
   const C = t.classes;
 
   const build = (list: number[], depth: number): number => {
-    const id = feature.length;
-    feature.push(-1);
+    const id = threshold.length;
+    nodes.push(0, 0, 0, 0);
     threshold.push(0);
-    left.push(0);
-    right.push(0);
     const counts = new Float64Array(C);
     for (const r of list) counts[t.y[r]]++;
-    for (let c = 0; c < C; c++) share.push(counts[c] / list.length);
+    for (let c = 0; c < C; c++) votes.push(Math.round((counts[c] / list.length) * VOTE));
     let squares = 0;
     for (let c = 0; c < C; c++) squares += counts[c] * counts[c];
     const impurity = list.length - squares / list.length;
@@ -155,68 +220,136 @@ function growTree(t: TrainingSet, rows: number[], mtry: number, random: () => nu
     }
     if (bestF < 0) return id;
     importance[bestF] += bestGain;
+    bestT = Math.fround(bestT);
     const l: number[] = [];
     const r: number[] = [];
-    for (const s of list) (t.x[s * t.features + bestF] <= Math.fround(bestT) ? l : r).push(s);
+    for (const s of list) (t.x[s * t.features + bestF] <= bestT ? l : r).push(s);
     if (l.length === 0 || r.length === 0) return id;
-    feature[id] = bestF;
     threshold[id] = bestT;
-    left[id] = build(l, depth + 1);
-    right[id] = build(r, depth + 1);
+    build(l, depth + 1);
+    const right = build(r, depth + 1);
+    nodes.splice(id * 4, 4, bestF, inOrder(Float32Array.of(bestT))[0], 1, right - id - 1);
     return id;
   };
   build(rows, 0);
-  return {
-    feature: Int16Array.from(feature),
-    threshold: Float32Array.from(threshold),
-    left: Int32Array.from(left),
-    right: Int32Array.from(right),
-    share: Float32Array.from(share),
-  };
+  return { nodes, votes, threshold };
 }
 
-/** Labels every pixel from 1, and records what share of the trees agreed. */
-export function applyForest(
-  forest: Forest,
-  bands: Float32Array[],
-  mask: Uint8Array,
-  onProgress?: (p: number) => void,
-): { labels: Uint8Array; agreement: Float32Array } {
-  const n = mask.length;
-  const labels = new Uint8Array(n);
-  const agreement = new Float32Array(n).fill(NaN);
-  const x = new Float32Array(forest.features);
-  const C = forest.classes;
-  const v = new Float64Array(C);
-  const report = Math.max(1, Math.floor(n / 20));
-  for (let i = 0; i < n; i++) {
-    if (i % report === 0) onProgress?.(i / n);
-    if (!mask[i]) continue;
-    for (let f = 0; f < forest.features; f++) x[f] = bands[f][i];
-    v.fill(0);
-    for (const tree of forest.trees) {
-      const leaf = findLeaf(tree, x, 0) * C;
-      for (let c = 0; c < C; c++) v[c] += tree.share[leaf + c];
+/** Pixels handled together, few enough for their values to stay in the processor's fast memory. */
+const TOGETHER = 2048;
+
+/** The features of the pixels that have data, one pixel after another, ready for the trees. "at" says where each came from. */
+export function packPixels(bands: Float32Array[], mask: Uint8Array): { x: Int32Array<ArrayBuffer>; at: Int32Array } {
+  const at = new Int32Array(mask.length);
+  let count = 0;
+  for (let i = 0; i < mask.length; i++) if (mask[i]) at[count++] = i;
+  const F = bands.length;
+  const x = new Float32Array(count * F);
+  for (let from = 0; from < count; from += TOGETHER) {
+    const to = Math.min(count, from + TOGETHER);
+    for (let f = 0; f < F; f++) {
+      const b = bands[f];
+      for (let k = from, o = from * F + f; k < to; k++, o += F) x[o] = b[at[k]];
     }
-    const best = argMax(v);
-    labels[i] = best + 1;
-    agreement[i] = v[best] / forest.trees.length;
   }
-  return { labels, agreement };
+  return { x: inOrder(x), at: at.subarray(0, count) };
+}
+
+/** The winning class of each packed pixel, from 0, in the top 8 bits, and the votes it won in the 24 below. */
+export function countVotes({ nodes, votes, roots, features: F, classes: C }: Trees, x: Int32Array): Uint32Array {
+  const count = x.length / F;
+  const out = new Uint32Array(count);
+  const sums = new Uint32Array(TOGETHER * C);
+  for (let from = 0; from < count; from += TOGETHER) {
+    const m = Math.min(TOGETHER, count - from);
+    sums.fill(0);
+    for (const root of roots) {
+      // Four pixels walk down the tree side by side. A processor that guesses which way each will turn is wrong half
+      // the time, so the turns are worked out with sums instead of choices: "left" is -1 where the threshold is lower.
+      for (let i = 0; i < m; i += 4) {
+        const o0 = (from + i) * F;
+        const o1 = i + 1 < m ? o0 + F : o0;
+        const o2 = i + 2 < m ? o1 + F : o0;
+        const o3 = i + 3 < m ? o2 + F : o0;
+        let a = root * 4;
+        let b = a;
+        let c = a;
+        let d = a;
+        while (nodes[a + 2] | nodes[b + 2] | nodes[c + 2] | nodes[d + 2]) {
+          let t = nodes[a + 1];
+          let v = x[o0 + nodes[a]];
+          a = (a + ((nodes[a + 2] + (nodes[a + 3] & (((t & ~v) | (~(t ^ v) & (t - v))) >> 31))) << 2)) | 0;
+          t = nodes[b + 1];
+          v = x[o1 + nodes[b]];
+          b = (b + ((nodes[b + 2] + (nodes[b + 3] & (((t & ~v) | (~(t ^ v) & (t - v))) >> 31))) << 2)) | 0;
+          t = nodes[c + 1];
+          v = x[o2 + nodes[c]];
+          c = (c + ((nodes[c + 2] + (nodes[c + 3] & (((t & ~v) | (~(t ^ v) & (t - v))) >> 31))) << 2)) | 0;
+          t = nodes[d + 1];
+          v = x[o3 + nodes[d]];
+          d = (d + ((nodes[d + 2] + (nodes[d + 3] & (((t & ~v) | (~(t ^ v) & (t - v))) >> 31))) << 2)) | 0;
+        }
+        const s = i * C;
+        a = (a >> 2) * C;
+        b = (b >> 2) * C;
+        c = (c >> 2) * C;
+        d = (d >> 2) * C;
+        for (let k = 0; k < C; k++) {
+          sums[s + k] += votes[a + k];
+          sums[s + C + k] += votes[b + k];
+          sums[s + 2 * C + k] += votes[c + k];
+          sums[s + 3 * C + k] += votes[d + k];
+        }
+      }
+    }
+    for (let i = 0; i < m; i++) {
+      let best = 0;
+      for (let k = 1; k < C; k++) if (sums[i * C + k] > sums[i * C + best]) best = k;
+      out[from + i] = best * 2 ** 24 + sums[i * C + best];
+    }
+  }
+  return out;
+}
+
+export interface Labelled {
+  /** From 1. 0 where there is no data. */
+  labels: Uint8Array;
+  /** 1 where under half of the trees' votes went to the winner. */
+  unsure: Uint8Array;
+}
+
+/** Puts counted votes back where their pixels came from. */
+export function placeVotes(counted: Uint32Array, at: Int32Array, trees: number, out: Labelled): void {
+  const half = (trees * VOTE) / 2;
+  for (let k = 0; k < at.length; k++) {
+    out.labels[at[k]] = (counted[k] >>> 24) + 1;
+    out.unsure[at[k]] = (counted[k] & 0xffffff) < half ? 1 : 0;
+  }
+}
+
+/** Labels every pixel, on one processor core. */
+export function applyForest({ trees }: Pick<Forest, 'trees'>, bands: Float32Array[], mask: Uint8Array): Labelled {
+  const out = { labels: new Uint8Array(mask.length), unsure: new Uint8Array(mask.length) };
+  const { x, at } = packPixels(bands, mask);
+  placeVotes(countVotes(trees, x), at, trees.roots.length, out);
+  return out;
+}
+
+/** Where the examples lie, and how far from them a pixel may be before it counts as unlike them. */
+export interface Familiar {
+  /** One averaged point per click, on the scaled features. */
+  points: Float64Array;
+  mean: Float64Array;
+  scale: number[];
+  /** The distance that is still familiar, squared. */
+  limit: number;
 }
 
 /**
- * Marks pixels unlike anything in the examples, following the area of applicability of Meyer and Pebesma (2021):
- * distance to the nearest example, on scaled features weighted by importance, compared with how far apart the
- * examples themselves are.
+ * Measures the examples for the area of applicability of Meyer and Pebesma (2021): distance to the nearest example, on
+ * scaled features weighted by importance, compared with how far apart the examples themselves are.
  */
-export function unlikeExamples(
-  t: TrainingSet,
-  importance: number[],
-  bands: Float32Array[],
-  mask: Uint8Array,
-  onProgress?: (p: number) => void,
-): { unlike: Uint8Array; threshold: number } {
+export function familiarGround(t: TrainingSet, importance: number[]): Familiar {
   const F = t.features;
   // One averaged point per click.
   const sums = new Map<number, { v: Float64Array; n: number }>();
@@ -265,15 +398,18 @@ export function unlikeExamples(
   };
   const fence = q(0.75) + 1.5 * (q(0.75) - q(0.25));
   const threshold = Math.max(...own.filter((x) => x <= fence));
-  const limit = (threshold * typical) ** 2;
+  return { points: pts, mean, scale, limit: (threshold * typical) ** 2 };
+}
 
+/** Marks pixels unlike anything in the examples. */
+export function unlikeExamples({ points: pts, mean, scale, limit }: Familiar, bands: Float32Array[], mask: Uint8Array): Uint8Array {
+  const F = scale.length;
+  const m = pts.length / F;
   const n = mask.length;
   const unlike = new Uint8Array(n);
   const v = new Float64Array(F);
-  const report = Math.max(1, Math.floor(n / 20));
   let last = 0;
   for (let i = 0; i < n; i++) {
-    if (i % report === 0) onProgress?.(i / n);
     if (!mask[i]) continue;
     for (let f = 0; f < F; f++) v[f] = (bands[f][i] - mean[f]) * scale[f];
     // Any example within the limit settles it; neighbours usually share one, so try the last match first.
@@ -290,5 +426,5 @@ export function unlikeExamples(
     }
     if (!ok) unlike[i] = 1;
   }
-  return { unlike, threshold };
+  return unlike;
 }

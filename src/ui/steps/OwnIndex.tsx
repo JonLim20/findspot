@@ -1,5 +1,5 @@
 import type { ComponentChildren } from 'preact';
-import { useEffect, useRef, useState } from 'preact/hooks';
+import { useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { FormulaError, readFormula, typedBand, type Formula } from '../../core/formula';
 import { formulaOf, ownId, recognise } from '../../core/indices';
 import { BAND_NAMES, measureById, measureProblem, MEASURES, MORE_MEASURES, type Measure } from '../../core/measures';
@@ -104,8 +104,8 @@ export function OwnIndex({ children }: { children?: ComponentChildren }) {
     setWrong(problem);
     return problem === null ? s.indexId.value : null;
   };
-  // Leaving for another view must not bring this one back a moment later.
-  useEffect(() => () => void finish(false), []);
+  // Leaving for another view must not bring this one back a moment later. A layout effect is in place before the first press.
+  useLayoutEffect(() => () => void finish(false), []);
   if (!d) return null;
   const change = (part: Partial<s.IndexDraft>, wait = 0): void => {
     const next = { ...d, ...part };

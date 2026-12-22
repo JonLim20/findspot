@@ -165,12 +165,11 @@ function joinPieces(bands: Float32Array[], pieces: Int32Array, count: number, wi
   const d = bands.length;
   const size = new Float64Array(count);
   const mean = new Float64Array(count * d);
-  /** Length of the border shared with each neighbour. */
-  const beside = Array.from({ length: count }, () => new Map<number, number>());
+  const touching = Array.from({ length: count }, () => new Map<number, number>());
   const meet = (a: number, b: number): void => {
     if (a === b || a < 0 || b < 0) return;
-    beside[a].set(b, (beside[a].get(b) ?? 0) + 1);
-    beside[b].set(a, (beside[b].get(a) ?? 0) + 1);
+    touching[a].set(b, (touching[a].get(b) ?? 0) + 1);
+    touching[b].set(a, (touching[b].get(a) ?? 0) + 1);
   };
   for (let y = 0, i = 0; y < height; y++) {
     for (let x = 0; x < width; x++, i++) {
@@ -183,27 +182,61 @@ function joinPieces(bands: Float32Array[], pieces: Int32Array, count: number, wi
     }
   }
   for (let a = 0; a < count; a++) for (let b = 0; b < d; b++) mean[a * d + b] /= size[a];
-  const loss = (p: number, q: number): number => {
-    // Always in the same order, so that asking twice gives exactly the same number.
-    const a = Math.min(p, q);
-    const b = Math.max(p, q);
+  /** The neighbours of each piece and, in the same places, the length of the border shared with each. */
+  const beside = touching.map((t) => [...t.keys()]);
+  const border = touching.map((t) => [...t.values()]);
+  touching.length = 0;
+  const loss = (a: number, b: number, shared: number): number => {
     let apart = 0;
     for (let k = 0; k < d; k++) apart += (mean[a * d + k] - mean[b * d + k]) ** 2;
-    return (((size[a] * size[b]) / (size[a] + size[b])) * apart) / beside[a].get(b)!;
+    return (((size[a] * size[b]) / (size[a] + size[b])) * apart) / shared;
   };
 
+  // Each piece remembers only its best neighbour and the loss of joining it. A plain of grainy ground touches thousands
+  // of pieces, and queueing every one of them again after each join took minutes and filled the computer's memory.
+  const friend = new Int32Array(count).fill(-1);
+  const least = new Float64Array(count).fill(Infinity);
+  /** 1 where the best neighbour has drifted away. The loss is then at least "least", and is worked out when its turn comes. */
+  const drifted = new Uint8Array(count);
   const queue = new Queue();
-  beside.forEach((all, a) => all.forEach((_, b) => a < b && queue.push(loss(a, b), a, b)));
+  const choose = (a: number): void => {
+    least[a] = Infinity;
+    drifted[a] = 0;
+    const [all, shared] = [beside[a], border[a]];
+    for (let i = 0; i < all.length; i++) {
+      const l = loss(a, all[i], shared[i]);
+      if (l < least[a]) {
+        least[a] = l;
+        friend[a] = all[i];
+      }
+    }
+    if (all.length) queue.push(least[a], a, 0);
+  };
+  for (let a = 0; a < count; a++) choose(a);
   const alive = new Uint8Array(count).fill(1);
+  /** Where each neighbour of the piece being joined stands in its list, counted from 1. */
+  const place = new Int32Array(count);
+  const drop = (a: number, i: number): void => {
+    const [all, shared] = [beside[a], border[a]];
+    const [last, length] = [all.pop()!, shared.pop()!];
+    if (i === all.length) return;
+    all[i] = last;
+    shared[i] = length;
+  };
   const kept: number[] = [];
   const gone: number[] = [];
   const most = Math.max(0, count - FEWEST_SHAPES);
   const report = Math.ceil(most / 20);
   while (kept.length < most && queue.pop()) {
-    let { a, b } = queue;
-    // Entries made before either side last grew are out of date. A newer one is already queued.
-    if (!alive[a] || !alive[b] || loss(a, b) !== queue.key) continue;
-    if (beside[a].size < beside[b].size) [a, b] = [b, a];
+    // Entries made before a piece last changed are out of date. A newer one is already queued.
+    if (!alive[queue.a] || queue.key !== least[queue.a]) continue;
+    if (drifted[queue.a]) {
+      choose(queue.a);
+      continue;
+    }
+    let a = Math.min(queue.a, friend[queue.a]);
+    let b = Math.max(queue.a, friend[queue.a]);
+    if (beside[a].length < beside[b].length) [a, b] = [b, a];
     if (kept.length % report === 0) onProgress(kept.length / most);
     kept.push(a);
     gone.push(b);
@@ -211,16 +244,44 @@ function joinPieces(bands: Float32Array[], pieces: Int32Array, count: number, wi
     const n = size[a] + size[b];
     for (let k = 0; k < d; k++) mean[a * d + k] = (mean[a * d + k] * size[a] + mean[b * d + k] * size[b]) / n;
     size[a] = n;
-    beside[a].delete(b);
-    for (const [c, shared] of beside[b]) {
-      if (c === a) continue;
-      const all = (beside[a].get(c) ?? 0) + shared;
-      beside[c].delete(b);
-      beside[c].set(a, all);
-      beside[a].set(c, all);
+    drop(a, beside[a].indexOf(b));
+    const [all, shared] = [beside[a], border[a]];
+    for (let i = 0; i < all.length; i++) place[all[i]] = i + 1;
+    beside[b].forEach((c, i) => {
+      if (c === a) return;
+      const from = beside[c].indexOf(b);
+      if (place[c]) {
+        shared[place[c] - 1] += border[b][i];
+        border[c][beside[c].indexOf(a)] = shared[place[c] - 1];
+        drop(c, from);
+      } else {
+        all.push(c);
+        shared.push(border[b][i]);
+        beside[c][from] = a;
+      }
+    });
+    beside[b] = border[b] = [];
+    least[a] = Infinity;
+    for (let i = 0; i < all.length; i++) {
+      const c = all[i];
+      place[c] = 0;
+      const l = loss(a, c, shared[i]);
+      if (l < least[a]) {
+        least[a] = l;
+        friend[a] = c;
+      }
+      if (l < least[c]) {
+        least[c] = l;
+        friend[c] = a;
+        drifted[c] = 0;
+        queue.push(l, c, 0);
+      } else if (friend[c] === a || friend[c] === b) {
+        friend[c] = a;
+        if (l > least[c]) drifted[c] = 1;
+      }
     }
-    beside[b].clear();
-    for (const c of beside[a].keys()) queue.push(loss(a, c), Math.min(a, c), Math.max(a, c));
+    drifted[a] = 0;
+    if (all.length) queue.push(least[a], a, 0);
   }
   return { kept: Int32Array.from(kept), gone: Int32Array.from(gone) };
 }
