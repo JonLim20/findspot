@@ -799,9 +799,10 @@ const scenarios = {
     await t.page.click('text=Suggested views');
     await t.see('Marks');
 
-    // Leaving in the middle of typing does not bring the index back over the next view.
-    await t.page.click('text=Make your own index');
-    await t.page.evaluate(() => {
+    // Leaving in the middle of typing does not bring the index back over the next view, however quickly it happens.
+    await t.page.evaluate(async () => {
+      document.querySelector('#way-index').click();
+      await new Promise((done) => setTimeout(done));
       const formula = document.querySelector('#formula');
       formula.value += ' + 0';
       formula.dispatchEvent(new Event('input', { bubbles: true }));
