@@ -805,10 +805,10 @@ const scenarios = {
       const formula = document.querySelector('#formula');
       formula.value += ' + 0';
       formula.dispatchEvent(new Event('input', { bubbles: true }));
-      [...document.querySelectorAll('#way-ready')][0].click();
+      document.querySelector('#way-ready').click();
     });
     await t.page.waitForTimeout(700);
-    assert.equal(await t.page.locator('#way-ready[aria-pressed=true], #way-ready[aria-checked=true], #way-ready[aria-selected=true]').count(), 1);
+    assert.equal(await t.page.locator('#way-ready[aria-selected=true]').count(), 1);
 
     // It is a score like any other: Highlight, its colours, Compare and the files all take it.
     await t.page.click('text=Make your own index');
@@ -824,7 +824,7 @@ const scenarios = {
     await t.shot('highlight');
     await t.page.click('text=Check and save');
     const recipe = JSON.parse((await t.download('#save-recipe')).data);
-    assert.equal(recipe.result.formula, '(NIR − red) ÷ SWIR1');
+    assert.equal(recipe.result.formula, '(NIR − red) ÷ SWIR1 + 0');
     assert.equal(recipe.result.colours.colour_ramp, 'magma');
     await t.page.click('.steps button >> nth=3');
     await t.page.click('.back');
