@@ -161,9 +161,11 @@ const scenarios = {
     await t.shot('explain');
     await t.run();
     const number = async () => Number((await t.page.locator('.lit').innerText()).replace(/,/g, '').match(/\d+/)[0]);
+    // The map follows the slider a moment later, and how long that takes depends on the computer.
     const slide = async (id, v) => {
+      const before = await t.page.locator('.lit').innerText();
       await t.page.locator(id).fill(String(v));
-      await t.page.waitForTimeout(150);
+      await t.page.waitForFunction((old) => document.querySelector('.lit').innerText !== old, before);
     };
     await t.shot('every-shape');
     const middle = await number();
