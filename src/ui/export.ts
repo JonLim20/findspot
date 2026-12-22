@@ -10,6 +10,7 @@ import { toPolygons } from '../core/outline';
 import { outlines } from '../core/shapes';
 import type { AnalysisResult, LngLat, Scene } from '../core/types';
 import { isLayer, layerKey, PAIRS, type View } from '../core/views';
+import { nameOf } from '../layers';
 import * as s from '../state';
 import { sayValue, unitOf } from './LayerControls';
 
@@ -66,11 +67,20 @@ function layerFacts(name: string, [low, high]: [number, number]) {
   return { colour_ramp: style?.ramp ?? 'usual', reversed: style?.flip ?? false, colours_from: low, colours_to: high, clipped_at_each_end: style?.range ? undefined : (style?.cut ?? USUAL_CUT), values_outside: style?.hideOutside ? 'hidden' : 'end colours' };
 }
 
+/**
+ * The results that belong in the saved picture, the topmost first. What Find alike found are places, and its layer of
+ * scores would hide them, so that one joins in only while it is on the map.
+ */
+export const inPicture = (): s.Layer[] => s.layers.value.filter((l) => l.shown && (l.result.method !== 'alike' || s.onMap.value.includes(l.id)));
+
 /** A finished picture with title, key, scale bar and credit, ready for a report. */
 export async function makePicture(): Promise<Blob> {
   await document.fonts.ready;
   const scene = s.scene.value!;
-  const r = s.result.value;
+  const stack = inPicture();
+  const alike = s.result.value?.method === 'alike';
+  /** What the picture is about, and whether it is a list of places. */
+  const r = stack[0]?.result ?? (alike ? s.result.value : null);
   const g = scene.grid;
   const zoom = Math.max(1, Math.min(3, Math.round(1600 / g.width)));
   const W = g.width * zoom;
@@ -79,7 +89,7 @@ export async function makePicture(): Promise<Blob> {
   const pad = u * 1.6;
   const view = s.view.value!;
   const colours = r ? [] : bandColours(scene, view);
-  const keyWidth = (r ? r.kind !== 'colour' : isLayer(view) || colours.length > 0) ? Math.max(u * 18, W * 0.26) : 0;
+  const keyWidth = (r ? stack.length > 1 || r.kind !== 'colour' : isLayer(view) || colours.length > 0) ? Math.max(u * 18, W * 0.26) : 0;
   const canvas = document.createElement('canvas');
   canvas.width = Math.round(W + pad * 2 + keyWidth);
   canvas.height = Math.round(H + pad * 2 + u * 7.4);
@@ -91,27 +101,24 @@ export async function makePicture(): Promise<Blob> {
   c.textBaseline = 'alphabetic';
   font(u * 1.9, 650);
   const place = s.hideLocation.value ? '' : s.placeName.value;
-  const title = r ? r.title : view.name;
+  const title = stack.length > 1 ? stack.map((l) => nameOf(l.result)).join(' over ') : r ? (r.pca ? nameOf(r) : r.title) : view.name;
   c.fillText(fit(c, place ? `${title}, ${place}` : title, canvas.width - pad * 2), pad, pad + u * 1.6);
   c.fillStyle = '#55686d';
   font(u * 1.05);
-  const pair = r?.method === 'compare' && s.second.value ? [s.second.value.scene, scene].sort((a, b) => (a.date ?? '').localeCompare(b.date ?? '')) : [scene];
+  const pair = stack.some((l) => l.result.method === 'compare') && s.second.value ? [s.second.value.scene, scene].sort((a, b) => (a.date ?? '').localeCompare(b.date ?? '')) : [scene];
   const dates = pair.map(sayWhen).join(pair.some((x) => x.mosaic) ? ' and ' : ' to ');
-  c.fillText([dates, scene.sensorName, r ? r.technical : view.measure ? view.technical : null].filter(Boolean).join('  ·  '), pad, pad + u * 3.4);
+  c.fillText([dates, scene.sensorName, stack.length > 1 ? [...new Set(stack.map((l) => l.result.technical))].join(' and ') : r ? r.technical : view.measure ? view.technical : null].filter(Boolean).join('  ·  '), pad, pad + u * 3.4);
 
   const top = pad + u * 4.6;
   c.imageSmoothingEnabled = false;
   c.fillStyle = '#eef2f1';
   c.fillRect(pad, top, W, H);
   c.drawImage(layer(g.width, g.height, renderView(scene, view, s.brightness.value, s.hideCloud.value, s.clip.value)), pad, top, W, H);
-  const alike = r?.method === 'alike';
-  // Its places are the result, and the layer of scores would hide them.
-  const layered = r && (!alike || s.over.value === 'result');
-  if (layered) {
-    c.globalAlpha = s.resultOpacity.value;
-    c.drawImage(layer(g.width, g.height, renderResult(r, { only: s.onlyClass.value, topShare: s.topShare.value, showUnreliable: s.showUnreliable.value, layer: s.styleOf(s.scoreOf(r)) })), pad, top, W, H);
+  for (const l of [...stack].reverse()) {
+    c.globalAlpha = l.opacity;
+    c.drawImage(layer(g.width, g.height, renderResult(l.result, { only: l.onlyClass, topShare: l.topShare, showUnreliable: l.showUnreliable, layer: s.styleOf(s.scoreOf(l.result)) })), pad, top, W, H);
     c.globalAlpha = 1;
-    r.outlines?.list.forEach((o, i) => numbered(c, i + 1, pad + (o.piece.left + o.piece.width / 2) * zoom, Math.max(top + u, top + o.piece.top * zoom - u * 1.1), u));
+    l.result.outlines?.list.forEach((o, i) => numbered(c, i + 1, pad + (o.piece.left + o.piece.width / 2) * zoom, Math.max(top + u, top + o.piece.top * zoom - u * 1.1), u));
   }
   // What the user called wrong stays out of the picture. The file of places still has it.
   const finds = alike ? s.spots.value.filter((p) => p.verdict !== 'wrong') : [];
@@ -153,7 +160,8 @@ export async function makePicture(): Promise<Blob> {
     c.fillText(fit(c, k.name, room - u * 2), x + u * 2, y);
     y += u * 2.1;
   }
-  if (r && keyWidth) {
+  const drawKey = (l: s.Layer): void => {
+    const r = l.result;
     if (r.kind === 'classes') {
       for (const k of r.classes!) {
         c.fillStyle = k.color;
@@ -168,7 +176,7 @@ export async function makePicture(): Promise<Blob> {
         c.fillText(`${sayShare(k.share)}, ${sayArea(k.areaM2)}`, x + u * 2, y + u * 1.2);
         y += u * 3.1;
       }
-      if (r.unreliable && s.showUnreliable.value) {
+      if (r.unreliable && l.showUnreliable) {
         c.save();
         c.beginPath();
         c.rect(x, y - u * 0.9, u * 1.3, u * 1.3);
@@ -187,13 +195,14 @@ export async function makePicture(): Promise<Blob> {
         c.fillStyle = '#12282d';
         font(u * 1.05, 550);
         c.fillText('Unreliable', x + u * 2, y);
+        y += u * 2.1;
       }
     } else if (r.shapes) {
       c.fillStyle = SPOTLIGHT;
       c.fillRect(x, y - u, u * 1.3, u * 1.2);
       c.fillStyle = '#12282d';
       font(u * 1.05, 550);
-      wrap(c, r.highLabel!, x, y + u * 1.8, room, u * 1.35);
+      y = wrap(c, r.highLabel!, x, y + u * 1.8, room, u * 1.35);
     } else if (r.outlines) {
       const { list } = r.outlines;
       const most = Math.floor((H - u * 2) / (u * 2.7));
@@ -207,32 +216,22 @@ export async function makePicture(): Promise<Blob> {
         c.fillText(fit(c, `${sayArea(o.size.areaM2)}, ${sayKm(o.size.length / 1000)} by ${sayKm(o.size.width / 1000)}`, room - u * 2.2), x + u * 2.2, y + u * 1.2);
         y += u * 2.7;
       }
-      if (list.length > most) c.fillText(`and ${list.length - most} more`, x + u * 2.2, y);
-    } else if (alike && !layered) {
-      c.lineWidth = u * 0.22;
-      c.strokeStyle = SPOTLIGHT;
-      c.strokeRect(x + u * 0.1, y - u * 0.95, u * 1.4, u * 1.4);
-      c.fillStyle = '#12282d';
-      font(u * 1.05, 550);
-      c.fillText('Example', x + u * 2.2, y);
-      y += u * 2.4;
-      const most = Math.floor((H - u * 5) / (u * 2.1));
-      for (const p of finds.slice(0, most)) {
-        numbered(c, p.id, x + u * 0.8, y - u * 0.25, u);
-        c.fillStyle = p.verdict ? '#12282d' : '#55686d';
-        font(u * 1.05, p.verdict ? 550 : 400);
-        c.fillText(p.verdict ? 'Looks right' : 'Not checked yet', x + u * 2.2, y);
-        y += u * 2.1;
+      if (list.length > most) {
+        c.fillText(`and ${list.length - most} more`, x + u * 2.2, y);
+        y += u * 2;
       }
-      if (finds.length > most) c.fillText(`and ${finds.length - most} more`, x + u * 2.2, y);
+    } else if (r.kind === 'colour') {
+      c.fillStyle = '#55686d';
+      font(u * 0.95);
+      y = wrap(c, 'Components 1, 2 and 3 as red, green and blue. Similar colours mean similar ground.', x, y, room, u * 1.25);
     } else {
       const score = s.scoreOf(r);
-      if (s.topShare.value < 1) {
+      if (l.topShare < 1) {
         c.fillStyle = SPOTLIGHT;
         c.fillRect(x, y - u, u * 1.3, u * 1.2);
         c.fillStyle = '#12282d';
         font(u * 0.95);
-        wrap(c, `The strongest ${Math.max(1, Math.round(s.topShare.value * 100))}%: ${r.highLabel}`, x, y + u * 1.8, room, u * 1.25);
+        y = wrap(c, `The highest ${Math.max(1, Math.round(l.topShare * 100))}%: ${r.highLabel}`, x, y + u * 1.8, room, u * 1.25);
       } else {
         const style = s.styleOf(score);
         const unit = unitOf(scene, { measure: { id: score } });
@@ -240,6 +239,41 @@ export async function makePicture(): Promise<Blob> {
         ramp(stopsFor(r.ramp!, style), `${sayValue(lo, unit)}: ${r.lowLabel}`, `${sayValue(hi, unit)}: ${r.highLabel}`);
       }
     }
+  };
+  for (const [i, l] of stack.entries()) {
+    if (!keyWidth) break;
+    if (y > top + H - u * 5) {
+      c.fillStyle = '#55686d';
+      font(u * 0.95);
+      c.fillText(`and ${stack.length - i} more below`, x, y);
+      break;
+    }
+    if (stack.length > 1) {
+      // Names say which key belongs to which result.
+      c.fillStyle = '#55686d';
+      font(u * 0.95, 600);
+      y = wrap(c, nameOf(l.result), x, y, room, u * 1.25) + u * 0.9;
+    }
+    drawKey(l);
+    y += u * 1.6;
+  }
+  if (alike && !stack.some((l) => l.result.method === 'alike')) {
+    c.lineWidth = u * 0.22;
+    c.strokeStyle = SPOTLIGHT;
+    c.strokeRect(x + u * 0.1, y - u * 0.95, u * 1.4, u * 1.4);
+    c.fillStyle = '#12282d';
+    font(u * 1.05, 550);
+    c.fillText('Example', x + u * 2.2, y);
+    y += u * 2.4;
+    const most = Math.floor((H - u * 5) / (u * 2.1));
+    for (const p of finds.slice(0, most)) {
+      numbered(c, p.id, x + u * 0.8, y - u * 0.25, u);
+      c.fillStyle = p.verdict ? '#12282d' : '#55686d';
+      font(u * 1.05, p.verdict ? 550 : 400);
+      c.fillText(p.verdict ? 'Looks right' : 'Not checked yet', x + u * 2.2, y);
+      y += u * 2.1;
+    }
+    if (finds.length > most) c.fillText(`and ${finds.length - most} more`, x + u * 2.2, y);
   }
 
   // Scale bar in a round number of kilometres or metres.
@@ -298,13 +332,14 @@ function wrap(c: CanvasRenderingContext2D, text: string, x: number, y: number, r
 export async function makeGeoTiff(): Promise<Blob> {
   const r = s.result.value!;
   // Shapes and outlines are saved as their numbers, which match the numbers in the outlines file.
-  const data = r.outlines ? numbersOf(r) : r.shapes ? Float32Array.from(r.shapes.ids, (l) => (r.shapes!.match[l] > 0 || (r.shapes!.form === 'any' && l > 0) ? l : NaN)) : r.kind === 'classes' ? r.labels! : r.kind === 'score' ? r.values! : r.rgb![0];
+  const data = r.outlines ? numbersOf(r) : r.shapes ? Float32Array.from(r.shapes.ids, (l) => (r.shapes!.match[l] > 0 || (r.shapes!.form === 'any' && l > 0) ? l : NaN)) : r.kind === 'classes' ? r.labels! : r.kind === 'score' ? r.values! : r.rgb!.slice(0, r.pca!.explained.length);
   const key = r.classes?.map((c) => `${c.value} = ${c.name}`).join('; ') ?? r.outlines?.list.map((o, i) => `${i + 1} = ${o.name}`).join('; ');
   const bytes = await writeGeoTiff({
     grid: r.grid,
     data,
+    names: r.kind === 'colour' ? ['Component 1', 'Component 2', 'Component 3'].slice(0, r.pca!.explained.length) : undefined,
     colours: r.kind === 'classes' ? new Map(r.classes!.map((c) => [c.value, c.color])) : undefined,
-    description: `${r.title} (${r.technical}). ${key ?? ''} Image: ${s.scene.value!.sensorName} ${period(s.scene.value)}. Made with Findspot ${VERSION}.`,
+    description: `${nameOf(r)} (${r.technical}). ${key ?? ''} Image: ${s.scene.value!.sensorName} ${period(s.scene.value)}. Made with Findspot ${VERSION}.`,
   });
   return new Blob([bytes], { type: 'image/tiff' });
 }
@@ -423,6 +458,20 @@ function alikeFigures(hide: boolean): Record<string, unknown> {
   };
 }
 
+function resultFacts(r: AnalysisResult, hide: boolean) {
+  return {
+    method: r.method,
+    technical_name: r.technical,
+    settings: r.settings,
+    formula: r.settings.score && r.settings.score !== 'pca' ? measureById(String(r.settings.score)).formula : undefined,
+    colours: r.kind === 'score' ? layerFacts(formulaOf(s.scoreOf(r)), s.styleOf(s.scoreOf(r)) ? limits(r.values!, s.styleOf(s.scoreOf(r))) : r.range!) : undefined,
+    classes: r.classes?.map((c) => ({ value: c.value, name: c.name, color: c.color, share: Number(c.share.toFixed(4)), area_m2: Math.round(c.areaM2) })),
+    unreliable_share: r.unreliableShare,
+    figures: hide && r.method === 'compare' ? { ...r.figures, earlier: undefined, later: undefined } : r.method === 'alike' ? alikeFigures(hide) : r.figures,
+    notes: [...r.meaning, ...(r.warning ? [r.warning] : []), ...r.checks],
+  };
+}
+
 /** Everything needed to repeat the work or cite it. */
 export function recipe(): Blob {
   const scene = s.scene.value!;
@@ -440,19 +489,9 @@ export function recipe(): Blob {
     image: { ...facts(scene), units: scene.units, bands: scene.bands.map((b) => b.key), pixel_size: [scene.grid.resX, scene.grid.resY], projection: scene.grid.epsg ? `EPSG:${scene.grid.epsg}` : scene.grid.proj, cloud_hidden: Boolean(scene.cloud) && s.hideCloud.value },
     view: viewFacts(scene, s.view.value!),
     second_image: r?.method === 'compare' && s.second.value ? facts(s.second.value.scene) : undefined,
-    result: r
-      ? {
-          method: r.method,
-          technical_name: r.technical,
-          settings: r.settings,
-          formula: r.settings.score && r.settings.score !== 'pca' ? measureById(String(r.settings.score)).formula : undefined,
-          colours: r.kind === 'score' ? layerFacts(formulaOf(s.scoreOf(r)), s.styleOf(s.scoreOf(r)) ? limits(r.values!, s.styleOf(s.scoreOf(r))) : r.range!) : undefined,
-          classes: r.classes?.map((c) => ({ value: c.value, name: c.name, color: c.color, share: Number(c.share.toFixed(4)), area_m2: Math.round(c.areaM2) })),
-          unreliable_share: r.unreliableShare,
-          figures: hide && r.method === 'compare' ? { ...r.figures, earlier: undefined, later: undefined } : r.method === 'alike' ? alikeFigures(hide) : r.figures,
-          notes: [...r.meaning, ...(r.warning ? [r.warning] : []), ...r.checks],
-        }
-      : null,
+    result: r && resultFacts(r, hide),
+    // The order on the map, for a picture that shows several.
+    all_results_from_top: s.layers.value.length > 1 ? s.layers.value.map((l) => ({ ...resultFacts(l.result, hide), on_the_map: s.onMap.value.includes(l.id), opacity: l.opacity, only_highest_share: l.topShare < 1 ? l.topShare : undefined })) : undefined,
     examples:
       r?.method === 'teach' && !hide
         ? s.examples.value.map((e) => ({ class: classes.find((c) => c.id === e.classId)?.name, lng: Number(e.at[0].toFixed(6)), lat: Number(e.at[1].toFixed(6)) }))

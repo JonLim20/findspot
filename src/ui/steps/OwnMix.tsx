@@ -3,10 +3,13 @@ import { tellingBands } from '../../core/bandsets';
 import { list } from '../../core/describe';
 import { measureById } from '../../core/measures';
 import type { BandKey } from '../../core/types';
-import { PAIRS, type Mix, type PairId, type View } from '../../core/views';
+import { leaders } from '../../core/patterns';
+import { pcaFirst } from '../../core/suggest';
+import { lower, PAIRS, type Mix, type PairId, type View } from '../../core/views';
 import * as s from '../../state';
 import { Papers } from '../Papers';
-import { Options, Prompt, type Option } from '../parts';
+import { Button, Options, Prompt, type Option } from '../parts';
+import { mixThese, openPca } from './MethodHelp';
 
 const usable = () => s.scene.value!.bands.filter((b) => b.key !== 'shade');
 
@@ -39,6 +42,7 @@ export function OwnMix({ children }: { children?: ComponentChildren }) {
   const dots = mix.count === 1 ? [] : mix.count === 2 ? PAIRS[mix.pair].colours : ['#ff0000', '#00ff00', '#0000ff'];
   return (
     <>
+      <PcaFirst />
       <div class="chips counts" role="group" aria-label="How many bands to show">
         {COUNTS.map((c) => {
           const off = c.count > bands.length;
@@ -98,6 +102,43 @@ export function OwnMix({ children }: { children?: ComponentChildren }) {
         </Prompt>
       </div>
     </>
+  );
+}
+
+/** Which bands to mix is easier to say once the image has shown where its differences lie. */
+function PcaFirst() {
+  const scene = s.scene.value!;
+  if (!s.prompts.value || !pcaFirst(scene)) return null;
+  const done = s.layers.value.find((l) => l.result.pca)?.result.pca;
+  const three = done && leaders(done, 3);
+  const now = s.mix.value!;
+  if (three?.length === 3) {
+    const mixed = now.count === 3 && three.every((k, i) => now.bands[i] === k);
+    return (
+      <div class="advice">
+        <p>
+          <strong>From your PCA:</strong> the bands that count most in its first three components are {list(three.map((k) => lower(scene.bands.find((b) => b.key === k)!.label)))}. Each stands for a different pattern, so together they are a good mix to try.
+        </p>
+        <div class="row">
+          <Button id="mix-pca" pressed={mixed} tip="Shows these three bands as red, green and blue." onClick={() => mixThese(three)}>
+            {mixed ? 'On the map' : 'Mix these three'}
+          </Button>
+          <Button kind="quiet" id="pca-again" tip="Goes back to the components and their table, in Analyse." onClick={openPca}>
+            See the PCA again
+          </Button>
+        </div>
+      </div>
+    );
+  }
+  return (
+    <div class="advice">
+      <p>
+        <strong>Tip: do a PCA first.</strong> The next step, Analyse, begins with it. It finds the few components that hold most of the differences in this image. Look at the strongest by itself, because it may already show you something. Its table then says which bands are worth mixing.
+      </p>
+      <Button id="pca-first" tip="Goes to Analyse, with the principal component analysis ready to run. Your own mix is kept for when you come back." onClick={openPca}>
+        Go to the PCA
+      </Button>
+    </div>
   );
 }
 

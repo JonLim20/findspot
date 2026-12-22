@@ -51,6 +51,35 @@ function HighlightPicture() {
   );
 }
 
+/** Many bands that nearly repeat each other, sorted into a few pictures, of which the first shows the most. */
+function PatternsPicture() {
+  const bands = ['#6f93b8', '#7da57f', '#bd8478', '#a57fa3'];
+  return (
+    <Frame label="Many bands that look much alike are sorted into components by how much each one shows. The strongest is looked at by itself.">
+      {bands.map((fill, i) => (
+        <g key={fill} transform={`translate(${4 + i * 11} ${40 - i * 10})`}>
+          <rect width="58" height="58" rx="5" fill={fill} stroke="#f3f8f7" stroke-width="2" />
+          <path d="M15 15h28v28h-28z" fill="none" stroke="#fff" stroke-opacity="0.28" stroke-width="4" />
+        </g>
+      ))}
+      <Arrow x={106} />
+      <g transform="translate(136 14)">
+        {[70, 26, 10, 4].map((h, i) => (
+          <rect key={h} x={4 + i * 21} y={84 - h} width="15" height={h} rx="3" fill={i === 0 ? '#0b767d' : '#a9bcbc'} />
+        ))}
+        <path d="M0 84.500h86" stroke="#7d9296" stroke-width="1.500" />
+        {[1, 2, 3, 4].map((n, i) => (
+          <text key={n} x={11.5 + i * 21} y="97">
+            {n}
+          </text>
+        ))}
+      </g>
+      <Arrow x={236} />
+      <Pixels x={258} y={10} fill={(c, r) => (wall(c, r) ? '#22292b' : `hsl(190 5% ${72 + wobble(c, r) * 16}%)`)} />
+    </Frame>
+  );
+}
+
 const KIND = (c: number, r: number): number => (r + c * 0.6 < 4 ? 0 : c > 3 && r > 2 ? 2 : 1);
 
 function GroupPicture() {
@@ -259,10 +288,10 @@ function AlikePicture() {
   );
 }
 
-export function MethodPicture({ id }: { id: MethodId }) {
+export function MethodPicture({ id, patterns }: { id: MethodId; patterns?: boolean }) {
   switch (id) {
     case 'highlight':
-      return <HighlightPicture />;
+      return patterns ? <PatternsPicture /> : <HighlightPicture />;
     case 'group':
       return <GroupPicture />;
     case 'teach':

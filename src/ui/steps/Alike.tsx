@@ -4,6 +4,7 @@ import { sayAbout } from '../../core/alike';
 import { boxAround, gridBox, lngLatToPixel, pixelSizeM } from '../../core/geo';
 import type { Spot } from '../../core/types';
 import { picture } from '../../outlining';
+import { revealLayer } from '../../layers';
 import * as s from '../../state';
 import { flyTo } from '../MapView';
 import { Button, Choice, Hint, More, Toggle } from '../parts';
@@ -192,7 +193,7 @@ export function AlikeControls() {
           </ol>
         </More>
       )}
-      <Toggle id="likeness-map" label="Show the likeness of every place" tip="Colours the whole area by how much each place looks like your examples. Useful for seeing where such places cluster." on={map} onChange={(v) => (s.showing.value = v ? 'result' : 'picture')} />
+      <Toggle id="likeness-map" label="Show the likeness of every place" tip="Colours the whole area by how much each place looks like your examples. Useful for seeing where such places cluster." on={map} onChange={(v) => (v ? revealLayer(s.layerId.value!) : (s.showing.value = 'picture'))} />
     </section>
   );
 }

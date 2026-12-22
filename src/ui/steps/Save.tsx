@@ -1,4 +1,5 @@
 import { useState } from 'preact/hooks';
+import { nameOf, openLayer } from '../../layers';
 import * as s from '../../state';
 import { featuresFile, fileStem, makeBandsFile, makeGeoTiff, makePicture, placesFile, recipe, saveFile, shapesFile } from '../export';
 import { flyToPoint } from '../MapView';
@@ -8,6 +9,7 @@ import { Legend } from './Analyse';
 
 export function SaveStep() {
   const r = s.result.value;
+  const several = s.layers.value.length > 1;
   const [saved, setSaved] = useState<string | null>(null);
   const [failed, setFailed] = useState(false);
   const places = s.spots.value.length + s.pins.value.length;
@@ -31,7 +33,21 @@ export function SaveStep() {
       <h1>Check it, then keep it</h1>
       {r ? (
         <>
-          <Toggle id="divider" label="Show the before and after line" tip="Puts a line across the map. The picture is on its left and your result is on its right." on={s.divider.value !== null} onChange={(v) => (s.divider.value = v ? 0.62 : null)} />
+          <p>{s.split.value ? 'Drag the line on the map to see the picture and the result side by side.' : 'Split screen, above the map, puts the picture and the result side by side.'}</p>
+          {several && (
+            <div class="field">
+              <label for="which-result">
+                Result to save <Hint tip="The picture shows every result that is switched on in Layers, in that order. The map file holds one result, the one you pick here." />
+              </label>
+              <select id="which-result" data-tip="The map file, the outlines and the places are made from this result." value={s.layerId.value ?? undefined} onChange={(e) => openLayer(Number(e.currentTarget.value))}>
+                {s.layers.value.map((l) => (
+                  <option key={l.id} value={l.id}>
+                    {nameOf(l.result)}
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
           {r.method === 'alike' && <p>{sayTally(s.spots.value) ?? 'You have not said yet which of these places are right. The files will say so.'}</p>}
           {(r.method !== 'alike' || s.over.value === 'result') && <Legend />}
           <HowToCheck />

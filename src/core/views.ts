@@ -116,7 +116,7 @@ function ownMix(scene: Scene, { count, bands, pair }: Mix): View {
 
 const capital = (t: string): string => t[0].toUpperCase() + t.slice(1);
 /** Leaves names such as VV and NIR 2 alone. */
-const lower = (t: string): string => (/^[A-Z][A-Z\d]/.test(t) ? t : t[0].toLowerCase() + t.slice(1));
+export const lower = (t: string): string => (/^[A-Z][A-Z\d]/.test(t) ? t : t[0].toLowerCase() + t.slice(1));
 
 /** Whether a view paints a single value per pixel, so that the user can choose its colours and limits. */
 export const isLayer = (v: View): boolean => !v.looks && (v.measure !== undefined || v.bands.length === 1);

@@ -8,10 +8,11 @@ import { formulaOf } from '../../core/indices';
 import { MEASURES, measureById, measureProblem, MORE_MEASURES, type Measure } from '../../core/measures';
 import { stopsFor } from '../../core/ramps';
 import { limits, SPOTLIGHT, topThreshold } from '../../core/render';
-import { bestMeasure, suggestMethods } from '../../core/suggest';
+import { bestMeasure, pcaFirst, suggestMethods } from '../../core/suggest';
 import type { MethodId } from '../../core/types';
 import type { Candidate } from '../../sources/catalogue';
 import { capital } from '../../sources/local';
+import { layerOf } from '../../layers';
 import * as s from '../../state';
 import { MethodPicture } from '../diagrams';
 import { fileStem, saveFile } from '../export';
@@ -19,12 +20,13 @@ import { LayerControls, unitOf } from '../LayerControls';
 import { runOutline } from '../../outlining';
 import { flyToPoint, visibleBox } from '../MapView';
 import { Menu } from '../Menu';
-import { METHODS } from '../methods';
+import { METHODS, PATTERNS } from '../methods';
 import { Papers } from '../Papers';
 import { Button, Choice, Hint, Icon, More, Slider, Toggle } from '../parts';
 import { CandidateList } from './Image';
 import { ChoosingAMethod, MethodPrompts, Noticed, openMethod, ResultPrompts } from './MethodHelp';
 import { Numbers } from './Numbers';
+import { Components, PatternTable } from './Patterns';
 import { SecondMosaic } from './Mosaic';
 import { OutlineControls } from './Outline';
 import { AlikeControls, alikeMissing, AlikeSettings, searchAlike } from './Alike';
@@ -45,15 +47,16 @@ function MethodList() {
       <ul class="methods">
         {suggestMethods(goal, s.scene.value!).map((x) => {
           const m = METHODS[x.method];
+          const first = x.method === 'highlight';
           return (
-            <li key={x.method}>
+            <li key={x.method} class={first ? 'first' : ''}>
               <button type="button" data-tip={`${m.what} Nothing runs until you say so.`} onClick={() => openMethod(x.method)}>
                 <span class="row between">
-                  <strong>{m.name}</strong>
-                  {goal !== 'unsure' && x.start && <span class="tag">Good place to start</span>}
+                  <strong>{titleOf(x.method)}</strong>
+                  {!first && goal !== 'unsure' && x.start && <span class="tag">Suits your question</span>}
                 </span>
                 <span class="technical">{capital(m.technical)}</span>
-                <span class="small muted">{goal === 'unsure' ? m.question : x.reason}</span>
+                <span class={`small ${first ? '' : 'muted'}`}>{goal === 'unsure' && !first ? m.question : x.reason}</span>
               </button>
             </li>
           );
@@ -62,6 +65,9 @@ function MethodList() {
     </>
   );
 }
+
+/** Highlight says in its name that it is where to begin. */
+const titleOf = (id: MethodId): string => (id === 'highlight' ? `Suggested start: ${METHODS[id].name}` : METHODS[id].name);
 
 function BackToMethods() {
   return (
@@ -82,19 +88,21 @@ function BackToMethods() {
 const RUN: Record<MethodId, () => Promise<void>> = { highlight: runHighlight, group: runGroup, teach: runTeach, compare: runCompare, shapes: runShapes, outline: () => runOutline(visibleBox()), alike: searchAlike };
 
 function ExplainCard({ id }: { id: MethodId }) {
-  const m = METHODS[id];
+  const patterns = id === 'highlight' && highlightChoice(s.scene.value!) === 'pca';
+  const m = patterns ? { ...METHODS[id], ...PATTERNS } : METHODS[id];
   const blocked = whatIsMissing(id);
   return (
     <>
       <BackToMethods />
       <div>
-        <h1>{m.name}</h1>
+        <h1>{titleOf(id)}</h1>
         <p class="technical muted">{capital(m.technical)}</p>
       </div>
+      {id === 'highlight' && <FirstStep />}
       {/* Open until the user closes it, and then closed for every method. Someone back from a result has read it already. */}
-      <More name="how" open={s.prompts.value && (id === 'shapes' || s.result.value?.method !== id)} title="How it works" tip="What the method does, in a picture and a few words. If you close it, it stays closed for every method.">
+      <More name="how" open={s.prompts.value && (id === 'shapes' || !layerOf(id))} title="How it works" tip="What the method does, in a picture and a few words. If you close it, it stays closed for every method.">
         <figure class="picture">
-          <MethodPicture id={id} />
+          <MethodPicture id={id} patterns={patterns} />
           <figcaption>
             {m.steps.map((t) => (
               <span key={t}>{t}</span>
@@ -127,8 +135,8 @@ function ExplainCard({ id }: { id: MethodId }) {
           {m.run}
         </Button>
         {blocked && <p class="small muted">{blocked}</p>}
-        {!blocked && s.result.value?.method === id && (
-          <Button kind="quiet" tip="Go back to the result you already have." onClick={() => ((s.methodFace.value = 'result'), (s.showing.value = id === 'alike' ? 'picture' : 'result'), (s.mapMode.value = 'none'))}>
+        {!blocked && layerOf(id) && (
+          <Button kind="quiet" tip="Go back to the result you already have." onClick={() => openMethod(id)}>
             See the last result
           </Button>
         )}
@@ -207,7 +215,7 @@ function Detail({ id }: { id: MethodId }) {
           <code>{measure.formula}</code>
         </p>
       )}
-      {id === 'highlight' && score === 'pca' && <p>Bands are put on a common scale, then combined into three new pictures that hold as much of the variation as possible. They are shown as red, green and blue.</p>}
+      {id === 'highlight' && score === 'pca' && <p>Bands are put on a common scale, so that a bright band does not outweigh a dark one. Then they are added up, each in its own amount, into a new picture that holds as much of the variation as one picture can. That is component 1. The next holds as much as possible of what is left, and so on, until there are as many components as bands. No two of them repeat each other.</p>}
       {id === 'group' && <p>Bands are put on a common scale. Centres are learned from up to 20,000 pixels spread over the image, with four careful starts, and then every pixel joins its nearest centre.</p>}
       {id === 'teach' && <p>{s.teachTrees.value} trees. Each click teaches a 3 by 3 pixel patch{s.teachTexture.value && ', and the trees also see how rough and how even the ground looks around it'}. Whole clicks are held back from each tree, so the score is an honest test on examples it has not seen. Stripes mark pixels further from your examples than those examples are from one another, or where under half of the vote agrees.</p>}
       {id === 'shapes' && (
@@ -240,11 +248,11 @@ function Detail({ id }: { id: MethodId }) {
 }
 
 const SHELVES: { id: Measure['about'] | 'all'; title: string }[] = [
+  { id: 'all', title: 'All bands' },
   { id: 'plants', title: 'Plants' },
   { id: 'water', title: 'Water' },
   { id: 'ground', title: 'Ground' },
   { id: 'form', title: 'Form' },
-  { id: 'all', title: 'All bands' },
 ];
 
 /** Every score, sorted by what it is about, with its technical name beside it. */
@@ -299,25 +307,45 @@ function measureOptions(withPca: boolean, suggested: string | null) {
   const scene = s.scene.value!;
   const options = MEASURES.filter((m) => m.kinds.includes(scene.kind)).map((m) => {
     const problem = measureProblem(m, scene);
-    return { id: m.id, about: m.about as Measure['about'] | 'all', name: m.name, short: SHORT_NAMES[m.id] ?? m.technical, note: m.technical, tip: problem ?? `${m.what} Good for: ${m.goodFor}`, off: problem !== null, badge: m.id === suggested && s.goal.value !== 'unsure' ? 'Try first' : undefined };
+    return { id: m.id, about: m.about as Measure['about'] | 'all', name: m.name, short: SHORT_NAMES[m.id] ?? m.technical, note: m.technical, tip: problem ?? `${m.what} Good for: ${m.goodFor}`, off: problem !== null, badge: m.id === suggested && s.goal.value !== 'unsure' ? 'Suits your question' : undefined };
   });
-  if (withPca) options.push({ id: 'pca', about: 'all', short: 'PCA', name: 'Strongest patterns', note: 'PCA', tip: 'Mixes all the bands to bring out the biggest differences in the image, whatever they are. Good when you do not know what to look for.', off: false, badge: undefined });
+  if (withPca) options.unshift({ id: 'pca', about: 'all', short: 'PCA', name: 'Strongest patterns', note: 'PCA', tip: ABOUT_PCA, off: false, badge: undefined });
   // Scores the image cannot support go last, still visible so that the user learns they exist.
   return options.sort((a, b) => Number(a.off) - Number(b.off));
 }
 
+const ABOUT_PCA = 'Mixes all the bands into new pictures, called components, that bring out the biggest differences in the image, whatever they are.';
+
+/** The strongest patterns stand above everything else, because that is where to begin with an image nobody has looked at yet. */
+function FirstStep() {
+  if (!pcaFirst(s.scene.value!)) return null;
+  const on = highlightChoice(s.scene.value!) === 'pca';
+  return (
+    <button type="button" id="pca" class={`choice first-step ${on ? 'on' : ''}`} aria-pressed={on} data-tip={`${ABOUT_PCA} ${on ? 'It is chosen now.' : 'Click to choose it.'}`} onClick={() => (s.highlightMeasure.value = 'pca')}>
+      <span class="tag">Recommended first step</span>
+      <span>
+        <span class="choice-name">Strongest patterns</span> <span class="choice-note">principal component analysis, PCA</span>
+      </span>
+      <span class="small">Shows what differs most in your image, before you decide what to look for.</span>
+    </button>
+  );
+}
+
 function HighlightSettings() {
   const scene = s.scene.value!;
-  const suggested = bestMeasure(s.goal.value, scene)?.id ?? 'pca';
+  const first = pcaFirst(scene);
   const chosen = highlightChoice(scene);
   const m = chosen === 'pca' ? null : measureById(chosen);
   return (
     <>
-      <Scores label="What to highlight" value={chosen} withPca suggested={suggested} onChange={(id) => (s.highlightMeasure.value = id)} />
-      <div class="explain">
-        <p>{m ? (m.high ? `${m.what} High scores mean ${m.high[0].toLowerCase()}${m.high.slice(1)}.` : `${m.what} ${m.misleads}`) : 'Mixes all the bands to bring out the biggest differences in the image, whatever they are. The colours have no fixed meaning.'}</p>
-        <Papers list={m ? m.papers : [{ id: 'jolliffe', on: 'how principal components work' }]} />
-      </div>
+      {first && <p class="label">Or go straight to one score</p>}
+      <Scores label="What to highlight" value={chosen} withPca={!first} suggested={bestMeasure(s.goal.value, scene)?.id ?? null} onChange={(id) => (s.highlightMeasure.value = id)} />
+      {m && (
+        <div class="explain">
+          <p>{m.high ? `${m.what} High scores mean ${m.high[0].toLowerCase()}${m.high.slice(1)}.` : `${m.what} ${m.misleads}`}</p>
+          <Papers list={m.papers} />
+        </div>
+      )}
     </>
   );
 }
@@ -567,7 +595,7 @@ function ResultCard() {
   const r = s.result.value!;
   const m = METHODS[r.method];
   const alike = r.method === 'alike';
-  const layer = !alike || s.showing.value === 'result';
+  const layer = !alike || s.over.value === 'result';
   return (
     <>
       <BackToMethods />
@@ -575,18 +603,21 @@ function ResultCard() {
         <h1>{r.outlines || alike ? m.name : r.title}</h1>
         <p class="technical muted">{r.technical}</p>
       </div>
-      <TryAnother />
+      {!r.pca && <TryAnother />}
+      {r.pca && <Components p={r.pca} />}
       {r.shapes && <ShapeControls />}
       {r.outlines && <OutlineControls />}
       {alike && <AlikeControls />}
-      {layer && <Legend />}
+      {layer && r.kind !== 'colour' && <Legend />}
+      {r.pca && <PatternTable p={r.pca} />}
+      {r.pca && <TryAnother />}
       {r.warning && <p class="note">{r.warning}</p>}
-      {!r.outlines && layer && <section>
+      {!r.outlines && !r.pca && layer && <section>
         <h2>What it shows</h2>
         <ul class="plain">{r.meaning.map((t) => <li key={t}>{t}</li>)}</ul>
       </section>}
       <ResultPrompts r={r} />
-      {((r.kind === 'score' && !alike) || r.method === 'compare' || (r.shapes?.form !== 'any' && r.shapes?.match.some((m) => m > 0))) && <SpotList />}
+      {((r.kind === 'score' && !alike && !r.pca) || r.method === 'compare' || (r.shapes?.form !== 'any' && r.shapes?.match.some((m) => m > 0))) && <SpotList />}
       {layer && <Slider id="result-fade" label="Fade the result" tip="Fades the result so you can see the picture underneath." value={s.resultOpacity.value} min={0} max={1} step={0.05} low="Picture" high="Result" onInput={(v) => (s.resultOpacity.value = v)} />}
       <Numbers r={r} />
       <div class="run">
@@ -706,13 +737,13 @@ export function Legend() {
         )}
         <Slider
           id="top-share"
-          label={share >= 1 ? 'Showing everything' : `Showing the strongest ${share < 0.01 ? (share * 100).toFixed(1) : Math.round(share * 100)}%`}
+          label={share >= 1 ? 'Showing everything' : `Showing the ${r.pca ? 'highest' : 'strongest'} ${share < 0.01 ? (share * 100).toFixed(1) : Math.round(share * 100)}%`}
           tip="Slide left to light up only the highest scores. The picture shows through, a little dimmed, everywhere else."
           value={Math.sqrt(share)}
           min={0.07}
           max={1}
           step={0.01}
-          low="Strongest only"
+          low={r.pca ? 'Highest only' : 'Strongest only'}
           high="Everything"
           onInput={(v) => (s.topShare.value = v >= 0.995 ? 1 : v * v)}
         />

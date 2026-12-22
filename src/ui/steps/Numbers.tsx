@@ -20,8 +20,6 @@ export function Numbers({ r }: { r: AnalysisResult }) {
 function numbersFor(r: AnalysisResult) {
   const f = r.figures ?? {};
   switch (r.method) {
-    case 'highlight':
-      return r.kind === 'colour' ? <Patterns explained={f.explained as number[]} loadings={f.loadings as number[][]} bands={f.bands as string[]} /> : null;
     case 'group':
       return <Centres r={r} centres={f.centres as number[][]} bands={f.bands as string[]} />;
     case 'teach':
@@ -154,42 +152,6 @@ function Centres({ r, centres, bands }: { r: AnalysisResult; centres: number[][]
         </table>
       </div>
       {joined && <p class="small muted">Joined: {String(joined)}.</p>}
-    </>
-  );
-}
-
-function Patterns({ explained, loadings, bands }: { explained: number[]; loadings: number[][]; bands: string[] }) {
-  return (
-    <>
-      <p>
-        How much each band adds to each pattern. <Hint tip="Component loadings. Large numbers matter most, and opposite signs mean the pattern sets those bands against each other." />
-      </p>
-      <div class="scroll">
-        <table>
-          <thead>
-            <tr>
-              <th scope="col">Shown as</th>
-              <th scope="col">Holds</th>
-              {bands.map((b) => (
-                <th scope="col" key={b}>
-                  {shortBand(b)}
-                </th>
-              ))}
-            </tr>
-          </thead>
-          <tbody>
-            {explained.slice(0, 3).map((e, i) => (
-              <tr key={i}>
-                <th scope="row">{['Red', 'Green', 'Blue'][i]}</th>
-                <td>{sayShare(e)}</td>
-                {loadings[i].map((v, j) => (
-                  <td key={j}>{v.toFixed(2).replace('-', '−')}</td>
-                ))}
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
     </>
   );
 }

@@ -6,8 +6,10 @@ import { BAND_NAMES } from '../core/measures';
 import { PAPERS, reference, type Paper, type PaperId } from '../core/papers';
 import type { BandKey } from '../core/types';
 import * as s from '../state';
-import { MapBar, shortWhen } from './MapBar';
-import { MapView, zoomBy } from './MapView';
+import { splitToCheck } from '../layers';
+import { Layers } from './Layers';
+import { MapBar, sideName } from './MapBar';
+import { MapView, middleOfMap, zoomBy } from './MapView';
 import { Button, Icon, Logo, More, Problem, TipLayer, Working } from './parts';
 import { SpotCard } from './SpotCard';
 import { AnalyseStep } from './steps/Analyse';
@@ -59,14 +61,12 @@ function Workspace() {
   useEffect(() => {
     // Modes belong to the step that started them.
     s.mapMode.value = 'none';
-    if (step !== 'save') s.divider.value = null;
-    // What Find alike lists lies on the picture, so there is no other side to compare it with unless the user asks.
-    else if (s.result.value && s.result.value.method !== 'alike') s.divider.value = 0.62;
+    splitToCheck(step, middleOfMap());
   }, [step]);
   useEffect(() => {
     // Examples, outlines, pins and answers are made by hand, and nothing can bring them back once the page is gone.
     const leaving = (e: BeforeUnloadEvent): void => {
-      if ((s.unsavedExamples.value && s.examples.value.length > 0) || (s.unsavedPins.value && s.pins.value.length > 0) || (s.unsavedVerdicts.value && s.spots.value.some((p) => p.verdict)) || (s.unsavedOutlines.value && s.outlines.value.length + s.outlinesAway.value.length > 0)) e.preventDefault();
+      if ((s.unsavedExamples.value && s.examples.value.length > 0) || (s.unsavedPins.value && s.pins.value.length > 0) || (s.unsavedVerdicts.value && s.layers.value.some((l) => l.spots.some((p) => p.verdict))) || (s.unsavedOutlines.value && s.outlines.value.length + s.outlinesAway.value.length > 0)) e.preventDefault();
     };
     window.addEventListener('beforeunload', leaving);
     return () => window.removeEventListener('beforeunload', leaving);
@@ -117,6 +117,7 @@ function Workspace() {
       </div>
       <SpotCard />
       <MapButtons />
+      <Layers />
       <Divider />
       {dropping && <div class="drop-message">Drop your GeoTIFF to open it</div>}
       <Help />
@@ -360,16 +361,20 @@ function Moving() {
 
 function Divider() {
   const d = s.divider.value;
-  if (d === null || !s.result.value || s.step.value !== 'save') return null;
-  const move = (x: number): void => void (s.divider.value = Math.min(0.98, Math.max(0.02, x / window.innerWidth)));
+  if (d === null || !s.faces.value) return null;
+  // Behind the panel, no one could take hold of it again.
+  const move = (x: number): void => {
+    const edge = document.querySelector('.panel')?.getBoundingClientRect().right ?? 0;
+    s.divider.value = Math.min(0.98, Math.max((edge + 30) / window.innerWidth, x / window.innerWidth));
+  };
   return (
     <div class="divider" style={{ left: `${d * 100}%` }}>
-      <span class="side left">{s.result.value.method === 'compare' && s.second.value ? shortWhen(s.under.value === 'second' ? s.second.value.scene : s.scene.value!) : 'Picture'}</span>
-      <span class="side right">Result</span>
+      <span class="side left">{sideName('left')}</span>
+      <span class="side right">{sideName('right')}</span>
       <button
         type="button"
         role="slider"
-        aria-label="Before and after line"
+        aria-label="Line of the split screen"
         aria-valuemin={0}
         aria-valuemax={100}
         aria-valuenow={Math.round(d * 100)}

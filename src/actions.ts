@@ -4,11 +4,14 @@ import { sayArea, sayDate, sayKm, sayShare, seasonGap, trim, sayWhen } from './c
 import { nameGroups } from './core/groups';
 import { readExamples, writeExamples } from './core/examples';
 import { computeMeasure, measureById, measureProblem, MEASURES } from './core/measures';
+import { readPattern } from './core/patterns';
+import { paintComponent } from './core/pca';
 import { covers } from './core/outline';
+import { RAMPS } from './core/ramps';
 import { PlainError } from './core/raster';
 import { largestPatches } from './core/spots';
 import { percentiles } from './core/stats';
-import { bestMeasure } from './core/suggest';
+import { bestMeasure, pcaFirst } from './core/suggest';
 import type { AnalysisResult, Band, ClassInfo, Grid, LngLat, LngLatBox, Scene } from './core/types';
 import { topThreshold } from './core/render';
 import { cutShapes, FEWEST_SHAPES, formLimit, formMatch, formScore, measureShapes, middles, SMALLEST_SHAPE, type Form, type Shape, type ShapeTree } from './core/shapes';
@@ -17,6 +20,7 @@ import { checkLocalCloud, loadCandidate, narrow, rankCandidates, searchImages, s
 import { LAYOUTS, type BandLayout } from './sources/bandNames';
 import { loadLocal, openLocal, type LocalImage } from './sources/local';
 import { choosePictures, expectLooks, glanceAt, judge, likeliest, loadMosaic, megabytes, passOf, usualBlend, type Choosing, type Glance, type MosaicSettings } from './sources/mosaic';
+import { addLayer, nameOf, revealLayer } from './layers';
 import * as s from './state';
 import { isOutOfDate } from './version';
 import { runJob } from './worker/client';
@@ -384,23 +388,19 @@ function classTable(labels: Uint8Array, grid: Grid, names: { value: number; name
 
 export function showResult(r: AnalysisResult): void {
   batch(() => {
-    s.result.value = r;
-    s.onlyClass.value = null;
-    s.topShare.value = 1;
-    s.showUnreliable.value = true;
-    s.resultOpacity.value = 1;
-    s.spots.value = [];
+    addLayer(r);
     s.mapMode.value = 'none';
     s.methodFace.value = 'result';
     s.showing.value = 'result';
   });
 }
 
+/** The strongest patterns come first, whatever the user is after, until the user chooses something else. */
 export function highlightChoice(scene: Scene): string {
   const chosen = s.highlightMeasure.value;
   if (chosen === 'pca') return 'pca';
   if (chosen && !measureProblem(measureById(chosen), scene)) return chosen;
-  return bestMeasure(s.goal.value, scene)?.id ?? 'pca';
+  return pcaFirst(scene) ? 'pca' : (bestMeasure(s.goal.value, scene)?.id ?? 'pca');
 }
 
 export function runHighlight(): Promise<void> {
@@ -410,24 +410,24 @@ export function runHighlight(): Promise<void> {
     const hide = hideMask(scene);
     if (id === 'pca') {
       const bands = analysisBands(scene);
-      const r = await runJob('pca', { bands: bands.map((b) => b.data), hide }, report, signal);
-      const share = r.explained.reduce((a, b) => a + b, 0);
-      while (r.components.length < 3) r.components.push(r.components[0]);
-      showResult({
-        method: 'highlight',
-        title: 'Strongest patterns',
-        technical: 'Principal component analysis',
-        grid: scene.grid,
-        kind: 'colour',
-        rgb: r.components.slice(0, 3) as [Float32Array, Float32Array, Float32Array],
-        meaning: [
-          `These three colours hold ${sayShare(share)} of all the variation in your image.`,
-          'The colours have no fixed meaning. Look for shapes and edges that you could not see before.',
-        ],
-        checks: ['A pattern here is only a difference. Compare it with the natural colour view to see what causes it.'],
-        settings: { score: 'pca', bands: bands.map((b) => b.key) },
-        figures: { explained: r.explained, loadings: r.loadings, bands: bands.map((b) => b.key) },
-      });
+      const { components, explained, loadings, mean, sd } = await runJob('pca', { bands: bands.map((b) => b.data), hide }, report, signal);
+      while (components.length < 3) components.push(components[0]);
+      const keys = bands.map((b) => b.key);
+      showResult(
+        componentOf(scene, {
+          method: 'highlight',
+          title: 'Strongest patterns',
+          technical: 'Principal component analysis (PCA)',
+          grid: scene.grid,
+          kind: 'colour',
+          rgb: components.slice(0, 3) as [Float32Array, Float32Array, Float32Array],
+          pca: { bands: keys, mean, sd, explained, loadings, shown: 1 },
+          meaning: [],
+          checks: [],
+          settings: { score: 'pca', bands: keys },
+          figures: { explained, loadings, bands: keys },
+        }, 1),
+      );
       return;
     }
     report(0.5, 'Scoring every pixel');
@@ -451,6 +451,54 @@ export function runHighlight(): Promise<void> {
       settings: { score: id },
       figures: { range: [lo, hi] },
     });
+  });
+}
+
+/** The result of a principal component analysis as one of its components, or as the first three in colour. */
+function componentOf(scene: Scene, r: AnalysisResult, shown: number | 'mix'): AnalysisResult {
+  const p = r.pca!;
+  const first = r.rgb![0];
+  const base = { method: r.method, title: r.title, technical: r.technical, grid: r.grid, rgb: r.rgb, figures: r.figures };
+  const checks = ['A pattern here is only a difference. Compare it with the natural colour view to see what causes it.', 'Bright and dark have no meaning of their own. The whole picture could be turned round and would say the same.'];
+  if (shown === 'mix') {
+    const three = Math.min(3, p.explained.length);
+    return {
+      ...base,
+      kind: 'colour',
+      pca: { ...p, shown },
+      meaning: [`These colours hold ${sayShare(p.explained.slice(0, three).reduce((a, b) => a + b, 0))} of all the variation in your image.`, 'The colours have no fixed meaning. Look for shapes and edges that you could not see before.'],
+      checks,
+      settings: { score: 'pca', shown: 'first three in colour', bands: p.bands },
+    };
+  }
+  const bands = p.bands.map((k) => scene.bands.find((b) => b.key === k)!);
+  const values = shown <= 3 ? r.rgb![shown - 1] : paintComponent(bands.map((b) => b.data), p, p.loadings[shown - 1], (i) => first[i] === first[i]);
+  const reading = readPattern(p.loadings[shown - 1], bands);
+  const [lo, hi] = percentiles(values, [0.02, 0.98]);
+  return {
+    ...base,
+    kind: 'score',
+    pca: { ...p, shown },
+    values,
+    range: [lo, hi],
+    ramp: RAMPS.grey.stops,
+    lowLabel: reading.low,
+    highLabel: reading.high,
+    meaning: [reading.about, ...(reading.often ? [reading.often] : [])],
+    checks,
+    settings: { score: 'pca', shown: `component ${shown}`, bands: p.bands },
+  };
+}
+
+/** Puts another component of the same analysis on the map. Nothing is worked out again but its picture. */
+export function showComponent(shown: number | 'mix'): void {
+  const r = s.result.value;
+  if (!r?.pca) return;
+  batch(() => {
+    s.result.value = componentOf(s.scene.value!, r, shown);
+    s.topShare.value = 1;
+    s.spots.value = [];
+    revealLayer(s.layerId.value!);
   });
 }
 
@@ -897,10 +945,14 @@ export function findSpots(): void {
   }));
 }
 
-/** What the result says under a map position. */
-export function describeAt(at: LngLat): string | null {
-  const r = s.result.value;
-  if (!r) return null;
+/** What each result on the map says under a map position, from the top down. */
+export function describeAt(at: LngLat, layers: s.Layer[]): string[] {
+  const said = layers.map((l) => ({ l, text: describe(l.result, at) })).filter((x) => x.text !== null);
+  // With several results, a class or a size alone would not say which one it is from.
+  return said.map(({ l, text }) => (said.length > 1 && l.result.kind !== 'score' ? `${nameOf(l.result)}: ${text}` : text!));
+}
+
+function describe(r: AnalysisResult, at: LngLat): string | null {
   const p = lngLatToPixel(r.grid, at);
   if (!p) return null;
   const i = p.row * r.grid.width + p.col;
@@ -928,7 +980,7 @@ export function describeAt(at: LngLat): string | null {
     const v = r.values![i];
     // Places outside the part that was searched have no score either.
     if (r.method === 'alike') return Number.isFinite(v) ? `Likeness ${v.toFixed(2).replace('-', '−')}` : 'Not searched';
-    return Number.isFinite(v) ? `${r.title}: ${v.toFixed(2)}` : 'No data here';
+    return Number.isFinite(v) ? `${r.pca ? `Component ${r.pca.shown}` : r.title}: ${v.toFixed(2).replace('-', '−')}` : 'No data here';
   }
   return null;
 }

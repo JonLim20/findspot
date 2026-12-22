@@ -1,14 +1,17 @@
 import { meanAndSd } from './stats';
 
 export interface PcaResult {
+  /** Pictures of the first components. */
   components: Float32Array[];
-  /** Share of the image's variation held by each returned component. */
+  /** Share of the image's variation held by each component, for all of them. */
   explained: number[];
-  /** loadings[c][b]: how much band b contributes to component c. */
+  /** loadings[c][b]: how much band b contributes to component c, for all of them. */
   loadings: number[][];
+  mean: number[];
+  sd: number[];
 }
 
-/** Principal components of standardised bands. */
+/** Principal components of standardised bands. Only the first few are painted, because any other can be made later with paintComponent. */
 export function pca(bands: Float32Array[], mask: Uint8Array, keep = 3): PcaResult {
   const d = bands.length;
   const n = mask.length;
@@ -29,29 +32,29 @@ export function pca(bands: Float32Array[], mask: Uint8Array, keep = 3): PcaResul
   const { values, vectors } = symmetricEigen(cov);
   const order = values.map((_, i) => i).sort((a, b) => values[b] - values[a]);
   const total = values.reduce((s, x) => s + Math.max(0, x), 0);
-  const m = Math.min(keep, d);
-  const loadings: number[][] = [];
-  const explained: number[] = [];
-  const components: Float32Array[] = [];
-  for (let c = 0; c < m; c++) {
-    let w = vectors.map((row) => row[order[c]]);
+  const loadings = order.map((c) => {
+    const w = vectors.map((row) => row[c]);
     // The sign of a component is arbitrary; make the total positive so repeat runs look alike.
-    if (w.reduce((s, x) => s + x, 0) < 0) w = w.map((x) => -x);
-    loadings.push(w);
-    explained.push(Math.max(0, values[order[c]]) / total);
-    const out = new Float32Array(n);
-    for (let i = 0; i < n; i++) {
-      if (!mask[i]) {
-        out[i] = NaN;
-        continue;
-      }
-      let s = 0;
-      for (let b = 0; b < d; b++) s += w[b] * ((bands[b][i] - stats[b].mean) / stats[b].sd);
-      out[i] = s;
-    }
-    components.push(out);
+    return w.reduce((s, x) => s + x, 0) < 0 ? w.map((x) => -x) : w;
+  });
+  const scale = { mean: stats.map((s) => s.mean), sd: stats.map((s) => s.sd) };
+  return {
+    components: loadings.slice(0, keep).map((w) => paintComponent(bands, scale, w, (i) => mask[i] === 1)),
+    explained: order.map((c) => Math.max(0, values[c]) / total),
+    loadings,
+    ...scale,
+  };
+}
+
+/** The picture of one component: the bands, each on its common scale, added up in the amounts that its loadings give. */
+export function paintComponent(bands: Float32Array[], { mean, sd }: { mean: number[]; sd: number[] }, loadings: number[], has: (i: number) => boolean): Float32Array {
+  const out = new Float32Array(bands[0].length);
+  for (let i = 0; i < out.length; i++) {
+    let s = 0;
+    for (let b = 0; b < bands.length; b++) s += loadings[b] * ((bands[b][i] - mean[b]) / sd[b]);
+    out[i] = has(i) ? s : NaN;
   }
-  return { components, explained, loadings };
+  return out;
 }
 
 /** Jacobi rotation. vectors[row][column] holds eigenvector `column`. */

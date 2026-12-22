@@ -149,7 +149,7 @@ function readable(id: unknown): boolean {
 /** Colours and limits the user gave to a single band or score, by band or score. They hold wherever it is shown. */
 export const layerStyles = signal<Record<string, LayerStyle>>({});
 /** What the scores of a result are called, to find the user's colours for them. */
-export const scoreOf = (r: AnalysisResult): string => String(r.settings.score ?? r.method);
+export const scoreOf = (r: AnalysisResult): string => (r.pca && r.pca.shown !== 'mix' ? `component ${r.pca.shown}` : String(r.settings.score ?? r.method));
 /** The user's colours and limits for a score, wherever it is shown. */
 export const styleOf = (score: string): LayerStyle | undefined => layerStyles.value[formulaOf(score)];
 /** Share of the darkest and of the brightest pixels that go fully dark or bright, to stretch the contrast. */
@@ -249,14 +249,55 @@ export const unsavedVerdicts = signal(false);
 export const unsavedExamples = signal(false);
 export const unsavedPins = signal(false);
 
-export const result = signal<AnalysisResult | null>(null);
-export const resultOpacity = signal(1);
-export const onlyClass = signal<number | null>(null);
-export const topShare = signal(1);
-export const showUnreliable = signal(true);
-/** Position of the before/after divider across the map, 0 to 1, or null when off. */
+/** One result and the way it is shown. */
+export interface Layer {
+  id: number;
+  result: AnalysisResult;
+  /** Whether it is on the map when results are. */
+  shown: boolean;
+  opacity: number;
+  /** Shows a single class. */
+  onlyClass: number | null;
+  /** Shows only the highest scores, 0 to 1. */
+  topShare: number;
+  showUnreliable: boolean;
+  /** Places listed from it. */
+  spots: Spot[];
+}
+/** Every result made from the open image. The first lies on top. */
+export const layers = signal<Layer[]>([]);
+/** The one being worked on. Its card is open, and the files are made from it. */
+export const layerId = signal<number | null>(null);
+export const layer = computed(() => layers.value.find((l) => l.id === layerId.value) ?? null);
+export function changeLayer(id: number | null, part: Partial<Omit<Layer, 'id'>>): void {
+  if (layers.peek().some((l) => l.id === id)) layers.value = layers.peek().map((l) => (l.id === id ? { ...l, ...part } : l));
+}
+/** One property of the layer being worked on, to read and write like a signal. */
+function ofLayer<K extends keyof Omit<Layer, 'id'>, None>(key: K, none: None) {
+  const now = computed((): Layer[K] | None => (layer.value ? layer.value[key] : none));
+  return {
+    get value(): Layer[K] | None {
+      return now.value;
+    },
+    set value(v: Layer[K]) {
+      changeLayer(layerId.peek(), { [key]: v });
+    },
+  };
+}
+export const result = ofLayer('result', null);
+export const resultOpacity = ofLayer('opacity', 1);
+export const onlyClass = ofLayer('onlyClass', null);
+export const topShare = ofLayer('topShare', 1);
+export const showUnreliable = ofLayer('showUnreliable', true);
+export const spots = ofLayer('spots', [] as Spot[]);
+
+/** Position of the line of the split screen across the map, 0 to 1, or null when the screen is not split. */
 export const divider = signal<number | null>(null);
-export const spots = signal<Spot[]>([]);
+/** What one side of the split screen shows: the picture, the second date, the results as they are stacked, the doubtful places, another view of the picture or a single result. */
+export type Side = 'picture' | 'second' | 'results' | 'unsure' | `view ${string}` | `layer ${number}`;
+export const sides = signal<{ left: Side; right: Side }>({ left: 'picture', right: 'results' });
+/** Whether the window with the results is open. Null leaves it to open by itself once there are two. */
+export const layersOpen = signal<boolean | null>(null);
 export const pins = signal<Pin[]>([]);
 export const hideLocation = signal(false);
 
@@ -273,22 +314,76 @@ export const problem = signal<Problem | null>(null);
 export const helpOpen = signal(false);
 
 export const views = computed(() => (scene.value ? viewsFor(scene.value, { mix: mix.value, index: indexId.value, kept: keptIndices.value }) : []));
-export const view = computed((): View | null => {
-  const v = views.value.find((x) => x.id === viewId.value) ?? views.value[0] ?? null;
+const styled = (v: View | null): View | null => {
   const style = v && isLayer(v) ? layerStyles.value[layerKey(v)] : undefined;
-  return style ? { ...v, style } : v;
-});
+  return v && style ? { ...v, style } : v;
+};
+export const view = computed((): View | null => styled(views.value.find((x) => x.id === viewId.value) ?? views.value[0] ?? null));
+/** A view that differs from the one on the map, to put beside it. */
+const another = computed((): View | null => views.value.find((v) => v.id !== view.value?.id) ?? view.value);
 
 const late = computed(() => step.value === 'analyse' || step.value === 'save');
-/** Which date is on the map. */
-export const under = computed((): 'main' | 'second' => (late.value && showing.value === 'second' && second.value ? 'second' : 'main'));
-/** What lies over it. */
+/** What one side of the map shows. Without a split screen both sides are the same. */
+export interface Face {
+  picture: 'main' | 'second';
+  view: View;
+  /** The results over it. The first lies on top. */
+  layers: Layer[];
+  /** Whether only the doubtful places of the result are marked. */
+  unsure: boolean;
+}
+
+/** Whether the screen is split. Moving the line does not change this. */
+export const split = computed(() => divider.value !== null);
+
+/** The sides as chosen, with a stand-in for anything that is not there any more. */
+export const sidesNow = computed((): { left: Side; right: Side } => {
+  const all = layers.value;
+  const there = (x: Side): Side => {
+    if (x === 'second') return second.value ? x : 'picture';
+    if (x.startsWith('view ')) return views.value.some((v) => `view ${v.id}` === x) ? x : 'picture';
+    if (x === 'picture' || !all.length) return 'picture';
+    return x === 'results' || (x === 'unsure' ? result.value?.unreliable : all.some((l) => `layer ${l.id}` === x)) ? x : 'results';
+  };
+  const left = there(sides.value.left);
+  const right = there(sides.value.right);
+  if (left !== 'picture' || right !== 'picture') return { left, right };
+  return { left, right: all.length ? 'results' : `view ${another.value?.id}` };
+});
+
+export const faces = computed((): { left: Face; right: Face } | null => {
+  const v = view.value;
+  if (!v) return null;
+  const plain: Face = { picture: 'main', view: v, layers: [], unsure: false };
+  const stack = peeking.value ? [] : layers.value.filter((l) => l.shown);
+  if (!split.value) {
+    const what = late.value ? showing.value : 'picture';
+    const whole: Face = what === 'second' && second.value ? { ...plain, picture: 'second' } : what === 'result' ? { ...plain, layers: stack } : what === 'unsure' && layer.value?.result.unreliable && !peeking.value ? { ...plain, layers: [layer.value], unsure: true } : plain;
+    return { left: whole, right: whole };
+  }
+  const face = (x: Side): Face => {
+    if (x === 'second') return { ...plain, picture: 'second' };
+    if (x === 'results') return { ...plain, layers: stack };
+    if (x === 'unsure') return { ...plain, layers: layer.value && !peeking.value ? [layer.value] : [], unsure: true };
+    if (x.startsWith('layer ')) return { ...plain, layers: peeking.value ? [] : layers.value.filter((l) => `layer ${l.id}` === x) };
+    if (x.startsWith('view ')) return { ...plain, view: styled(views.value.find((o) => x === `view ${o.id}`) ?? null) ?? v };
+    return plain;
+  };
+  return { left: face(sidesNow.value.left), right: face(sidesNow.value.right) };
+});
+
+/** Which date is on the map, when only one is. */
+export const under = computed((): 'main' | 'second' => faces.value?.left.picture ?? 'main');
+/** What lies over the picture somewhere on the map. */
 export const over = computed((): 'none' | 'unsure' | 'result' => {
-  const r = result.value;
-  if (!late.value || !r || peeking.value) return 'none';
-  // The before and after line needs something on both of its sides.
-  if (divider.value !== null || showing.value === 'result') return 'result';
-  return showing.value === 'unsure' && r.unreliable ? 'unsure' : 'none';
+  const both = faces.value ? [faces.value.left, faces.value.right] : [];
+  if (both.some((f) => f.layers.length && !f.unsure)) return 'result';
+  return both.some((f) => f.layers.length) ? 'unsure' : 'none';
+});
+/** The results that can be seen now. */
+export const onMap = computed((): number[] => {
+  const f = faces.value;
+  return f ? [...new Set([...f.left.layers, ...f.right.layers].map((l) => l.id))] : [];
 });
 
 export const reachable = computed<Record<StepId, boolean>>(() => ({
@@ -307,12 +402,10 @@ export function showScene(next: Scene, from: Source | null): void {
     if (!sameSensor || scene.value?.units !== next.units) layerStyles.value = {};
     scene.value = next;
     source.value = from;
-    result.value = null;
+    layers.value = [];
+    layerId.value = null;
     second.value = null;
-    spots.value = [];
     showing.value = 'result';
-    divider.value = null;
-    onlyClass.value = null;
     methodFace.value = 'explain';
     if (!sameSensor) {
       viewId.value = viewsFor(next)[0].id;

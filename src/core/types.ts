@@ -131,6 +131,20 @@ export interface OutlinedFeature {
   cut: boolean;
 }
 
+/** What a principal component analysis found, for its table and for showing any one component. */
+export interface PcaTable {
+  bands: BandKey[];
+  /** The scale that each band was put on. */
+  mean: number[];
+  sd: number[];
+  /** Share of all the variation in the image, by component. */
+  explained: number[];
+  /** loadings[c][b]: how much of band b goes into component c. */
+  loadings: number[][];
+  /** The component on the map, from 1, or the first three in colour. */
+  shown: number | 'mix';
+}
+
 export interface AnalysisResult {
   method: MethodId;
   title: string;
@@ -145,8 +159,9 @@ export interface AnalysisResult {
   ramp?: string[];
   lowLabel?: string;
   highLabel?: string;
-  /** Three stretched components for a colour picture. */
+  /** The first three components for a colour picture. */
   rgb?: [Float32Array, Float32Array, Float32Array];
+  pca?: PcaTable;
   shapes?: ShapeCut;
   outlines?: { list: OutlinedFeature[]; /** The one being worked on. */ active: number | null };
   /** 1 where the method itself says not to trust the map. */

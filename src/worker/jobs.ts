@@ -2,7 +2,7 @@ import { describePlaces } from '../core/alike';
 import { findChange } from '../core/change';
 import { familiarGround, joinLessons, type Lesson, type TrainingSet } from '../core/forest';
 import { kmeans } from '../core/kmeans';
-import { pca } from '../core/pca';
+import { pca, type PcaResult } from '../core/pca';
 import { buildShapes, type ShapeTree } from '../core/shapes';
 import { tidyLabels, validMask } from '../core/stats';
 import { texture } from '../core/texture';
@@ -13,7 +13,7 @@ import { graphicsHelper } from './graphics';
 /** Work that runs away from the page so that it never freezes. */
 export interface Jobs {
   group: { in: { bands: Float32Array[]; hide: Uint8Array | null; k: number; tidy: number; width: number; height: number }; out: { labels: Uint8Array; centres: number[][] } };
-  pca: { in: { bands: Float32Array[]; hide: Uint8Array | null }; out: { components: Float32Array[]; explained: number[]; loadings: number[][] } };
+  pca: { in: { bands: Float32Array[]; hide: Uint8Array | null }; out: PcaResult };
   teach: {
     in: { bands: Float32Array[]; hide: Uint8Array | null; training: TrainingSet; trees: number; tidy: number; width: number; height: number };
     out: { labels: Uint8Array; unlike: Uint8Array; unsure: Uint8Array; importance: number[]; confusion: number[][] };

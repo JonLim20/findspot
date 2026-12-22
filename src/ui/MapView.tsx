@@ -8,7 +8,7 @@ import { addExampleAt, changeExamples, describeAt, readSpot, sayOnMap, setArea, 
 import { converter, gridBox, gridCorners } from '../core/geo';
 import { renderResult, renderView, SPOTLIGHT } from '../core/render';
 import type { Grid, LngLat, LngLatBox } from '../core/types';
-import { viewOn } from '../core/views';
+import { viewOn, type View } from '../core/views';
 import { addWanted } from '../alike';
 import { lookAhead, stopOutliner, traceAt, traceBox, undoOutline } from '../outlining';
 import * as s from '../state';
@@ -54,69 +54,111 @@ export function zoomBy(d: number): void {
   map.once('moveend', () => (zoomGoal = null));
 }
 
-/** A picture laid over the map. Redrawing keeps the same canvas so that the map does not flicker. */
+/** Something to paint on the map, over all of it or on one side of the line of the split screen. */
+interface Piece {
+  picture: Painting;
+  opacity: number;
+  side: 'both' | 'left' | 'right';
+}
+/** A finished picture with a number that goes up each time it is painted again. */
+interface Painting {
+  canvas: HTMLCanvasElement;
+  version: number;
+}
+
+/** Keeps finished pictures, and paints one again only when something it depends on has changed. */
+class Paintings {
+  private readonly kept = new Map<string | number, { painting: Painting; from: unknown[] }>();
+
+  get(id: string | number, grid: Grid, from: unknown[], paint: () => Uint8ClampedArray<ArrayBuffer>): Painting {
+    const old = this.kept.get(id);
+    if (old && old.from.length === from.length && old.from.every((v, i) => v === from[i])) return old.painting;
+    const painting: Painting = old ? { canvas: old.painting.canvas, version: old.painting.version + 1 } : { canvas: document.createElement('canvas'), version: 0 };
+    painting.canvas.width = grid.width;
+    painting.canvas.height = grid.height;
+    painting.canvas.getContext('2d')!.putImageData(new ImageData(paint(), grid.width, grid.height), 0, 0);
+    this.kept.set(id, { painting, from });
+    return painting;
+  }
+
+  /** Lets go of what is not on the list. */
+  keepOnly(ids: (string | number)[]): void {
+    for (const id of this.kept.keys()) if (!ids.includes(id)) this.kept.delete(id);
+  }
+}
+
+/** Pictures laid over the map, from the bottom up. Redrawing keeps the same canvas so that the map does not flicker. */
 class Overlay {
   private canvas: HTMLCanvasElement | null = null;
-  private pixels: HTMLCanvasElement | null = null;
+  private pieces: Piece[] = [];
   private grid: Grid | null = null;
+  private line: number | null = null;
   constructor(
     private readonly id: string,
     /** The layers that must stay above this one. The first that exists is used. */
     private readonly under: string[],
   ) {}
 
-  set(grid: Grid, rgba: Uint8ClampedArray<ArrayBuffer>, cut: number | null): void {
-    this.pixels ??= document.createElement('canvas');
-    this.pixels.width = grid.width;
-    this.pixels.height = grid.height;
-    this.pixels.getContext('2d')!.putImageData(new ImageData(rgba, grid.width, grid.height), 0, 0);
+  /** The line is where the screen is split, in pixels from the left. */
+  set(grid: Grid, pieces: Piece[], line: number | null): void {
+    const same = this.grid === grid && this.line === line && this.pieces.length === pieces.length && pieces.every((p, i) => p.picture === this.pieces[i].picture && p.opacity === this.pieces[i].opacity && p.side === this.pieces[i].side);
+    if (same) return;
+    this.pieces = pieces;
     if (!this.canvas || this.grid !== grid) {
-      this.remove(false);
+      this.remove();
+      this.pieces = pieces;
       this.canvas = document.createElement('canvas');
       this.canvas.width = grid.width;
       this.canvas.height = grid.height;
       this.grid = grid;
-      this.paint(cut);
+      this.paint(line);
       map!.addSource(this.id, { type: 'canvas', canvas: this.canvas, coordinates: gridCorners(grid), animate: false });
       map!.addLayer({ id: this.id, type: 'raster', source: this.id, paint: { 'raster-resampling': 'nearest', 'raster-fade-duration': 0 } }, this.under.find((l) => map!.getLayer(l)));
     } else {
-      this.paint(cut);
+      this.paint(line);
     }
     this.upload();
   }
 
-  /** Shows only the part right of a line across the screen, at x pixels from the left. */
-  cut(x: number | null): void {
-    if (!this.canvas) return;
-    this.paint(x);
-    this.upload();
+  /** Moves the line of the split screen. */
+  cut(line: number | null): void {
+    if (!this.canvas || (this.pieces.every((p) => p.side === 'both') && line === this.line)) return;
+    const matters = this.pieces.some((p) => p.side !== 'both');
+    if (matters) this.paint(line);
+    this.line = line;
+    if (matters) this.upload();
   }
 
-  private paint(x: number | null): void {
+  private paint(line: number | null): void {
+    this.line = line;
     const c = this.canvas!.getContext('2d')!;
-    const g = this.grid!;
-    c.clearRect(0, 0, g.width, g.height);
-    c.save();
-    if (x !== null) {
-      const { fromLngLat } = converter(g.proj);
-      const h = map!.getContainer().clientHeight;
-      const far = map!.getContainer().clientWidth * 3;
-      const toPixel = (sx: number, sy: number): [number, number] => {
-        const p = map!.unproject([sx, sy]);
-        const [mx, my] = fromLngLat(p.lng, p.lat);
-        return [(mx - g.left) / g.resX, (g.top - my) / g.resY];
-      };
-      c.beginPath();
-      [[x, -h], [x + far, -h], [x + far, 2 * h], [x, 2 * h]].forEach(([sx, sy], i) => {
-        const [px, py] = toPixel(sx, sy);
-        if (i === 0) c.moveTo(px, py);
-        else c.lineTo(px, py);
-      });
-      c.closePath();
-      c.clip();
+    const { width, height } = this.grid!;
+    c.clearRect(0, 0, width, height);
+    c.imageSmoothingEnabled = false;
+    for (const p of this.pieces) {
+      c.save();
+      if (p.side !== 'both' && line !== null) this.clip(c, line, p.side);
+      c.globalAlpha = p.opacity;
+      c.drawImage(p.picture.canvas, 0, 0, width, height);
+      c.restore();
     }
-    c.drawImage(this.pixels!, 0, 0);
-    c.restore();
+  }
+
+  private clip(c: CanvasRenderingContext2D, line: number, side: 'left' | 'right'): void {
+    const g = this.grid!;
+    const { fromLngLat } = converter(g.proj);
+    const h = map!.getContainer().clientHeight;
+    const far = line + map!.getContainer().clientWidth * (side === 'right' ? 3 : -3);
+    c.beginPath();
+    [[line, -h], [far, -h], [far, 2 * h], [line, 2 * h]].forEach(([sx, sy], i) => {
+      const at = map!.unproject([sx, sy]);
+      const [mx, my] = fromLngLat(at.lng, at.lat);
+      const [px, py] = [(mx - g.left) / g.resX, (g.top - my) / g.resY];
+      if (i === 0) c.moveTo(px, py);
+      else c.lineTo(px, py);
+    });
+    c.closePath();
+    c.clip();
   }
 
   private upload(): void {
@@ -131,10 +173,11 @@ class Overlay {
     if (map!.getLayer(this.id)) map!.setPaintProperty(this.id, 'raster-opacity', v);
   }
 
-  remove(forget = true): void {
+  remove(): void {
     if (map!.getLayer(this.id)) map!.removeLayer(this.id);
     if (map!.getSource(this.id)) map!.removeSource(this.id);
-    if (forget) this.canvas = this.grid = null;
+    this.canvas = this.grid = null;
+    this.pieces = [];
   }
 }
 
@@ -183,6 +226,8 @@ function start(container: HTMLElement): () => void {
   if (import.meta.env.MODE !== 'production' || new URLSearchParams(location.search).has('debug')) Object.assign(window, { findspotMap: m });
 
   const cleanups: (() => void)[] = [];
+  const pictures = new Paintings();
+  const results = new Paintings();
   const image = new Overlay('image', ['result', 'area-line']);
   const found = new Overlay('result', ['area-line']);
 
@@ -209,24 +254,44 @@ function start(container: HTMLElement): () => void {
       }),
       effect(() => {
         const scene = s.scene.value;
-        const view = s.view.value;
-        if (!scene || !view) return image.remove();
-        const shown = s.under.value === 'second' ? s.second.value!.scene : scene;
-        image.set(scene.grid, renderView(shown, viewOn(shown, view), s.brightness.value, s.hideCloud.value, s.clip.value), null);
+        const f = s.faces.value;
+        if (!scene || !f) return image.remove();
+        const paint = (side: 'left' | 'right'): Painting => {
+          const { picture, view } = f[side];
+          const shown = picture === 'second' ? s.second.value!.scene : scene;
+          return pictures.get(side, scene.grid, [shown, viewKey(view), s.brightness.value, s.hideCloud.value, s.clip.value], () => renderView(shown, viewOn(shown, view), s.brightness.value, s.hideCloud.value, s.clip.value));
+        };
+        const alike = f.left.picture === f.right.picture && viewKey(f.left.view) === viewKey(f.right.view);
+        image.set(scene.grid, alike ? [{ picture: paint('left'), opacity: 1, side: 'both' }] : [{ picture: paint('left'), opacity: 1, side: 'left' }, { picture: paint('right'), opacity: 1, side: 'right' }], lineX());
         image.opacity(s.imageOpacity.peek());
       }),
       effect(() => image.opacity(s.imageOpacity.value)),
       effect(() => {
-        const r = s.result.value;
-        const over = s.over.value;
-        if (!r || over === 'none') return found.remove();
-        found.set(r.grid, renderResult(r, { only: s.onlyClass.value, topShare: s.topShare.value, showUnreliable: s.showUnreliable.value, onlyUnreliable: over === 'unsure', layer: s.styleOf(s.scoreOf(r)), working: s.step.value === 'analyse' }), dividerX());
-        found.opacity(s.resultOpacity.peek());
+        const scene = s.scene.value;
+        const f = s.faces.value;
+        if (!scene || !f) {
+          results.keepOnly([]);
+          return found.remove();
+        }
+        const { left, right } = f;
+        results.keepOnly(s.layers.value.flatMap((l) => [l.id, `unsure ${l.id}`]));
+        const working = s.step.value === 'analyse';
+        const piece = (l: s.Layer, unsure: boolean, side: Piece['side']): Piece => {
+          const layer = s.styleOf(s.scoreOf(l.result));
+          const mine = working && Boolean(l.result.outlines);
+          const picture = results.get(unsure ? `unsure ${l.id}` : l.id, l.result.grid, [l.result, l.onlyClass, l.topShare, l.showUnreliable, unsure, layer, mine], () => renderResult(l.result, { only: l.onlyClass, topShare: l.topShare, showUnreliable: l.showUnreliable, onlyUnreliable: unsure, layer, working: mine }));
+          return { picture, opacity: l.opacity, side };
+        };
+        const up = (list: s.Layer[]): s.Layer[] => [...list].reverse();
+        const same = left.unsure === right.unsure && left.layers.length === right.layers.length && left.layers.every((l, i) => l === right.layers[i]);
+        const pieces = same ? up(left.layers).map((l) => piece(l, left.unsure, 'both')) : [...up(left.layers).map((l) => piece(l, left.unsure, 'left')), ...up(right.layers).map((l) => piece(l, right.unsure, 'right'))];
+        if (!pieces.length) return found.remove();
+        found.set(scene.grid, pieces, lineX());
       }),
-      effect(() => found.opacity(s.resultOpacity.value)),
       effect(() => {
         void s.divider.value;
-        found.cut(dividerX());
+        image.cut(lineX());
+        found.cut(lineX());
       }),
       effect(() => {
         const colours = new Map(s.teachClasses.value.map((c) => [c.id, c.color]));
@@ -275,7 +340,9 @@ function start(container: HTMLElement): () => void {
     if (s.mapMode.peek() === 'outline') soon = window.setTimeout(() => lookAhead(visibleBox()), 500);
   };
   m.on('move', () => {
-    if (s.divider.peek() !== null) found.cut(dividerX());
+    if (s.divider.peek() === null) return;
+    image.cut(lineX());
+    found.cut(lineX());
   });
   m.on('click', (e) => {
     const at: LngLat = [e.lngLat.lng, e.lngLat.lat];
@@ -309,9 +376,19 @@ function start(container: HTMLElement): () => void {
   };
 }
 
-function dividerX(): number | null {
-  const d = s.divider.value;
+/** Everything about a view that changes its picture. */
+const viewKey = (v: View): string => JSON.stringify([v.id, v.bands, v.pair, v.measure, v.looks, v.style]);
+
+/** Where the screen is split, in pixels from the left. */
+function lineX(): number | null {
+  const d = s.divider.peek();
   return d === null || !map ? null : d * map.getContainer().clientWidth;
+}
+
+/** Splits the screen in the middle of what can be seen of the map. */
+export function middleOfMap(): number {
+  const { left } = panelPadding();
+  return (left + window.innerWidth) / 2 / window.innerWidth;
 }
 
 /** Letters and colours for the places being read. The colours stay apart for colour-blind readers, and the letters say the same. */
@@ -334,10 +411,11 @@ function markers(): () => void {
     shown.splice(0).forEach((x) => x.remove());
     const late = s.step.value === 'analyse' || s.step.value === 'save';
     const judging = s.result.value?.method === 'alike';
+    const traced = s.over.value === 'result' && s.layers.value.some((l) => l.result.outlines && s.onMap.value.includes(l.id));
     // While another method is being set up, the places on the map would be answers to an older question.
     if (late && !(judging && s.step.value === 'analyse' && s.openMethod.value !== 'alike')) for (const p of s.spots.value) add(p.lngLat, `spot-mark ${p.verdict ?? ''}`, String(p.id), `Place ${p.id}${p.verdict ? `, ${p.verdict}` : ''}`);
     if (late) s.pins.value.forEach((p, i) => add(p.at, 'pin-mark', String.fromCharCode(65 + (i % 26)), `Your pin ${String.fromCharCode(65 + (i % 26))}`));
-    if (late && s.over.value === 'result' && s.result.value?.outlines) {
+    if (late && traced) {
       s.outlines.value.forEach((o, i) => {
         const { left, top, width } = o.piece;
         const place = (x: number, y: number): LngLat => converter(o.grid.proj).toLngLat(o.grid.left + x * o.grid.resX, o.grid.top - y * o.grid.resY);
@@ -443,15 +521,15 @@ function drawing(m: MapLibre): () => void {
 
 export function MapView() {
   const ref = useRef<HTMLDivElement>(null);
-  const [under, setUnder] = useState<{ x: number; y: number; text: string } | null>(null);
+  const [under, setUnder] = useState<{ x: number; y: number; text: string[] } | null>(null);
   useEffect(() => {
     const stop = start(ref.current!);
     const m = map!;
     const look = (e: MapMouseEvent): void => {
-      const show = s.over.value !== 'none' && s.mapMode.value === 'none';
-      const left = s.divider.value !== null && e.point.x < (dividerX() ?? 0);
-      const text = show && !left ? describeAt([e.lngLat.lng, e.lngLat.lat]) : null;
-      setUnder(text ? { x: e.point.x, y: e.point.y, text } : null);
+      const f = s.faces.value;
+      const side = f && s.mapMode.value === 'none' ? (e.point.x < (lineX() ?? 0) ? f.left : f.right) : null;
+      const text = side?.layers.length ? describeAt([e.lngLat.lng, e.lngLat.lat], side.layers) : [];
+      setUnder(text.length ? { x: e.point.x, y: e.point.y, text } : null);
     };
     m.on('mousemove', look);
     m.on('click', look);
@@ -463,7 +541,9 @@ export function MapView() {
       <div ref={ref} class="map" role="application" aria-label="Map" />
       {under && (
         <div class="under-pointer" style={{ left: `${under.x}px`, top: `${under.y}px` }}>
-          {under.text}
+          {under.text.map((line) => (
+            <div key={line}>{line}</div>
+          ))}
         </div>
       )}
     </>

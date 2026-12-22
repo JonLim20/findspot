@@ -32,10 +32,21 @@ export interface Suggestion {
 
 type SceneFacts = Pick<Scene, 'bands' | 'units' | 'kind' | 'nativeRes'>;
 
+/**
+ * Whether the strongest patterns (PCA) are the place to begin. For heights they are not: height, slope and relief all
+ * come from the same numbers, so mixing them again says nothing new.
+ */
+export const pcaFirst = (scene: SceneFacts): boolean => scene.kind !== 'elevation' && scene.bands.filter((b) => b.key !== 'shade').length > 1;
+
 export function suggestMethods(goal: GoalId, scene: SceneFacts): Suggestion[] {
   const start: Partial<Record<MethodId, string>> = {};
+  const best = bestMeasure(goal, scene)?.name ?? 'A single score';
+  /** Highlight comes first whatever the question is. What it can do for this one goes behind that. */
+  const highlight = (then: string): string => `${pcaFirst(scene) ? 'Begin with the strongest patterns (PCA). They show what differs most in your image, before you decide what to look for.' : `Begin with ${best.toLowerCase()}. It is quick, and needs nothing from you.`} ${then}`.trim();
+  const directly = (what: string): string => highlight(pcaFirst(scene) ? `${best} then picks out ${what} directly.` : '');
+  start.highlight = highlight('');
   const also: Record<MethodId, string> = {
-    highlight: 'Quick, and needs nothing from you.',
+    highlight: '',
     group: 'A fast overview, with nothing to prepare.',
     teach: 'Takes a few minutes of clicking examples, and gives you classes you named yourself.',
     compare: 'Worth trying once you have a second date in mind.',
@@ -45,7 +56,7 @@ export function suggestMethods(goal: GoalId, scene: SceneFacts): Suggestion[] {
   };
   switch (goal) {
     case 'faint':
-      start.highlight = 'Faint traces often show up as small differences in plants or soil, and this makes small differences visible.';
+      start.highlight = highlight('Faint traces often show up as small differences in plants or soil.');
       also.compare = 'Marks can appear in one season and vanish in another, so a second date may help.';
       also.group = 'Can separate slightly different ground, but faint traces may get lost inside a bigger group.';
       also.shapes = 'Works best on features with a clear edge, so very faint ones may be missed.';
@@ -54,7 +65,7 @@ export function suggestMethods(goal: GoalId, scene: SceneFacts): Suggestion[] {
       break;
     case 'form':
       start.shapes = 'It cuts the image into whole pieces and lights up the rectangular, round, or long and thin ones.';
-      also.highlight = 'Can make an outline easier to see by eye.';
+      start.highlight = highlight('This may make an outline easier to see.');
       also.outline = 'Traces one enclosure or pond that you point at, where Shapes searches the whole image.';
       also.group = 'Sorts by colour alone, so it does not know one form from another.';
       also.alike = 'Shapes goes by form alone. This goes by the whole look of an example that you mark.';
@@ -62,17 +73,19 @@ export function suggestMethods(goal: GoalId, scene: SceneFacts): Suggestion[] {
     case 'kinds':
       start.group = 'It sorts the whole area by itself, so you can see what is there before deciding anything.';
       also.teach = 'A good next step once Group has shown you what is there.';
+      start.highlight = highlight('This also hints at how many kinds of ground there are.');
       break;
     case 'landcover':
       start.teach = 'You choose the classes and show a few examples of each, so the map uses your categories.';
       also.group = 'Handy as a first look, to see which classes the image can tell apart.';
+      start.highlight = highlight('This also hints at which classes the image can tell apart.');
       break;
     case 'change':
       start.compare = 'It lines up two dates and marks where they differ.';
-      also.highlight = 'Shows a single date. Useful for getting to know the area first.';
+      start.highlight = highlight('That is a good way to get to know one date before you compare two.');
       break;
     case 'water':
-      start.highlight = `${bestMeasure('water', scene)?.name ?? 'A single score'} picks out water and damp ground directly.`;
+      start.highlight = directly('water and damp ground');
       also.compare = 'Shows where water has come or gone between two dates.';
       also.group = 'Usually puts open water in a group of its own.';
       also.shapes = 'Outlines ponds, moats and channels as whole pieces.';
@@ -80,7 +93,7 @@ export function suggestMethods(goal: GoalId, scene: SceneFacts): Suggestion[] {
       also.alike = 'Mark one pond or moat, and it lists the others that look like it.';
       break;
     case 'ground':
-      start.highlight = `${bestMeasure('ground', scene)?.name ?? 'A single score'} picks out open ground directly.`;
+      start.highlight = directly('open ground');
       start.compare = 'New digging, clearance and burning are clearest when you compare before and after.';
       also.teach = 'Useful if you can point to a few known examples.';
       also.shapes = 'Outlines clearings and pits as whole pieces, if their edges are clear.';
@@ -88,7 +101,6 @@ export function suggestMethods(goal: GoalId, scene: SceneFacts): Suggestion[] {
       break;
     case 'unsure':
       start.group = 'It needs nothing from you and gives a quick feel for the area.';
-      also.highlight = 'Also quick. It shows one thing at a time, such as plants or water.';
       break;
   }
   if (scene.bands.length < 3 && scene.kind !== 'elevation') {

@@ -1,6 +1,9 @@
 import { sayDate, sayWhen } from '../core/describe';
 import type { Scene } from '../core/types';
+import { chooseSide, nameOf, showResults, splitScreen } from '../layers';
 import * as s from '../state';
+import { middleOfMap } from './MapView';
+import { Button, Icon } from './parts';
 
 /** A mosaic's whole period is too long for a button, so its first and last year stand in. */
 export function shortWhen(scene: Scene): string {
@@ -10,15 +13,52 @@ export function shortWhen(scene: Scene): string {
 }
 
 /**
- * Switches between the picture and whatever was made from it, and changes how the picture is shown. It sits on the
- * map, because comparing the two by eye is something to do over and over at every point of the work.
+ * Switches between the picture and whatever was made from it, splits the screen, and opens the list of results. It sits
+ * on the map, because comparing by eye is something to do over and over at every point of the work.
  */
 export function MapBar() {
   const scene = s.scene.value;
-  if (!scene || (s.step.value !== 'analyse' && s.step.value !== 'save')) return null;
+  if (!scene) return null;
+  const late = s.step.value === 'analyse' || s.step.value === 'save';
+  const split = s.split.value;
+  const n = s.layers.value.length;
+  const open = s.layersOpen.value ?? n > 1;
+  return (
+    <div class="map-bar">
+      {split ? (
+        <>
+          <SideChoice side="left" />
+          <SideChoice side="right" />
+        </>
+      ) : (
+        late && (
+          <>
+            <Segments scene={scene} />
+            <select id="bar-view" class="slim" aria-label="How the picture is shown" data-tip="How the picture is shown. Some things stand out in one view and hide in another. It never changes a result." value={s.view.value?.id} onChange={(e) => (s.viewId.value = e.currentTarget.value)}>
+              {s.views.value.map((v) => (
+                <option key={v.id} value={v.id}>
+                  {v.name}
+                </option>
+              ))}
+            </select>
+          </>
+        )
+      )}
+      <Button kind="quiet" id="split" pressed={split} tip={split ? 'Shows one picture over the whole map again.' : 'Puts two things side by side with a line that you can drag: two views, two dates, or the picture and a result.'} onClick={() => splitScreen(split ? null : middleOfMap())}>
+        <Icon name="split" /> Split screen
+      </Button>
+      {late && n > 0 && (
+        <Button kind="quiet" id="layers" pressed={open} tip={open ? 'Hides the list of your results.' : 'Lists all your results on this image. Put them in another order, lay them over each other, or go back to an earlier one.'} onClick={() => (s.layersOpen.value = !open)}>
+          <Icon name="layers" /> Layers <span class="count">{n}</span>
+        </Button>
+      )}
+    </div>
+  );
+}
+
+function Segments({ scene }: { scene: Scene }) {
   const r = s.result.value;
   const other = s.second.value?.scene;
-  const line = s.divider.value !== null;
   const parts: { id: s.Showing; name: string; tip: string }[] = [];
   const comparing = other && (s.openMethod.value === 'compare' || r?.method === 'compare');
   const quick = ' Hold down the P key for a quick look at the picture.';
@@ -28,32 +68,74 @@ export function MapBar() {
       { id: 'second' as const, scene: other },
     ].sort((a, b) => (a.scene.date ?? '').localeCompare(b.scene.date ?? ''));
     parts.push(...dates.map((d) => ({ id: d.id, name: shortWhen(d.scene), tip: `The picture from ${sayWhen(d.scene)}. Switch between the two dates and watch one place to see what really changed.` })));
-  } else if (r && !line) parts.push({ id: 'picture', name: 'Picture', tip: `The picture on its own.${quick}` });
+  } else if (r) parts.push({ id: 'picture', name: 'Picture', tip: `The picture on its own.${quick}` });
   // While another method is being set up, the result on the map is an older one.
   const old = r && s.step.value === 'analyse' && s.openMethod.value && s.openMethod.value !== r.method;
-  if (r && !line && !(old && comparing)) {
+  const several = s.layers.value.filter((l) => l.shown).length > 1;
+  if (r && !(old && comparing)) {
     if (!old && r.unreliable && (r.unreliableShare ?? 0) > 0) parts.push({ id: 'unsure', name: 'Unsure places', tip: 'The picture with stripes where the map is unreliable. This is where new examples help most.' });
-    parts.push({ id: 'result', name: old ? 'Last result' : r.method === 'compare' ? 'Change' : r.method === 'alike' ? 'Likeness' : 'Result', tip: `The result over the picture.${quick}` });
+    parts.push({ id: 'result', name: several ? 'Results' : old ? 'Last result' : r.method === 'compare' ? 'Change' : r.method === 'alike' ? 'Likeness' : 'Result', tip: several ? `The results over the picture, as Layers has them.${quick}` : `The result over the picture.${quick}` });
   }
-  const now: s.Showing = s.under.value === 'second' ? 'second' : s.over.value === 'none' || line ? 'picture' : s.over.value;
+  if (parts.length < 2) return null;
+  const now: s.Showing = s.under.value === 'second' ? 'second' : s.over.value === 'none' ? 'picture' : s.over.value;
   return (
-    <div class="map-bar">
-      {parts.length > 1 && (
-        <div class="segments" role="group" aria-label="What the map shows">
-          {parts.map((p) => (
-            <button type="button" key={p.id} class={now === p.id ? 'on' : ''} aria-pressed={now === p.id} data-tip={p.tip} onClick={() => (s.showing.value = p.id)}>
-              {p.name}
-            </button>
-          ))}
-        </div>
-      )}
-      <select id="bar-view" class="slim" aria-label="How the picture is shown" data-tip="How the picture is shown. Some things stand out in one view and hide in another. It never changes a result." value={s.view.value?.id} onChange={(e) => (s.viewId.value = e.currentTarget.value)}>
-        {s.views.value.map((v) => (
-          <option key={v.id} value={v.id}>
-            {v.name}
-          </option>
-        ))}
-      </select>
+    <div class="segments" role="group" aria-label="What the map shows">
+      {parts.map((p) => (
+        <button type="button" key={p.id} class={now === p.id ? 'on' : ''} aria-pressed={now === p.id} data-tip={p.tip} onClick={() => (p.id === 'result' ? showResults() : (s.showing.value = p.id))}>
+          {p.name}
+        </button>
+      ))}
     </div>
   );
+}
+
+/** What one side of the split screen shows. */
+function SideChoice({ side }: { side: 'left' | 'right' }) {
+  const what = s.sidesNow.value[side];
+  const r = s.result.value;
+  const list = s.layers.value;
+  const other = s.second.value?.scene;
+  const value = what === 'picture' ? `view ${s.view.value?.id}` : what;
+  return (
+    <label class="side-choice" for={`side-${side}`}>
+      {side === 'left' ? 'Left' : 'Right'}
+      <select id={`side-${side}`} class="slim" data-tip={`What the ${side} side of the line shows. Pick another view, another date or a result.`} value={value} onChange={(e) => chooseSide(side, e.currentTarget.value as s.Side)}>
+        <optgroup label={other ? `Picture from ${shortWhen(s.scene.value!)}` : 'Picture'}>
+          {s.views.value.map((v) => (
+            <option key={v.id} value={`view ${v.id}`}>
+              {v.name}
+            </option>
+          ))}
+        </optgroup>
+        {other && (
+          <optgroup label="Second date">
+            <option value="second">{shortWhen(other)}</option>
+          </optgroup>
+        )}
+        {list.length > 0 && (
+          <optgroup label="Results">
+            {list.length > 1 && <option value="results">Results, as stacked</option>}
+            {list.length === 1 && <option value="results">{nameOf(list[0].result)}</option>}
+            {r?.unreliable && (r.unreliableShare ?? 0) > 0 && <option value="unsure">Unsure places only</option>}
+            {list.length > 1 &&
+              list.map((l) => (
+                <option key={l.id} value={`layer ${l.id}`}>
+                  {nameOf(l.result)}
+                </option>
+              ))}
+          </optgroup>
+        )}
+      </select>
+    </label>
+  );
+}
+
+/** A name for one side, short enough to stand beside the line. */
+export function sideName(side: 'left' | 'right'): string {
+  const face = s.faces.value![side];
+  if (face.unsure) return 'Unsure places';
+  if (face.layers.length > 1) return `${face.layers.length} results`;
+  if (face.layers.length) return nameOf(face.layers[0].result);
+  if (s.second.value && (face.picture === 'second' || s.sidesNow.value.left === 'second' || s.sidesNow.value.right === 'second' || s.result.value?.method === 'compare')) return shortWhen(face.picture === 'second' ? s.second.value.scene : s.scene.value!);
+  return face.view.name;
 }

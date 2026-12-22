@@ -1,11 +1,16 @@
-import { addClass, examplesInside } from '../../actions';
+import { batch } from '@preact/signals';
+import { addClass, examplesInside, highlightChoice, showComponent } from '../../actions';
 import { wantedInside } from '../../alike';
 import { notice, type Notice } from '../../core/checks';
-import { sayShare } from '../../core/describe';
-import { bestMeasure, GOALS, suggestMethods } from '../../core/suggest';
+import { list, sayShare } from '../../core/describe';
+import { GOALS, suggestMethods } from '../../core/suggest';
 import { measureById, measureProblem } from '../../core/measures';
 import { compareReadings } from '../../core/separate';
-import type { AnalysisResult, MethodId, Scene } from '../../core/types';
+import type { AnalysisResult, BandKey, MethodId, PcaTable, Scene } from '../../core/types';
+import { lower, type Mix } from '../../core/views';
+import { capital } from '../../sources/local';
+import { leaning } from '../../core/patterns';
+import { layerOf, openLayer } from '../../layers';
 import * as s from '../../state';
 import { passOf } from '../../sources/mosaic';
 import { METHODS } from '../methods';
@@ -15,12 +20,29 @@ import { Options, Prompt, type Option } from '../parts';
 /** The questions a specialist would ask at each point of the Analyse step, each with a short answer. */
 
 export function openMethod(id: MethodId): void {
-  s.openMethod.value = id;
-  const again = s.result.value?.method === id;
-  s.methodFace.value = again ? 'result' : 'explain';
-  // An older result would hide the very picture that the next method is about.
-  s.showing.value = again && id !== 'alike' ? 'result' : 'picture';
-  s.openPrompt.value = null;
+  const again = layerOf(id);
+  batch(() => {
+    s.openPrompt.value = null;
+    if (again) openLayer(again.id);
+    s.openMethod.value = id;
+    s.methodFace.value = again ? 'result' : 'explain';
+    // An older result would hide the very picture that the next method is about.
+    if (!again || id === 'alike') s.showing.value = 'picture';
+  });
+}
+
+/** Goes to the principal component analysis: its result if there is one, and otherwise its settings, ready to run. */
+export function openPca(): void {
+  const done = s.layers.value.find((l) => l.result.pca);
+  batch(() => {
+    s.openPrompt.value = null;
+    s.step.value = 'analyse';
+    if (done) return openLayer(done.id);
+    s.highlightMeasure.value = 'pca';
+    s.openMethod.value = 'highlight';
+    s.methodFace.value = 'explain';
+    s.showing.value = 'picture';
+  });
 }
 
 export function ChoosingAMethod() {
@@ -48,7 +70,10 @@ export function ChoosingAMethod() {
       <Prompt id="work-order" ask="In what order would a specialist work?">
         <ul class="plain">
           <li>
-            <strong>Simplest first.</strong> If one score in Highlight already shows the feature, nothing more complicated will be more convincing.
+            <strong>Let the image speak first.</strong> The strongest patterns (PCA) in Highlight show what differs most, before you have an opinion. Look at the strongest components by themselves.
+          </li>
+          <li>
+            <strong>Then the simplest score.</strong> If one score already shows the feature, nothing more complicated will be more convincing.
           </li>
           <li>
             <strong>Then see what can be told apart.</strong> Group shows which kinds of ground the image can separate, before you name any.
@@ -122,7 +147,7 @@ const SCORES: { id: string; label: string; why: string }[] = [
 
 function WhichScore() {
   const scene = s.scene.value!;
-  const now = s.highlightMeasure.value ?? bestMeasure(s.goal.value, scene)?.id ?? 'pca';
+  const now = highlightChoice(scene);
   const items: Option[] = SCORES.flatMap((x) => {
     const m = measureById(x.id);
     if (!m.kinds.includes(scene.kind) || measureProblem(m, scene) || (x.id === 'gli' && scene.bands.some((b) => b.key === 'nir')) || (x.id === 'pisi' && scene.bands.some((b) => b.key === 'swir1'))) return [];
@@ -134,7 +159,7 @@ function WhichScore() {
     const m = d.score?.measure;
     if (m && !d.alike) items.unshift({ label: 'Whatever separates my last two spots', why: `${m.name}. Of all the scores, it sets the two places you clicked in Look furthest apart.`, pick: () => void (s.highlightMeasure.value = m.id), on: now === m.id });
   }
-  items.push({ label: 'I do not know what to look for', why: 'Strongest patterns. It lets the image decide, and it often brings out things nobody thought to look for.', pick: () => void (s.highlightMeasure.value = 'pca'), on: now === 'pca' });
+  items.unshift({ label: 'I have not looked at this image yet', why: 'Strongest patterns (PCA). It lets the image decide, and it often brings out things nobody thought to look for. Pick a score afterwards, once you know which bands tell things apart.', pick: () => void (s.highlightMeasure.value = 'pca'), on: now === 'pca' });
   return (
     <Prompt id="which-score" ask="Which score suits my question?">
       <p>A score works when your feature and the ground beside it differ in the bands it uses. To find out, click both of them on the image in Look, and Findspot says which score sets them furthest apart.</p>
@@ -455,7 +480,8 @@ function NextStep({ r }: { r: AnalysisResult }) {
   const goTo = (id: MethodId) => () => openMethod(id);
   const save = { label: 'Check it against the picture', why: 'Put the two side by side and look for places where the result is wrong, not only where it is right.', pick: () => void (s.step.value = 'save') };
   const items: Record<MethodId, Option[]> = {
-    highlight: [
+    highlight: r.pca ? afterPca(r.pca, save) : [
+      ...(s.layers.value.some((l) => l.result.pca) ? [] : [{ label: 'See the strongest patterns (PCA)', why: 'A score only answers the question you put to it. The strongest patterns can show what you did not think to ask about.', pick: openPca }]),
       { label: 'Try a second score', why: 'Pick one at the top of this result. If the feature shows in two scores that use different bands, it is less likely to be chance.', pick: () => void document.getElementById('again')?.focus() },
       { label: 'Look for it on another date', why: 'Compare. Something buried tends to come back in the same place, while a wet patch or a mown strip does not.', pick: goTo('compare') },
       { label: 'Look for its form', why: 'Shapes. Straight sides and right angles say more about people than any score.', pick: goTo('shapes') },
@@ -494,4 +520,27 @@ function NextStep({ r }: { r: AnalysisResult }) {
     ],
   };
   return <Options items={items[r.method]} />;
+}
+
+function afterPca(p: PcaTable, save: Option): Option[] {
+  const next = p.shown === 'mix' ? 1 : p.shown + 1;
+  const about = p.shown === 'mix' ? 1 : p.shown;
+  const scene = s.scene.value!;
+  const three = leaning(p, about, 3);
+  const items: Option[] = [];
+  if (next <= p.explained.length) items.push({ label: `Look at component ${next} by itself`, why: 'Go through them one at a time. A faint feature often sits in one of the weaker ones, away from the big differences.', pick: () => showComponent(next) });
+  if (three.length === 3) items.push({ label: 'Mix the bands that count most in it', why: `${capital(list(three.map((k) => lower(scene.bands.find((b) => b.key === k)!.label))))}. Shows in plain bands what the component brought out, in Look.`, pick: () => mixThese(three) });
+  items.push({ label: 'Follow it up with one score', why: 'A component means something only in this image. A score such as plant health means the same everywhere, so you can compare it and report it.', pick: () => void document.getElementById('again')?.focus() });
+  items.push(save);
+  return items;
+}
+
+/** Shows three bands as red, green and blue in the Look step. */
+export function mixThese(three: BandKey[]): void {
+  batch(() => {
+    s.mix.value = { count: 3, bands: three as Mix['bands'], pair: s.mix.value?.pair ?? 'red-cyan' };
+    s.viewId.value = 'mix';
+    s.openPrompt.value = null;
+    s.step.value = 'look';
+  });
 }
