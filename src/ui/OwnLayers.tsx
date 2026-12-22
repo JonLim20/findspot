@@ -1,7 +1,7 @@
 import type { ComponentChildren } from 'preact';
 import { useRef, useState } from 'preact/hooks';
 import { sayContents } from '../core/vectors';
-import { changeOwn, dropStudy, enclosing, openFiles, removeOwn, setStudy, studyFrom, whyNot } from '../ownLayers';
+import { changeOwn, dropStudy, enclosing, openFiles, removeOwn, setStudy, studyFrom, whyNot, working } from '../ownLayers';
 import { SAY_FORMATS, VECTOR_FILES } from '../sources/vectors';
 import * as s from '../state';
 import { flyTo } from './MapView';
@@ -77,45 +77,48 @@ function Row({ l }: { l: s.OwnLayer }) {
       <button type="button" class="gone" aria-label={`Remove ${l.name}`} data-tip="Take it off the map and off this list. Your file is not touched." onClick={() => removeOwn(l.id)}>
         ×
       </button>
-      <div class="as-area">
-        {areas.length > 1 && (
-          <select
-            class="slim"
-            aria-label={`Which part of ${l.name}`}
-            data-tip="Which area to use: one of them, or all together."
-            disabled={busy}
-            value={feature ?? 'all'}
-            onChange={(e) => {
-              const next = e.currentTarget.value === 'all' ? null : Number(e.currentTarget.value);
-              setPicked(next);
-              const other = studyFrom(l, next);
-              if (now && !whyNot(other)) go(other);
+      {/* Points and lines can only say where to look for an image, and here one is open already. */}
+      {(areas.length > 0 || !working()) && (
+        <div class="as-area">
+          {areas.length > 1 && (
+            <select
+              class="slim"
+              aria-label={`Which part of ${l.name}`}
+              data-tip="Which area to use: one of them, or all together."
+              disabled={busy}
+              value={feature ?? 'all'}
+              onChange={(e) => {
+                const next = e.currentTarget.value === 'all' ? null : Number(e.currentTarget.value);
+                setPicked(next);
+                const other = studyFrom(l, next);
+                if (now && !whyNot(other)) go(other);
+              }}
+            >
+              <option value="all">All {areas.length.toLocaleString('en-GB')} areas</option>
+              {areas.slice(0, MOST_CHOICES).map((a) => (
+                <option key={a.index} value={a.index}>
+                  {a.name}
+                </option>
+              ))}
+            </select>
+          )}
+          <button
+            type="button"
+            class={`btn small ${now ? 'on' : ''}`}
+            aria-pressed={now !== null}
+            aria-disabled={busy || problem !== null || undefined}
+            data-tip={now ? 'This is your study area. Click to drop its outline and keep the box around it.' : (problem ?? (study.areas.length ? 'Findspot then looks for images here, and the methods stay inside the outline. You can switch that off for each method.' : 'Findspot then looks for images of the box around these. To keep the methods inside an outline, use a file with areas.'))}
+            onClick={() => {
+              if (busy || problem) return;
+              if (now) dropStudy();
+              else go(study);
             }}
           >
-            <option value="all">All {areas.length.toLocaleString('en-GB')} areas</option>
-            {areas.slice(0, MOST_CHOICES).map((a) => (
-              <option key={a.index} value={a.index}>
-                {a.name}
-              </option>
-            ))}
-          </select>
-        )}
-        <button
-          type="button"
-          class={`btn small ${now ? 'on' : ''}`}
-          aria-pressed={now !== null}
-          aria-disabled={busy || problem !== null || undefined}
-          data-tip={now ? 'This is your study area. Click to drop its outline and keep the box around it.' : (problem ?? (study.areas.length ? 'Findspot then looks for images here, and the methods stay inside the outline. You can switch that off for each method.' : 'Findspot then looks for images of the box around these. To keep the methods inside an outline, use a file with areas.'))}
-          onClick={() => {
-            if (busy || problem) return;
-            if (now) dropStudy();
-            else go(study);
-          }}
-        >
-          {now && <Icon name="check" />}
-          {now ? 'Your study area' : 'Use as study area'}
-        </button>
-      </div>
+            {now && <Icon name="check" />}
+            {now ? 'Your study area' : 'Use as study area'}
+          </button>
+        </div>
+      )}
       {l.notes.map((n) => (
         <p key={n} class="small muted">
           {n}

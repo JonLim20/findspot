@@ -47,7 +47,8 @@ export async function openFiles(files: File[]): Promise<LngLatBox | null> {
     if (!layers.length) {
       // What lies beside an image, such as a file of statistics, is no reason to complain.
       if (image) return;
-      throw new PlainError(failed.join(' ') || 'There is nothing in these files that Findspot can show.');
+      s.problem.value = { message: failed.join(' ') || 'There is nothing in these files that Findspot can show.' };
+      return;
     }
     goTo = add(layers);
     if (failed.length) s.problem.value = { message: failed.join(' ') };
@@ -107,7 +108,6 @@ export const working = (): boolean => s.scene.value !== null && !['place', 'imag
 /** Why this cannot be the study area now, or null when it can. */
 export function whyNot(study: s.StudyArea): string | null {
   if (!working()) return null;
-  if (!study.areas.length) return 'This has no areas in it, so there is no outline to stay inside. In the Place step you can still use it to choose where to look.';
   return sharedBox(study.box, gridBox(s.scene.value!.grid)) ? null : 'This lies outside the open image. Go to Place to use it there and find another image.';
 }
 

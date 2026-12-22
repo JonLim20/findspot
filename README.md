@@ -8,7 +8,7 @@ Browse satellite and aerial images, see what your eyes cannot, and find patterns
 
 Every option is on the screen. Beside the choices sit small questions, such as “How much cloud is too much?”. Click one to see how a specialist would decide, or hide them all with **Prompts** at the top.
 
-1. **Place.** Search for a place, type coordinates, draw a box, or open your own image. A practice image of Angkor is one click away.
+1. **Place.** Search for a place, type coordinates, draw a box, open your own image, or use an outline from a KML or shapefile. A practice image of Angkor is one click away.
 2. **Image.** Choose from the full catalogue of sources, each with who made it and where it is read from. Then filter every scene by date, month and cloud, with small previews of your own area. Open one date, or combine a period into one cloud-free mosaic.
 3. **Look.** Pick a suggested view from a menu that says what each one is good for, mix your own bands, or make your own index. Step to the next or previous date with one click. Click up to four spots to compare what they reflect, and Findspot names the score that tells them apart best.
 4. **Analyse.** Pick a method. The suggested start is **Highlight** with a principal component analysis (PCA), and every other method is open from the beginning. A diagram shows how it works, and you choose its bands and settings. Each result comes with the figures behind it, such as accuracy tables and band weights. Before a run, Findspot points out what a specialist would stop at in your own work, such as two dates from different seasons or examples that all lie in one corner. You decide what to do about it.
@@ -28,6 +28,16 @@ You can save a picture for a report, the result or the image itself as a GeoTIFF
 
 Results are leads to check, not proof.
 
+## Your own points, lines and areas
+
+Drop files anywhere on the page, at any step, or choose them in **Place** or **Layers**. Findspot reads KML, KMZ, GeoJSON, GPX, GeoPackage and shapefiles. Drop the parts of a shapefile together, or as a zip.
+
+- **On the map.** Each file lies over the pictures and results, in a colour that you choose. Rest the pointer on a shape to see its name. The saved picture shows them too, with a key.
+- **As your study area.** Pick one area in a file, or all of them. Findspot looks for images there, and opens only that part of a large image of your own. The methods then leave out everything outside the outline, so the ground around it does not sway the result. A switch in each method brings the rest back. Outline has no such switch, because it only traces what you point at.
+- **As examples for Teach.** Points with a class, or with names such as “water” and “forest”, can teach the map.
+
+Files can be in any coordinate system that names itself. Findspot moves old national systems, such as Indian 1960, to match satellite images. That is usually right to within some tens of metres, and the file says so in the list when it applies.
+
 ## Start with the strongest patterns
 
 Bands mostly repeat each other. A principal component analysis mixes them into new pictures, called components, that do not, and puts the ones that show the most differences first. Findspot recommends it as the first step, because it shows what stands out in an image before you decide what to look for.
@@ -39,7 +49,7 @@ Bands mostly repeat each other. A principal component analysis mixes them into n
 ## Compare on the map
 
 - **Split screen** stands above the map at every step. Each side shows a view, a date or a result, and you drag the line between them.
-- **Layers** lists the results of all analyses of the open image. Drag them into another order, switch them on and off, and fade one to see the next. The saved picture shows them as you stacked them.
+- **Layers** lists your own files and the results of all analyses of the open image. Drag results into another order, switch them on and off, and fade one to see the next. The saved picture shows them as you stacked them.
 
 ## Bands and indices
 
@@ -149,7 +159,7 @@ Every push to `main` is tested, built and published to GitHub Pages by `.github/
 | Folder | Contents |
 | --- | --- |
 | `src/core` | The methods and image reading, with no page code. This part is meant to be reused in other tools |
-| `src/sources` | Satellite archives, files from the computer, and place search |
+| `src/sources` | Satellite archives, images and map files from the computer, and place search |
 | `src/worker` | Runs the slow methods in the background, on all processor cores and the graphics card |
 | `src/ui` | The five steps, the map and the downloads |
 | `public/practice` | The practice images |
@@ -161,7 +171,7 @@ Every push to `main` is tested, built and published to GitHub Pages by `.github/
 - Map: © [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors.
 - Satellite background: [EOxCloudless](https://cloudless.eox.at) by EOX IT Services GmbH (contains modified Copernicus Sentinel data 2020). It is free for **non-commercial** use under CC BY-NC-SA 4.0. Replace it before any commercial use.
 - Place search: [Nominatim](https://nominatim.org), with [Photon](https://photon.komoot.io) in reserve. Both use OpenStreetMap data.
-- Built with [MapLibre GL JS](https://maplibre.org), [geotiff.js](https://geotiffjs.github.io), [Proj4js](http://proj4js.org), [Preact](https://preactjs.com), [ONNX Runtime Web](https://onnxruntime.ai) and the [Figtree](https://github.com/erikdkennedy/figtree) typeface.
+- Built with [MapLibre GL JS](https://maplibre.org), [geotiff.js](https://geotiffjs.github.io), [Proj4js](http://proj4js.org), [Preact](https://preactjs.com), [ONNX Runtime Web](https://onnxruntime.ai), [toGeoJSON](https://github.com/placemark/togeojson), [shpjs](https://github.com/calvinmetcalf/shapefile-js), [sql.js](https://sql.js.org), [fflate](https://github.com/101arrowz/fflate) and the [Figtree](https://github.com/erikdkennedy/figtree) typeface.
 - Colour ramps: Viridis, Magma and Cividis from [Matplotlib](https://matplotlib.org) (CC0), Batlow and Vik from the [Scientific colour maps](https://www.fabiocrameri.ch/colourmaps/) by Fabio Crameri (MIT), and Turbo from [Google](https://research.google/blog/turbo-an-improved-rainbow-colormap-for-visualization/) (Apache 2.0).
 - Outline uses [MobileSAM](https://github.com/ChaoningZhang/MobileSAM) by Zhang and others (2023), which builds on [Segment Anything](https://github.com/facebookresearch/segment-anything) by Meta AI. Both are under the Apache 2.0 licence. The converted files come from [Acly/MobileSAM](https://huggingface.co/Acly/MobileSAM).
 - Find alike uses [TIPS](https://github.com/google-deepmind/tips) by Maninis and others (2025) at Google DeepMind. The weights are under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) and were converted for Findspot, as `public/models/tips-s14/README.md` explains.

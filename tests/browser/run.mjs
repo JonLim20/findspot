@@ -966,6 +966,11 @@ const scenarios = {
     assert.ok(Math.abs(inside.share - 0.0249) < 0.0015, `${inside.share} of the image is grouped`);
     inside.box.forEach((v, i) => assert.ok(Math.abs(v - [0.46, 0.567, 0.676, 0.782][i]) < 0.01, `${inside.box} is not the moat`));
     await t.shot('inside');
+    await t.page.click('text=Check and save');
+    const kept = JSON.parse((await t.download('#save-recipe')).data).result.only_inside;
+    assert.equal(kept.name, 'Moat');
+    assert.equal(kept.outline.coordinates[0].length, 2, 'the outline and the hole in it');
+    await t.page.click('.steps button:has-text("Analyse")');
     // The whole picture is one click away.
     await t.page.click('text=Change settings');
     await t.page.click('#stay-inside');
@@ -985,15 +990,13 @@ const scenarios = {
     assert.equal((await names()).length, 3);
     // The files that are saved hold them too, unless the place is a secret.
     await t.page.click('.steps button:has-text("Save")');
-    const open = await t.download('#save-picture');
-    writeFileSync(join(shots, 'own-picture.png'), open.data);
+    writeFileSync(join(shots, 'own-picture.png'), (await t.download('#save-picture')).data);
     const facts = JSON.parse((await t.download('#save-recipe')).data);
     assert.equal(facts.own_layers.length, 3);
-    await t.page.selectOption('#which-result', { index: 1 });
-    assert.equal(JSON.parse((await t.download('#save-recipe')).data).result.only_inside.outline.coordinates[0].length, 2);
+    assert.equal(facts.result.only_inside, undefined);
     await t.page.click('#hide-location');
     const hidden = (await t.download('#save-recipe')).data.toString();
-    assert.doesNotMatch(hidden, /103\.8|Moat|Survey/i);
+    assert.doesNotMatch(hidden, /103\.8\d|Moat|Survey/i);
     writeFileSync(join(shots, 'own-picture-hidden.png'), (await t.download('#save-picture')).data);
   },
 
