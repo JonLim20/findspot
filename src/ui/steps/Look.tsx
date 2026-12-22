@@ -1,14 +1,21 @@
 import { batch } from '@preact/signals';
+import { useMemo } from 'preact/hooks';
 import { focusOn, neighbours, openCandidate } from '../../actions';
 import { sayCloud, sayDate, sayDetail, sayShare, sayWhen, trim } from '../../core/describe';
 import { boxesOverlap, boxSizeKm, gridBox, pixelSizeM } from '../../core/geo';
 import { measureById } from '../../core/measures';
-import type { BandKey } from '../../core/types';
+import { invert, layerStops } from '../../core/render';
+import { isLayer, layerKey, layerValues, type View } from '../../core/views';
 import { cloudOf, type Candidate } from '../../sources/catalogue';
 import * as s from '../../state';
 import { visibleBox } from '../MapView';
-import { Button, Choice, Icon, More, Options, Prompt, Slider, Toggle, type Option } from '../parts';
+import { LayerControls, unitOf } from '../LayerControls';
+import { Menu } from '../Menu';
+import { Papers } from '../Papers';
+import { Button, Icon, More, Options, Prompt, Slider, Toggle, type Option } from '../parts';
 import { UNITS } from './Image';
+import { startIndex, OwnIndex } from './OwnIndex';
+import { OwnMix, startMix } from './OwnMix';
 
 export function LookStep() {
   const scene = s.scene.value!;
@@ -18,6 +25,7 @@ export function LookStep() {
   const here = boxSizeKm(gridBox(scene.grid));
   const all = s.wholeBox.value && boxSizeKm(s.wholeBox.value);
   const focused = all && here.width * here.height < all.width * all.height * 0.85;
+  const single = s.view.value !== null && isLayer(s.view.value);
   const cloudy = scene.cloud ? scene.cloud.reduce((a, b) => a + b, 0) / scene.cloud.length : 0;
   return (
     <>
@@ -32,11 +40,8 @@ export function LookStep() {
           {n}
         </p>
       ))}
-      <Choice label="Ways to see it" value={s.view.value?.id ?? null} options={s.views.value.map((v) => ({ id: v.id, name: v.name, note: v.technical, tip: v.tip }))} onChange={(id) => (s.viewId.value = id)} />
-      <ReadingTheView />
-      <OwnMix />
+      <WaysToSee />
       <div class="prompts">
-        <WhichView />
         <GoodEnough cloudy={cloudy} />
       </div>
       {s.spotReadings.value.length === 0 && (
@@ -77,21 +82,23 @@ export function LookStep() {
           onChange={(v) => (s.hideCloud.value = v)}
         />
       )}
-      <Slider
-        id="contrast"
-        label="Contrast"
-        tip="How many of the darkest and brightest pixels are allowed to go fully black or white. More of them gives everything else more contrast. It never affects the analysis."
-        value={Math.sqrt(s.clip.value)}
-        min={0}
-        max={0.4}
-        step={0.01}
-        low="Soft"
-        high={`Strong (cuts ${trim(s.clip.value * 100)}% at each end)`}
-        onInput={(v) => (s.clip.value = v * v)}
-      />
+      {!single && (
+        <Slider
+          id="contrast"
+          label="Contrast"
+          tip="How many of the darkest and brightest pixels of each band are allowed to go fully dark or bright. More of them gives everything else more contrast. It never affects the analysis."
+          value={Math.sqrt(s.clip.value)}
+          min={0}
+          max={0.4}
+          step={0.01}
+          low="Soft"
+          high={`Strong (clips ${trim(s.clip.value * 100)}% at each end)`}
+          onInput={(v) => (s.clip.value = v * v)}
+        />
+      )}
       <Slider id="brightness" label="Brightness" tip="Changes only how the picture looks. It never affects the analysis." value={s.brightness.value} min={-1} max={1} step={0.05} low="Darker" high="Brighter" onInput={(v) => (s.brightness.value = v)} />
       <Slider id="fade" label="Fade to the map" tip="Fades the image so that you can see the map and its place names underneath." value={s.imageOpacity.value} min={0} max={1} step={0.05} low="Map" high="Image" onInput={(v) => (s.imageOpacity.value = v)} />
-      {(s.clip.value !== 0.02 || s.brightness.value !== 0 || s.imageOpacity.value !== 1) && (
+      {((!single && s.clip.value !== 0.02) || s.brightness.value !== 0 || s.imageOpacity.value !== 1) && (
         <button type="button" class="link small" data-tip="Puts contrast, brightness and fading back to where they began." onClick={() => batch(() => ((s.clip.value = 0.02), (s.brightness.value = 0), (s.imageOpacity.value = 1)))}>
           Put these back
         </button>
@@ -165,64 +172,81 @@ function OtherDates() {
   );
 }
 
-/** What the colours of the present view mean. */
-function ReadingTheView() {
+type Way = 'ready' | 'mix' | 'index';
+const WAYS: { id: Way; name: string; note: string; tip: string }[] = [
+  { id: 'ready', name: 'Suggested views', note: 'pick from a list', tip: 'Views that specialists use often, each with what it is good for.' },
+  { id: 'mix', name: 'Mix your own bands', note: 'one, two or three', tip: 'Show one band by itself, two bands in two colours, or any three as red, green and blue.' },
+  { id: 'index', name: 'Make your own index', note: 'or type a formula', tip: 'Compare two bands, start from a published index, or type any formula you like.' },
+];
+
+/** The picture as a ready-made view, as the user's own bands, or as their own index. */
+function WaysToSee() {
   const v = s.view.value;
   if (!v) return null;
-  const m = v.measure ? measureById(v.measure) : null;
+  const now: Way = v.group === 'mix' || v.group === 'index' ? v.group : 'ready';
+  const layer = isLayer(v) && <LayerOf view={v} />;
+  const go = (way: Way): void => {
+    if (way === now) return;
+    if (now === 'ready') s.readyView.value = v.id;
+    if (way === 'mix') startMix(v);
+    else if (way === 'index') startIndex(v);
+    else s.viewId.value = s.readyView.value ?? s.views.value[0].id;
+  };
   return (
-    <div class="explain">
-      <p>{v.tip}</p>
-      {m && (
-        <>
-          <div class="ramp" style={{ background: `linear-gradient(90deg, ${m.ramp.join(', ')})` }} />
-          <div class="row between small">
-            <span>{m.low}</span>
-            <span class="right">{m.high}</span>
-          </div>
-        </>
+    <section class="ways">
+      <div class="tabs" role="tablist" aria-label="Ways to see it">
+        {WAYS.map((w) => (
+          <button type="button" key={w.id} id={`way-${w.id}`} role="tab" aria-selected={now === w.id} data-tip={w.tip} onClick={() => go(w.id)}>
+            <strong>{w.name}</strong>
+            <span>{w.note}</span>
+          </button>
+        ))}
+      </div>
+      {now === 'ready' && <ReadyViews view={v} />}
+      {now === 'mix' && <OwnMix>{layer}</OwnMix>}
+      {now === 'index' && <OwnIndex>{layer}</OwnIndex>}
+      {now === 'ready' && layer}
+      {now === 'ready' && (
+        <div class="prompts">
+          <WhichView />
+        </div>
       )}
-    </div>
+    </section>
   );
 }
 
-const COLOURS = ['Red', 'Green', 'Blue'] as const;
+const GROUPS: { id: View['group']; title: string }[] = [
+  { id: 'colour', title: 'Colour pictures' },
+  { id: 'score', title: 'Indices, one score for each pixel' },
+  { id: 'own', title: 'Your own indices' },
+  { id: 'dates', title: 'This mosaic' },
+];
 
-/** Any three bands as red, green and blue. */
-function OwnMix() {
-  const scene = s.scene.value!;
-  const bands = scene.bands.filter((b) => b.key !== 'shade');
-  if (bands.length < 2) return null;
-  const now = s.view.value;
-  const shown = s.mix.value ?? (now && now.bands.length === 3 ? (now.bands as [BandKey, BandKey, BandKey]) : ([bands[0], bands[1], bands[2] ?? bands[0]].map((b) => b.key) as [BandKey, BandKey, BandKey]));
+function ReadyViews({ view }: { view: View }) {
   return (
-    <More name="mix" title="Mix your own bands" tip="Show any three bands as red, green and blue.">
-      <div class="mix">
-        {COLOURS.map((colour, i) => (
-          <label key={colour} class="small" for={`mix-${i}`}>
-            {colour}
-            <select
-              id={`mix-${i}`}
-              data-tip={`The band to show as ${colour.toLowerCase()}.`}
-              value={shown[i]}
-              onChange={(e) => {
-                const next = [...shown] as [BandKey, BandKey, BandKey];
-                next[i] = e.currentTarget.value as BandKey;
-                s.mix.value = next;
-                s.viewId.value = 'mix';
-              }}
-            >
-              {bands.map((b) => (
-                <option key={b.key} value={b.key}>
-                  {b.label}
-                </option>
-              ))}
-            </select>
-          </label>
-        ))}
+    <>
+      <Menu
+        id="view"
+        label="Suggested views"
+        tip="Opens the list of views. With the list closed, the up and down arrow keys step through them."
+        value={view.id}
+        groups={GROUPS.map((g) => ({ title: g.title, items: s.views.value.filter((v) => v.group === g.id).map((v) => ({ id: v.id, name: v.name, note: v.technical, about: v.use, tip: v.tip })) }))}
+        onPick={(id) => (s.viewId.value = id)}
+      />
+      <div class="explain">
+        <p>{view.tip}</p>
+        <Papers list={view.papers ?? []} />
       </div>
-    </More>
+    </>
   );
+}
+
+/** Colours and limits, for any picture that shows a single band or score. */
+function LayerOf({ view }: { view: View }) {
+  const scene = s.scene.value!;
+  const m = view.measure ? measureById(view.measure) : null;
+  const clear = useMemo(() => (scene.cloud && s.hideCloud.value ? invert(scene.cloud) : null), [scene, s.hideCloud.value]);
+  return <LayerControls id="layer" name={layerKey(view)} values={layerValues(scene, view)} clear={clear} usual={layerStops({ ...view, style: undefined })} unit={unitOf(scene, { band: view.bands[0], measure: m ?? undefined })} low={m?.low} high={m?.high} />;
 }
 
 function WhichView() {
@@ -233,6 +257,8 @@ function WhichView() {
       { view: 'edge', label: 'Differences inside a forest or one field', why: 'Red edge. It still changes where plants are so dense that the other views look the same all over.' },
       { view: 'soil', label: 'Soil, rock and old ground', why: 'Shortwave infrared. Clay, sand, burnt ground and stone differ here when they look alike in colour.' },
       { view: 'farm', label: 'Damp hollows, buried ditches and old channels', why: 'Shortwave infrared is soaked up by water, so damp ground turns darker than dry ground beside it.' },
+      { view: 'urban', label: 'Towns, roads and new building', why: 'Shortwave infrared with red. Buildings and roads turn pink to purple against green plants. Built-up ground (NDBI) turns the same idea into one score.' },
+      { view: 'pisi', label: 'Buildings, without shortwave infrared', why: 'Roofs and paving. Made from blue and near-infrared alone, so it also works on PlanetScope.' },
       { view: 'ndwi', label: 'Where the water is', why: 'One score for water, which separates it from shadow better than colour does.' },
       { view: 'natural', label: 'Checking what something is', why: 'Natural colour. Go back to it whenever another view shows something odd, to rule out a road, a roof or a cloud.' },
     ],
@@ -244,12 +270,13 @@ function WhichView() {
   }[scene.kind];
   const items = wants.flatMap((w): Option[] => {
     const v = s.views.value.find((x) => x.id === w.view);
-    return v ? [{ label: w.label, why: w.why, pick: () => void (s.viewId.value = v.id), on: s.view.value?.id === v.id }] : [];
+    // One urban view is enough to suggest when the image has the bands for the better one.
+    return v && !(w.view === 'pisi' && scene.bands.some((b) => b.key === 'swir1')) ? [{ label: w.label, why: w.why, pick: () => void (s.viewId.value = v.id), on: s.view.value?.id === v.id }] : [];
   });
   return (
     <Prompt id="which-view" ask="Which view shows what I am after?">
       <p>Specialists rarely trust one view. They look for something that shows in two or three, and at different contrast.</p>
-      {items.length > 0 ? <Options items={items} /> : <p>Findspot does not know which band is which in this image. Try different mixes below the list of views, and look for the one with the most contrast.</p>}
+      {items.length > 0 ? <Options items={items} /> : <p>Findspot does not know which band is which in this image. Try different mixes under “Mix your own bands”, and look for the one with the most contrast.</p>}
     </Prompt>
   );
 }

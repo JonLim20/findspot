@@ -1,3 +1,6 @@
+import type { Reading } from './papers';
+import { fromFormula, INDICES, ownIndex } from './indices';
+import { BURN, PLANTS, RADAR, SOIL, TOWN, WATER } from './ramps';
 import type { BandKey, Scene } from './types';
 
 /** A score worked out for each pixel from a few bands. */
@@ -13,12 +16,16 @@ export interface Measure {
   needsReflectance?: boolean;
   kinds: Scene['kind'][];
   what: string;
+  /** What high and low scores mean. Empty for a formula of the user's own that nobody has explained. */
   high: string;
   low: string;
   goodFor: string;
   misleads: string;
   formula: string;
-  source: { label: string; url: string };
+  /** The same formula as the user would type it. */
+  typed: string;
+  /** Where it comes from and what to read about it, the source of the formula first. */
+  papers: Reading[];
   ramp: string[];
   /** Smallest difference between two dates worth reporting. */
   floor: number;
@@ -35,11 +42,6 @@ const each = (n: number, f: (i: number) => number): Float32Array => {
 };
 const ratio = ([a, b]: Float32Array[]): Float32Array => each(a.length, (i) => (a[i] - b[i]) / (a[i] + b[i]));
 
-const PLANTS = ['#f6f1dc', '#dbe3ae', '#a9cd7d', '#6aad58', '#2f8445', '#0c5a35', '#043821'];
-const WATER = ['#f4f1e6', '#d3e6e6', '#9dcfdf', '#5fb0d3', '#2f87bd', '#155d97', '#0a3768'];
-const SOIL = ['#f3f3ea', '#ecdcb9', '#dfbd84', '#c99655', '#a96f35', '#7e4b23', '#4f2c16'];
-const BURN = ['#eef3ea', '#eedcb8', '#efb67a', '#e5854a', '#c9532f', '#8f2c22', '#4d1418'];
-const RADAR = ['#f2f2ee', '#d3dbe0', '#a8bac6', '#7c97a9', '#54748a', '#33526a', '#173245'];
 
 export const MEASURES: Measure[] = [
   {
@@ -55,7 +57,8 @@ export const MEASURES: Measure[] = [
     goodFor: 'Crop marks, vegetation patterns over buried walls and ditches, and telling fields from forest.',
     misleads: 'It says nothing about why plants differ. Watering, crop type and season matter as much as what lies below.',
     formula: '(near-infrared − red) ÷ (near-infrared + red)',
-    source: { label: 'Tucker 1979', url: 'https://doi.org/10.1016/0034-4257(79)90013-0' },
+    typed: '(NIR - red) / (NIR + red)',
+    papers: [{ id: 'tucker', on: 'where this score comes from' }, { id: 'cropMarks', on: '71 plant scores tried on crop marks' }],
     ramp: PLANTS,
     floor: 0.08,
     compute: ratio,
@@ -74,7 +77,8 @@ export const MEASURES: Measure[] = [
     goodFor: 'Dry lands, young crops and thin grass.',
     misleads: 'In dense forest it adds little over plant health.',
     formula: '(2·NIR + 1 − √((2·NIR + 1)² − 8·(NIR − red))) ÷ 2',
-    source: { label: 'Qi and others 1994', url: 'https://doi.org/10.1016/0034-4257(94)90134-1' },
+    typed: '(2 * NIR + 1 - sqrt((2 * NIR + 1)^2 - 8 * (NIR - red))) / 2',
+    papers: [{ id: 'qi', on: 'why bare soil needs its own correction' }],
     ramp: PLANTS,
     floor: 0.06,
     compute: ([n, r]) => each(n.length, (i) => (2 * n[i] + 1 - Math.sqrt((2 * n[i] + 1) ** 2 - 8 * (n[i] - r[i]))) / 2),
@@ -92,7 +96,8 @@ export const MEASURES: Measure[] = [
     goodFor: 'Small differences inside a crop or forest where plant health looks the same everywhere.',
     misleads: 'Weak over bare ground and thin cover.',
     formula: '(near-infrared − red edge) ÷ (near-infrared + red edge)',
-    source: { label: 'Gitelson and Merzlyak 1994', url: 'https://doi.org/10.1016/S0176-1617(11)81633-0' },
+    typed: '(NIR - redEdge) / (NIR + redEdge)',
+    papers: [{ id: 'gitelson', on: 'how red edge light follows chlorophyll' }],
     ramp: PLANTS,
     floor: 0.05,
     compute: ratio,
@@ -110,7 +115,8 @@ export const MEASURES: Measure[] = [
     goodFor: 'Drone and aerial photos that have no infrared.',
     misleads: 'Green paint, algae and shadows can look like plants. Prefer plant health if your image has near-infrared.',
     formula: '(2·green − red − blue) ÷ (2·green + red + blue)',
-    source: { label: 'Louhaichi and others 2001', url: 'https://doi.org/10.1080/10106040108542184' },
+    typed: '(2 * green - red - blue) / (2 * green + red + blue)',
+    papers: [{ id: 'louhaichi', on: 'greenness from an ordinary colour photo' }],
     ramp: PLANTS,
     floor: 0.04,
     compute: ([g, r, b]) => each(g.length, (i) => (2 * g[i] - r[i] - b[i]) / (2 * g[i] + r[i] + b[i])),
@@ -128,7 +134,8 @@ export const MEASURES: Measure[] = [
     goodFor: 'Rivers, moats, ponds, canals and flooding.',
     misleads: 'Shadows and dark roofs can look like water. Muddy or weedy water can be missed.',
     formula: '(green − near-infrared) ÷ (green + near-infrared)',
-    source: { label: 'McFeeters 1996', url: 'https://doi.org/10.1080/01431169608948714' },
+    typed: '(green - NIR) / (green + NIR)',
+    papers: [{ id: 'mcfeeters', on: 'where this score comes from' }],
     ramp: WATER,
     floor: 0.08,
     compute: ratio,
@@ -146,7 +153,8 @@ export const MEASURES: Measure[] = [
     goodFor: 'Damp hollows, old river channels, irrigation and drought.',
     misleads: 'It mixes plant water with soil water. Recent rain changes it quickly.',
     formula: '(near-infrared − shortwave infrared 1) ÷ (near-infrared + shortwave infrared 1)',
-    source: { label: 'Gao 1996', url: 'https://doi.org/10.1016/S0034-4257(96)00067-3' },
+    typed: '(NIR - SWIR1) / (NIR + SWIR1)',
+    papers: [{ id: 'gao', on: 'how infrared light shows water in leaves' }],
     ramp: WATER,
     floor: 0.07,
     compute: ratio,
@@ -164,10 +172,50 @@ export const MEASURES: Measure[] = [
     goodFor: 'Ploughed fields, disturbed ground, quarries and earthworks.',
     misleads: 'Buildings and roads score much like bare soil.',
     formula: '((SWIR1 + red) − (NIR + blue)) ÷ ((SWIR1 + red) + (NIR + blue))',
-    source: { label: 'Rikimaru and others 2002', url: 'https://agris.fao.org/search/en/records/6472425fe17b74d2224f1a1f' },
+    typed: '((SWIR1 + red) - (NIR + blue)) / ((SWIR1 + red) + (NIR + blue))',
+    papers: [{ id: 'rikimaru', on: 'the bare soil index' }],
     ramp: SOIL,
     floor: 0.06,
     compute: ([s, r, n, b]) => each(s.length, (i) => (s[i] + r[i] - n[i] - b[i]) / (s[i] + r[i] + n[i] + b[i])),
+  },
+  {
+    id: 'ndbi',
+    about: 'ground',
+    name: 'Built-up ground',
+    technical: 'NDBI',
+    needs: ['swir1', 'nir'],
+    kinds: ['optical'],
+    what: 'Concrete, brick, metal and asphalt reflect more shortwave infrared than near-infrared, and plants do the opposite. This compares the two.',
+    high: 'Buildings, roads or bare soil',
+    low: 'Plants',
+    goodFor: 'Towns, roads, and buildings spreading into farmland.',
+    misleads: 'Dry bare soil scores just as high, and dark water can land anywhere, so check it against natural colour. It is the moisture score turned round, so the two never disagree.',
+    formula: '(shortwave infrared 1 − near-infrared) ÷ (shortwave infrared 1 + near-infrared)',
+    typed: '(SWIR1 - NIR) / (SWIR1 + NIR)',
+    papers: [{ id: 'zha', on: 'where this score comes from' }],
+    ramp: TOWN,
+    floor: 0.07,
+    compute: ratio,
+  },
+  {
+    id: 'pisi',
+    about: 'ground',
+    name: 'Roofs and paving',
+    technical: 'PISI',
+    needs: ['blue', 'nir'],
+    needsReflectance: true,
+    kinds: ['optical'],
+    what: 'Roofs and paving are bright in blue light for how little near-infrared they send back. Plants are dark in blue and bright in near-infrared, and most bare soil lies in between.',
+    high: 'Roofs, roads, paving or water',
+    low: 'Plants',
+    goodFor: 'Buildings and roads in images without shortwave infrared, such as PlanetScope.',
+    misleads: 'Water scores high too, so rule it out with open water first. The numbers were fitted to Landsat pictures of cities in China and may sit a little off elsewhere.',
+    formula: '0.8192 × blue − 0.5735 × near-infrared + 0.0750',
+    typed: '0.8192 * blue - 0.5735 * NIR + 0.075',
+    papers: [{ id: 'tian', on: 'how it was fitted, and how well it does' }],
+    ramp: TOWN,
+    floor: 0.03,
+    compute: ([b, n]) => each(b.length, (i) => 0.8192 * b[i] - 0.5735 * n[i] + 0.075),
   },
   {
     id: 'redness',
@@ -182,7 +230,8 @@ export const MEASURES: Measure[] = [
     goodFor: 'Iron-rich soils, brick, fired clay and lateritic ground.',
     misleads: 'Red roofs and dry plants also score high. A red colour alone does not show burning.',
     formula: '(red − green) ÷ (red + green)',
-    source: { label: 'Madeira and others 1997', url: 'https://doi.org/10.1080/014311697217369' },
+    typed: '(red - green) / (red + green)',
+    papers: [{ id: 'madeira', on: 'soil redness and iron' }],
     ramp: SOIL,
     floor: 0.05,
     compute: ratio,
@@ -200,7 +249,8 @@ export const MEASURES: Measure[] = [
     goodFor: 'Geology, soil types and mud-brick areas on bare ground.',
     misleads: 'Plants also score high, so read it only where the ground is bare.',
     formula: 'shortwave infrared 1 ÷ shortwave infrared 2',
-    source: { label: 'Dogan 2009, as listed by Esri', url: 'https://doc.esri.com/en/arcgis-pro/latest/help/analysis/raster-functions/band-arithmetic-function.html' },
+    typed: 'SWIR1 / SWIR2',
+    papers: [{ id: 'dogan', on: 'this ratio in use' }, { id: 'sabins', on: 'why clay shows in shortwave infrared' }],
     ramp: SOIL,
     floor: 0.1,
     compute: ([a, b]) => each(a.length, (i) => (b[i] > 0 ? a[i] / b[i] : NaN)),
@@ -218,7 +268,8 @@ export const MEASURES: Measure[] = [
     goodFor: 'Recent fires, most clearly when you compare before and after.',
     misleads: 'Bare soil and water can look burnt on a single date. It shows recent fires, not ancient ones.',
     formula: '−(near-infrared − shortwave infrared 2) ÷ (near-infrared + shortwave infrared 2)',
-    source: { label: 'Key and Benson 2006', url: 'https://research.fs.usda.gov/treesearch/24066' },
+    typed: '(SWIR2 - NIR) / (SWIR2 + NIR)',
+    papers: [{ id: 'key', on: 'measuring burns, and how to check them on the ground' }],
     ramp: BURN,
     floor: 0.1,
     compute: ratio,
@@ -236,7 +287,8 @@ export const MEASURES: Measure[] = [
     goodFor: 'Following crops and forest under cloud.',
     misleads: 'Buildings and rough ground also scramble the signal.',
     formula: '4·VH ÷ (VV + VH), with both in linear units',
-    source: { label: 'Nasirzadehdizaji and others 2019', url: 'https://doi.org/10.3390/app9040655' },
+    typed: '4 * 10^(VH / 10) / (10^(VV / 10) + 10^(VH / 10))',
+    papers: [{ id: 'nasirzadehdizaji', on: 'how it follows the growth of crops' }],
     ramp: PLANTS,
     floor: 0.15,
     compute: ([vv, vh]) =>
@@ -259,7 +311,8 @@ export const MEASURES: Measure[] = [
     goodFor: 'Flooding, wet ground, and structures in cloudy places.',
     misleads: 'Hills facing the satellite look brighter than hills facing away.',
     formula: 'VV backscatter in decibels',
-    source: { label: 'ESA Sentinel-1 overview', url: 'https://sentiwiki.copernicus.eu/web/s1-mission' },
+    typed: 'VV',
+    papers: [{ id: 'sarHandbook', on: 'what makes a radar echo strong or weak' }],
     ramp: RADAR,
     floor: 1.5,
     compute: ([vv]) => vv.slice(),
@@ -277,7 +330,8 @@ export const MEASURES: Measure[] = [
     goodFor: 'Terraces, banks, river edges and finding level ground.',
     misleads: 'Tree tops and buildings count as ground in this elevation model.',
     formula: 'arctangent of the height change over distance (Horn’s method)',
-    source: { label: 'Horn 1981', url: 'https://doi.org/10.1109/PROC.1981.11918' },
+    typed: 'slope',
+    papers: [{ id: 'horn', on: 'how slope is worked out from heights' }],
     ramp: SOIL,
     floor: 2,
     compute: ([s]) => s.slice(),
@@ -295,16 +349,23 @@ export const MEASURES: Measure[] = [
     goodFor: 'Mounds, embankments, ditches and old channels.',
     misleads: 'At 30 m detail only large features show. Trees and buildings also stick up.',
     formula: 'height − average height of the surrounding area',
-    source: { label: 'Hesse 2010', url: 'https://doi.org/10.1002/arp.374' },
+    typed: 'relief',
+    papers: [{ id: 'hesse', on: 'finding low earthworks this way' }],
     ramp: SOIL,
     floor: 1,
     compute: ([s]) => s.slice(),
   },
 ];
 
+/** Published indices beyond the ones above. They are kept apart so that the short list stays short. */
+export const MORE_MEASURES: Measure[] = INDICES.map(fromFormula);
+
+const byId = new Map([...MEASURES, ...MORE_MEASURES].map((m) => [m.id, m]));
+
+/** Any score by its id. The id of a user's own index is its name and formula, so it needs no list to be found in. */
 export function measureById(id: string): Measure {
-  const m = MEASURES.find((x) => x.id === id);
-  if (!m) throw new Error(`Unknown measure ${id}`);
+  let m = byId.get(id);
+  if (!m) byId.set(id, (m = ownIndex(id, [...MEASURES, ...MORE_MEASURES])));
   return m;
 }
 

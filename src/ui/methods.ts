@@ -1,3 +1,4 @@
+import type { Reading } from '../core/papers';
 import type { MethodId } from '../core/types';
 
 export interface MethodText {
@@ -11,7 +12,9 @@ export interface MethodText {
   misleads: string[];
   needs: string;
   run: string;
-  sources: { label: string; url: string }[];
+  papers: Reading[];
+  /** Papers behind the finer steps, shown with what is calculated. */
+  finer: Reading[];
 }
 
 export const METHODS: Record<MethodId, MethodText> = {
@@ -25,10 +28,8 @@ export const METHODS: Record<MethodId, MethodText> = {
     misleads: ['A high score shows what the ground reflects, not what caused it.', 'Season, recent rain and shadows all change the score.'],
     needs: 'Nothing from you. Just choose what to highlight.',
     run: 'Highlight it',
-    sources: [
-      { label: 'Tucker 1979, on plant scores', url: 'https://doi.org/10.1016/0034-4257(79)90013-0' },
-      { label: 'Agapiou and others 2013, on finding buried sites', url: 'https://doi.org/10.3390/rs5126560' },
-    ],
+    papers: [{ id: 'agapiou', on: 'band scores made to find buried sites' }, { id: 'lasaponara', on: 'crop marks brought out in satellite pictures' }],
+    finer: [{ id: 'jolliffe', on: 'how principal components work' }],
   },
   group: {
     name: 'Group',
@@ -40,10 +41,8 @@ export const METHODS: Record<MethodId, MethodText> = {
     misleads: ['Different things that reflect light alike end up together, such as pale soil and rooftops.', 'It always makes the number of groups you ask for, even if fewer or more would be natural.'],
     needs: 'Only the number of groups. Six is a sensible start.',
     run: 'Sort into groups',
-    sources: [
-      { label: 'Lloyd 1982, k-means', url: 'https://doi.org/10.1109/TIT.1982.1056489' },
-      { label: 'Arthur and Vassilvitskii 2007, better starting points', url: 'https://dl.acm.org/doi/10.5555/1283383.1283494' },
-    ],
+    papers: [{ id: 'lloyd', on: 'the method itself' }, { id: 'jain', on: 'what grouping can and cannot tell you' }],
+    finer: [{ id: 'arthur', on: 'choosing good starting points' }],
   },
   teach: {
     name: 'Teach',
@@ -55,12 +54,8 @@ export const METHODS: Record<MethodId, MethodText> = {
     misleads: ['It can only choose between classes you taught. Forget water, and water will be called something else.', 'Examples from one corner may not suit the rest of the area.'],
     needs: 'At least two classes with 5 examples each. 20 or more, spread out, is much better.',
     run: 'Make the map',
-    sources: [
-      { label: 'Breiman 2001, random forests', url: 'https://doi.org/10.1023/A:1010933404324' },
-      { label: 'Belgiu and Drăguţ 2016, random forests in remote sensing', url: 'https://doi.org/10.1016/j.isprsjprs.2016.01.011' },
-      { label: 'Haralick and others 1973, on texture', url: 'https://doi.org/10.1109/TSMC.1973.4309314' },
-      { label: 'Meyer and Pebesma 2021, marking where a map is unreliable', url: 'https://doi.org/10.1111/2041-210X.13650' },
-    ],
+    papers: [{ id: 'breiman', on: 'the method itself' }, { id: 'belgiu', on: 'how it does on satellite images' }, { id: 'orengoMounds', on: 'finding ancient mounds with it' }],
+    finer: [{ id: 'haralick', on: 'measuring texture' }, { id: 'meyer', on: 'marking where a map is unreliable' }, { id: 'olofsson', on: 'reporting how accurate a map is' }],
   },
   compare: {
     name: 'Compare',
@@ -72,7 +67,8 @@ export const METHODS: Record<MethodId, MethodText> = {
     misleads: ['Different seasons look like change. Dates from the same time of year work best.', 'Harvests, haze and shadows can look like change too.'],
     needs: 'A second image of the same place, from the same kind of satellite.',
     run: 'Compare the dates',
-    sources: [{ label: 'Singh 1989, review of change detection', url: 'https://doi.org/10.1080/01431168908903939' }],
+    papers: [{ id: 'singh', on: 'the ways to find change, side by side' }, { id: 'casana', on: 'damage to ancient sites seen from space' }],
+    finer: [{ id: 'rousseeuw', on: 'measuring scatter without being fooled by a few big changes' }],
   },
   shapes: {
     name: 'Shapes',
@@ -84,10 +80,7 @@ export const METHODS: Record<MethodId, MethodText> = {
     misleads: ['Fields, roads and buildings are regular too, so a match is a lead and not proof.', 'A feature broken up by trees or shadow can join its surroundings and be missed.'],
     needs: 'Nothing from you. Once the shapes appear, you can change their size and pick out a form, and the map follows as you go.',
     run: 'Find the shapes',
-    sources: [
-      { label: 'Achanta and Süsstrunk 2017, small even pieces', url: 'https://openaccess.thecvf.com/content_cvpr_2017/html/Achanta_Superpixels_and_Polygons_CVPR_2017_paper.html' },
-      { label: 'Beaulieu and Goldberg 1989, joining step by step', url: 'https://doi.org/10.1109/34.16711' },
-      { label: 'Koepfler and others 1994, which neighbours to join first', url: 'https://doi.org/10.1137/0731015' },
-    ],
+    papers: [{ id: 'achanta', on: 'cutting an image into small even pieces' }, { id: 'beaulieu', on: 'joining them step by step' }, { id: 'trier', on: 'finding round ancient features in fields' }],
+    finer: [{ id: 'koepfler', on: 'which neighbours to join first' }, { id: 'rosin', on: 'measuring how rectangular a shape is' }],
   },
 };

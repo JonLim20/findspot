@@ -4,8 +4,10 @@ import {
   recutShapes, removeClass, renameGroup, runCompare, runGroup, runHighlight, runShapes, runTeach, searchSecond, undoExample, CLASS_IDEAS, MOST_CLASSES,
 } from '../../actions';
 import { sayArea, sayShare, sayWhen } from '../../core/describe';
-import { MEASURES, measureById, measureProblem, type Measure } from '../../core/measures';
-import { SPOTLIGHT, topThreshold } from '../../core/render';
+import { formulaOf } from '../../core/indices';
+import { MEASURES, measureById, measureProblem, MORE_MEASURES, type Measure } from '../../core/measures';
+import { stopsFor } from '../../core/ramps';
+import { limits, SPOTLIGHT, topThreshold } from '../../core/render';
 import { bestMeasure, suggestMethods } from '../../core/suggest';
 import type { MethodId } from '../../core/types';
 import type { Candidate } from '../../sources/catalogue';
@@ -13,13 +15,17 @@ import { capital } from '../../sources/local';
 import * as s from '../../state';
 import { MethodPicture } from '../diagrams';
 import { fileStem, saveFile } from '../export';
+import { LayerControls, unitOf } from '../LayerControls';
 import { flyToPoint } from '../MapView';
+import { Menu } from '../Menu';
 import { METHODS } from '../methods';
+import { Papers } from '../Papers';
 import { Button, Choice, Hint, Icon, More, Slider, Toggle } from '../parts';
 import { CandidateList } from './Image';
 import { ChoosingAMethod, MethodPrompts, Noticed, openMethod, ResultPrompts } from './MethodHelp';
 import { Numbers } from './Numbers';
 import { SecondMosaic } from './Mosaic';
+import { publishedIndices } from './OwnIndex';
 
 export function AnalyseStep() {
   const open = s.openMethod.value;
@@ -94,6 +100,7 @@ function ExplainCard({ id }: { id: MethodId }) {
           </figcaption>
         </figure>
         <p>{m.what}</p>
+        <Papers list={m.papers} />
       </More>
       <section class="settings">
         {id === 'highlight' && <HighlightSettings />}
@@ -107,7 +114,7 @@ function ExplainCard({ id }: { id: MethodId }) {
           <FineSettings id={id} />
         </More>
       )}
-      <More name="papers" title="Formula and papers" tip="Exactly what is calculated, and the published research behind it.">
+      <More name="papers" title="What exactly is calculated" tip="The formula or the steps, with the published work behind each.">
         <Detail id={id} />
       </More>
       <div class="run">
@@ -204,19 +211,7 @@ function Detail({ id }: { id: MethodId }) {
         </p>
       )}
       {id === 'compare' && <p>Later minus earlier. A change counts when it is larger than the ordinary scatter between the dates, measured by the median absolute deviation.</p>}
-      <p class="small">
-        Read more:{' '}
-        {[...METHODS[id].sources, ...(measure ? [measure.source] : [])]
-          .filter((x, i, all) => all.findIndex((y) => y.url === x.url) === i)
-          .map((x, i) => (
-            <span key={x.url}>
-              {i > 0 && '; '}
-              <a href={x.url} target="_blank" rel="noreferrer" data-tip="Opens the published source in a new tab.">
-                {x.label}
-              </a>
-            </span>
-          ))}
-      </p>
+      <Papers list={[...(measure?.papers ?? []), ...(id === 'highlight' && score !== 'pca' ? [] : METHODS[id].finer)]} />
     </>
   );
 }
@@ -232,6 +227,8 @@ const SHELVES: { id: Measure['about'] | 'all'; title: string }[] = [
 /** Every score, sorted by what it is about, with its technical name beside it. */
 function Scores({ label, value, withPca, suggested, onChange }: { label: string; value: string; withPca: boolean; suggested: string | null; onChange: (id: string) => void }) {
   const options = measureOptions(withPca, suggested);
+  const more = moreScores();
+  const beyond = more.flatMap((g) => g.items).some((x) => x.id === value);
   return (
     <div class="scores" role="radiogroup" aria-label={label}>
       {SHELVES.map((shelf) => {
@@ -252,12 +249,28 @@ function Scores({ label, value, withPca, suggested, onChange }: { label: string;
           </div>
         );
       })}
+      <div class="score-shelf">
+        <span class="small muted">More</span>
+        <div class={beyond ? 'beyond' : ''}>
+          <Menu id="more-scores" label="More indices" tip="More published indices, and those you made in Look." value={beyond ? value : null} empty="More indices, such as CIg and EVI" groups={more} onPick={onChange} />
+        </div>
+      </div>
     </div>
   );
 }
 
+/** Published indices beyond the short list, after the user's own. */
+function moreScores() {
+  const scene = s.scene.value!;
+  const mine = [...new Set([...s.keptIndices.value, ...(s.indexId.value ? [s.indexId.value] : [])])].map(measureById).filter((m) => m.kinds.includes(scene.kind));
+  return [
+    { title: 'Your own', items: mine.map((m) => ({ id: m.id, name: m.name, note: m.formula, about: measureProblem(m, scene) ?? undefined, tip: `${m.what} ${m.formula}`, off: measureProblem(m, scene) !== null })) },
+    ...publishedIndices(scene, MORE_MEASURES),
+  ];
+}
+
 /** Technical names that are too long to stand beside the plain one. */
-const SHORT_NAMES: Record<string, string> = { redness: 'red ÷ green', clay: 'SWIR ratio', nbr: 'NBR', rvi: 'RVI', rough: 'VV', slope: 'degrees', relief: 'metres' };
+const SHORT_NAMES: Record<string, string> = { redness: 'red ÷ green', clay: 'SWIR ratio', nbr: 'NBR', ndbi: 'NDBI', rvi: 'RVI', rough: 'VV', slope: 'degrees', relief: 'metres' };
 
 function measureOptions(withPca: boolean, suggested: string | null) {
   const scene = s.scene.value!;
@@ -278,9 +291,10 @@ function HighlightSettings() {
   return (
     <>
       <Scores label="What to highlight" value={chosen} withPca suggested={suggested} onChange={(id) => (s.highlightMeasure.value = id)} />
-      <p class="explain">
-        {m ? `${m.what} High scores mean ${m.high[0].toLowerCase()}${m.high.slice(1)}.` : 'Mixes all the bands to bring out the biggest differences in the image, whatever they are. The colours have no fixed meaning.'}
-      </p>
+      <div class="explain">
+        <p>{m ? (m.high ? `${m.what} High scores mean ${m.high[0].toLowerCase()}${m.high.slice(1)}.` : `${m.what} ${m.misleads}`) : 'Mixes all the bands to bring out the biggest differences in the image, whatever they are. The colours have no fixed meaning.'}</p>
+        <Papers list={m ? m.papers : [{ id: 'jolliffe', on: 'how principal components work' }]} />
+      </div>
     </>
   );
 }
@@ -456,6 +470,10 @@ function CompareSettings() {
             Compare by <Hint tip="The score worked out for both dates before one is taken from the other." />
           </p>
           <Scores label="Compare by" value={chosen} withPca={false} suggested={suggested} onChange={(id) => (s.compareMeasure.value = id)} />
+          <div class="explain">
+            <p>{measureById(chosen).what}</p>
+            <Papers list={measureById(chosen).papers} />
+          </div>
           <Slider id="strict" label={`A change counts from ${s.compareStrict.value} times the usual scatter`} tip="Lower shows small changes and more false alarms. Higher shows only the clearest ones." min={1} max={6} step={0.5} value={s.compareStrict.value} low="Small ones too" high="Only clear ones" onInput={(v) => (s.compareStrict.value = v)} />
           <Toggle id="shift" label="Ignore change shared by the whole area" tip="Takes off any overall shift, such as a greener season, so that local change stands out." on={s.compareRemoveShift.value} onChange={(v) => (s.compareRemoveShift.value = v)} />
         </>
@@ -582,7 +600,7 @@ function TryAnother() {
   }
   if (r.method !== 'highlight' && r.method !== 'compare') return null;
   const compare = r.method === 'compare';
-  const options = measureOptions(!compare, null).filter((o) => !o.off);
+  const options = [...measureOptions(!compare, null), ...moreScores().flatMap((g) => g.items.map((x) => ({ ...x, short: x.note })))].filter((o) => !o.off);
   return (
     <label class="row small again" for="again">
       Try another score
@@ -633,6 +651,9 @@ export function Legend() {
   const r = s.result.value!;
   if (r.kind === 'score') {
     const share = s.topShare.value;
+    const score = String(r.settings.score);
+    const style = s.styleOf(score);
+    const range = style ? limits(r.values!, style) : r.range!;
     return (
       <div class="legend">
         {share < 1 ? (
@@ -644,13 +665,13 @@ export function Legend() {
           </p>
         ) : (
           <>
-            <div class="ramp" style={{ background: `linear-gradient(90deg, ${r.ramp!.join(', ')})` }} />
+            <div class="ramp" style={{ background: `linear-gradient(90deg, ${stopsFor(r.ramp!, style).join(', ')})` }} />
             <div class="row between small">
               <span>
-                <b>{sayScore(r.range![0])}</b> {r.lowLabel}
+                <b>{sayScore(range[0])}</b> {r.lowLabel}
               </span>
               <span class="right">
-                {r.highLabel} <b>{sayScore(r.range![1])}</b>
+                {r.highLabel} <b>{sayScore(range[1])}</b>
               </span>
             </div>
           </>
@@ -667,6 +688,11 @@ export function Legend() {
           high="Everything"
           onInput={(v) => (s.topShare.value = v >= 0.995 ? 1 : v * v)}
         />
+        {share >= 1 && s.step.value === 'analyse' && (
+          <More name="score-colours" title="Colours and range" tip="Choose the colour ramp and clip the values. It changes only how the result looks, not the values you save.">
+            <LayerControls id="score" name={formulaOf(score)} values={r.values!} usual={r.ramp!} unit={unitOf(s.scene.value!, { measure: { id: score } })} low={r.lowLabel} high={r.highLabel} />
+          </More>
+        )}
       </div>
     );
   }

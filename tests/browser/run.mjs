@@ -3,6 +3,7 @@
 //   npm run test:browser -- teach compare              only some
 //   npm run test:browser -- live                       real satellite archives (needs the internet)
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -435,7 +436,7 @@ const scenarios = {
     await t.shot('confirm');
     await t.page.click('#confirm-bands');
     await t.page.waitForSelector('text=Take a look around');
-    await t.page.click('text=Plants glow red');
+    await t.see('Plants glow red');
     await t.shot('look');
     assert.match(await t.panel(), /2 January 2026/);
     // The whole scene is read coarsely at first, then a part of it in full detail.
@@ -597,7 +598,7 @@ const scenarios = {
     await t.page.waitForSelector('text=Take a look around');
     await t.idle();
     await t.shot('look');
-    await t.page.click('.choice:has-text("Clear dates")');
+    await t.see('Clear dates');
     await t.clickImage(0.5, 0.5);
     assert.match(await t.page.locator('.spot-card').innerText(), /from \d+ clear dates/);
     await t.shot('looks');
@@ -651,7 +652,7 @@ const scenarios = {
     await t.page.click('text=Mix your own bands');
     await t.page.selectOption('#mix-0', 'swir2');
     await t.page.selectOption('#mix-1', 'nir');
-    assert.match(await t.page.locator('.choice.on').innerText(), /My own mix/);
+    assert.match(await t.panel(), /Shortwave infrared 2 shown as red, near-infrared as green and blue as blue/);
     await t.page.fill('#contrast', '0.3');
     await t.shot('mix');
     await t.page.click('#next');
@@ -685,6 +686,162 @@ const scenarios = {
     await t.page.waitForSelector('#prompts:has-text("Prompts off")');
   },
 
+  /** One, two or three bands, with the colours and the limits of a single one. */
+  async bands(t) {
+    await t.practice(false);
+    // The list opens on what is on the map, and the arrow keys step through it whether it is open or closed.
+    await t.see('Towns and roads');
+    assert.match(await t.panel(), /Buildings and roads look pink/);
+    await t.page.press('#view', 'ArrowUp');
+    assert.match(await t.page.locator('#view').innerText(), /Fields and moisture/);
+    await t.page.click('#view');
+    await t.page.keyboard.press('b');
+    await t.page.keyboard.press('Enter');
+    assert.match(await t.page.locator('#view').innerText(), /Built-up ground/);
+    assert.equal(await t.page.locator('.menu-list').count(), 0);
+    await t.shot('built-up');
+    // Every paper opens in a new tab.
+    const links = await t.page.locator('.papers a').evaluateAll((all) => all.map((a) => [a.href, a.target]));
+    assert.ok(links.length > 0 && links.every(([href, target]) => href.startsWith('https://') && target === '_blank'));
+
+    await t.page.click('text=Mix your own bands');
+    await t.page.click('text=1 band');
+    await t.page.selectOption('#mix-0', 'nir');
+    assert.equal(await t.page.locator('#mix-1').count(), 0);
+    assert.equal(await t.page.locator('#contrast').count(), 0, 'a single band has its own range instead');
+    const plain = await t.map();
+    await t.page.click('#layer-ramp');
+    await t.page.click('[role=option]:has-text("Viridis")');
+    const coloured = await t.map();
+    assert.notEqual(plain, coloured);
+    await t.page.click('text=Reverse');
+    assert.notEqual(await t.map(), coloured);
+    await t.page.click('text=Reverse');
+    const usual = Number(await t.page.inputValue('#layer-high-value'));
+    await t.page.click('.clips button:has-text("5%")');
+    const high = Number(await t.page.inputValue('#layer-high-value'));
+    assert.ok(high < usual, `${high} is below ${usual}`);
+    await t.page.fill('#layer-low-value', '20');
+    await t.page.press('#layer-low-value', 'Enter');
+    await t.page.fill('#layer-high-value', '30');
+    await t.page.press('#layer-high-value', 'Enter');
+    assert.equal(await t.page.inputValue('#layer-low-value'), '20');
+    assert.equal(await t.page.locator('.clips .on').count(), 0);
+    // Handles work from the keyboard too.
+    await t.page.press('#layer-high', 'ArrowRight');
+    assert.ok(Number(await t.page.inputValue('#layer-high-value')) >= 30);
+    const before = await t.map();
+    await t.page.click('#layer-hide');
+    assert.notEqual(await t.map(), before);
+    await t.shot('one');
+    // The band keeps its colours when the user looks at something else and comes back.
+    await t.page.click('text=2 bands');
+    assert.equal(await t.page.locator('.layer').count(), 0);
+    await t.page.selectOption('#mix-1', 'swir1');
+    await t.page.selectOption('#mix-pair', 'green-magenta');
+    assert.match(await t.panel(), /Green where near-infrared is stronger, and magenta where shortwave infrared 1 is stronger/);
+    await t.shot('two');
+    await t.page.click('text=1 band');
+    assert.match(await t.page.locator('#layer-ramp').innerText(), /Viridis/);
+    // It goes into the picture and the recipe.
+    await t.page.click('.steps button >> nth=4');
+    const recipe = JSON.parse((await t.download('#save-recipe')).data);
+    assert.deepEqual(recipe.view.bands, ['nir']);
+    assert.equal(recipe.view.colour_ramp, 'viridis');
+    assert.equal(recipe.view.colours_from, 0.2);
+    assert.equal(recipe.view.values_outside, 'hidden');
+    await t.download('#save-picture');
+    await t.page.click('.steps button >> nth=2');
+    await t.page.click('text=Put the usual colours and range back');
+    assert.match(await t.page.locator('#layer-ramp').innerText(), /Usual colours/);
+    await t.page.click('text=Suggested views');
+    assert.match(await t.page.locator('#view').innerText(), /Built-up ground/, 'back to the view that was open before');
+  },
+
+  /** An index of one's own: two bands, a published one, and any formula. */
+  async index(t) {
+    await t.practice(false);
+    await t.page.click('text=Make your own index');
+    assert.match(await t.panel(), /This is plant health \(NDVI\)/);
+    await t.page.selectOption('#pair-1', 'swir1');
+    assert.match(await t.panel(), /This is moisture \(NDMI\)/);
+    await t.page.click('[aria-label="Swap the two bands"]');
+    assert.match(await t.panel(), /This is built-up ground \(NDBI\)/);
+    await t.page.selectOption('#pair-1', 'blue');
+    assert.match(await t.panel(), /SWIR1 is stronger/);
+    await t.shot('pair');
+
+    await t.page.click('text=Type any formula');
+    await t.page.click('#published');
+    await t.page.click('[role=option]:has-text("CIg")');
+    assert.equal(await t.page.inputValue('#formula'), 'NIR / green - 1');
+    await t.page.waitForSelector('.papers a:has-text("Gitelson and others 2003")');
+    const cig = await t.map();
+    // Half a formula is explained, and the last good picture stays.
+    await t.page.fill('#formula', '(NIR - red) / (NIR + ');
+    await t.page.waitForSelector('.wrong:has-text("Something is missing after")');
+    assert.equal(await t.map(), cig);
+    await t.page.fill('#formula', 'NIR + infared');
+    await t.page.waitForSelector('.wrong:has-text("does not know “infared”")');
+    await t.page.fill('#formula', 'Mine = (B8 - B4) / ');
+    await t.page.click('.keys-pad >> text=SWIR1');
+    await t.page.waitForSelector('.formula:has-text("(NIR − red) ÷ SWIR1")');
+    assert.notEqual(await t.map(), cig);
+    // Pressed straight after typing, before the page has caught up with the name.
+    await t.page.evaluate(() => {
+      const name = document.querySelector('#index-name');
+      name.value = 'Marks';
+      name.dispatchEvent(new Event('input', { bubbles: true }));
+      document.querySelector('#keep-index').click();
+    });
+    await t.page.waitForSelector('#keep-index:has-text("Kept")');
+    await t.shot('formula');
+    await t.page.click('text=Suggested views');
+    await t.see('Marks');
+
+    // Leaving in the middle of typing does not bring the index back over the next view.
+    await t.page.click('text=Make your own index');
+    await t.page.evaluate(() => {
+      const formula = document.querySelector('#formula');
+      formula.value += ' + 0';
+      formula.dispatchEvent(new Event('input', { bubbles: true }));
+      document.querySelector('#way-ready').click();
+    });
+    await t.page.waitForTimeout(700);
+    assert.equal(await t.page.locator('#way-ready[aria-selected=true]').count(), 1);
+
+    // It is a score like any other: Highlight, its colours, Compare and the files all take it.
+    await t.page.click('text=Make your own index');
+    await t.page.click('#index-highlight');
+    assert.match(await t.page.locator('#more-scores').innerText(), /Marks/);
+    await t.run();
+    assert.match(await t.panel(), /Marks/);
+    const plain = await t.map();
+    await t.page.click('text=Colours and range');
+    await t.page.click('#score-ramp');
+    await t.page.click('[role=option]:has-text("Magma")');
+    assert.notEqual(await t.map(), plain);
+    await t.shot('highlight');
+    await t.page.click('text=Check and save');
+    const recipe = JSON.parse((await t.download('#save-recipe')).data);
+    assert.equal(recipe.result.formula, '(NIR − red) ÷ SWIR1 + 0');
+    assert.equal(recipe.result.colours.colour_ramp, 'magma');
+    await t.page.click('.steps button >> nth=3');
+    await t.page.click('.back');
+    await t.method('Compare');
+    await t.page.click('text=Use the practice image from January 2020');
+    await t.page.waitForSelector('#run:not([aria-disabled])');
+    await t.page.click('#more-scores');
+    await t.page.click('[role=option]:has-text("CIg")');
+    await t.run();
+    assert.match(await t.panel(), /Change in chlorophyll, green/);
+    // What was kept is there on the next visit.
+    t.page.on('dialog', (d) => d.accept());
+    await t.page.reload();
+    await t.practice(false);
+    await t.see('Marks');
+  },
+
   /** Every control on every screen must explain itself. */
   async tips(t) {
     const check = (screen) => tipped(t, screen);
@@ -702,15 +859,33 @@ const scenarios = {
     await answers('Image, one source');
     await t.page.click('.steps button >> nth=0');
     await t.practice(false);
-    await t.page.click('text=Mix your own bands');
     await check('Look');
     await answers('Look');
+    await t.page.click('#view');
+    await check('Look, the list of views');
+    assert.equal(await t.page.locator('[role=option]:not([data-tip])').count(), 0);
+    await t.page.keyboard.press('Escape');
+    await t.page.click('text=Mix your own bands');
+    for (const n of ['2 bands', '1 band', '3 bands']) {
+      await t.page.click(`text=${n}`);
+      await check(`Look, ${n}`);
+      await answers(`Look, ${n}`);
+    }
+    await t.page.click('text=Make your own index');
+    await check('Look, two bands compared');
+    await answers('Look, two bands compared');
+    await t.page.click('text=Type any formula');
+    await t.page.click('#published');
+    await check('Look, published indices');
+    await t.page.keyboard.press('Escape');
+    await t.page.click('#keep-index');
+    await check('Look, a formula');
     await t.page.click('#next');
     await check('Analyse');
     await answers('Analyse');
     for (const name of ['Highlight', 'Group', 'Teach', 'Compare', 'Shapes']) {
       await t.method(name);
-      for (const title of ['Fine settings', 'Formula and papers']) {
+      for (const title of ['Fine settings', 'What exactly is calculated']) {
         const more = t.page.locator(`details:has(summary:text-is("${title}"))`);
         if ((await more.count()) && !(await more.evaluate((d) => d.open))) await more.locator('summary').click();
       }
@@ -726,7 +901,7 @@ const scenarios = {
     await check('Help');
     await t.shot('help');
     // A tip inside the help window lies above it.
-    await t.page.hover('.help a >> nth=0');
+    await t.page.locator('.help a:visible').first().hover();
     await t.page.waitForSelector('.tip');
     assert.equal(await t.page.locator('.tip').evaluate((e) => e.matches(':popover-open')), true);
     await t.page.click('text=Got it');
@@ -842,6 +1017,18 @@ async function tools(browser, name, address) {
       await page.waitForTimeout(200);
       await t.settle();
       if (analyse) await page.click('#next');
+    },
+    /** Picks one of the suggested views on the Look step. */
+    async see(label) {
+      await page.click('#view');
+      await page.click(`[role=option] .choice-name:text("${label}")`);
+      await page.waitForFunction((x) => document.querySelector('#view .choice-name').textContent.includes(x), label);
+    },
+    /** A fingerprint of what the map shows, to tell whether a control changed the picture. Leaves out the side where tips stand. */
+    async map() {
+      await t.settle();
+      await page.waitForTimeout(150);
+      return createHash('sha1').update(await page.screenshot({ clip: { x: 760, y: 120, width: 520, height: 640 } })).digest('hex');
     },
     method: (label) => page.click(`.methods button:has(strong:text-is("${label}"))`),
     async run() {

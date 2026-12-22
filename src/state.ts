@@ -4,7 +4,9 @@ import type { AnalysisResult, BandKey, LngLat, LngLatBox, MethodId, Scene, Spot 
 import type { Form } from './core/shapes';
 import type { Reading } from './core/separate';
 import type { GoalId } from './core/suggest';
-import { viewsFor } from './core/views';
+import { formulaOf, ownIndex } from './core/indices';
+import type { LayerStyle } from './core/ramps';
+import { isLayer, layerKey, viewsFor, type Mix, type View } from './core/views';
 import type { BandLayout } from './sources/bandNames';
 import type { Candidate, SensorId, SortBy } from './sources/catalogue';
 import type { LocalImage } from './sources/local';
@@ -118,8 +120,35 @@ export const pendingFile = signal<{ image: LocalImage; layout: BandLayout; purpo
 export const isPractice = signal(false);
 
 export const viewId = signal('natural');
-/** Bands behind red, green and blue in the user's own mix. */
-export const mix = signal<[BandKey, BandKey, BandKey] | null>(null);
+/** The ready-made view the user looked at last, to go back to from their own bands. */
+export const readyView = signal<string | null>(null);
+/** The bands the user chose to look at. */
+export const mix = signal<Mix | null>(null);
+/** An index the user is making: two bands to compare, or a formula of any kind. */
+export interface IndexDraft {
+  by: 'pair' | 'formula';
+  pair: [BandKey, BandKey];
+  text: string;
+  name: string;
+}
+export const indexDraft = signal<IndexDraft | null>(null);
+/** The last of its versions that could be worked out, as an id that holds its name and formula. */
+export const indexId = signal<string | null>(null);
+/** Indices the user kept, on this computer. */
+export const keptIndices = kept<string[]>('indices', []);
+// Storage can hold something an older or newer version of the page wrote.
+if (!Array.isArray(keptIndices.value) || !keptIndices.value.every(readable)) keptIndices.value = [];
+function readable(id: unknown): boolean {
+  try {
+    return typeof id === 'string' && Boolean(ownIndex(id, []));
+  } catch {
+    return false;
+  }
+}
+/** Colours and limits the user gave to a single band or score, by band or score. They hold wherever it is shown. */
+export const layerStyles = signal<Record<string, LayerStyle>>({});
+/** The user's colours and limits for a score, wherever it is shown. */
+export const styleOf = (score: string): LayerStyle | undefined => layerStyles.value[formulaOf(score)];
 /** Share of the darkest and of the brightest pixels that go fully dark or bright, to stretch the contrast. */
 export const clip = signal(0.02);
 export const brightness = signal(0);
@@ -182,8 +211,12 @@ export const busy = signal<Busy | null>(null);
 export const problem = signal<{ message: string; retry?: () => void } | null>(null);
 export const helpOpen = signal(false);
 
-export const views = computed(() => (scene.value ? viewsFor(scene.value, mix.value) : []));
-export const view = computed(() => views.value.find((v) => v.id === viewId.value) ?? views.value[0] ?? null);
+export const views = computed(() => (scene.value ? viewsFor(scene.value, { mix: mix.value, index: indexId.value, kept: keptIndices.value }) : []));
+export const view = computed((): View | null => {
+  const v = views.value.find((x) => x.id === viewId.value) ?? views.value[0] ?? null;
+  const style = v && isLayer(v) ? layerStyles.value[layerKey(v)] : undefined;
+  return style ? { ...v, style } : v;
+});
 
 const late = computed(() => step.value === 'analyse' || step.value === 'save');
 /** Which date is on the map. */
@@ -209,6 +242,8 @@ export const reachable = computed<Record<StepId, boolean>>(() => ({
 export function showScene(next: Scene, from: Source | null): void {
   batch(() => {
     const sameSensor = scene.value?.sensorId === next.sensorId;
+    // Limits in one unit mean nothing in another. On the same satellite they stay, so that dates can be compared.
+    if (!sameSensor || scene.value?.units !== next.units) layerStyles.value = {};
     scene.value = next;
     source.value = from;
     result.value = null;
@@ -220,6 +255,7 @@ export function showScene(next: Scene, from: Source | null): void {
     methodFace.value = 'explain';
     if (!sameSensor) {
       viewId.value = viewsFor(next)[0].id;
+      readyView.value = null;
       mix.value = null;
       bandsLeftOut.value = [];
       highlightMeasure.value = null;

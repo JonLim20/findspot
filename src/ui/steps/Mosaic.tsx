@@ -6,6 +6,7 @@ import type { Sensor } from '../../sources/catalogue';
 import { pixelOf, usualBlend, type Judged, type PickId } from '../../sources/mosaic';
 import * as s from '../../state';
 import { MosaicPicture } from '../diagrams';
+import { Papers } from '../Papers';
 import { Button, Choice, Hint, More, Options, Prompt, Slider, Toggle } from '../parts';
 
 type Plan = NonNullable<typeof mosaicPlan.value>;
@@ -49,6 +50,7 @@ export function MosaicPanel() {
           ? 'Combines many dates into one picture. Radar sees through cloud, but every single picture is speckled. Averaging many calms the speckle and brings out faint shapes.'
           : 'Combines many dates into one clear picture. Clouds move and the ground stays, so each pixel is worked out from its clear dates only.'}
       </p>
+      <Papers list={sensor.kind === 'radar' ? [{ id: 'quegan', on: 'calming speckle with many dates' }] : [{ id: 'qiu', on: 'ten ways to combine dates, compared' }, { id: 'white', on: 'choosing dates and pixels for a mosaic' }, { id: 'orengoRivers', on: 'old rivers found with many dates' }]} />
       <Prompt id="mosaic-how" ask="How does it work?">
         <figure class="picture">
           <MosaicPicture />
@@ -60,14 +62,11 @@ export function MosaicPanel() {
         </figure>
         <p>Findspot reads the same area from every date you use, takes out cloud and shadow pixel by pixel, and combines what is left. No single date has to be clear everywhere.</p>
         <p>The reading and the sums happen in your browser. Nothing is ordered or queued, and there is no quota.</p>
-        <p class="small">
-          Papers: <a href="https://doi.org/10.1016/j.rse.2022.113375" target="_blank" rel="noreferrer" data-tip="Opens the paper in a new tab.">Qiu and others 2023</a>, ten ways to combine dates compared, and <a href="https://doi.org/10.1016/j.rse.2014.06.012" target="_blank" rel="noreferrer" data-tip="Opens the paper in a new tab.">Zhu and Woodcock 2014</a>, finding missed cloud by comparing dates.
-        </p>
       </Prompt>
       <Blend sensor={sensor} />
       <Dates plan={plan} />
       {plan.passes.size > 1 && <Direction plan={plan} />}
-      {sensor.hasCloud && <CloudFilter />}
+      {sensor.hasCloud && <CloudFilter sensor={sensor} />}
       <Detail sensor={sensor} />
       <Run plan={plan} />
     </div>
@@ -81,6 +80,10 @@ function Blend({ sensor }: { sensor: Sensor }) {
     <section>
       <h2>How to combine the dates</h2>
       <Choice label="How to combine the dates" value={now} options={BLENDS.map((b) => ({ id: b.id, name: b.name, note: b.note, tip: b.tip, badge: b.id === usual ? 'Good place to start' : undefined }))} onChange={(blend) => set({ blend })} />
+      <div class="explain small">
+        <p>{BLENDS.find((b) => b.id === now)!.tip}</p>
+        {now === 'typical' && <Papers list={[{ id: 'flood', on: 'why the most typical date keeps bands together' }]} />}
+      </div>
       <Prompt id="mosaic-blend" ask="Which should I pick?">
         <Options items={BLENDS.map((b) => ({ label: b.name, why: b.why, on: now === b.id, pick: () => set({ blend: b.id }) }))} />
         {sensor.units === 'raw' && <p>These photos are not calibrated, and flights differ in light and colour. An average mixes those differences, so the newest clear date usually looks better.</p>}
@@ -304,7 +307,7 @@ function Direction({ plan }: { plan: Plan }) {
   );
 }
 
-function CloudFilter() {
+function CloudFilter({ sensor }: { sensor: Sensor }) {
   const m = s.mosaicSettings.value;
   const c = s.mosaicChoosing.value;
   return (
@@ -317,6 +320,8 @@ function CloudFilter() {
           </button>
         ))}
       </div>
+      <p class="small muted">{m.findMissed ? 'Uses the satellite’s own cloud map, and then compares the dates with each other to find what that map missed.' : 'Uses the satellite’s own cloud map.'}</p>
+      <Papers list={[{ id: 'zhu', on: 'finding missed cloud by comparing dates' }, { id: 'zhang', on: 'telling haze from bright ground' }, sensor.id === 'sentinel2' ? { id: 'baetens', on: 'how good Sentinel-2’s cloud maps are' } : { id: 'foga', on: 'how good Landsat’s cloud maps are' }]} />
       <Prompt id="mosaic-strict" ask="How strict should I be with cloud?">
         <p>Two filters work together. The limit above skips whole dates. The choices here take cloud out of the dates that stay. Being strict gives cleaner pixels but fewer of them.</p>
         <Options
