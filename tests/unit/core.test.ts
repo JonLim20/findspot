@@ -344,6 +344,6 @@ describe('gentle suggestions', () => {
   it('says what is missing when a score cannot run', () => {
     expect(measureProblem(measureById('nbr'), scenes.planet)).toMatch(/shortwave infrared 2/);
     expect(measureProblem(measureById('ndvi'), scenes.planet)).toBeNull();
-    expect(MEASURES.every((m) => m.what && m.goodFor && m.misleads && m.source.url)).toBe(true);
+    expect(MEASURES.every((m) => m.what && m.goodFor && m.misleads && m.papers.length)).toBe(true);
   });
 });

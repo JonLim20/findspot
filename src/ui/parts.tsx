@@ -263,7 +263,7 @@ export function TipLayer() {
   );
 }
 
-export function Icon({ name }: { name: 'search' | 'box' | 'view' | 'file' | 'plus' | 'minus' | 'back' | 'forward' | 'layers' | 'help' | 'download' | 'pin' | 'check' }) {
+export function Icon({ name }: { name: 'search' | 'box' | 'view' | 'file' | 'plus' | 'minus' | 'back' | 'forward' | 'layers' | 'help' | 'download' | 'pin' | 'check' | 'down' | 'swap' }) {
   const paths: Record<string, string> = {
     search: 'M11 4a7 7 0 1 0 0 14a7 7 0 0 0 0-14M16.2 16.2L21 21',
     box: 'M4 8V5a1 1 0 0 1 1-1h3M16 4h3a1 1 0 0 1 1 1v3M20 16v3a1 1 0 0 1-1 1h-3M8 20H5a1 1 0 0 1-1-1v-3',
@@ -273,6 +273,8 @@ export function Icon({ name }: { name: 'search' | 'box' | 'view' | 'file' | 'plu
     minus: 'M5 12h14',
     back: 'M15 5l-7 7l7 7',
     forward: 'M9 5l7 7l-7 7',
+    down: 'M6 9l6 6l6-6',
+    swap: 'M4 9h15M15 5l4 4l-4 4M20 16H5M9 12l-4 4l4 4',
     layers: 'M12 3l9 5l-9 5l-9-5zM3 13l9 5l9-5',
     help: 'M9.2 9a2.9 2.9 0 1 1 4.2 2.6c-.9.5-1.4 1-1.4 2.1M12 17.2v.1M12 3a9 9 0 1 0 0 18a9 9 0 0 0 0-18',
     download: 'M12 4v11M7 11l5 5l5-5M5 20h14',

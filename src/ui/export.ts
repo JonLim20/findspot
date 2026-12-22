@@ -1,10 +1,15 @@
 import { converter, gridBox, pixelSizeM } from '../core/geo';
 import { sayArea, sayKm, sayShare, sayWhen } from '../core/describe';
 import { writeGeoTiff } from '../core/geotiffWrite';
-import { renderResult, renderView, SPOTLIGHT } from '../core/render';
+import { formulaOf } from '../core/indices';
+import { measureById } from '../core/measures';
+import { stopsFor } from '../core/ramps';
+import { layerRange, layerStops, limits, renderResult, renderView, SPOTLIGHT, USUAL_CUT } from '../core/render';
 import { outlines } from '../core/shapes';
 import type { LngLat, Scene } from '../core/types';
+import { isLayer, layerKey, PAIRS, type View } from '../core/views';
 import * as s from '../state';
+import { sayValue, unitOf } from './LayerControls';
 
 const VERSION = '0.1.0';
 
@@ -40,6 +45,25 @@ function layer(width: number, height: number, rgba: Uint8ClampedArray<ArrayBuffe
   return c;
 }
 
+/** Which colour stands for which band, for a mix whose colours are not what the eye would see. */
+function bandColours(scene: Scene, view: View): { colour: string; name: string }[] {
+  if (view.id === 'natural' || view.looks || view.bands.length < 2) return [];
+  const colours = view.pair ? PAIRS[view.pair].colours : ['#ff0000', '#00ff00', '#0000ff'];
+  return view.bands.map((k, i) => ({ colour: colours[i], name: scene.bands.find((b) => b.key === k)!.label }));
+}
+
+/** The picture on the map and how it is coloured, so that someone else can make the same one. */
+function viewFacts(scene: Scene, view: View) {
+  const facts = { name: view.name, bands: view.measure ? measureById(view.measure).needs : view.bands, formula: view.measure && measureById(view.measure).formula, two_band_colours: view.pair && PAIRS[view.pair].name, brightness: s.brightness.value };
+  if (!isLayer(view)) return { ...facts, clipped_at_each_end: view.looks ? undefined : s.clip.value };
+  return { ...facts, ...layerFacts(layerKey(view), layerRange(scene, view, s.hideCloud.value)) };
+}
+
+function layerFacts(name: string, [low, high]: [number, number]) {
+  const style = s.layerStyles.value[name];
+  return { colour_ramp: style?.ramp ?? 'usual', reversed: style?.flip ?? false, colours_from: low, colours_to: high, clipped_at_each_end: style?.range ? undefined : (style?.cut ?? USUAL_CUT), values_outside: style?.hideOutside ? 'hidden' : 'end colours' };
+}
+
 /** A finished picture with title, key, scale bar and credit, ready for a report. */
 export async function makePicture(): Promise<Blob> {
   await document.fonts.ready;
@@ -51,7 +75,9 @@ export async function makePicture(): Promise<Blob> {
   const H = g.height * zoom;
   const u = Math.max(15, W / 62);
   const pad = u * 1.6;
-  const keyWidth = r && r.kind !== 'colour' ? Math.max(u * 18, W * 0.26) : 0;
+  const view = s.view.value!;
+  const colours = r ? [] : bandColours(scene, view);
+  const keyWidth = (r ? r.kind !== 'colour' : isLayer(view) || colours.length > 0) ? Math.max(u * 18, W * 0.26) : 0;
   const canvas = document.createElement('canvas');
   canvas.width = Math.round(W + pad * 2 + keyWidth);
   canvas.height = Math.round(H + pad * 2 + u * 7.4);
@@ -63,29 +89,54 @@ export async function makePicture(): Promise<Blob> {
   c.textBaseline = 'alphabetic';
   font(u * 1.9, 650);
   const place = s.hideLocation.value ? '' : s.placeName.value;
-  const title = r ? r.title : s.view.value!.name;
+  const title = r ? r.title : view.name;
   c.fillText(fit(c, place ? `${title}, ${place}` : title, canvas.width - pad * 2), pad, pad + u * 1.6);
   c.fillStyle = '#55686d';
   font(u * 1.05);
   const pair = r?.method === 'compare' && s.second.value ? [s.second.value.scene, scene].sort((a, b) => (a.date ?? '').localeCompare(b.date ?? '')) : [scene];
   const dates = pair.map(sayWhen).join(pair.some((x) => x.mosaic) ? ' and ' : ' to ');
-  c.fillText([dates, scene.sensorName, r?.technical].filter(Boolean).join('  ·  '), pad, pad + u * 3.4);
+  c.fillText([dates, scene.sensorName, r ? r.technical : view.measure ? view.technical : null].filter(Boolean).join('  ·  '), pad, pad + u * 3.4);
 
   const top = pad + u * 4.6;
   c.imageSmoothingEnabled = false;
   c.fillStyle = '#eef2f1';
   c.fillRect(pad, top, W, H);
-  c.drawImage(layer(g.width, g.height, renderView(scene, s.view.value!, s.brightness.value, s.hideCloud.value, s.clip.value)), pad, top, W, H);
+  c.drawImage(layer(g.width, g.height, renderView(scene, view, s.brightness.value, s.hideCloud.value, s.clip.value)), pad, top, W, H);
   if (r) {
     c.globalAlpha = s.resultOpacity.value;
-    c.drawImage(layer(g.width, g.height, renderResult(r, { only: s.onlyClass.value, topShare: s.topShare.value, showUnreliable: s.showUnreliable.value })), pad, top, W, H);
+    c.drawImage(layer(g.width, g.height, renderResult(r, { only: s.onlyClass.value, topShare: s.topShare.value, showUnreliable: s.showUnreliable.value, layer: s.styleOf(String(r.settings.score)) })), pad, top, W, H);
     c.globalAlpha = 1;
   }
 
+  const x = pad + W + u * 1.6;
+  let y = top + u;
+  const room = keyWidth - u * 2;
+  /** The colours from low to high, with the values at both ends. */
+  const ramp = (stops: string[], from: string, to: string): void => {
+    const grad = c.createLinearGradient(x, 0, x + room, 0);
+    stops.forEach((h, i) => grad.addColorStop(i / (stops.length - 1), h));
+    c.fillStyle = grad;
+    c.fillRect(x, y - u, room, u * 1.2);
+    c.fillStyle = '#12282d';
+    font(u * 0.95);
+    y = wrap(c, from, x, y + u * 1.8, room, u * 1.25);
+    y = wrap(c, to, x, y + u * 0.4, room, u * 1.25);
+  };
+  if (!r && isLayer(view)) {
+    const m = view.measure ? measureById(view.measure) : null;
+    const unit = unitOf(scene, { band: view.bands[0], measure: m ?? undefined });
+    const [lo, hi] = layerRange(scene, view, s.hideCloud.value);
+    ramp(layerStops(view), `${sayValue(lo, unit)}${m ? `: ${m.low}` : ''}`, `${sayValue(hi, unit)}${m ? `: ${m.high}` : ''}`);
+  }
+  for (const k of colours) {
+    c.fillStyle = k.colour;
+    c.fillRect(x, y - u * 0.9, u * 1.3, u * 1.3);
+    c.fillStyle = '#12282d';
+    font(u * 1.05, 550);
+    c.fillText(fit(c, k.name, room - u * 2), x + u * 2, y);
+    y += u * 2.1;
+  }
   if (r && keyWidth) {
-    const x = pad + W + u * 1.6;
-    let y = top + u;
-    const room = keyWidth - u * 2;
     if (r.kind === 'classes') {
       for (const k of r.classes!) {
         c.fillStyle = k.color;
@@ -127,17 +178,18 @@ export async function makePicture(): Promise<Blob> {
       font(u * 1.05, 550);
       wrap(c, r.highLabel!, x, y + u * 1.8, room, u * 1.35);
     } else {
-      const lit = s.topShare.value < 1;
-      const grad = c.createLinearGradient(x, 0, x + room, 0);
-      r.ramp!.forEach((h, i) => grad.addColorStop(i / (r.ramp!.length - 1), h));
-      c.fillStyle = lit ? SPOTLIGHT : grad;
-      c.fillRect(x, y - u, lit ? u * 1.3 : room, u * 1.2);
-      c.fillStyle = '#12282d';
-      font(u * 0.95);
-      if (lit) wrap(c, `The strongest ${Math.max(1, Math.round(s.topShare.value * 100))}%: ${r.highLabel}`, x, y + u * 1.8, room, u * 1.25);
-      else {
-        y = wrap(c, `Pale: ${r.lowLabel}`, x, y + u * 1.8, room, u * 1.25);
-        wrap(c, `Dark: ${r.highLabel}`, x, y + u * 0.4, room, u * 1.25);
+      const score = String(r.settings.score);
+      if (s.topShare.value < 1) {
+        c.fillStyle = SPOTLIGHT;
+        c.fillRect(x, y - u, u * 1.3, u * 1.2);
+        c.fillStyle = '#12282d';
+        font(u * 0.95);
+        wrap(c, `The strongest ${Math.max(1, Math.round(s.topShare.value * 100))}%: ${r.highLabel}`, x, y + u * 1.8, room, u * 1.25);
+      } else {
+        const style = s.styleOf(score);
+        const unit = unitOf(scene, { measure: { id: score } });
+        const [lo, hi] = style ? limits(r.values!, style) : r.range!;
+        ramp(stopsFor(r.ramp!, style), `${sayValue(lo, unit)}: ${r.lowLabel}`, `${sayValue(hi, unit)}: ${r.highLabel}`);
       }
     }
   }
@@ -266,12 +318,15 @@ export function recipe(): Blob {
     place: hide ? null : s.placeName.value || null,
     area_west_south_east_north: box,
     image: { ...facts(scene), units: scene.units, bands: scene.bands.map((b) => b.key), pixel_size: [scene.grid.resX, scene.grid.resY], projection: scene.grid.epsg ? `EPSG:${scene.grid.epsg}` : scene.grid.proj, cloud_hidden: Boolean(scene.cloud) && s.hideCloud.value },
+    view: viewFacts(scene, s.view.value!),
     second_image: r?.method === 'compare' && s.second.value ? facts(s.second.value.scene) : undefined,
     result: r
       ? {
           method: r.method,
           technical_name: r.technical,
           settings: r.settings,
+          formula: r.settings.score && r.settings.score !== 'pca' ? measureById(String(r.settings.score)).formula : undefined,
+          colours: r.kind === 'score' ? layerFacts(formulaOf(String(r.settings.score)), s.styleOf(String(r.settings.score)) ? limits(r.values!, s.styleOf(String(r.settings.score))) : r.range!) : undefined,
           classes: r.classes?.map((c) => ({ value: c.value, name: c.name, color: c.color, share: Number(c.share.toFixed(4)), area_m2: Math.round(c.areaM2) })),
           unreliable_share: r.unreliableShare,
           figures: hide && r.method === 'compare' ? { ...r.figures, earlier: undefined, later: undefined } : r.figures,

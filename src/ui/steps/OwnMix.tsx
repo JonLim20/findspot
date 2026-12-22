@@ -1,0 +1,120 @@
+import { tellingBands } from '../../core/bandsets';
+import { list } from '../../core/describe';
+import type { BandKey } from '../../core/types';
+import { PAIRS, type Mix, type PairId, type View } from '../../core/views';
+import * as s from '../../state';
+import { Papers } from '../Papers';
+import { Options, Prompt, type Option } from '../parts';
+
+const usable = () => s.scene.value!.bands.filter((b) => b.key !== 'shade');
+
+/** Opens the mixer on what is already on the map, so that the picture does not jump. */
+export function startMix(from: View): void {
+  const bands = usable().map((b) => b.key);
+  if (!s.mix.value) {
+    const shown = from.bands.filter((k) => bands.includes(k));
+    const fill = [...shown, ...bands.filter((k) => !shown.includes(k)), bands[0], bands[0]].slice(0, 3) as Mix['bands'];
+    s.mix.value = { count: Math.min(3, shown.length === 1 || bands.length < 2 ? 1 : bands.length < 3 ? 2 : 3) as Mix['count'], bands: fill, pair: 'red-cyan' };
+  }
+  s.viewId.value = 'mix';
+}
+
+const COUNTS: { count: Mix['count']; name: string; say: string; tip: string }[] = [
+  { count: 1, name: '1 band', say: 'One kind of light by itself, from low to high. The plainest way to judge a band. You choose its colours and its range below.', tip: 'Shows a single band. You can then choose its colour ramp and clip its values.' },
+  { count: 2, name: '2 bands', say: 'Two bands in two colours. Where both are equally strong the picture is even in colour, and it takes one colour where one band is stronger.', tip: 'Shows two bands against each other, each in its own colour.' },
+  { count: 3, name: '3 bands', say: 'Three bands as red, green and blue, which is how a screen makes every colour. It holds the most, and takes the most practice to read.', tip: 'Shows any three bands as red, green and blue.' },
+];
+
+export function OwnMix() {
+  const mix = s.mix.value!;
+  const bands = usable();
+  const set = (part: Partial<Mix>): void => {
+    s.mix.value = { ...mix, ...part };
+    s.viewId.value = 'mix';
+  };
+  const colours = mix.count === 1 ? ['Band'] : mix.count === 2 ? PAIRS[mix.pair].names.map((n) => n[0].toUpperCase() + n.slice(1)) : ['Red', 'Green', 'Blue'];
+  const dots = mix.count === 1 ? [] : mix.count === 2 ? PAIRS[mix.pair].colours : ['#ff0000', '#00ff00', '#0000ff'];
+  return (
+    <>
+      <div class="chips counts" role="group" aria-label="How many bands to show">
+        {COUNTS.map((c) => {
+          const off = c.count > bands.length;
+          return (
+            <button type="button" key={c.count} class={mix.count === c.count ? 'on' : ''} aria-pressed={mix.count === c.count} aria-disabled={off || undefined} data-tip={off ? `This image has only ${bands.length} band${bands.length === 1 ? '' : 's'}.` : c.tip} onClick={() => !off && set({ count: c.count })}>
+              {c.name}
+            </button>
+          );
+        })}
+      </div>
+      <p class="small">{COUNTS[mix.count - 1].say}</p>
+      <div class={`mix of-${mix.count}`}>
+        {colours.map((colour, i) => (
+          <label key={i} class="small" for={`mix-${i}`}>
+            <span>
+              {dots[i] && <i class="dot-key" style={{ background: dots[i] }} />} {colour}
+            </span>
+            <select
+              id={`mix-${i}`}
+              data-tip={mix.count === 1 ? 'The band to show. The up and down arrow keys step through them all.' : `The band to show in ${colour.toLowerCase()}.`}
+              value={mix.bands[i]}
+              onChange={(e) => {
+                const next = [...mix.bands] as Mix['bands'];
+                next[i] = e.currentTarget.value as BandKey;
+                set({ bands: next });
+              }}
+            >
+              {bands.map((b) => (
+                <option key={b.key} value={b.key}>
+                  {b.label}
+                </option>
+              ))}
+            </select>
+          </label>
+        ))}
+      </div>
+      {mix.count === 2 && (
+        <label class="small row" for="mix-pair">
+          Colours
+          <select id="mix-pair" class="slim grow" value={mix.pair} data-tip={PAIRS[mix.pair].tip} onChange={(e) => set({ pair: e.currentTarget.value as PairId })}>
+            {(Object.keys(PAIRS) as PairId[]).map((p) => (
+              <option key={p} value={p}>
+                {PAIRS[p].name}
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
+      <div class="explain">
+        <p>{s.view.value?.tip}</p>
+        {mix.count > 1 && <Papers list={[{ id: 'riebeek', on: 'how to read a picture in colours we cannot see' }]} />}
+      </div>
+      <div class="prompts">
+        <Prompt id="which-bands-to-mix" ask="Which bands should I mix?">
+          <BandsToMix set={set} />
+        </Prompt>
+      </div>
+    </>
+  );
+}
+
+function BandsToMix({ set }: { set: (part: Partial<Mix>) => void }) {
+  const scene = s.scene.value!;
+  const now = s.mix.value!;
+  const label = (k: BandKey): string => scene.bands.find((b) => b.key === k)!.label;
+  const items: Option[] = [];
+  const offer = (keys: BandKey[] | null, what: string, why: string): void => {
+    if (!keys) return;
+    const count = keys.length as Mix['count'];
+    items.push({ label: `${what}: ${list(keys.map(label))}`, why, on: now.count === count && keys.every((k, i) => now.bands[i] === k), pick: () => set({ count, bands: [...keys, ...now.bands.slice(count)] as Mix['bands'] }) });
+  };
+  offer(tellingBands(scene, 3), 'The three that show most', 'In this very image, no other three vary so much while repeating each other so little.');
+  offer(tellingBands(scene, 2), 'The two that show most', 'The same test for two. Whatever stands out in one colour differs in one band and not in the other.');
+  if (scene.bands.some((b) => b.key === 'nir')) offer(['nir'], 'One to begin with', 'Plants are bright in it and water is black, so differences in growth stand out without any mixing.');
+  return (
+    <>
+      <p>Bands next to each other, such as green and red, often show nearly the same picture. Mix bands that lie far apart, and leave out the ones that only repeat another.</p>
+      <Options items={items} />
+      <Papers list={[{ id: 'sheffield', on: 'the test used here to choose bands' }]} />
+    </>
+  );
+}
