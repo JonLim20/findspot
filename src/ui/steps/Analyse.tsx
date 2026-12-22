@@ -60,7 +60,7 @@ function MethodList() {
           );
         })}
       </ul>
-      <p class="small muted">Coming next: Outline, which traces the edge of a feature from one click.</p>
+      <p class="small muted">Coming later: Shapes, which gathers pixels into whole fields and buildings, and Outline, which traces the edge of a feature from one click.</p>
     </>
   );
 }
