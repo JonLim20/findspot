@@ -16,6 +16,7 @@ import { passOf } from '../../sources/mosaic';
 import { METHODS } from '../methods';
 import { Papers } from '../Papers';
 import { Options, Prompt, type Option } from '../parts';
+import { otherWay, WhichLearner } from './Learner';
 
 /** The questions a specialist would ask at each point of the Analyse step, each with a short answer. */
 
@@ -96,6 +97,7 @@ export function MethodPrompts({ id }: { id: MethodId }) {
     <div class="prompts">
       {id === 'highlight' && <WhichScore />}
       {id === 'group' && <HowManyGroups />}
+      {id === 'teach' && <WhichLearner />}
       {id === 'teach' && <GoodExamples />}
       {id === 'compare' && <WhichDate />}
       {id === 'compare' && <HowStrict />}
@@ -396,7 +398,7 @@ function explain(n: Notice, id: MethodId): { ask: string; say: string; options: 
     case 'direction':
       return { ask: 'The radar looked from opposite sides on these dates. Does that matter?', say: 'On slopes and buildings, yes. A wall that faced the radar on one date is turned away on the other, and that looks like change. On flat, open ground it matters little.', options: otherSecond };
     case 'uneven':
-      return { ask: `${n.most.name} has ${n.most.n} examples and ${n.least.name} has ${n.least.n}. Does that matter?`, say: `It can. The trees lean towards the class they have seen most, so ${n.least.name.toLowerCase()} may lose ground that belongs to it. Specialists aim for similar numbers, unless one class really is rare.`, options: teachMore(n.least.name) };
+      return { ask: `${n.most.name} has ${n.most.n} examples and ${n.least.name} has ${n.least.n}. Does that matter?`, say: `It can. The method leans towards the class it has seen most, so ${n.least.name.toLowerCase()} may lose ground that belongs to it. Specialists aim for similar numbers, unless one class really is rare.`, options: teachMore(n.least.name) };
     case 'corner':
       return { ask: `Your ${n.name.toLowerCase()} examples are all in one part of the image. Does that matter?`, say: 'Yes. Places close together look alike, so the test score comes out better than the map really is, and the far side may be mapped badly. A few clicks in each part of the image fix both.', options: teachMore(n.name) };
     case 'water': {
@@ -495,6 +497,7 @@ function NextStep({ r }: { r: AnalysisResult }) {
     ],
     teach: [
       { label: 'Add examples where it is unsure', why: 'Click a few places inside the stripes, then run it again. A handful there helps more than many in easy places.', pick: () => (again(), void (s.showing.value = 'unsure')) },
+      { label: `Try a ${otherWay(r).name.toLowerCase()}`, why: 'It learns from the same examples in another way. Then split the screen, or stack the two maps in Layers. Where they disagree is where to look closer.', pick: () => void document.getElementById('again')?.focus() },
       { label: 'See which classes it mixes up', why: 'Open “The numbers behind it” below. Two classes that often swap may need more examples, or may be one class.', pick: () => ((s.sections.value = { ...s.sections.value, numbers: true }), void (s.openPrompt.value = null)) },
       save,
     ],

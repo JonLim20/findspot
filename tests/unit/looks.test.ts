@@ -8,7 +8,7 @@ import { RAMP_IDS, RAMPS } from '../../src/core/ramps';
 import { layerRange, renderView } from '../../src/core/render';
 import type { BandKey, Scene } from '../../src/core/types';
 import { PAIRS, viewsFor, type Mix, type View } from '../../src/core/views';
-import { METHODS } from '../../src/ui/methods';
+import { LEARNERS, METHODS } from '../../src/ui/methods';
 
 const ALL = [...MEASURES, ...MORE_MEASURES];
 
@@ -206,7 +206,7 @@ describe('papers', () => {
   const ids = Object.keys(PAPERS) as PaperId[];
   it('stand under every technique', () => {
     for (const m of ALL) expect(m.papers.length, m.id).toBeGreaterThan(0);
-    for (const m of Object.values(METHODS)) expect(m.papers.length, m.name).toBeGreaterThan(0);
+    for (const m of [...Object.values(METHODS), ...Object.values(LEARNERS).map((l) => ({ ...l, name: l.technical }))]) expect(m.papers.length, m.name).toBeGreaterThan(0);
     const all = scene(Object.fromEntries((['blue', 'green', 'red', 'rededge', 'nir', 'swir1', 'swir2'] as const).map((k) => [k, [1]])));
     for (const v of viewsFor(all)) expect(v.papers?.length, v.id).toBeGreaterThan(0);
   });

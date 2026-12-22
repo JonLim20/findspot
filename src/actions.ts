@@ -700,8 +700,9 @@ export function runTeach(): Promise<void> {
     const names = [...bands.map((b) => b.label), ...extra.map((m) => m.name), ...(ground ? ['How rough the ground looks', 'How even the ground looks'] : [])];
     const { training, classes } = buildTraining(scene, features, hide);
     if (classes.length < 2) throw new PlainError(`Findspot needs at least two classes with ${MIN_EXAMPLES} examples each, inside the picture and away from cloud.`);
+    const svm = s.teachBy.value === 'svm';
     const trees = s.teachTrees.value;
-    const r = await runJob('teach', { bands: features, hide, training, trees, tidy: s.tidy.value, width, height }, report, signal);
+    const r = await runJob('teach', { bands: features, hide, training, by: svm ? { learner: 'svm', setting: s.teachSetting.value } : { learner: 'forest', trees }, tidy: s.tidy.value, width, height }, report, signal);
 
     const right = r.confusion.reduce((a, row, i) => a + row[i], 0);
     const tested = r.confusion.flat().reduce((a, b) => a + b, 0);
@@ -724,6 +725,8 @@ export function runTeach(): Promise<void> {
       `${sayShare(share)} of the map is marked as unreliable, because the ground there looks unlike your examples or the method was torn between classes.`,
       `It relied most on ${top.join(' and ')}.`,
     ];
+    const clicks = new Set(training.group).size;
+    if (r.machine && r.machine.clicks < clicks) meaning.push(`It learned from ${r.machine.clicks.toLocaleString('en-GB')} of your ${clicks.toLocaleString('en-GB')} examples, taken evenly from every class, because a support vector machine slows down steeply with more. A random forest uses them all.`);
     const checks: string[] = [];
     if (worst.n > 0) checks.push(`It most often mistook ${classes[worst.a].name} for ${classes[worst.b].name}. A few more examples of both would help.`);
     if (share > 0.15) checks.push('Add examples inside the striped areas, then run it again. The map should improve.');
@@ -732,7 +735,7 @@ export function runTeach(): Promise<void> {
     showResult({
       method: 'teach',
       title: 'Your land cover map',
-      technical: 'Random forest classification',
+      technical: svm ? 'Support vector machine classification' : 'Random forest classification',
       grid: scene.grid,
       kind: 'classes',
       labels: r.labels,
@@ -741,8 +744,8 @@ export function runTeach(): Promise<void> {
       unreliableShare: share,
       meaning,
       checks,
-      settings: { trees, texture: ground !== null, tidy: s.tidy.value, bands: bands.map((b) => b.key) },
-      figures: { classes: classes.map((c) => c.name), confusion: r.confusion, importance: Object.fromEntries(names.map((n, i) => [n, r.importance[i]])) },
+      settings: { ...(r.machine ? { learner: 'support vector machine', cost: r.machine.cost, gamma: Number(r.machine.gamma.toPrecision(4)), settings_chosen_by_testing: s.teachSetting.value === null } : { learner: 'random forest', trees }), texture: ground !== null, tidy: s.tidy.value, bands: bands.map((b) => b.key) },
+      figures: { classes: classes.map((c) => c.name), confusion: r.confusion, importance: Object.fromEntries(names.map((n, i) => [n, r.importance[i]])), machine: r.machine },
     });
   });
 }

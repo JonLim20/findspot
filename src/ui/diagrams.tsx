@@ -1,4 +1,4 @@
-import type { MethodId } from '../core/types';
+import type { Learner, MethodId } from '../core/types';
 
 /** Small pictures that show how each method thinks. Colours match what the method paints on the map. */
 
@@ -129,17 +129,62 @@ function TeachPicture() {
   );
   return (
     <Frame label="You click examples, many decision trees vote on every pixel, and the map marks places that look unfamiliar.">
+      <TaughtPixels kind={kind} flat={flat} />
+      <Arrow x={106} />
+      {[tree(132, 0), tree(164, 1), tree(196, 0)]}
+      <Arrow x={236} />
+      <DoubtfulMap kind={kind} flat={flat} />
+    </Frame>
+  );
+}
+
+interface Taught {
+  kind: (c: number, r: number) => number;
+  flat: string[];
+}
+
+/** The picture with a few clicked examples of two classes. */
+function TaughtPixels({ kind, flat }: Taught) {
+  return (
+    <>
       <Pixels x={4} y={10} fill={(c, r) => (kind(c, r) === 0 ? ['#4d8560', '#437a57'][(c + r) % 2] : ['#c7ab7a', '#bfa06d'][(c * r) % 2])} />
       {[[1, 1, 0], [3, 2, 0], [0, 4, 0], [5, 4, 1], [4, 6, 1], [6, 2, 1]].map(([c, r, k], i) => (
         <circle key={i} cx={4 + c * CELL + 5.700} cy={10 + r * CELL + 5.700} r="5" fill={flat[k]} stroke="#fff" stroke-width="2" />
       ))}
-      <Arrow x={106} />
-      {[tree(132, 0), tree(164, 1), tree(196, 0)]}
-      <Arrow x={236} />
+    </>
+  );
+}
+
+/** The finished map, with stripes over a corner that looks like none of the examples. */
+function DoubtfulMap({ kind, flat }: Taught) {
+  return (
+    <>
       <Pixels x={258} y={10} fill={(c, r) => (c > 4 && r < 2 ? '#4a5458' : flat[kind(c, r)])} />
       <g stroke="#fff" stroke-width="2.500">
         <path d="M325 20l8-8M325 32l20-20M333 36l14-14" />
       </g>
+    </>
+  );
+}
+
+/** Two kinds of ground as clouds of dots, with a curved border in the middle of the widest gap between them. */
+function GapPicture() {
+  const flat = ['#1c7a3e', '#e3a72f'];
+  const kind = (c: number, r: number): number => (c + r * 0.7 < 5.2 ? 0 : 1);
+  const border = 'M154 92C158 62 178 48 224 44';
+  // The nearest ones touch the edge of the gap.
+  const dots = [[140, 20, 0], [160, 16, 0], [136, 44, 0], [186, 14, 0], [158, 42, 0], [141, 72, 0], [200, 31, 0], [184, 90, 1], [200, 78, 1], [220, 84, 1], [180, 72, 1], [208, 62, 1]] as const;
+  return (
+    <Frame label="You click examples, the border with the widest gap between two classes is found, and the map marks places that look unfamiliar.">
+      <TaughtPixels kind={kind} flat={flat} />
+      <Arrow x={106} />
+      <path d={border} fill="none" stroke="#dfe7e6" stroke-width="22" />
+      <path d={border} fill="none" stroke="#55686d" stroke-width="2" stroke-linecap="round" />
+      {dots.map(([x, y, k], i) => (
+        <circle key={i} cx={x} cy={y} r="4.500" fill={flat[k]} stroke="#fff" stroke-width="1.500" />
+      ))}
+      <Arrow x={236} />
+      <DoubtfulMap kind={kind} flat={flat} />
     </Frame>
   );
 }
@@ -288,14 +333,14 @@ function AlikePicture() {
   );
 }
 
-export function MethodPicture({ id, patterns }: { id: MethodId; patterns?: boolean }) {
+export function MethodPicture({ id, patterns, learner }: { id: MethodId; patterns?: boolean; learner?: Learner }) {
   switch (id) {
     case 'highlight':
       return patterns ? <PatternsPicture /> : <HighlightPicture />;
     case 'group':
       return <GroupPicture />;
     case 'teach':
-      return <TeachPicture />;
+      return learner === 'svm' ? <GapPicture /> : <TeachPicture />;
     case 'compare':
       return <ComparePicture />;
     case 'shapes':

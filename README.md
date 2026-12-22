@@ -18,7 +18,7 @@ Every option is on the screen. Beside the choices sit small questions, such as â
 | --- | --- | --- |
 | Highlight | Can I make faint features stand out? | Band indices and principal component analysis |
 | Group | What kinds of ground are here? | K-means clustering |
-| Teach | Can I map land cover? | Random forest, with unreliable places marked |
+| Teach | Can I map land cover? | Random forest or support vector machine, with unreliable places marked |
 | Compare | What has changed? | Index difference |
 | Shapes | Is anything here a regular shape? | Superpixels and region merging, with form measures |
 | Outline | Where exactly is the edge of this feature? | Segment Anything, a deep learning model |
@@ -58,6 +58,26 @@ Clouds move and the ground stays. A mosaic reads the same area on many dates, ta
 - **Choose how to combine.** Average (mean), middle value (median), most typical date (medoid) or newest clear date.
 
 A mosaic works like any other picture in Look, Analyse and Save. The view **Clear dates** shows how many dates stand behind each pixel, and **Compare** can make the same mosaic for another year.
+
+## Teach, and which way to learn
+
+You name classes and click a few examples of each, and Findspot maps the rest. It can learn in two ways, and you can run both on the same examples and lay one map beside the other.
+
+- **Random forest.** Many small decision trees vote. It has hardly any settings, and learns from every example.
+- **Support vector machine.** It finds the border with the widest gap between every two classes, with a radial (RBF) kernel. It tests 16 pairs of its two settings, C and gamma, on held-back examples, or you set them yourself. It learns from at most 1,500 examples.
+
+We tried both on six Sentinel-2 images of 8 by 8 km from 2021. The examples were drawn at random from the [ESA WorldCover](https://esa-worldcover.org) map of that year, ten times for each figure, and the score is how often Findspot then agreed with that map on other places, with every class counting the same. WorldCover has mistakes of its own, so these figures compare the two ways and do not say how good your map will be.
+
+| Area | Forest, 8 examples a class | Support vector machine | Forest, 20 examples a class | Support vector machine |
+| --- | --- | --- | --- | --- |
+| Stonehenge, England | 83% | 87% | 88% | 90% |
+| Khabur valley, Syria | 85% | 88% | 90% | 93% |
+| Angkor, Cambodia | 80% | 81% | 83% | 85% |
+| Po plain, Italy | 71% | 74% | 78% | 82% |
+| Cahokia, Illinois | 72% | 71% | 77% | 79% |
+| Saqqara, Egypt | 70% | 70% | 72% | 72% |
+
+Findspot tests each map on examples that had no part in making it, nor in choosing the settings. On average that score was within 2 points of the figures above.
 
 ## Outline, and how far to trust it
 
@@ -103,8 +123,8 @@ Files you open are read and analysed on your own computer. They are never upload
 ## It uses your whole computer
 
 - **Teach** and **mosaics** share their work between all your processor cores but one, which keeps the map moving.
-- **Teach** also uses your graphics card, if your browser offers one through WebGPU. The card and the processor take pieces from the same pile until it is empty. If the card fails, the processor finishes the work.
-- The result does not depend on your computer. Votes are counted in whole numbers, so every processor and graphics card gives the same map from the same examples and settings.
+- **Teach** with a random forest also uses your graphics card, if your browser offers one through WebGPU. The card and the processor take pieces from the same pile until it is empty. If the card fails, the processor finishes the work.
+- The result does not depend on your computer. The votes of a random forest are counted in whole numbers, so every processor and graphics card gives the same map from the same examples and settings. A support vector machine needs decimals, which graphics cards round in their own way, so only the processor works on it.
 
 The other methods usually take a second or two, so sharing them would gain little.
 
