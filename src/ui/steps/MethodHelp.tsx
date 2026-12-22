@@ -9,6 +9,7 @@ import type { AnalysisResult, MethodId, Scene } from '../../core/types';
 import * as s from '../../state';
 import { passOf } from '../../sources/mosaic';
 import { METHODS } from '../methods';
+import { Papers } from '../Papers';
 import { Options, Prompt, type Option } from '../parts';
 
 /** The questions a specialist would ask at each point of the Analyse step, each with a short answer. */
@@ -110,6 +111,8 @@ const SCORES: { id: string; label: string; why: string }[] = [
   { id: 'ndmi', label: 'Damp ground, buried ditches and channels', why: 'Moisture. Low ground and old cuts often hold water longer.' },
   { id: 'ndwi', label: 'Ponds, moats and rivers', why: 'Open water.' },
   { id: 'bsi', label: 'Clearings, tracks and ploughed ground', why: 'Bare ground.' },
+  { id: 'ndbi', label: 'Towns, roads and new building', why: 'Built-up ground. Dry bare soil scores high too, so check it in natural colour.' },
+  { id: 'pisi', label: 'Buildings, without shortwave infrared', why: 'Roofs and paving. Made from blue and near-infrared alone, so it also works on PlanetScope.' },
   { id: 'nbr', label: 'Recent burning', why: 'Burnt ground. It fades as plants grow back, so the date matters.' },
   { id: 'relief', label: 'Mounds, banks and hollows', why: 'Bumps and hollows. It takes away the wider slope and leaves local ups and downs.' },
   { id: 'slope', label: 'Terraces and edges', why: 'Steepness.' },
@@ -122,7 +125,7 @@ function WhichScore() {
   const now = s.highlightMeasure.value ?? bestMeasure(s.goal.value, scene)?.id ?? 'pca';
   const items: Option[] = SCORES.flatMap((x) => {
     const m = measureById(x.id);
-    if (!m.kinds.includes(scene.kind) || measureProblem(m, scene) || (x.id === 'gli' && scene.bands.some((b) => b.key === 'nir'))) return [];
+    if (!m.kinds.includes(scene.kind) || measureProblem(m, scene) || (x.id === 'gli' && scene.bands.some((b) => b.key === 'nir')) || (x.id === 'pisi' && scene.bands.some((b) => b.key === 'swir1'))) return [];
     return [{ label: x.label, why: x.why, pick: () => void (s.highlightMeasure.value = x.id), on: now === x.id }];
   });
   const spots = s.spotReadings.value;
@@ -438,6 +441,7 @@ export function ResultPrompts({ r }: { r: AnalysisResult }) {
       )}
       <Prompt id="how-far-trust" ask="How far can I trust this?">
         <ul class="plain">{r.checks.map((t) => <li key={t}>{t}</li>)}</ul>
+        {r.method === 'teach' && <Papers list={[{ id: 'olofsson', on: 'testing a map before you report it' }]} />}
       </Prompt>
       <Prompt id="what-next" ask="What would a specialist do next?">
         <NextStep r={r} />

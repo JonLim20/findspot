@@ -47,7 +47,7 @@ export function stopOutliner(): void {
 let shown: { key: string; scene: Scene; rgba: Uint8ClampedArray<ArrayBuffer>; view: string } | null = null;
 export function picture(scene: Scene): NonNullable<typeof shown> {
   const view = s.view.value!;
-  const key = [scene.id, view.id, view.bands.join('+'), s.brightness.value, s.clip.value, s.hideCloud.value].join('|');
+  const key = [scene.id, view.id, view.bands.join('+'), view.measure, view.pair, JSON.stringify(view.style), s.brightness.value, s.clip.value, s.hideCloud.value].join('|');
   if (shown?.key !== key || shown.scene !== scene) shown = { key, scene, rgba: renderView(scene, view, s.brightness.value, s.hideCloud.value, s.clip.value), view: view.name };
   return shown;
 }
@@ -190,7 +190,7 @@ export function traceAt(at: LngLat, how: 'judge' | 'add' | 'less' = 'judge'): Pr
   return inLine(async (model, scene) => {
     const [x, y] = toPixels(scene.grid, at);
     if (!(x >= 0 && y >= 0 && x < scene.grid.width && y < scene.grid.height)) return sayOnMap('That is outside your image');
-    if (!usable(scene)(Math.floor(y) * scene.grid.width + Math.floor(x))) return sayOnMap('There is no data at that spot');
+    if (!usable(scene)(Math.floor(y) * scene.grid.width + Math.floor(x))) return sayOnMap('There is no picture at that spot');
     const o = s.outlines.value.find((v) => v.id === s.outlineActive.value);
     if (o?.frame && (how !== 'judge' || isNear(o.piece, x, y))) return correct(model, scene, o, { x, y, add: how === 'judge' ? !covers(o.piece, Math.floor(x), Math.floor(y)) : how === 'add' });
     const click = { left: x, top: y, right: x, bottom: y };

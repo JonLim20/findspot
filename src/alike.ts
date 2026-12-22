@@ -5,7 +5,7 @@ import { sayWhen } from './core/describe';
 import { boxesOverlap, gridBox, pixelSizeM, pixelToLngLat } from './core/geo';
 import type { PixelBox } from './core/outline';
 import { PlainError } from './core/raster';
-import { percentiles } from './core/stats';
+import { limits } from './core/render';
 import type { AnalysisResult, LngLatBox, Scene, Spot } from './core/types';
 import { boxInPixels, picture } from './outlining';
 import * as s from './state';
@@ -75,6 +75,8 @@ interface Field {
   /** One description per place. This is most of the memory the method takes. */
   all: Float32Array;
   seen: Uint8Array;
+  /** The pixels that had a picture when it was searched. */
+  shown: Uint8Array;
   examples: { x: number; y: number }[];
   /** Where each suggested place lies, by its number. */
   at: Map<number, { x: number; y: number }>;
@@ -119,9 +121,10 @@ export function runAlike(): Promise<void> {
       const described = await runJob('describe', { all, seen, cols: plan.cols, rows: plan.rows }, report, signal, [all.buffer]);
       // Answers from the search before this one still hold, because they are about the same picture of the same ground.
       const kept = s.result.value?.method === 'alike' ? s.spots.value.filter((x) => x.verdict) : [];
-      const next: Field = { scene, plan, all: described, seen, examples, at: new Map(kept.map((x) => [x.id, field!.at.get(x.id)!])), next: Math.max(0, ...kept.map((x) => x.id)) + 1 };
+      const next: Field = { scene, plan, all: described, seen, shown: Uint8Array.from({ length: width * height }, (_, i) => (p.rgba[i * 4 + 3] ? 1 : 0)), examples, at: new Map(kept.map((x) => [x.id, field!.at.get(x.id)!])), next: Math.max(0, ...kept.map((x) => x.id)) + 1 };
       const scores = rank(next, kept);
       batch(() => {
+        dropLimits();
         showResult(resultFrom(next, scores, p.view, read.graphics));
         field = next;
         s.spots.value = kept;
@@ -188,18 +191,25 @@ export function learn(): void {
     s.alikeRounds.value = [...s.alikeRounds.value, { judged: round.length, right: judged(round, 'right').length }];
     s.roundStart.value = f.next;
     s.spots.value = spots;
+    dropLimits();
     s.result.value = { ...r, ...layerFrom(f, scores) };
     suggest(f, scores, A_ROUND);
   });
 }
 
+/** Likeness is measured afresh each time, so limits the user set for the last scores mean nothing for the next. */
+function dropLimits(): void {
+  const { alike, ...rest } = s.layerStyles.value;
+  if (!alike?.range) return;
+  const { range: _, ...kept } = alike;
+  s.layerStyles.value = Object.keys(kept).length ? { ...rest, alike: kept } : rest;
+}
+
 const RAMP = ['#f3f2ea', '#dcd9ea', '#bcb4d9', '#9a89c2', '#7a5fa8', '#5b378a', '#371560'];
 
 function layerFrom(f: Field, scores: Float32Array): Pick<AnalysisResult, 'values' | 'range'> {
-  const { rgba } = picture(f.scene);
-  const values = spread(scores, f.plan, f.scene.grid, (i) => rgba[i * 4 + 3] > 0);
-  const [low, high] = percentiles(scores, [0.05, 0.999]);
-  return { values, range: [low, high] };
+  const values = spread(scores, f.plan, f.scene.grid, (i) => f.shown[i] > 0);
+  return { values, range: limits(values) };
 }
 
 function resultFrom(f: Field, scores: Float32Array, view: string, graphics: boolean): AnalysisResult {

@@ -220,7 +220,7 @@ function start(container: HTMLElement): () => void {
         const r = s.result.value;
         const over = s.over.value;
         if (!r || over === 'none') return found.remove();
-        found.set(r.grid, renderResult(r, { only: s.onlyClass.value, topShare: s.topShare.value, showUnreliable: s.showUnreliable.value, onlyUnreliable: over === 'unsure', working: s.step.value === 'analyse' }), dividerX());
+        found.set(r.grid, renderResult(r, { only: s.onlyClass.value, topShare: s.topShare.value, showUnreliable: s.showUnreliable.value, onlyUnreliable: over === 'unsure', layer: s.styleOf(s.scoreOf(r)), working: s.step.value === 'analyse' }), dividerX());
         found.opacity(s.resultOpacity.peek());
       }),
       effect(() => found.opacity(s.resultOpacity.value)),

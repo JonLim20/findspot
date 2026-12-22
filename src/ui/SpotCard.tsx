@@ -2,6 +2,7 @@ import { compareReadings } from '../core/separate';
 import * as s from '../state';
 import { shortBand } from './bandNames';
 import { LETTERS, SPOT_COLOURS } from './MapView';
+import { Papers } from './Papers';
 import { Button, Hint, More, Prompt } from './parts';
 import { openMethod } from './steps/MethodHelp';
 
@@ -95,6 +96,7 @@ export function SpotCard() {
             <li>High everywhere: cloud, pale sand or a bright roof.</li>
           </ul>
           <p>Click your feature, then the ordinary ground just beside it. One pixel can mislead, so try the pair again a little further along before you trust the answer.</p>
+          <Papers list={[{ id: 'kokaly', on: 'measured lines of plants, soils, rocks and building materials' }]} />
         </Prompt>
       )}
     </section>

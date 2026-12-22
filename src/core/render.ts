@@ -1,7 +1,8 @@
 import type { AnalysisResult, OutlinedFeature, Scene, ShapeCut } from './types';
-import { computeMeasure, measureById } from './measures';
+import { measureById } from './measures';
+import { RAMPS, stopsFor, type LayerStyle } from './ramps';
 import { percentiles } from './stats';
-import type { View } from './views';
+import { isLayer, layerValues, PAIRS, type View } from './views';
 
 export function hexToRgb(hex: string): [number, number, number] {
   const n = parseInt(hex.slice(1), 16);
@@ -23,9 +24,35 @@ export function rampTable(stops: string[]): Uint8Array {
 
 /** From no clear dates to all of them. */
 const LOOKS = ['#f4f1e6', '#a9d3cf', '#3d9398', '#0a4a52'];
-const GREY = ['#14181a', '#f7f8f7'];
 
-/** Paints a view of the image. brightness runs from -1 (darker) to 1 (brighter). clip is the share of pixels at each end that go fully dark or bright. */
+/** The colours of a single-layer view, from its lowest value to its highest. */
+export const layerStops = (view: View): string[] => stopsFor(view.measure ? measureById(view.measure).ramp : RAMPS.grey.stops, view.style);
+
+/** The values that take the first and the last colour of a single-layer view. */
+export const layerRange = (scene: Scene, view: View, hideCloud: boolean): [number, number] => limits(layerValues(scene, view), view.style, hideCloud && scene.cloud ? invert(scene.cloud) : null);
+
+/** The user's own limits, or else the values that leave a small share of the pixels beyond each end. */
+export function limits(values: Float32Array, style?: LayerStyle, clear: Uint8Array | null = null): [number, number] {
+  if (style?.range) return style.range;
+  const cut = style?.cut ?? USUAL_CUT;
+  if (cut === 0) {
+    let [lo, hi] = [Infinity, -Infinity];
+    for (let i = 0; i < values.length; i++) {
+      const v = values[i];
+      if (v !== v || (clear && !clear[i])) continue;
+      if (v < lo) lo = v;
+      if (v > hi) hi = v;
+    }
+    return lo <= hi ? [lo, hi] : [0, 0];
+  }
+  const [lo, hi] = percentiles(values, [cut, 1 - cut], clear);
+  return [lo, hi];
+}
+
+/** Share of the pixels cut off at each end unless the user says otherwise. */
+export const USUAL_CUT = 0.02;
+
+/** Paints a view of the image. brightness runs from -1 (darker) to 1 (brighter). clip is the share of pixels at each end of each band that go fully dark or bright, when several are mixed. */
 export function renderView(scene: Scene, view: View, brightness: number, hideCloud: boolean, clip = 0.02): Uint8ClampedArray<ArrayBuffer> {
   const n = scene.grid.width * scene.grid.height;
   const out = new Uint8ClampedArray(n * 4);
@@ -35,17 +62,25 @@ export function renderView(scene: Scene, view: View, brightness: number, hideClo
     paintScore(out, Float32Array.from(looks), [0, dates.length], LOOKS, brightness);
     return out;
   }
-  if (view.measure) {
-    const m = measureById(view.measure);
-    const v = computeMeasure(m, scene);
-    const range = percentiles(v, [clip, 1 - clip], hide ? invert(hide) : null);
-    paintScore(out, v, [range[0], range[1]], m.ramp, brightness);
+  if (isLayer(view)) {
+    paintScore(out, layerValues(scene, view), layerRange(scene, view, hideCloud), layerStops(view), brightness, view.style?.hideOutside);
   } else {
     const data = view.bands.map((k) => scene.bands.find((b) => b.key === k)!.data);
     const clear = hide ? invert(hide) : null;
-    if (data.length === 1) {
-      const [lo, hi] = percentiles(data[0], [clip, 1 - clip], clear);
-      paintScore(out, data[0], [lo, hi], GREY, brightness);
+    if (view.pair) {
+      const gamma = 2 ** -brightness;
+      const [first, second] = PAIRS[view.pair].colours.map(hexToRgb);
+      const [t0, t1] = data.map((d) => percentiles(d, [clip, 1 - clip], clear));
+      const share = (v: number, [lo, hi]: number[]): number => Math.min(1, Math.max(0, (v - lo) / (hi - lo || 1))) ** gamma;
+      for (let i = 0; i < n; i++) {
+        const p = data[0][i];
+        const q = data[1][i];
+        if (p !== p || q !== q) continue;
+        const a = share(p, t0);
+        const b = share(q, t1);
+        for (let c = 0; c < 3; c++) out[i * 4 + c] = a * first[c] + b * second[c];
+        out[i * 4 + 3] = 255;
+      }
     } else {
       let gamma = 2 ** -brightness;
       const tables = data.map((d) => {
@@ -77,19 +112,19 @@ export function renderView(scene: Scene, view: View, brightness: number, hideClo
   return out;
 }
 
-function invert(mask: Uint8Array): Uint8Array {
+export function invert(mask: Uint8Array): Uint8Array {
   const out = new Uint8Array(mask.length);
   for (let i = 0; i < mask.length; i++) out[i] = mask[i] ? 0 : 1;
   return out;
 }
 
-function paintScore(out: Uint8ClampedArray, v: Float32Array, [lo, hi]: [number, number], ramp: string[], brightness = 0): void {
+function paintScore(out: Uint8ClampedArray, v: Float32Array, [lo, hi]: [number, number], ramp: string[], brightness = 0, hideOutside = false): void {
   const table = rampTable(ramp);
   const span = hi > lo ? hi - lo : 1;
   const gamma = 2 ** -brightness;
   for (let i = 0; i < v.length; i++) {
     const x = v[i];
-    if (x !== x) continue;
+    if (x !== x || (hideOutside && (x < lo || x > hi))) continue;
     const t = Math.round(255 * Math.min(1, Math.max(0, (x - lo) / span)) ** gamma);
     out[i * 4] = table[t * 3];
     out[i * 4 + 1] = table[t * 3 + 1];
@@ -108,6 +143,8 @@ export interface ResultStyle {
   onlyUnreliable?: boolean;
   /** Fill the outline that is being worked on. */
   working?: boolean;
+  /** The user's own colours and limits for a score. */
+  layer?: LayerStyle;
 }
 
 export function renderResult(r: AnalysisResult, style: ResultStyle): Uint8ClampedArray<ArrayBuffer> {
@@ -139,7 +176,7 @@ export function renderResult(r: AnalysisResult, style: ResultStyle): Uint8Clampe
   } else if (r.kind === 'score' && r.values) {
     const share = style.topShare ?? 1;
     if (share < 1) spotlight(out, r.values, topThreshold(r.values, share));
-    else paintScore(out, r.values, r.range!, r.ramp!);
+    else paintScore(out, r.values, style.layer ? limits(r.values, style.layer) : r.range!, stopsFor(r.ramp!, style.layer), 0, style.layer?.hideOutside);
   } else if (r.shapes) {
     drawShapes(out, r.shapes, r.grid.width);
   } else if (r.outlines) {

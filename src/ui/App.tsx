@@ -3,6 +3,7 @@ import { confirmFile, layoutChoices, pickFile, undoExample } from '../actions';
 import { undoOutline } from '../outlining';
 import { capital } from '../sources/local';
 import { BAND_NAMES } from '../core/measures';
+import { PAPERS, reference, type Paper, type PaperId } from '../core/papers';
 import type { BandKey } from '../core/types';
 import * as s from '../state';
 import { MapBar, shortWhen } from './MapBar';
@@ -430,6 +431,26 @@ function Help() {
       <p>Files you open are read and analysed on this computer. They are never uploaded. When you search for satellite pictures or place names, the services that answer can see which area you asked about. For a sensitive site, work from your own files and skip the search.</p>
       <h2>Results are leads, not proof</h2>
       <p>Every method shows where ground looks similar, different or changed. Only a visit or other evidence can say what is there.</p>
+      <h2>What to read</h2>
+      <p>The published work behind a technique stands under its description. This is the whole list.</p>
+      <More title={`All ${Object.keys(PAPERS).length} references`} tip="Every paper and guide that Findspot points to, in order of name.">
+        <ul class="references">
+          {(Object.keys(PAPERS) as PaperId[])
+            .sort((a, b) => reference(a).localeCompare(reference(b), 'en'))
+            .map((id) => {
+              const p: Paper = PAPERS[id];
+              return (
+                <li key={id}>
+                  {p.authors} ({p.year}).{' '}
+                  <a href={p.url} target="_blank" rel="noreferrer" data-tip={`${p.free ? 'Free to read. ' : ''}Opens in a new tab.`}>
+                    {p.title}
+                  </a>
+                  . {p.where}.
+                </li>
+              );
+            })}
+        </ul>
+      </More>
       <h2>Where the images come from</h2>
       <p>
         Satellite pictures come from <a href="https://github.com/Element84/earth-search" target="_blank" rel="noreferrer" data-tip="About the Earth Search archive.">Earth Search</a> and{' '}

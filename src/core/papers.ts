@@ -1,0 +1,136 @@
+/** Published work behind the methods, scores and views. Every entry was checked against the DOI register or the page it links to. */
+export interface Paper {
+  /** Authors as a reference list gives them. */
+  authors: string;
+  year: number;
+  title: string;
+  /** Journal, volume and pages, or the publisher. */
+  where: string;
+  url: string;
+  /** Anyone can read the whole text without paying. */
+  free?: true;
+}
+
+const doi = (id: string): string => `https://doi.org/${id}`;
+
+export const PAPERS = {
+  // Scores
+  tucker: { authors: 'Tucker, C. J.', year: 1979, title: 'Red and photographic infrared linear combinations for monitoring vegetation', where: 'Remote Sensing of Environment 8(2), 127–150', url: doi('10.1016/0034-4257(79)90013-0') },
+  qi: { authors: 'Qi, J., Chehbouni, A., Huete, A. R., Kerr, Y. H. and Sorooshian, S.', year: 1994, title: 'A modified soil adjusted vegetation index', where: 'Remote Sensing of Environment 48(2), 119–126', url: doi('10.1016/0034-4257(94)90134-1') },
+  gitelson: { authors: 'Gitelson, A. and Merzlyak, M. N.', year: 1994, title: 'Spectral reflectance changes associated with autumn senescence of Aesculus hippocastanum L. and Acer platanoides L. leaves. Spectral features and relation to chlorophyll estimation', where: 'Journal of Plant Physiology 143(3), 286–292', url: doi('10.1016/S0176-1617(11)81633-0') },
+  louhaichi: { authors: 'Louhaichi, M., Borman, M. M. and Johnson, D. E.', year: 2001, title: 'Spatially located platform and aerial photography for documentation of grazing impacts on wheat', where: 'Geocarto International 16(1), 65–70', url: doi('10.1080/10106040108542184') },
+  mcfeeters: { authors: 'McFeeters, S. K.', year: 1996, title: 'The use of the Normalized Difference Water Index (NDWI) in the delineation of open water features', where: 'International Journal of Remote Sensing 17(7), 1425–1432', url: doi('10.1080/01431169608948714') },
+  gao: { authors: 'Gao, B.-C.', year: 1996, title: 'NDWI: A normalized difference water index for remote sensing of vegetation liquid water from space', where: 'Remote Sensing of Environment 58(3), 257–266', url: doi('10.1016/S0034-4257(96)00067-3') },
+  rikimaru: { authors: 'Rikimaru, A., Roy, P. S. and Miyatake, S.', year: 2002, title: 'Tropical forest cover density mapping', where: 'Tropical Ecology 43(1), 39–47', url: 'https://agris.fao.org/search/en/records/6472425fe17b74d2224f1a1f' },
+  madeira: { authors: 'Madeira, J., Bedidi, A., Cervelle, B., Pouget, M. and Flay, N.', year: 1997, title: 'Visible spectrometric indices of hematite (Hm) and goethite (Gt) content in lateritic soils: the application of a Thematic Mapper (TM) image for soil-mapping in Brasilia, Brazil', where: 'International Journal of Remote Sensing 18(13), 2835–2852', url: doi('10.1080/014311697217369') },
+  dogan: { authors: 'Dogan, H. M.', year: 2009, title: 'Mineral composite assessment of Kelkit River Basin in Turkey by means of remote sensing', where: 'Journal of Earth System Science 118(6), 701–710', url: doi('10.1007/s12040-009-0059-9') },
+  key: { authors: 'Key, C. H. and Benson, N. C.', year: 2006, title: 'Landscape Assessment (LA)', where: 'FIREMON: Fire effects monitoring and inventory system, USDA Forest Service RMRS-GTR-164-CD', url: 'https://research.fs.usda.gov/treesearch/24066', free: true },
+  nasirzadehdizaji: { authors: 'Nasirzadehdizaji, R., Balik Sanli, F., Abdikan, S., Cakir, Z., Sekertekin, A. and Ustuner, M.', year: 2019, title: 'Sensitivity analysis of multi-temporal Sentinel-1 SAR parameters to crop height and canopy coverage', where: 'Applied Sciences 9(4), 655', url: doi('10.3390/app9040655'), free: true },
+  horn: { authors: 'Horn, B. K. P.', year: 1981, title: 'Hill shading and the reflectance map', where: 'Proceedings of the IEEE 69(1), 14–47', url: doi('10.1109/PROC.1981.11918') },
+  hesse: { authors: 'Hesse, R.', year: 2010, title: 'LiDAR-derived Local Relief Models: a new tool for archaeological prospection', where: 'Archaeological Prospection 17(2), 67–72', url: doi('10.1002/arp.374') },
+  chlorophyll: { authors: 'Gitelson, A. A., Gritz, Y. and Merzlyak, M. N.', year: 2003, title: 'Relationships between leaf chlorophyll content and spectral reflectance and algorithms for non-destructive chlorophyll assessment in higher plant leaves', where: 'Journal of Plant Physiology 160(3), 271–282', url: doi('10.1078/0176-1617-00887') },
+  gitelsonGreen: { authors: 'Gitelson, A. A., Kaufman, Y. J. and Merzlyak, M. N.', year: 1996, title: 'Use of a green channel in remote sensing of global vegetation from EOS-MODIS', where: 'Remote Sensing of Environment 58(3), 289–298', url: doi('10.1016/S0034-4257(96)00072-7') },
+  gitelsonVisible: { authors: 'Gitelson, A. A., Kaufman, Y. J., Stark, R. and Rundquist, D.', year: 2002, title: 'Novel algorithms for remote estimation of vegetation fraction', where: 'Remote Sensing of Environment 80(1), 76–87', url: doi('10.1016/S0034-4257(01)00289-9') },
+  huete: { authors: 'Huete, A., Didan, K., Miura, T., Rodriguez, E. P., Gao, X. and Ferreira, L. G.', year: 2002, title: 'Overview of the radiometric and biophysical performance of the MODIS vegetation indices', where: 'Remote Sensing of Environment 83(1–2), 195–213', url: doi('10.1016/S0034-4257(02)00096-2') },
+  hueteSoil: { authors: 'Huete, A. R.', year: 1988, title: 'A soil-adjusted vegetation index (SAVI)', where: 'Remote Sensing of Environment 25(3), 295–309', url: doi('10.1016/0034-4257(88)90106-X') },
+  jordan: { authors: 'Jordan, C. F.', year: 1969, title: 'Derivation of leaf-area index from quality of light on the forest floor', where: 'Ecology 50(4), 663–666', url: doi('10.2307/1936256') },
+  haboudane: { authors: 'Haboudane, D., Miller, J. R., Pattey, E., Zarco-Tejada, P. J. and Strachan, I. B.', year: 2004, title: 'Hyperspectral vegetation indices and novel algorithms for predicting green LAI of crop canopies: Modeling and validation in the context of precision agriculture', where: 'Remote Sensing of Environment 90(3), 337–352', url: doi('10.1016/j.rse.2003.12.013') },
+  pinty: { authors: 'Pinty, B. and Verstraete, M. M.', year: 1992, title: 'GEMI: a non-linear index to monitor global vegetation from satellites', where: 'Vegetatio 101(1), 15–20', url: doi('10.1007/BF00031911') },
+  xu: { authors: 'Xu, H.', year: 2006, title: 'Modification of normalised difference water index (NDWI) to enhance open water features in remotely sensed imagery', where: 'International Journal of Remote Sensing 27(14), 3025–3033', url: doi('10.1080/01431160600589179') },
+  hall: { authors: 'Hall, D. K., Riggs, G. A. and Salomonson, V. V.', year: 1995, title: 'Development of methods for mapping global snow cover using moderate resolution imaging spectroradiometer data', where: 'Remote Sensing of Environment 54(2), 127–140', url: doi('10.1016/0034-4257(95)00137-P') },
+  zha: { authors: 'Zha, Y., Gao, J. and Ni, S.', year: 2003, title: 'Use of normalized difference built-up index in automatically mapping urban areas from TM imagery', where: 'International Journal of Remote Sensing 24(3), 583–594', url: doi('10.1080/01431160304987') },
+  tian: { authors: 'Tian, Y., Chen, H., Song, Q. and Zheng, K.', year: 2018, title: 'A novel index for impervious surface area mapping: development and validation', where: 'Remote Sensing 10(10), 1521', url: doi('10.3390/rs10101521'), free: true },
+  chuvieco: { authors: 'Chuvieco, E., Martín, M. P. and Palacios, A.', year: 2002, title: 'Assessment of different spectral indices in the red-near-infrared spectral domain for burned land discrimination', where: 'International Journal of Remote Sensing 23(23), 5103–5110', url: doi('10.1080/01431160210153129') },
+  cropMarks: { authors: 'Agapiou, A., Hadjimitsis, D. G. and Alexakis, D. D.', year: 2012, title: 'Evaluation of broadband and narrowband vegetation indices for the identification of archaeological crop marks', where: 'Remote Sensing 4(12), 3892–3919', url: doi('10.3390/rs4123892'), free: true },
+
+  // Views
+  sheffield: { authors: 'Sheffield, C.', year: 1985, title: 'Selecting band combinations from multispectral data', where: 'Photogrammetric Engineering and Remote Sensing 51(6), 681–687', url: 'https://www.asprs.org/wp-content/uploads/pers/1985journal/jun/1985_jun_681-687.pdf', free: true },
+  riebeek: { authors: 'Riebeek, H.', year: 2014, title: 'Why is that forest red and that cloud blue? How to interpret a false-color satellite image', where: 'NASA Earth Observatory', url: 'https://science.nasa.gov/earth/earth-observatory/how-to-interpret-a-false-color-satellite-image/', free: true },
+  verhoeven: { authors: 'Verhoeven, G. J.', year: 2012, title: 'Near-infrared aerial crop mark archaeology: from its historical use to current digital implementations', where: 'Journal of Archaeological Method and Theory 19(1), 132–160', url: doi('10.1007/s10816-011-9104-5') },
+  sabins: { authors: 'Sabins, F. F.', year: 1999, title: 'Remote sensing for mineral exploration', where: 'Ore Geology Reviews 14(3–4), 157–183', url: doi('10.1016/S0169-1368(99)00007-4') },
+  esriBands: { authors: 'Butler, K.', year: 2013, title: 'Band combinations for Landsat 8', where: 'ArcGIS Blog, Esri', url: 'https://www.esri.com/arcgis-blog/products/product/imagery/band-combinations-for-landsat-8/', free: true },
+  london: { authors: 'Voiland, A.', year: 2012, title: 'The many hues of London', where: 'NASA Earth Observatory', url: 'https://science.nasa.gov/earth/earth-observatory/the-many-hues-of-london-78669/', free: true },
+  delegido: { authors: 'Delegido, J., Verrelst, J., Alonso, L. and Moreno, J.', year: 2011, title: 'Evaluation of Sentinel-2 red-edge bands for empirical estimation of green LAI and chlorophyll content', where: 'Sensors 11(7), 7063–7081', url: doi('10.3390/s110707063'), free: true },
+  sarHandbook: { authors: 'Flores-Anderson, A. I., Herndon, K. E., Thapa, R. B. and Cherrington, E. (editors)', year: 2019, title: 'The SAR Handbook: Comprehensive methodologies for forest monitoring and biomass estimation', where: 'NASA and SERVIR', url: 'https://earthdata.nasa.gov/learn/earth-observation-data-basics/sar-handbook', free: true },
+  mark: { authors: 'Mark, R.', year: 1992, title: 'Multidirectional, oblique-weighted, shaded-relief image of the Island of Hawaii', where: 'US Geological Survey Open-File Report 92-422', url: 'https://pubs.usgs.gov/publication/ofr92422', free: true },
+  kokalj: { authors: 'Kokalj, Ž. and Hesse, R.', year: 2017, title: 'Airborne laser scanning raster data visualization: A guide to good practice', where: 'Založba ZRC, Ljubljana', url: 'https://omp.zrc-sazu.si/zalozba/catalog/book/824', free: true },
+  crameri: { authors: 'Crameri, F., Shephard, G. E. and Heron, P. J.', year: 2020, title: 'The misuse of colour in science communication', where: 'Nature Communications 11, 5444', url: doi('10.1038/s41467-020-19160-7'), free: true },
+  kokaly: { authors: 'Kokaly, R. F. and others', year: 2017, title: 'USGS Spectral Library Version 7', where: 'US Geological Survey Data Series 1035', url: 'https://pubs.usgs.gov/publication/ds1035', free: true },
+
+  // Highlight
+  agapiou: { authors: 'Agapiou, A., Alexakis, D., Sarris, A. and Hadjimitsis, D.', year: 2013, title: 'Orthogonal equations of multi-spectral satellite imagery for the identification of un-excavated archaeological sites', where: 'Remote Sensing 5(12), 6560–6586', url: doi('10.3390/rs5126560'), free: true },
+  lasaponara: { authors: 'Lasaponara, R. and Masini, N.', year: 2007, title: 'Detection of archaeological crop marks by using satellite QuickBird multispectral imagery', where: 'Journal of Archaeological Science 34(2), 214–221', url: doi('10.1016/j.jas.2006.04.014') },
+  jolliffe: { authors: 'Jolliffe, I. T. and Cadima, J.', year: 2016, title: 'Principal component analysis: a review and recent developments', where: 'Philosophical Transactions of the Royal Society A 374, 20150202', url: doi('10.1098/rsta.2015.0202'), free: true },
+
+  // Group
+  lloyd: { authors: 'Lloyd, S.', year: 1982, title: 'Least squares quantization in PCM', where: 'IEEE Transactions on Information Theory 28(2), 129–137', url: doi('10.1109/TIT.1982.1056489') },
+  arthur: { authors: 'Arthur, D. and Vassilvitskii, S.', year: 2007, title: 'k-means++: The advantages of careful seeding', where: 'Proceedings of the 18th ACM-SIAM Symposium on Discrete Algorithms, 1027–1035', url: 'https://theory.stanford.edu/~sergei/papers/kMeansPP-soda.pdf', free: true },
+  jain: { authors: 'Jain, A. K.', year: 2010, title: 'Data clustering: 50 years beyond K-means', where: 'Pattern Recognition Letters 31(8), 651–666', url: doi('10.1016/j.patrec.2009.09.011') },
+
+  // Teach
+  breiman: { authors: 'Breiman, L.', year: 2001, title: 'Random forests', where: 'Machine Learning 45(1), 5–32', url: doi('10.1023/A:1010933404324') },
+  belgiu: { authors: 'Belgiu, M. and Drăguţ, L.', year: 2016, title: 'Random forest in remote sensing: A review of applications and future directions', where: 'ISPRS Journal of Photogrammetry and Remote Sensing 114, 24–31', url: doi('10.1016/j.isprsjprs.2016.01.011') },
+  orengoMounds: { authors: 'Orengo, H. A., Conesa, F. C., Garcia-Molsosa, A., Lobo, A., Green, A. S., Madella, M. and Petrie, C. A.', year: 2020, title: 'Automated detection of archaeological mounds using machine-learning classification of multisensor and multitemporal satellite data', where: 'Proceedings of the National Academy of Sciences 117(31), 18240–18250', url: doi('10.1073/pnas.2005583117'), free: true },
+  haralick: { authors: 'Haralick, R. M., Shanmugam, K. and Dinstein, I.', year: 1973, title: 'Textural features for image classification', where: 'IEEE Transactions on Systems, Man, and Cybernetics SMC-3(6), 610–621', url: doi('10.1109/TSMC.1973.4309314') },
+  meyer: { authors: 'Meyer, H. and Pebesma, E.', year: 2021, title: 'Predicting into unknown space? Estimating the area of applicability of spatial prediction models', where: 'Methods in Ecology and Evolution 12(9), 1620–1633', url: doi('10.1111/2041-210X.13650'), free: true },
+  olofsson: { authors: 'Olofsson, P., Foody, G. M., Herold, M., Stehman, S. V., Woodcock, C. E. and Wulder, M. A.', year: 2014, title: 'Good practices for estimating area and assessing accuracy of land change', where: 'Remote Sensing of Environment 148, 42–57', url: doi('10.1016/j.rse.2014.02.015') },
+
+  // Compare
+  singh: { authors: 'Singh, A.', year: 1989, title: 'Digital change detection techniques using remotely-sensed data', where: 'International Journal of Remote Sensing 10(6), 989–1003', url: doi('10.1080/01431168908903939') },
+  casana: { authors: 'Casana, J. and Laugier, E. J.', year: 2017, title: 'Satellite imagery-based monitoring of archaeological site damage in the Syrian civil war', where: 'PLOS ONE 12(11), e0188589', url: doi('10.1371/journal.pone.0188589'), free: true },
+  rousseeuw: { authors: 'Rousseeuw, P. J. and Croux, C.', year: 1993, title: 'Alternatives to the median absolute deviation', where: 'Journal of the American Statistical Association 88(424), 1273–1283', url: doi('10.1080/01621459.1993.10476408') },
+
+  // Shapes
+  achanta: { authors: 'Achanta, R. and Süsstrunk, S.', year: 2017, title: 'Superpixels and polygons using simple non-iterative clustering', where: 'IEEE Conference on Computer Vision and Pattern Recognition, 4651–4660', url: 'https://openaccess.thecvf.com/content_cvpr_2017/html/Achanta_Superpixels_and_Polygons_CVPR_2017_paper.html', free: true },
+  beaulieu: { authors: 'Beaulieu, J.-M. and Goldberg, M.', year: 1989, title: 'Hierarchy in picture segmentation: a stepwise optimization approach', where: 'IEEE Transactions on Pattern Analysis and Machine Intelligence 11(2), 150–163', url: doi('10.1109/34.16711') },
+  koepfler: { authors: 'Koepfler, G., Lopez, C. and Morel, J. M.', year: 1994, title: 'A multiscale algorithm for image segmentation by variational method', where: 'SIAM Journal on Numerical Analysis 31(1), 282–299', url: doi('10.1137/0731015') },
+  rosin: { authors: 'Rosin, P. L.', year: 1999, title: 'Measuring rectangularity', where: 'Machine Vision and Applications 11(4), 191–196', url: doi('10.1007/s001380050101') },
+  trier: { authors: 'Trier, Ø. D., Larsen, S. Ø. and Solberg, R.', year: 2009, title: 'Automatic detection of circular structures in high-resolution satellite images of agricultural land', where: 'Archaeological Prospection 16(1), 1–15', url: doi('10.1002/arp.339') },
+
+  // Outline
+  kirillov: { authors: 'Kirillov, A. and others', year: 2023, title: 'Segment Anything', where: 'IEEE/CVF International Conference on Computer Vision, 4015–4026', url: 'https://openaccess.thecvf.com/content/ICCV2023/html/Kirillov_Segment_Anything_ICCV_2023_paper.html', free: true },
+  mobileSam: { authors: 'Zhang, C., Han, D., Qiao, Y., Kim, J. U., Bae, S.-H., Lee, S. and Hong, C. S.', year: 2023, title: 'Faster Segment Anything: Towards lightweight SAM for mobile applications', where: 'arXiv 2306.14289', url: 'https://arxiv.org/abs/2306.14289', free: true },
+  osco: { authors: 'Osco, L. P., Wu, Q., de Lemos, E. L., Gonçalves, W. N., Ramos, A. P. M., Li, J. and Marcato Junior, J.', year: 2023, title: 'The Segment Anything Model (SAM) for remote sensing applications: From zero to one shot', where: 'International Journal of Applied Earth Observation and Geoinformation 124, 103540', url: doi('10.1016/j.jag.2023.103540'), free: true },
+
+  // Find alike
+  maninis: { authors: 'Maninis, K.-K. and others', year: 2025, title: 'TIPS: Text-Image Pretraining with Spatial awareness', where: 'International Conference on Learning Representations', url: 'https://arxiv.org/abs/2410.16512', free: true },
+  guo: { authors: 'Guo, J. and others', year: 2025, title: 'DeepAndes: A self-supervised vision foundation model for multispectral remote sensing imagery of the Andes', where: 'IEEE Journal of Selected Topics in Applied Earth Observations and Remote Sensing 18, 26983–26999', url: doi('10.1109/JSTARS.2025.3619423'), free: true },
+  manning: { authors: 'Manning, C. D., Raghavan, P. and Schütze, H.', year: 2008, title: 'Introduction to Information Retrieval', where: 'Cambridge University Press, chapter 9', url: 'https://nlp.stanford.edu/IR-book/html/htmledition/the-rocchio71-algorithm-1.html', free: true },
+
+  // Mosaics
+  qiu: { authors: 'Qiu, S., Zhu, Z., Olofsson, P., Woodcock, C. E. and Jin, S.', year: 2023, title: 'Evaluation of Landsat image compositing algorithms', where: 'Remote Sensing of Environment 285, 113375', url: doi('10.1016/j.rse.2022.113375') },
+  white: { authors: 'White, J. C., Wulder, M. A., Hobart, G. W., Luther, J. E., Hermosilla, T., Griffiths, P., Coops, N. C., Hall, R. J., Hostert, P., Dyk, A. and Guindon, L.', year: 2014, title: 'Pixel-based image compositing for large-area dense time series applications and science', where: 'Canadian Journal of Remote Sensing 40(3), 192–212', url: doi('10.1080/07038992.2014.945827') },
+  flood: { authors: 'Flood, N.', year: 2013, title: 'Seasonal composite Landsat TM/ETM+ images using the medoid (a multi-dimensional median)', where: 'Remote Sensing 5(12), 6481–6500', url: doi('10.3390/rs5126481'), free: true },
+  orengoRivers: { authors: 'Orengo, H. A. and Petrie, C. A.', year: 2017, title: 'Large-scale, multi-temporal remote sensing of palaeo-river networks: a case study from northwest India and its implications for the Indus civilisation', where: 'Remote Sensing 9(7), 735', url: doi('10.3390/rs9070735'), free: true },
+  quegan: { authors: 'Quegan, S. and Yu, J. J.', year: 2001, title: 'Filtering of multichannel SAR images', where: 'IEEE Transactions on Geoscience and Remote Sensing 39(11), 2373–2379', url: doi('10.1109/36.964973') },
+  zhu: { authors: 'Zhu, Z. and Woodcock, C. E.', year: 2014, title: 'Automated cloud, cloud shadow, and snow detection in multitemporal Landsat data: An algorithm designed specifically for monitoring land cover change', where: 'Remote Sensing of Environment 152, 217–234', url: doi('10.1016/j.rse.2014.06.012') },
+  zhang: { authors: 'Zhang, Y., Guindon, B. and Cihlar, J.', year: 2002, title: 'An image transform to characterize and compensate for spatial variations in thin cloud contamination of Landsat images', where: 'Remote Sensing of Environment 82(2–3), 173–187', url: doi('10.1016/S0034-4257(02)00034-2') },
+  baetens: { authors: 'Baetens, L., Desjardins, C. and Hagolle, O.', year: 2019, title: 'Validation of Copernicus Sentinel-2 cloud masks obtained from MAJA, Sen2Cor, and FMask processors using reference cloud masks generated with a supervised active learning procedure', where: 'Remote Sensing 11(4), 433', url: doi('10.3390/rs11040433'), free: true },
+  foga: { authors: 'Foga, S. and others', year: 2017, title: 'Cloud detection algorithm comparison and validation for operational Landsat data products', where: 'Remote Sensing of Environment 194, 379–390', url: doi('10.1016/j.rse.2017.03.026') },
+} satisfies Record<string, Paper>;
+
+export type PaperId = keyof typeof PAPERS;
+
+/** A paper and what it is worth reading for. */
+export interface Reading {
+  id: PaperId;
+  /** Completes the sentence "Read this for ...". */
+  on: string;
+}
+
+/** "Zhu and Woodcock 2014", the way a sentence cites it. */
+export function cite(id: PaperId): string {
+  const p: Paper = PAPERS[id];
+  const plain = p.authors.replace(/ \(editors\)$/, '');
+  if (plain.endsWith(' and others')) return `${plain.split(',')[0]} and others ${p.year}`;
+  // Family names stand before initials, and only initials hold a full stop.
+  const families = plain.split(/, | and /).filter((x) => !x.includes('.'));
+  const who = families.length > 2 ? `${families[0]} and others` : families.join(' and ');
+  return `${who} ${p.year}`;
+}
+
+/** The whole reference, as a reference list gives it. */
+export function reference(id: PaperId): string {
+  const p: Paper = PAPERS[id];
+  return `${p.authors} (${p.year}). ${p.title}. ${p.where}.`;
+}
