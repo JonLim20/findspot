@@ -254,7 +254,7 @@ export async function makePicture(): Promise<Blob> {
   c.fillText(sayKm(len / 1000), pad + len / metresPerPx + u * 0.6, base + u * 0.45);
   c.fillStyle = '#55686d';
   font(u * 0.82);
-  c.fillText(fit(c, [scene.credit, 'Made with Jtec Findspot. Results are leads to check on the ground.'].filter(Boolean).join('. '), canvas.width - pad * 2), pad, base + u * 2);
+  c.fillText(fit(c, [scene.credit, 'Made with Findspot. Results are leads to check on the ground.'].filter(Boolean).join('. '), canvas.width - pad * 2), pad, base + u * 2);
   return new Promise((done, fail) => canvas.toBlob((b) => (b ? done(b) : fail(new Error('The picture could not be made.'))), 'image/png'));
 }
 
@@ -304,7 +304,7 @@ export async function makeGeoTiff(): Promise<Blob> {
     grid: r.grid,
     data,
     colours: r.kind === 'classes' ? new Map(r.classes!.map((c) => [c.value, c.color])) : undefined,
-    description: `${r.title} (${r.technical}). ${key ?? ''} Image: ${s.scene.value!.sensorName} ${period(s.scene.value)}. Made with Jtec Findspot ${VERSION}.`,
+    description: `${r.title} (${r.technical}). ${key ?? ''} Image: ${s.scene.value!.sensorName} ${period(s.scene.value)}. Made with Findspot ${VERSION}.`,
   });
   return new Blob([bytes], { type: 'image/tiff' });
 }
@@ -341,7 +341,7 @@ export function featuresFile(): Blob {
         clicks: o.clicks.length,
         traced_on: o.view,
         image: o.image,
-        method: 'Segment Anything (MobileSAM) in Jtec Findspot',
+        method: 'Segment Anything (MobileSAM) in Findspot',
       },
       geometry: polygons.length === 1 ? { type: 'Polygon', coordinates: polygons[0] } : { type: 'MultiPolygon', coordinates: polygons },
     };
@@ -360,7 +360,7 @@ export async function makeBandsFile(): Promise<Blob> {
     grid: scene.grid,
     data: bands.map((b) => (hide ? b.data.map((v, i) => (hide[i] ? NaN : v)) : b.data)),
     names: bands.map((b) => b.label + (short[b.key] ?? '')),
-    description: `${scene.title}, ${sayWhen(scene)}. ${units}. ${scene.credit}. Made with Jtec Findspot ${VERSION}.`,
+    description: `${scene.title}, ${sayWhen(scene)}. ${units}. ${scene.credit}. Made with Findspot ${VERSION}.`,
   });
   return new Blob([bytes], { type: 'image/tiff' });
 }
@@ -432,7 +432,7 @@ export function recipe(): Blob {
   const facts = (x: Scene) => ({ date: x.date, sensor: x.sensorName, sources: hide ? ['hidden to protect the location'] : x.sources, credit: x.credit, mosaic: x.mosaic && { from: x.mosaic.from, to: x.mosaic.to, dates: x.mosaic.dates, combined_by: x.mosaic.blend, settings: x.mosaic.settings, share_dropped_as_missed_cloud: Number(x.mosaic.missed.toFixed(4)) } });
   const classes = s.teachClasses.value;
   const text = {
-    made_with: `Jtec Findspot ${VERSION}`,
+    made_with: `Findspot ${VERSION}`,
     made_on: new Date().toISOString(),
     location: hide ? 'rounded to about 10 km' : 'exact',
     place: hide ? null : s.placeName.value || null,

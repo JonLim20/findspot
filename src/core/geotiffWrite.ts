@@ -44,7 +44,7 @@ export async function writeGeoTiff({ grid, data, names, colours, description }: 
     { tag: 278, type: 4, values: [rowsPerStrip] },
     { tag: 279, type: 4, values: strips.map((s) => s.length) },
     { tag: 284, type: 3, values: [layers.length > 1 ? 2 : 1] },
-    { tag: 305, type: 2, values: 'Jtec Findspot' },
+    { tag: 305, type: 2, values: 'Findspot' },
   ];
   if (colours && !float) {
     const map = new Array<number>(768).fill(0);

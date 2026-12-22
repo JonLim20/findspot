@@ -92,7 +92,7 @@ function Workspace() {
       <aside class="panel" aria-label="Findspot steps">
         <header>
           <a class="brand" href="./" data-tip="Start again from the beginning." onClick={(e) => { if (s.scene.value && !window.confirm('Start again? Anything you have not saved will be lost.')) e.preventDefault(); else s.unsavedExamples.value = s.unsavedPins.value = s.unsavedOutlines.value = s.unsavedVerdicts.value = false; }}>
-            <Logo /> <span>Jtec Findspot</span>
+            <Logo /> <span>Findspot</span>
           </a>
           <div class="row">
             <Button kind="quiet" id="prompts" pressed={s.prompts.value} tip={s.prompts.value ? 'Small questions sit beside the choices. Click one to see how a specialist would decide. Click here to hide them all.' : 'Show the small questions that explain how a specialist would decide.'} onClick={() => (s.prompts.value = !s.prompts.value)}>
@@ -456,7 +456,7 @@ function Help() {
         Satellite pictures come from <a href="https://github.com/Element84/earth-search" target="_blank" rel="noreferrer" data-tip="About the Earth Search archive.">Earth Search</a> and{' '}
         <a href="https://planetarycomputer.microsoft.com" target="_blank" rel="noreferrer" data-tip="About Microsoft Planetary Computer.">Microsoft Planetary Computer</a>, which need no account. The Image step lists every source with who made it and which archive it is read from. The map is by{' '}
         <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer" data-tip="About OpenStreetMap.">OpenStreetMap</a> contributors, and place search is by <a href="https://nominatim.org" target="_blank" rel="noreferrer" data-tip="About the Nominatim place search.">Nominatim</a>. Findspot itself is{' '}
-        <a href="https://github.com/JonLim20/jtec-findspot" target="_blank" rel="noreferrer" data-tip="See the code on GitHub.">open source</a>.
+        <a href="https://github.com/JonLim20/findspot" target="_blank" rel="noreferrer" data-tip="See the code on GitHub.">open source</a>.
       </p>
       <Button kind="main" tip="Close this and carry on." onClick={() => (s.helpOpen.value = false)}>
         Got it

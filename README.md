@@ -1,8 +1,8 @@
-# Jtec Findspot
+# Findspot
 
 Browse satellite and aerial images, see what your eyes cannot, and find patterns in them. It is made for people who have never done remote sensing before, and for people who do it every day. It runs in a web browser on a laptop or desktop computer. There is nothing to install, no account and no key.
 
-**Open it: https://jonlim20.github.io/jtec-findspot/**
+**Open it: https://jonlim20.github.io/findspot/**
 
 ## What it does
 
