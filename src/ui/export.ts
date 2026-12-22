@@ -126,7 +126,7 @@ export async function makePicture(): Promise<Blob> {
     const m = view.measure ? measureById(view.measure) : null;
     const unit = unitOf(scene, { band: view.bands[0], measure: m ?? undefined });
     const [lo, hi] = layerRange(scene, view, s.hideCloud.value);
-    ramp(layerStops(view), `${sayValue(lo, unit)}${m ? `: ${m.low}` : ''}`, `${sayValue(hi, unit)}${m ? `: ${m.high}` : ''}`);
+    ramp(layerStops(view), `${sayValue(lo, unit)}${m?.low ? `: ${m.low}` : ''}`, `${sayValue(hi, unit)}${m?.high ? `: ${m.high}` : ''}`);
   }
   for (const k of colours) {
     c.fillStyle = k.colour;

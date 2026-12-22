@@ -84,7 +84,7 @@ export function LayerControls({ name, values, clear, usual, unit, low, high, id 
           tip="The colours that run from low to high. Up and down arrow keys step through them."
           value={style.ramp ?? 'usual'}
           groups={[
-            { items: [{ id: 'usual', name: 'Usual colours', note: 'made for this', tip: 'The colours Findspot chose for this band or score.', art: <Swatch stops={style.flip ? [...usual].reverse() : usual} /> }] },
+            { items: [{ id: 'usual', name: 'Usual colours', tip: 'The colours Findspot chose for this band or score.', art: <Swatch stops={style.flip ? [...usual].reverse() : usual} /> }] },
             { title: 'Colour ramps', items: RAMP_IDS.map((r) => ({ id: r, name: RAMPS[r].name, note: RAMPS[r].note, tip: RAMPS[r].tip, art: <Swatch stops={stopsFor([], { ramp: r, flip: style.flip })} /> })) },
           ]}
           onPick={(r) => set({ ramp: r === 'usual' ? undefined : (r as RampId) })}
@@ -114,10 +114,13 @@ export function LayerControls({ name, values, clear, usual, unit, low, high, id 
           <span class="right">{high}</span>
         </div>
       )}
-      <div class="chips" role="group" aria-label="Quick ranges">
+      <div class="chips clips" role="group" aria-label="Share of the pixels to clip at each end">
+        <span class="small" data-tip="Clipping gives the lowest and the highest values the end colours, so that a few extreme pixels do not use up the rest.">
+          Clip
+        </span>
         {CUTS.map((c) => (
           <button key={c} type="button" class={cut === c ? 'on' : ''} aria-pressed={cut === c} data-tip={c === 0 ? `Colours every value, from ${sayValue(least, unit)} to ${sayValue(most, unit)}. A few odd pixels can use up most of the colours.` : `Clips the lowest ${c * 100}% and the highest ${c * 100}% of the pixels, and spreads the colours over the rest.`} onClick={() => set({ range: undefined, cut: c === USUAL_CUT ? undefined : c })}>
-            {c === 0 ? 'Everything' : `Clip ${c * 100}%`}
+            {c === 0 ? 'None' : `${c * 100}%`}
           </button>
         ))}
         {even && (

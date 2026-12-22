@@ -280,7 +280,10 @@ textarea[aria-invalid='true'] { border-color: #c98a2b; }
 .ends { padding-top: 3px; }
 .limit { display: flex; align-items: center; gap: 6px; font-weight: 560; }
 .limit input { width: 92px; min-height: 34px; padding: 3px 8px; border: 1px solid #c5d5d3; border-radius: 9px; background: var(--paper); font-weight: 400; font-variant-numeric: tabular-nums; }
+.clips { align-items: center; }
+.clips span { margin-right: 3px; font-weight: 560; }
 .layer .chips button { padding: 4px 8px; }
+.layer .link { align-self: flex-start; }
 .ids { overflow-wrap: anywhere; }
 .more { border-top: 1px solid var(--line); padding-top: 12px; }
 div > .more { margin-top: 6px; border: 0; padding-top: 0; font-size: 14px; }

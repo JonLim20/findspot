@@ -292,7 +292,7 @@ function HighlightSettings() {
     <>
       <Scores label="What to highlight" value={chosen} withPca suggested={suggested} onChange={(id) => (s.highlightMeasure.value = id)} />
       <div class="explain">
-        <p>{m ? `${m.what} High scores mean ${m.high[0].toLowerCase()}${m.high.slice(1)}.` : 'Mixes all the bands to bring out the biggest differences in the image, whatever they are. The colours have no fixed meaning.'}</p>
+        <p>{m ? (m.high ? `${m.what} High scores mean ${m.high[0].toLowerCase()}${m.high.slice(1)}.` : `${m.what} ${m.misleads}`) : 'Mixes all the bands to bring out the biggest differences in the image, whatever they are. The colours have no fixed meaning.'}</p>
         <Papers list={m ? m.papers : [{ id: 'jolliffe', on: 'how principal components work' }]} />
       </div>
     </>

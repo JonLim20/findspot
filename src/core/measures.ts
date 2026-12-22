@@ -16,6 +16,7 @@ export interface Measure {
   needsReflectance?: boolean;
   kinds: Scene['kind'][];
   what: string;
+  /** What high and low scores mean. Empty for a formula of the user's own that nobody has explained. */
   high: string;
   low: string;
   goodFor: string;
@@ -186,9 +187,9 @@ export const MEASURES: Measure[] = [
     kinds: ['optical'],
     what: 'Concrete, brick, metal and asphalt reflect more shortwave infrared than near-infrared, and plants do the opposite. This compares the two.',
     high: 'Buildings, roads or bare soil',
-    low: 'Plants or water',
+    low: 'Plants',
     goodFor: 'Towns, roads, and buildings spreading into farmland.',
-    misleads: 'Dry bare soil scores just as high, so check it against natural colour. It is also the moisture score turned round, so the two can never disagree.',
+    misleads: 'Dry bare soil scores just as high, and dark water can land anywhere, so check it against natural colour. It is the moisture score turned round, so the two never disagree.',
     formula: '(shortwave infrared 1 − near-infrared) ÷ (shortwave infrared 1 + near-infrared)',
     typed: '(SWIR1 - NIR) / (SWIR1 + NIR)',
     papers: [{ id: 'zha', on: 'where this score comes from' }],

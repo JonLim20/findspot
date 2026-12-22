@@ -1,4 +1,5 @@
-import { useRef, useState } from 'preact/hooks';
+import type { ComponentChildren } from 'preact';
+import { useEffect, useRef, useState } from 'preact/hooks';
 import { FormulaError, readFormula, typedBand, type Formula } from '../../core/formula';
 import { formulaOf, ownId, recognise } from '../../core/indices';
 import { BAND_NAMES, measureById, measureProblem, MEASURES, MORE_MEASURES, type Measure } from '../../core/measures';
@@ -12,10 +13,10 @@ import { openMethod } from './MethodHelp';
 
 const usable = () => s.scene.value!.bands.filter((b) => b.key !== 'shade');
 
-/** What B1, B2 and so on mean in the open picture, or null where that depends on which of several satellites took it. */
+/** What B1, B2 and so on mean in the open picture, or null where they could mean the satellite's own numbers or the order in the file. */
 function bandNumbers(scene: Scene): Map<number, BandKey> | null {
-  if (scene.sensorId === 'sentinel2') return new Map([[1, 'coastal'], [2, 'blue'], [3, 'green'], [4, 'red'], [5, 'rededge'], [8, 'nir'], [11, 'swir1'], [12, 'swir2']]);
-  return scene.sensorId.startsWith('file') ? new Map(scene.bands.filter((b) => scene.kind !== 'elevation' || b.key === 'height').map((b, i) => [i + 1, b.key])) : null;
+  if (scene.sensorId === 'sentinel2' || scene.sensorName === 'Sentinel-2') return new Map([[1, 'coastal'], [2, 'blue'], [3, 'green'], [4, 'red'], [5, 'rededge'], [8, 'nir'], [11, 'swir1'], [12, 'swir2']]);
+  return scene.sensorId.startsWith('file') && scene.sensorId !== 'file-named' ? new Map(scene.bands.filter((b) => scene.kind !== 'elevation' || b.key === 'height').map((b, i) => [i + 1, b.key])) : null;
 }
 
 const pairText = ([a, b]: [BandKey, BandKey]): string => `(${typedBand(a)} - ${typedBand(b)}) / (${typedBand(a)} + ${typedBand(b)})`;
@@ -26,15 +27,15 @@ function nameOf(d: s.IndexDraft, f: Formula): string {
   return d.name.trim() || before || recognise(f, [...MEASURES, ...MORE_MEASURES])?.technical || 'My index';
 }
 
-/** Checks a draft. Returns what is wrong with it, or null once its picture is on the map. */
-function tryDraft(d: s.IndexDraft): string | null {
+/** Checks a draft. Returns what is wrong with it, or null once it can be used. Its picture goes on the map unless show is false. */
+function tryDraft(d: s.IndexDraft, show = true): string | null {
   try {
     const f = readFormula(d.by === 'pair' ? pairText(d.pair) : d.text, bandNumbers(s.scene.value!));
     const id = ownId(nameOf(d, f), f);
     const problem = measureProblem(measureById(id), s.scene.value!);
     if (problem) return problem;
     s.indexId.value = id;
-    s.viewId.value = 'index';
+    if (show) s.viewId.value = 'index';
     return null;
   } catch (e) {
     if (e instanceof FormulaError) return e.message;
@@ -84,21 +85,35 @@ export function publishedIndices(scene: Scene, list: Measure[]): { title: string
   }));
 }
 
-export function OwnIndex() {
+export function OwnIndex({ children }: { children?: ComponentChildren }) {
   const d = s.indexDraft.value;
   const [wrong, setWrong] = useState<string | null>(null);
-  const waiting = useRef(0);
+  /** What was typed a moment ago and has not been worked out yet. */
+  const waiting = useRef<{ timer: number; draft: s.IndexDraft } | null>(null);
   const field = useRef<HTMLTextAreaElement>(null);
   const scene = s.scene.value!;
   const bands = usable();
+  /** Works out what is still waiting, for a press that comes right after typing. Returns the index to use, or null if there is a mistake in it. */
+  const finish = (show = true): string | null => {
+    const last = waiting.current;
+    if (!last) return wrong === null ? s.indexId.value : null;
+    window.clearTimeout(last.timer);
+    waiting.current = null;
+    if (!s.scene.value) return null;
+    const problem = tryDraft(last.draft, show);
+    setWrong(problem);
+    return problem === null ? s.indexId.value : null;
+  };
+  // Leaving for another view must not bring this one back a moment later.
+  useEffect(() => () => void finish(false), []);
   if (!d) return null;
   const change = (part: Partial<s.IndexDraft>, wait = 0): void => {
     const next = { ...d, ...part };
     s.indexDraft.value = next;
-    window.clearTimeout(waiting.current);
+    window.clearTimeout(waiting.current?.timer);
     // While someone is typing, half a formula is not a mistake yet.
-    if (wait) waiting.current = window.setTimeout(() => setWrong(tryDraft(next)), wait);
-    else setWrong(tryDraft(next));
+    waiting.current = { draft: next, timer: window.setTimeout(finish, wait) };
+    if (!wait) finish();
   };
   const insert = (text: string): void => {
     const el = field.current!;
@@ -107,6 +122,10 @@ export function OwnIndex() {
     el.setRangeText(gap + text, el.selectionStart, el.selectionEnd, 'end');
     el.focus();
     change({ text: el.value }, 600);
+  };
+  const keep = (): void => {
+    const now = finish();
+    if (now) s.keptIndices.value = [...s.keptIndices.value.filter((k) => formulaOf(k) !== formulaOf(now)), now];
   };
   const id = s.indexId.value;
   const m = id ? measureById(id) : null;
@@ -166,6 +185,7 @@ export function OwnIndex() {
             {wrong && (
               <p class="small wrong" role="status">
                 {wrong}
+                {m && <span class="muted"> The map still shows {m.name}.</span>}
               </p>
             )}
           </div>
@@ -184,22 +204,24 @@ export function OwnIndex() {
         </>
       )}
       {d.by === 'pair' && wrong && <p class="small wrong">{wrong}</p>}
-      {m && (
+      {m && !wrong && (
         <div class="explain">
-          {d.by === 'formula' && !wrong && <p class="formula">{m.formula}</p>}
+          {/* How it was read, whenever that is not plain from what was typed. */}
+          {d.by === 'formula' && plain(d.text) !== plain(m.typed) && <p class="formula">{m.formula}</p>}
           <p>{m.what}</p>
           {!same && d.by === 'formula' && <p class="small muted">{m.misleads}</p>}
           <Papers list={m.papers} />
         </div>
       )}
-      {fixed && <p class="note">This formula holds fixed numbers, which usually expect reflectance from 0 to 1. This image holds raw brightness, so read the result as a ranking at most.</p>}
+      {fixed && !wrong && <p class="note">This formula holds fixed numbers, which usually expect reflectance from 0 to 1. This image holds raw brightness, so read the result as a ranking at most.</p>}
       {scene.units === 'decibels' && d.by === 'pair' && <p class="note">These values are in decibels, where taking one from the other (VV − VH) is already a ratio. That usually tells you more than this form.</p>}
+      {children}
       <div class="row keep">
         <label class="small row grow" for="index-name">
           Name
           <input id="index-name" type="text" maxLength={30} value={d.name} placeholder={m?.name ?? 'My index'} data-tip="What to call it in the lists and in your files." onInput={(e) => change({ name: e.currentTarget.value }, 300)} />
         </label>
-        <Button id="keep-index" disabled={!id || isKept || wrong !== null} tip={isKept ? 'It is in your list already.' : 'Adds it to your own list, on this computer. It then stands among the suggested views, in Highlight and in Compare, on later visits too.'} onClick={() => id && (s.keptIndices.value = [...s.keptIndices.value.filter((k) => formulaOf(k) !== formulaOf(id)), id])}>
+        <Button id="keep-index" disabled={!id || isKept || wrong !== null} tip={isKept ? 'It is in your list already.' : 'Adds it to your own list, on this computer. It then stands among the suggested views, in Highlight and in Compare, on later visits too.'} onClick={keep}>
           {isKept ? 'Kept' : 'Keep it'}
         </Button>
       </div>
@@ -215,7 +237,9 @@ export function OwnIndex() {
           id="index-highlight"
           tip="Opens Highlight with this index chosen, to light up its strongest places and save the result. Nothing runs until you say so."
           onClick={() => {
-            s.highlightMeasure.value = id;
+            const now = finish();
+            if (!now) return;
+            s.highlightMeasure.value = now;
             openMethod('highlight');
             s.step.value = 'analyse';
           }}
@@ -252,6 +276,8 @@ export function OwnIndex() {
     </>
   );
 }
+
+const plain = (t: string): string => t.toLowerCase().replace(/\s/g, '');
 
 const OPS: { t: string; show: string; tip: string }[] = [
   { t: '+', show: '+', tip: 'Plus.' },

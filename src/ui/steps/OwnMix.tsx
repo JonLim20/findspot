@@ -1,5 +1,7 @@
+import type { ComponentChildren } from 'preact';
 import { tellingBands } from '../../core/bandsets';
 import { list } from '../../core/describe';
+import { measureById } from '../../core/measures';
 import type { BandKey } from '../../core/types';
 import { PAIRS, type Mix, type PairId, type View } from '../../core/views';
 import * as s from '../../state';
@@ -12,9 +14,9 @@ const usable = () => s.scene.value!.bands.filter((b) => b.key !== 'shade');
 export function startMix(from: View): void {
   const bands = usable().map((b) => b.key);
   if (!s.mix.value) {
-    const shown = from.bands.filter((k) => bands.includes(k));
+    const shown = (from.measure ? measureById(from.measure).needs : from.bands).filter((k) => bands.includes(k));
     const fill = [...shown, ...bands.filter((k) => !shown.includes(k)), bands[0], bands[0]].slice(0, 3) as Mix['bands'];
-    s.mix.value = { count: Math.min(3, shown.length === 1 || bands.length < 2 ? 1 : bands.length < 3 ? 2 : 3) as Mix['count'], bands: fill, pair: 'red-cyan' };
+    s.mix.value = { count: Math.min(3, from.bands.length === 1 || bands.length < 2 ? 1 : bands.length < 3 ? 2 : 3) as Mix['count'], bands: fill, pair: 'red-cyan' };
   }
   s.viewId.value = 'mix';
 }
@@ -25,7 +27,8 @@ const COUNTS: { count: Mix['count']; name: string; say: string; tip: string }[] 
   { count: 3, name: '3 bands', say: 'Three bands as red, green and blue, which is how a screen makes every colour. It holds the most, and takes the most practice to read.', tip: 'Shows any three bands as red, green and blue.' },
 ];
 
-export function OwnMix() {
+/** The layer's own colours and range go right below the band they belong to. */
+export function OwnMix({ children }: { children?: ComponentChildren }) {
   const mix = s.mix.value!;
   const bands = usable();
   const set = (part: Partial<Mix>): void => {
@@ -88,6 +91,7 @@ export function OwnMix() {
         <p>{s.view.value?.tip}</p>
         {mix.count > 1 && <Papers list={[{ id: 'riebeek', on: 'how to read a picture in colours we cannot see' }]} />}
       </div>
+      {children}
       <div class="prompts">
         <Prompt id="which-bands-to-mix" ask="Which bands should I mix?">
           <BandsToMix set={set} />
