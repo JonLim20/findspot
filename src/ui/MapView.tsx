@@ -41,7 +41,15 @@ export function flyToPoint(at: LngLat): void {
   map.once('moveend', () => map?.setPadding({ left: 0, right: 0, top: 0, bottom: 0 }));
 }
 
-export const zoomBy = (d: number): void => void map?.easeTo({ zoom: map.getZoom() + d, duration: 200 });
+let zoomGoal: number | null = null;
+/** Quick clicks add up, because each starts from where the last one was heading. */
+export function zoomBy(d: number): void {
+  if (!map) return;
+  const goal = Math.min(map.getMaxZoom(), Math.max(map.getMinZoom(), (zoomGoal ?? map.getZoom()) + d));
+  map.easeTo({ zoom: goal, duration: 200 });
+  zoomGoal = goal;
+  map.once('moveend', () => (zoomGoal = null));
+}
 
 /** A picture laid over the map. Redrawing keeps the same canvas so that the map does not flicker. */
 class Overlay {

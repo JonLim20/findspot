@@ -167,8 +167,15 @@ const scenarios = {
     await t.shot('look');
     assert.match(await t.panel(), /2 January 2026/);
     // The whole scene is read coarsely at first, then a part of it in full detail.
-    for (let i = 0; i < 2; i++) await t.page.click('.map-buttons button >> nth=0');
+    const zoom = () => t.page.evaluate(() => window.findspotMap.getZoom());
+    const before = await zoom();
+    await t.page.evaluate(() => {
+      const plus = document.querySelector('.map-buttons button');
+      plus.click();
+      plus.click();
+    });
     await t.settle();
+    assert.ok(Math.abs((await zoom()) - before - 2) < 0.01, 'two quick clicks zoom in twice');
     await t.page.click('text=Focus on what I see');
     await t.idle();
     assert.match(await t.panel(), /Each pixel is 3 m/);
