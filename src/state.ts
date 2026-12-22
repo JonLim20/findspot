@@ -1,12 +1,16 @@
 import { batch, computed, effect, signal, type Signal } from '@preact/signals';
 import type { BlendId } from './core/composite';
 import type { Correction, Frame, PixelBox } from './core/outline';
-import type { AnalysisResult, BandKey, Grid, LngLat, LngLatBox, MethodId, OutlinedFeature, Scene, Spot } from './core/types';
+import type { AnalysisResult, BandKey, Grid, Learner, LngLat, LngLatBox, MethodId, OutlinedFeature, Scene, Spot } from './core/types';
+import type { ResampleId } from './core/resample';
 import type { Form } from './core/shapes';
 import type { Reading } from './core/separate';
 import type { GoalId } from './core/suggest';
+import type { Setting } from './core/svm';
 import { formulaOf, ownIndex } from './core/indices';
 import type { LayerStyle } from './core/ramps';
+import { gridBox, sharedBox } from './core/geo';
+import { outsideMask, type Rings, type VectorLayer } from './core/vectors';
 import { isLayer, layerKey, viewsFor, type Mix, type View } from './core/views';
 import type { BandLayout } from './sources/bandNames';
 import type { Candidate, SensorId, SortBy } from './sources/catalogue';
@@ -28,12 +32,14 @@ export type Source =
   | { type: 'file'; image: LocalImage; layout: BandLayout }
   | { type: 'mosaic'; chosen: Candidate[]; settings: MosaicSettings; choosing: Choosing; from: string; to: string };
 
-export type MapMode = 'none' | 'draw' | 'spot' | 'teach' | 'pin' | 'outline' | 'alike';
+export type MapMode = 'none' | 'draw' | 'spot' | 'teach' | 'pin' | 'outline' | 'alike' | 'known' | 'digitise';
 
 export interface TeachClass {
   id: number;
   name: string;
   color: string;
+  /** The colour it began with. */
+  usual: string;
 }
 export interface Example {
   id: number;
@@ -99,6 +105,29 @@ export const background = signal<'map' | 'satellite'>('map');
 export const area = signal<LngLatBox | null>(null);
 export const placeName = signal('');
 
+/** Points, lines and areas from one of the user's own files, laid over everything else. */
+export interface OwnLayer extends VectorLayer {
+  id: number;
+  color: string;
+  shown: boolean;
+}
+export const ownLayers = signal<OwnLayer[]>([]);
+
+/** A study area that follows an outline from the user's own file, rather than a box. */
+export interface StudyArea {
+  name: string;
+  /** Where it came from: a layer, and one feature of it or null for all. */
+  layer: number;
+  feature: number | null;
+  /** The part of the world to read, with a little room around the outline. */
+  box: LngLatBox;
+  /** The outline itself. Empty when it was made from points or lines, which only say where to look. */
+  areas: Rings[];
+}
+export const studyArea = signal<StudyArea | null>(null);
+/** Whether the methods look only inside the outline of the study area. */
+export const stayInside = signal(true);
+
 export const sensorId = signal<SensorId>('sentinel2');
 /** False while the whole catalogue of sources is showing, true once the user has picked one. */
 export const sourceChosen = signal(false);
@@ -117,6 +146,24 @@ export const source = signal<Source | null>(null);
 /** Everything the open image covers, kept so the user can return after focusing on a part. */
 export const wholeBox = signal<LngLatBox | null>(null);
 export const scene = signal<Scene | null>(null);
+/** Too few pixels to analyse on their own. */
+const FEWEST_INSIDE = 60;
+/** How the outline of the study area falls on the open image. Null when no part of it does. */
+export const studyFit = computed((): { outside: Uint8Array; inside: number; enough: boolean } | null => {
+  const grid = scene.value?.grid;
+  const study = studyArea.value;
+  if (!grid || !study?.areas.length || !sharedBox(study.box, gridBox(grid))) return null;
+  const fit = outsideMask(grid, study.areas);
+  return fit.inside ? { ...fit, enough: fit.inside >= FEWEST_INSIDE } : null;
+});
+/** The pixels that the methods leave out because they lie outside the study area. */
+export const outside = computed(() => (stayInside.value && studyFit.value?.enough ? studyFit.value.outside : null));
+
+/** The pictures as they were opened, kept while the map shows them with another pixel size. A second one that was read straight onto the new pixels has none. */
+export const opened = signal<{ scene: Scene; second: Scene | null } | null>(null);
+/** The pixel size the user is thinking about, in metres, and the method. Null until they choose. */
+export const pixelSize = signal<number | null>(null);
+export const pixelMethod = signal<ResampleId | null>(null);
 export const pendingFile = signal<{ image: LocalImage; layout: BandLayout; purpose: 'main' | 'second' } | null>(null);
 export const isPractice = signal(false);
 
@@ -148,6 +195,8 @@ function readable(id: unknown): boolean {
 }
 /** Colours and limits the user gave to a single band or score, by band or score. They hold wherever it is shown. */
 export const layerStyles = signal<Record<string, LayerStyle>>({});
+/** Colours the user gave to classes that other runs find too, such as “Dropped a lot”. New results take them over. */
+export const classColours = signal<Readonly<Record<string, string>>>({});
 /** What the scores of a result are called, to find the user's colours for them. */
 export const scoreOf = (r: AnalysisResult): string => (r.pca && r.pca.shown !== 'mix' ? `component ${r.pca.shown}` : String(r.settings.score ?? r.method));
 /** The user's colours and limits for a score, wherever it is shown. */
@@ -188,7 +237,10 @@ export const shapeForm = signal<Form>('any');
 /** 0 accepts shapes loosely like the form and 1 only nearly perfect ones. */
 export const shapeCloseness = signal(0.4);
 
+export const teachBy = signal<Learner>('forest');
 export const teachTrees = signal(100);
+/** Null while Findspot chooses the settings of the support vector machine by testing. */
+export const teachSetting = signal<Setting | null>(null);
 export const teachTexture = signal(true);
 export const teachClasses = signal<TeachClass[]>([]);
 export const teachActive = signal<number | null>(null);
@@ -248,6 +300,7 @@ export const unsavedOutlines = signal(false);
 export const unsavedVerdicts = signal(false);
 export const unsavedExamples = signal(false);
 export const unsavedPins = signal(false);
+export const unsavedTruth = signal(false);
 
 /** One result and the way it is shown. */
 export interface Layer {
@@ -405,6 +458,8 @@ export function showScene(next: Scene, from: Source | null): void {
     layers.value = [];
     layerId.value = null;
     second.value = null;
+    opened.value = null;
+    pixelSize.value = null;
     showing.value = 'result';
     methodFace.value = 'explain';
     if (!sameSensor) {

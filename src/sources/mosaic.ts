@@ -354,7 +354,7 @@ function tilesFor(c: Candidate, grid: Grid): Candidate['items'] {
 }
 
 export function coarsen(g: Grid, by: number): Grid {
-  return by === 1 ? g : { ...g, resX: g.resX * by, resY: g.resY * by, width: Math.ceil(g.width / by), height: Math.ceil(g.height / by) };
+  return by === 1 ? g : { ...g, resX: g.resX * by, resY: g.resY * by, width: Math.ceil(g.width / by), height: Math.ceil(g.height / by), step: (g.step ?? 1) * by };
 }
 
 /** Works through a list with a fixed number of jobs under way at once. */

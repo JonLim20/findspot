@@ -1,4 +1,5 @@
 import type { Piece } from './outline';
+import type { ResampleId } from './resample';
 import type { Form, Shape, ShapeTree } from './shapes';
 
 /** Names Findspot uses for bands, whichever satellite or file they came from. */
@@ -33,6 +34,8 @@ export interface Grid {
   resY: number;
   width: number;
   height: number;
+  /** How many of the source's own pixels go into each side of one of these, where a large image was opened with larger ones. */
+  step?: number;
 }
 
 export interface RawGeoKeys {
@@ -66,6 +69,14 @@ export interface Scene {
   notes: string[];
   /** Set when the picture was made from several dates. "date" is then the middle of the period. */
   mosaic?: MosaicFacts;
+  /** Set when the user changed the pixel size. */
+  resampled?: Resampled;
+}
+
+export interface Resampled {
+  method: ResampleId;
+  /** The pixels it was made from. */
+  from: Grid;
 }
 
 export interface MosaicFacts {
@@ -84,6 +95,9 @@ export interface MosaicFacts {
 export type LngLatBox = [number, number, number, number];
 export type LngLat = [number, number];
 
+/** How Teach learns from the examples. */
+export type Learner = 'forest' | 'svm';
+
 export type MethodId = 'highlight' | 'group' | 'teach' | 'compare' | 'shapes' | 'outline' | 'alike';
 
 export interface ClassInfo {
@@ -91,6 +105,12 @@ export interface ClassInfo {
   value: number;
   name: string;
   color: string;
+  /** The colour Findspot gave it, to go back to. */
+  usual: string;
+  /** What it stands for, if another run can find the same again. That run then takes the colour the user gave it. */
+  same?: string;
+  /** The class of the user's examples that it was learned from. */
+  taught?: number;
   /** Share of analysed pixels, 0 to 1. */
   share: number;
   areaM2: number;
@@ -174,6 +194,10 @@ export interface AnalysisResult {
   /** What to check before relying on it. */
   checks: string[];
   settings: Record<string, string | number | boolean | string[]>;
+  /** The study area that the method was kept inside, if any. */
+  inside?: { name: string; areas: LngLat[][][] };
+  /** Where the examples lay that taught it. A test at the same spots would flatter the map. */
+  taught?: LngLat[];
   /** Extra numbers for the recipe file. */
   figures?: Record<string, unknown>;
 }

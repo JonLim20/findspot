@@ -19,7 +19,7 @@ export function writeExamples(list: NamedExample[]): string {
 }
 
 /** Names people give the column that holds the class, best first. */
-const COLUMNS = ['class', 'classname', 'class_name', 'landcover', 'land_cover', 'label', 'name', 'type', 'category'];
+export const COLUMNS = ['class', 'classname', 'class_name', 'landcover', 'land_cover', 'label', 'name', 'type', 'category'];
 
 /** Reads points from GeoJSON. Files made elsewhere work too, as long as one column names the class. */
 export function readExamples(text: string): NamedExample[] {
@@ -31,6 +31,11 @@ export function readExamples(text: string): NamedExample[] {
   }
   const features = (data as { features?: GeoJSON.Feature[] })?.features;
   if (!Array.isArray(features)) throw new PlainError('This file holds no points. Findspot needs a GeoJSON file of points, each with a class.');
+  return examplesOf(features);
+}
+
+/** Takes the examples out of points from any kind of file. */
+export function examplesOf(features: Pick<GeoJSON.Feature, 'geometry' | 'properties'>[]): NamedExample[] {
   const out: NamedExample[] = [];
   let points = 0;
   let far = 0;

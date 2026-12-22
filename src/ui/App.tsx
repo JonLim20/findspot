@@ -1,15 +1,19 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
-import { confirmFile, layoutChoices, pickFile, undoExample } from '../actions';
+import { confirmFile, layoutChoices, studyPart, undoExample } from '../actions';
 import { undoOutline } from '../outlining';
 import { capital } from '../sources/local';
+import { SAY_FORMATS } from '../sources/vectors';
 import { BAND_NAMES } from '../core/measures';
 import { PAPERS, reference, type Paper, type PaperId } from '../core/papers';
 import type { BandKey } from '../core/types';
+import * as a from '../accuracy';
 import * as s from '../state';
 import { splitToCheck } from '../layers';
+import { AccuracyButton, AccuracyWindow } from './accuracy/Accuracy';
 import { Layers } from './Layers';
 import { MapBar, sideName } from './MapBar';
 import { MapView, middleOfMap, zoomBy } from './MapView';
+import { openAndGo } from './OwnLayers';
 import { Button, Icon, Logo, More, Problem, TipLayer, Working } from './parts';
 import { SpotCard } from './SpotCard';
 import { AnalyseStep } from './steps/Analyse';
@@ -66,15 +70,17 @@ function Workspace() {
   useEffect(() => {
     // Examples, outlines, pins and answers are made by hand, and nothing can bring them back once the page is gone.
     const leaving = (e: BeforeUnloadEvent): void => {
-      if ((s.unsavedExamples.value && s.examples.value.length > 0) || (s.unsavedPins.value && s.pins.value.length > 0) || (s.unsavedVerdicts.value && s.layers.value.some((l) => l.spots.some((p) => p.verdict))) || (s.unsavedOutlines.value && s.outlines.value.length + s.outlinesAway.value.length > 0)) e.preventDefault();
+      if ((s.unsavedExamples.value && s.examples.value.length > 0) || (s.unsavedPins.value && s.pins.value.length > 0) || (s.unsavedVerdicts.value && s.layers.value.some((l) => l.spots.some((p) => p.verdict))) || (s.unsavedOutlines.value && s.outlines.value.length + s.outlinesAway.value.length > 0) || (s.unsavedTruth.value && a.places.value.length + a.answered.value > 0)) e.preventDefault();
     };
     window.addEventListener('beforeunload', leaving);
     return () => window.removeEventListener('beforeunload', leaving);
   }, []);
   return (
     <div
-      class={`workspace ${dropping ? 'dropping' : ''}`}
+      class={`workspace ${dropping ? 'dropping' : ''} ${a.open.value && s.scene.value ? 'checking' : ''}`}
       onDragOver={(e) => {
+        // Text and links can be dragged too, and mean nothing here.
+        if (!e.dataTransfer?.types.includes('Files')) return;
         e.preventDefault();
         setDropping(true);
       }}
@@ -84,14 +90,13 @@ function Workspace() {
       onDrop={(e) => {
         e.preventDefault();
         setDropping(false);
-        const f = e.dataTransfer?.files[0];
-        if (f) void pickFile(f);
+        void openAndGo([...(e.dataTransfer?.files ?? [])]);
       }}
     >
       <MapView />
       <aside class="panel" aria-label="Findspot steps">
         <header>
-          <a class="brand" href="./" data-tip="Start again from the beginning." onClick={(e) => { if (s.scene.value && !window.confirm('Start again? Anything you have not saved will be lost.')) e.preventDefault(); else s.unsavedExamples.value = s.unsavedPins.value = s.unsavedOutlines.value = s.unsavedVerdicts.value = false; }}>
+          <a class="brand" href="./" data-tip="Start again from the beginning." onClick={(e) => { if (s.scene.value && !window.confirm('Start again? Anything you have not saved will be lost.')) e.preventDefault(); else s.unsavedExamples.value = s.unsavedPins.value = s.unsavedOutlines.value = s.unsavedVerdicts.value = s.unsavedTruth.value = false; }}>
             <Logo /> <span>Findspot</span>
           </a>
           <div class="row">
@@ -118,8 +123,17 @@ function Workspace() {
       <SpotCard />
       <MapButtons />
       <Layers />
+      <AccuracyButton />
+      <AccuracyWindow />
       <Divider />
-      {dropping && <div class="drop-message">Drop your GeoTIFF to open it</div>}
+      {dropping && (
+        <div class="drop-message">
+          <div>
+            Drop your files to open them
+            <p>An image as GeoTIFF, or points, lines and areas as {SAY_FORMATS}</p>
+          </div>
+        </div>
+      )}
       <Help />
       <TipLayer />
     </div>
@@ -262,6 +276,7 @@ function ConfirmBands() {
       <p class="small muted">
         {image.name}, {r.width.toLocaleString('en-GB')} by {r.height.toLocaleString('en-GB')} pixels. It stays on your computer.
       </p>
+      {purpose === 'main' && studyPart(image) && <p class="small muted">Findspot will open the part around your study area, “{s.studyArea.value!.name}”. In Look you can go back to the whole image.</p>}
       <div class="run">
         <Button kind="main" id="confirm-bands" tip={purpose === 'main' ? 'Open the image on the map.' : 'Use this as the second date.'} disabled={s.busy.value !== null} onClick={() => void confirmFile()}>
           Yes, open it
@@ -297,6 +312,7 @@ function ModeBanner() {
   const note = s.mapNote.value;
   if (mode === 'outline') return <OutlineBanner note={note} />;
   if (mode === 'alike') return <AlikeBanner note={note} />;
+  if (mode === 'known' || mode === 'digitise') return <TruthBanner note={note} />;
   const text = mode === 'draw' ? 'Press and drag across the area you want' : mode === 'pin' ? 'Click where you want the pin' : mode === 'teach' && c ? `Click places that are ${c.name.toLowerCase()}` : null;
   if (!text) return note ? <div class="banner plain" role="status">{note}</div> : null;
   const done = mode === 'teach' && c ? s.examples.value.filter((e) => e.classId === c.id).length : 0;
@@ -312,6 +328,32 @@ function ModeBanner() {
       )}
       <Button kind="quiet" tip="Stop this and use the map normally. The Escape key does the same." onClick={() => (s.mapMode.value = 'none')}>
         {mode === 'teach' ? 'Done' : 'Cancel'}
+      </Button>
+    </div>
+  );
+}
+
+function TruthBanner({ note }: { note: string | null }) {
+  const c = a.classesNow.value.find((x) => x.id === a.active.value);
+  const corners = a.draft.value.length;
+  if (!c) return null;
+  const text = s.mapMode.value === 'known' ? `Click places that are ${c.name.toLowerCase()}` : corners > 2 ? 'Double-click to finish the area' : corners ? 'Click the next corner' : `Click around an area of ${c.name.toLowerCase()}`;
+  return (
+    <div class="banner" role="status">
+      <i style={{ background: c.color }} />
+      {note ?? text}
+      {(corners > 0 || a.placeHistory.value.length > 0) && (
+        <Button kind="quiet" tip="Take back the last corner or place. Ctrl+Z does the same." onClick={a.undoPlace}>
+          Undo
+        </Button>
+      )}
+      {corners > 2 && (
+        <Button kind="quiet" tip="Close this area. A double click or the Enter key does the same." onClick={a.closeDraft}>
+          Finish
+        </Button>
+      )}
+      <Button kind="quiet" tip="Stop marking and use the map normally. The Escape key does the same." onClick={a.stopMarking}>
+        Done
       </Button>
     </div>
   );
@@ -422,7 +464,7 @@ function Help() {
         <dt>
           <kbd>Ctrl</kbd> <kbd>Z</kbd>
         </dt>
-        <dd>Take back the last example you clicked for Teach, or the last step in Outline</dd>
+        <dd>Take back the last example you clicked for Teach, the last step in Outline, or the last place you marked in Check accuracy</dd>
         <dt>
           <kbd>Space</kbd>
         </dt>
@@ -431,11 +473,21 @@ function Help() {
           <kbd>Esc</kbd>
         </dt>
         <dd>Stop drawing, tracing, pinning or clicking examples</dd>
+        <dt>
+          <kbd>1</kbd> to <kbd>9</kbd>
+        </dt>
+        <dd>In Check accuracy, answer a check point with that class. 0 says that you cannot tell, and Backspace goes back</dd>
+        <dt>
+          <kbd>Enter</kbd>
+        </dt>
+        <dd>Close the area you are drawing in Check accuracy</dd>
       </dl>
+      <h2>Your own points, lines and areas</h2>
+      <p>Drop a file anywhere on the page, as {SAY_FORMATS}. It lies over the map at every step, and Layers lists it. Any outline in it can become your study area, and the methods then stay inside it.</p>
       <h2>Your images stay with you</h2>
       <p>Files you open are read and analysed on this computer. They are never uploaded. When you search for satellite pictures or place names, the services that answer can see which area you asked about. For a sensitive site, work from your own files and skip the search.</p>
       <h2>Results are leads, not proof</h2>
-      <p>Every method shows where ground looks similar, different or changed. Only a visit or other evidence can say what is there.</p>
+      <p>Every method shows where ground looks similar, different or changed. Only a visit or other evidence can say what is there. “Check accuracy”, at the bottom right once an image is open, counts how often a map is right.</p>
       <h2>What to read</h2>
       <p>The published work behind a technique stands under its description. This is the whole list.</p>
       <More title={`All ${Object.keys(PAPERS).length} references`} tip="Every paper and guide that Findspot points to, in order of name.">

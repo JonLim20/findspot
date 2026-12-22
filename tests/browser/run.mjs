@@ -11,6 +11,7 @@ import { fileURLToPath } from 'node:url';
 import { crc32, deflateSync } from 'node:zlib';
 import { fromArrayBuffer } from 'geotiff';
 import { chromium } from 'playwright-core';
+import proj4 from 'proj4';
 import { build, preview } from 'vite';
 import { makePlanetFile, tiff } from './planetFile.mjs';
 
@@ -123,6 +124,76 @@ async function cloudyArchive(page) {
   });
 }
 
+/** A survey as Google Earth would keep it, over the practice image: the moat of Angkor Wat, a city, a walk and a hill. */
+const KML = `<?xml version="1.0" encoding="UTF-8"?>
+<kml xmlns="http://www.opengis.net/kml/2.2"><Document><name>Survey</name>
+  <Placemark><name>Moat</name><Polygon>
+    <outerBoundaryIs><LinearRing><coordinates>103.859,13.4055,0 103.875,13.4055,0 103.875,13.4195,0 103.859,13.4195,0 103.859,13.4055,0</coordinates></LinearRing></outerBoundaryIs>
+    <innerBoundaryIs><LinearRing><coordinates>103.8615,13.4075,0 103.8725,13.4075,0 103.8725,13.417,0 103.8615,13.417,0 103.8615,13.4075,0</coordinates></LinearRing></innerBoundaryIs>
+  </Polygon></Placemark>
+  <Placemark><name>City</name><Polygon><outerBoundaryIs><LinearRing><coordinates>103.8435,13.427 103.874,13.427 103.874,13.456 103.8435,13.456 103.8435,13.427</coordinates></LinearRing></outerBoundaryIs></Polygon></Placemark>
+  <Placemark><name>Walk</name><LineString><coordinates>103.83,13.40 103.84,13.41 103.85,13.405</coordinates></LineString></Placemark>
+  <Placemark><name>Phnom Bakheng</name><Point><coordinates>103.8562,13.4238,65</coordinates></Point></Placemark>
+</Document></kml>`;
+const pinned = (name, spots) => spots.map((p) => `<Placemark><name>${name}</name><Point><coordinates>${p}</coordinates></Point></Placemark>`).join('');
+const EXAMPLES = `<kml xmlns="http://www.opengis.net/kml/2.2"><Document>${pinned('Water', ['103.860,13.410', '103.860,13.415'])}${pinned('Trees', ['103.866,13.410', '103.868,13.415'])}</Document></kml>`;
+
+/** Examples for Teach, as shares of the practice image, read off the natural colour picture. */
+const LAND = {
+  Forest: [[0.3, 0.1], [0.4, 0.3], [0.62, 0.2], [0.75, 0.12], [0.72, 0.4], [0.8, 0.55], [0.55, 0.42], [0.35, 0.4]],
+  Fields: [[0.06, 0.8], [0.1, 0.72], [0.16, 0.9], [0.33, 0.56], [0.85, 0.75], [0.92, 0.7], [0.36, 0.62], [0.3, 0.8]],
+  Water: [[0.48, 0.62], [0.48, 0.7], [0.55, 0.745], [0.64, 0.7], [0.64, 0.62], [0.55, 0.6], [0.44, 0.648], [0.5, 0.745]],
+};
+
+/** Opens them as a file of examples. */
+async function openLand(t) {
+  const points = Object.entries(LAND).flatMap(([name, spots]) => spots.map((at) => ({ name, at })));
+  const features = await t.page.evaluate((list) => {
+    const [nw, , se] = window.findspotMap.getSource('image').coordinates;
+    return list.map(({ name, at: [x, y] }) => ({ type: 'Feature', properties: { class: name }, geometry: { type: 'Point', coordinates: [nw[0] + (se[0] - nw[0]) * x, nw[1] + (se[1] - nw[1]) * y] } }));
+  }, points);
+  await t.page.setInputFiles('#open-examples', { name: 'examples.geojson', mimeType: 'application/geo+json', buffer: Buffer.from(JSON.stringify({ type: 'FeatureCollection', features })) });
+  await t.page.waitForFunction(() => document.querySelectorAll('.classes li').length === 3);
+}
+
+/** Works the confusion matrix and the overall accuracy out once more, from nothing but the files that the page saves. Returns the number of check points. */
+async function recount(t) {
+  await t.page.click('#part-report');
+  const samples = JSON.parse((await t.download('#report-geojson')).data).features;
+  const csv = (await t.download('#save-matrix')).data.toString().replace('\uFEFF', '').split('\r\n').map((l) => l.split(/,(?=(?:[^"]*"[^"]*")*[^"]*$)/).map((c) => c.replace(/^"|"$/g, '')));
+  await t.page.click('.steps button:has-text("Save")');
+  const image = await (await fromArrayBuffer((await t.download('#save-tiff')).buffer)).getImage();
+  const [labels] = await image.readRasters();
+  const recipe = JSON.parse((await t.download('#save-recipe')).data);
+  const { classes } = recipe.result;
+  const names = csv[1].slice(1, 1 + classes.length);
+  const [left, top] = image.getOrigin();
+  const pixel = image.getResolution()[0];
+  const utm = proj4(`+proj=utm +zone=${recipe.image.projection.slice(-2)} +datum=WGS84`);
+  const counts = names.map(() => names.map(() => 0));
+  // Ground beside the examples that taught the map is not part of the test, and so has no weight either.
+  const tested = labels.slice();
+  for (const e of recipe.examples ?? []) {
+    const [x, y] = utm.forward([e.lng, e.lat]);
+    const [col, row] = [Math.floor((x - left) / pixel), Math.floor((top - y) / pixel)];
+    for (let r = row - 2; r <= row + 2; r++) for (let c = col - 2; c <= col + 2; c++) if (r >= 0 && c >= 0 && r < image.getHeight() && c < image.getWidth()) tested[r * image.getWidth() + c] = 0;
+  }
+  const share = names.map((n) => tested.reduce((sum, v) => sum + (v === classes.find((c) => c.name.replace(/\?$/, '') === n).value ? 1 : 0), 0));
+  for (const f of samples) {
+    const [x, y] = utm.forward(f.geometry.coordinates);
+    const label = labels[Math.floor((top - y) / pixel) * image.getWidth() + Math.floor((x - left) / pixel)];
+    assert.ok(label > 0, 'every check point lies on the map');
+    counts[names.indexOf(classes.find((c) => c.value === label).name.replace(/\?$/, ''))][names.indexOf(f.properties.class)]++;
+  }
+  assert.deepEqual(csv.slice(2, 2 + names.length).map((r) => r.slice(1, 1 + names.length).map(Number)), counts);
+  const sum = (row) => row.reduce((a, b) => a + b, 0);
+  const overall = counts.reduce((all, row, i) => all + (share[i] * row[i]) / sum(row), 0) / sum(share);
+  const said = Number(csv.find((r) => r[0] === 'Overall accuracy')[1]);
+  assert.ok(Math.abs(said - overall) < 0.0001, `each class counts by its share of the map: ${said} and not ${overall}`);
+  assert.ok(Math.abs(recipe.accuracy_assessment.overall.value - overall) < 0.0001);
+  return samples.length;
+}
+
 const scenarios = {
   async highlight(t) {
     await t.practice();
@@ -219,6 +290,131 @@ const scenarios = {
     await t.page.click('.steps button:has-text("Look")');
     await t.page.click('header >> text=Prompts on');
     assert.equal(await t.page.locator('#mix-pca, #pca-first').count(), 0);
+  },
+
+  /** Larger and smaller pixels, by several methods, with a preview that matches and a way back. */
+  async resample(t) {
+    await t.practice(false);
+    const before = await t.map();
+    const section = t.page.locator('.more summary:has-text("Resample to another pixel size")');
+    await section.click();
+    await section.evaluate((e) => e.scrollIntoView());
+    await t.shot('open');
+    // What specialists reach for first follows the direction, until the user picks a method.
+    const method = () => t.page.locator('#resample-method .choice-name').innerText();
+    await t.page.click('[aria-label="New pixel size"] button:has-text("twice as wide")');
+    assert.equal(await method(), 'Average');
+    await t.page.fill('#pixel-size', '5');
+    assert.equal(await method(), 'Bilinear');
+    assert.match(await t.panel(), /no new detail/);
+    await t.page.waitForSelector('#resample-preview');
+    const preview = async () => (await t.page.waitForTimeout(250), t.page.locator('#resample-preview').evaluate((c) => c.toDataURL()));
+    const seen = new Set();
+    for (const name of ['Nearest neighbour', 'Bilinear', 'Cubic', 'Cubic B-spline', 'Lanczos']) {
+      await t.page.click('#resample-method');
+      await t.page.locator('[role=option]', { has: t.page.locator(`.choice-name:text-is("${name}")`) }).click();
+      seen.add(await preview());
+      assert.ok(await t.page.locator('.more[open] .papers a').count() > 0, `papers for ${name}`);
+    }
+    assert.equal(seen.size, 5, 'each method looks different');
+    await t.page.locator('.before-after').scrollIntoViewIfNeeded();
+    await t.shot('preview');
+    await tipped(t, 'resampling');
+    await answered(t, 'resampling');
+    // Far too small is explained, not tried.
+    await t.page.fill('#pixel-size', '0.5');
+    assert.match(await t.panel(), /Findspot can hold about 5 million/);
+    assert.equal(await t.page.locator('#resample').getAttribute('aria-disabled'), 'true');
+    // Larger pixels, for real.
+    await t.page.fill('#pixel-size', '30');
+    await t.page.click('#resample-method');
+    await t.page.locator('[role=option]', { has: t.page.locator('.choice-name:text-is("Average")') }).click();
+    const promised = await t.page.locator('#resample-size').innerText();
+    await t.page.click('#resample');
+    await t.page.waitForSelector('text=Resampled to 30 m pixels');
+    await t.idle();
+    assert.match(await t.panel(), /Each pixel is 30 m/);
+    const larger = await t.map();
+    assert.notEqual(larger, before);
+    await t.shot('30-m');
+    await tipped(t, 'after resampling');
+    // The methods and files take the new pixels over.
+    await t.page.click('#next');
+    await t.method('Group');
+    await t.run();
+    await t.page.click('.steps button:has-text("Save")');
+    const file = await fromArrayBuffer((await t.download('#save-bands')).buffer);
+    const image = await file.getImage();
+    assert.equal(image.getResolution()[0], 30);
+    assert.match(promised.replaceAll(',', ''), new RegExp(`^${image.getWidth()} by ${image.getHeight()} pixels`));
+    const recipe = JSON.parse((await t.download('#save-recipe')).data);
+    assert.deepEqual(recipe.image.resampled, { method: 'average', from_pixels_of_m: 10, to_pixels_of_m: 30 });
+    // Every value is the mean of the nine pixels it stands for.
+    const raw = readFileSync(join(root, 'public/practice/angkor-2026-01-02.tif'));
+    const old = await (await fromArrayBuffer(raw.buffer.slice(raw.byteOffset, raw.byteOffset + raw.length))).getImage();
+    const [red] = await image.readRasters({ samples: [2], window: [100, 80, 101, 81] });
+    const [nine] = await old.readRasters({ samples: [2], window: [300, 240, 303, 243] });
+    assert.ok(Math.abs(red[0] - nine.reduce((a, b) => a + b, 0) / 90_000) < 1e-6, `${red[0]} and ${nine}`);
+    // A second date gets the same pixels, and keeps them on the way back.
+    await t.page.click('.steps button:has-text("Analyse")');
+    await t.page.click('.back');
+    await t.method('Compare');
+    await t.page.click('text=Use the practice image from January 2020');
+    await t.page.waitForSelector('text=Choose another date');
+    await t.run();
+    await t.shot('compare');
+    await t.page.click('.steps button:has-text("Look")');
+    assert.match(await t.panel(), /Your 2 results belong/);
+    await t.page.click('#resample-undo');
+    await t.page.waitForSelector('text=Resample to another pixel size');
+    await t.idle();
+    assert.equal(await t.map(), before, 'back as it was');
+    await t.page.click('.steps button:has-text("Analyse")');
+    await t.page.waitForSelector('text=Compared with');
+    await t.run();
+  },
+
+  /** A large file is resampled from its own pixels, not from the coarse copy on the map. */
+  async resamplefile(t) {
+    const file = join(tmpdir(), '20240115_034403_ssc4_3B_AnalyticMS_SR_8b_resample.tif');
+    await makePlanetFile(join(root, 'public/practice/angkor-2026-01-02.tif'), file);
+    await t.page.setInputFiles('#own-image', file);
+    await t.page.click('#confirm-bands');
+    await t.page.waitForSelector('text=Take a look around');
+    await t.idle();
+    const opened = Number((await t.panel()).match(/Each pixel is (\d+) m/)[1]);
+    assert.ok(opened > 3);
+    await t.page.click('.more summary:has-text("Resample to another pixel size")');
+    await t.page.fill('#pixel-size', '10');
+    assert.match(await t.panel(), /reads the image again from its own 3 m pixels/);
+    await t.page.waitForSelector('#resample-preview');
+    await t.page.locator('.before-after').scrollIntoViewIfNeeded();
+    await t.shot('preview');
+    await t.page.click('#resample');
+    await t.page.waitForSelector('text=Resampled to 10 m pixels', { timeout: 90_000 });
+    await t.idle();
+    await t.shot('10-m');
+    await t.page.click('.steps button:has-text("Save")');
+    const image = await (await fromArrayBuffer((await t.download('#save-bands')).buffer)).getImage();
+    assert.equal(image.getResolution()[0], 10);
+    assert.equal(JSON.parse((await t.download('#save-recipe')).data).image.resampled.from_pixels_of_m, 3);
+    // Pixels too small for the whole image are fine for a part of it, and the size typed is not forgotten on the way.
+    await t.page.click('.steps button:has-text("Look")');
+    await t.page.fill('#pixel-size', '1');
+    assert.match(await t.panel(), /Findspot can hold about 5 million/);
+    for (let i = 0; i < 2; i++) await t.page.click('.map-buttons button >> nth=0');
+    await t.settle();
+    await t.page.click('#resample-focus');
+    await t.page.waitForSelector('text=Each pixel is 3 m');
+    await t.idle();
+    assert.equal(await t.page.inputValue('#pixel-size'), '1');
+    await t.page.click('#resample');
+    await t.page.waitForSelector('text=Resampled to 1 m pixels');
+    await t.idle();
+    await t.shot('part-1-m');
+    await t.page.click('text=Show the whole image again');
+    await t.idle();
+    assert.match(await t.panel(), new RegExp(`Each pixel is ${opened} m`));
   },
 
   /** The screen can be split on every step once an image is open. */
@@ -602,13 +798,13 @@ const scenarios = {
     await t.practice();
     await t.method('Group');
     await t.run();
-    const names = t.page.locator('.keys input');
+    const names = t.page.locator('.keys input[type=text]');
     assert.equal(await names.count(), 6);
     await names.first().fill('Moats and ponds');
     await names.first().press('Enter');
-    await t.page.locator('.swatch').first().click();
+    await t.page.locator('.keys .alone').first().click();
     await t.shot('one-group');
-    await t.page.locator('.swatch').first().click();
+    await t.page.locator('.keys .alone').first().click();
     await t.shot('result');
     await t.page.click('text=Check and save');
     await t.shot('save');
@@ -645,18 +841,12 @@ const scenarios = {
     await t.method('Teach');
     const run = t.page.locator('#run');
     assert.equal(await run.getAttribute('aria-disabled'), 'true');
-    // Positions as shares of the practice image, read off the natural colour picture.
-    const examples = {
-      Forest: [[0.3, 0.1], [0.4, 0.3], [0.62, 0.2], [0.75, 0.12], [0.72, 0.4], [0.8, 0.55], [0.55, 0.42], [0.35, 0.4]],
-      Fields: [[0.06, 0.8], [0.1, 0.72], [0.16, 0.9], [0.33, 0.56], [0.85, 0.75], [0.92, 0.7], [0.36, 0.62], [0.3, 0.8]],
-      Water: [[0.48, 0.62], [0.48, 0.7], [0.55, 0.745], [0.64, 0.7], [0.64, 0.62], [0.55, 0.6], [0.44, 0.648], [0.5, 0.745]],
-    };
-    for (const [name, spots] of Object.entries(examples)) {
+    for (const [name, spots] of Object.entries(LAND)) {
       await t.page.click(`.goal:has-text("+ ${name}")`);
       for (const [x, y] of spots) await t.clickImage(x, y);
     }
     // Clicking an example again takes it away.
-    await t.clickImage(...examples.Water[7]);
+    await t.clickImage(...LAND.Water[7]);
     assert.match(await t.panel(), /7 of 20/);
     await t.page.keyboard.press('Control+z');
     assert.doesNotMatch(await t.panel(), /7 of 20/, 'a click can be taken back');
@@ -692,16 +882,176 @@ const scenarios = {
     await t.shot('result');
     await t.page.click('#unreliable');
     await t.shot('without-stripes');
+    // A colour changed on the map changes the examples too.
+    await t.page.locator('.keys li:has-text("Forest") input[type=color]').fill('#ff8000');
     // Back to the examples, with stripes on the picture where the map is unsure.
     await t.page.click('text=Add examples');
     assert.match(await t.page.locator('.segments .on').innerText(), /Unsure places/);
     await t.shot('unsure');
+    const forest = await t.page.locator('.classes input[type=text]').evaluateAll((all) => all.findIndex((e) => e.value === 'Forest'));
+    assert.equal(await t.page.locator('.classes input[type=color]').nth(forest).inputValue(), '#ff8000');
     // Without its water the map would call the moats something else, and the app asks about that.
     const water = await t.page.locator('.classes input[type=text]').evaluateAll((all) => all.findIndex((e) => e.value === 'Water'));
     await t.page.locator('.classes li').nth(water).locator('button:text-is("×")').click();
     await t.page.click('.noticed .ask:has-text("open water")');
     await t.page.click('.options button:has-text("Add a class for water")');
     assert.match(await t.page.locator('.banner').innerText(), /places that are water/);
+  },
+
+  /** The same examples through a support vector machine, beside the map that the trees made. */
+  async machine(t) {
+    await t.practice();
+    assert.match(await t.page.locator('.methods li:has(strong:text-is("Teach"))').innerText(), /Random forest or support vector machine/);
+    await t.method('Teach');
+    assert.equal(await t.page.locator('.choice[aria-checked=true]').innerText(), 'Random forest\nMany small trees vote');
+    await openLand(t);
+    await t.run();
+    assert.match(await t.panel(), /Random forest classification/);
+
+    // The other way, chosen among the settings.
+    await t.page.click('text=Add examples');
+    await t.page.click('.choice:has-text("Support vector machine")');
+    assert.match(await t.panel(), /Support vector machine classification[\s\S]*The widest gap is found/);
+    await answered(t, 'Teach with a support vector machine');
+    await t.page.click('summary:has-text("Fine settings")');
+    assert.equal(await t.page.locator('#trees').count(), 0);
+    assert.equal(await t.page.locator('#svm-cost').count(), 0, 'it finds its own settings first');
+    await t.page.click('summary:has-text("What exactly is calculated")');
+    assert.match(await t.panel(), /radial basis function/);
+    await tipped(t, 'the settings of the support vector machine');
+    await t.shot('explain');
+    await t.run();
+    const score = async () => {
+      const [, right, of] = (await t.panel()).match(/it got (\d+) of (\d+) right/);
+      assert.equal(of, '24', 'every example is tested');
+      return right / of;
+    };
+    assert.match(await t.panel(), /Support vector machine classification/);
+    assert.ok((await score()) > 0.7, `only ${await score()} right`);
+    await t.page.click('summary:has-text("The numbers behind it")');
+    assert.match(await t.panel(), /Support vectors\s+\d+/);
+    await tipped(t, 'the result of a support vector machine');
+    await t.shot('result');
+    // Both maps are in the layers, under names that tell them apart.
+    assert.deepEqual(await t.page.locator('.layer-name strong').allInnerTexts(), ['Land cover, support vector machine', 'Land cover, random forest']);
+
+    // Settings by hand.
+    await t.page.click('text=Add examples');
+    await t.page.click('#svm-tune');
+    await t.page.locator('#svm-cost').fill('3');
+    await t.page.locator('#svm-gamma').fill('-2');
+    assert.match(await t.panel(), /C: 1,000[\s\S]*Gamma: 1\/4 of the usual/);
+    await tipped(t, 'settings by hand');
+    await t.shot('by-hand');
+    await t.run();
+    const recipe = JSON.parse((await (async () => { await t.page.click('text=Check and save'); return t.download('#save-recipe'); })()).data);
+    assert.equal(recipe.result.settings.learner, 'support vector machine');
+    assert.equal(recipe.result.settings.cost, 1000);
+    assert.equal(recipe.result.settings.settings_chosen_by_testing, false);
+    assert.ok(recipe.result.figures.machine.vectors > 2);
+    assert.equal(recipe.examples.length, 24);
+
+    // And back to the trees, from the result itself.
+    await t.page.click('.steps >> text=Analyse');
+    await t.page.selectOption('#again', 'forest');
+    await t.page.waitForSelector('.panel >> text=Random forest classification');
+    await t.idle();
+    assert.equal(await t.page.locator('.layer-name').count(), 2, 'the new forest takes the place of the old one');
+  },
+
+  /** The colours of classes: one by one, as a set, back again, and in everything that is saved. */
+  async colours(t) {
+    await t.practice();
+    await t.method('Group');
+    await t.run();
+    const pickers = t.page.locator('.keys input[type=color]');
+    assert.equal(await pickers.count(), 6);
+    const all = () => pickers.evaluateAll((list) => list.map((e) => e.value));
+    const usual = await all();
+    /** How many pixels of the result have each colour. */
+    const painted = () =>
+      t.page.evaluate(() => {
+        const c = window.findspotMap.getSource('result').canvas;
+        const d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data;
+        const n = {};
+        for (let i = 0; i < d.length; i += 4) {
+          const hex = `#${[d[i], d[i + 1], d[i + 2]].map((v) => v.toString(16).padStart(2, '0')).join('')}`;
+          n[hex] = (n[hex] ?? 0) + 1;
+        }
+        return n;
+      });
+    const before = await painted();
+    assert.equal(await t.page.locator('#usual-colours').count(), 0);
+    await tipped(t, 'the key');
+    await pickers.first().fill('#ff00ff');
+    const after = await painted();
+    assert.equal(after['#ff00ff'], before[usual[0]], 'the same places in the new colour');
+    assert.equal(after[usual[0]], undefined);
+    // Two colours that cannot be told apart are pointed out.
+    await pickers.nth(1).fill('#fe02fd');
+    assert.match(await t.page.locator('.legend .note').innerText(), /look almost the same/);
+    await t.shot('look-the-same');
+    await pickers.nth(1).fill('#ff8000');
+    assert.equal(await t.page.locator('.legend .note').count(), 0);
+    await t.shot('changed');
+
+    await t.page.click('text=Check and save');
+    assert.deepEqual((await all()).slice(0, 2), ['#ff00ff', '#ff8000']);
+    const tif = await t.download('#save-tiff');
+    const image = await (await fromArrayBuffer(tif.buffer)).getImage();
+    const recipe = JSON.parse((await t.download('#save-recipe')).data);
+    const { value, color } = recipe.result.classes[0];
+    assert.equal(color, '#ff00ff');
+    const map = await image.fileDirectory.loadValue('ColorMap');
+    assert.deepEqual([0, 1, 2].map((i) => map[i * 256 + value] / 257), [255, 0, 255], 'the colour table that QGIS reads');
+    const png = await t.download('#save-picture');
+    const shown = await t.page.evaluate(async (data) => {
+      const b = await createImageBitmap(new Blob([Uint8Array.from(atob(data), (x) => x.charCodeAt(0))]));
+      const c = new OffscreenCanvas(b.width, b.height).getContext('2d');
+      c.drawImage(b, 0, 0);
+      const d = c.getImageData(0, 0, b.width, b.height).data;
+      let n = 0;
+      for (let i = 0; i < d.length; i += 4) if (d[i] === 255 && d[i + 1] === 0 && d[i + 2] === 255) n++;
+      return n;
+    }, png.data.toString('base64'));
+    assert.ok(shown > 100, `${shown} pixels of the saved picture have the new colour`);
+
+    // Another number of groups keeps the colour of a kind of ground that is found again.
+    await t.page.click('.steps button >> nth=3');
+    await t.page.selectOption('#again', '5');
+    await t.page.waitForFunction(() => document.querySelectorAll('.keys li').length === 5);
+    await t.idle();
+    const firstName = await t.page.locator('.keys input[type=text]').first().inputValue();
+    if (firstName === recipe.result.classes[0].name) assert.equal((await all())[0], '#ff00ff');
+
+    await t.page.click('.ask:has-text("Which colours should I choose?")');
+    await tipped(t, 'choosing colours');
+    await t.page.click('.options button:has-text("Easy to tell apart")');
+    assert.equal(new Set(await all()).size, 5);
+    assert.equal(await t.page.locator('.options .on').innerText().then((x) => x.split('\n')[0]), 'Easy to tell apart');
+    await t.shot('far-apart');
+    await t.page.click('#usual-colours');
+    assert.equal(await t.page.locator('#usual-colours').count(), 0);
+    assert.match(await t.page.locator('.options .on').innerText(), /The usual colours/);
+
+    // Colours for change hold for the next score too.
+    await t.page.click('text=All methods');
+    await t.method('Compare');
+    await t.page.click('text=Use the practice image from January 2020');
+    await t.page.waitForSelector('.dates >> text=14 January 2020');
+    await t.run();
+    if (!(await t.page.locator('.answer').count())) await t.page.click('.ask:has-text("Which colours should I choose?")');
+    await t.page.click('.options button:has-text("Red and blue")');
+    const change = ['#ca0020', '#f4a582', '#f7f7f7', '#92c5de', '#0571b0'];
+    assert.deepEqual(await all(), change);
+    assert.match(await t.page.locator('.stack > .active .chip').getAttribute('style'), /202, 0, 32.*5, 113, 176/, 'the list of layers follows');
+    await t.shot('change');
+    const title = await t.page.locator('.panel h1').innerText();
+    const other = await t.page.locator('#again option').evaluateAll((list) => list.find((o) => !o.selected).value);
+    await t.page.selectOption('#again', other);
+    await t.page.waitForFunction((old) => document.querySelector('.panel h1').innerText !== old, title);
+    await t.idle();
+    assert.deepEqual(await all(), change);
   },
 
   async compare(t) {
@@ -826,6 +1176,17 @@ const scenarios = {
     await t.shot('focus');
     await t.page.click('text=Show the whole image again');
     await t.idle();
+    // An outline from the user's own file is a quicker way to the right part.
+    await t.drop({ 'Survey.kml': KML });
+    await t.page.selectOption('.own-layers select', { label: 'Moat' });
+    await t.page.click('text=Use as study area');
+    await t.page.click('#focus-study');
+    await t.idle();
+    assert.match(await t.panel(), /Each pixel is 3 m/);
+    await t.page.click('.own-layers >> text=Your study area');
+    await t.page.click('.own-layers .gone');
+    await t.page.click('text=Show the whole image again');
+    await t.idle();
     assert.match(await t.panel(), /Each pixel is 9 m/);
     for (let i = 0; i < 2; i++) await t.page.click('.map-buttons button >> nth=0');
     await t.settle();
@@ -898,6 +1259,108 @@ const scenarios = {
     await t.page.click('.found button');
     assert.match(await t.panel(), /13\.4100, 103\.8700/);
     await t.shot('typed');
+  },
+
+  /** The user's own points, lines and areas: dropped on the page, laid over everything, and used as the study area. */
+  async own(t) {
+    const names = () => t.page.locator('.own-layers strong').allInnerTexts();
+    await t.drop({ 'Survey.kml': KML }, async () => {
+      assert.match(await t.page.locator('.drop-message').innerText(), /Drop your files[\s\S]*KML/);
+      await t.shot('drop');
+    });
+    await t.page.waitForSelector('.own-layers');
+    assert.equal(await t.page.locator('.drop-message').count(), 0);
+    assert.deepEqual(await names(), ['Survey']);
+    assert.match(await t.panel(), /KML, 2 areas, 1 line, 1 point/);
+    await t.settle();
+    // The map went there, and the shapes on it say their names.
+    const at = await t.page.evaluate(() => window.findspotMap.project([103.8562, 13.4238]));
+    await t.page.mouse.move(at.x, at.y);
+    await t.page.waitForSelector('text=Phnom Bakheng');
+    await tipped(t, 'Place, with a file');
+    // One of its areas becomes the study area, and an image is looked for there.
+    await t.page.selectOption('.own-layers select', { label: 'Moat' });
+    await t.page.click('text=Use as study area');
+    assert.match(await t.page.locator('.summary').innerText(), /Moat[\s\S]*stay inside its outline/);
+    await t.shot('study-area');
+    // What cannot be read is said plainly, and nothing else is lost.
+    await t.drop({ 'notes.docx': 'nothing of use' });
+    await t.page.waitForSelector('.problem');
+    assert.match(await t.page.locator('.problem').innerText(), /notes\.docx/);
+    assert.deepEqual(await names(), ['Survey']);
+    // The file and the study area stay when an image opens.
+    await t.practice();
+    await t.page.waitForSelector('.layers-window .own-layers >> text=Your study area');
+    await t.method('Group');
+    assert.equal(await t.page.locator('#stay-inside').isChecked(), true);
+    await tipped(t, 'Group, with a study area');
+    await t.shot('group');
+    await t.run();
+    assert.match(await t.panel(), /Only inside “Moat”, your study area/);
+    // Nothing is coloured outside the moat, and everything is inside it.
+    const inside = await t.filled();
+    assert.ok(Math.abs(inside.share - 0.0249) < 0.0015, `${inside.share} of the image is grouped`);
+    inside.box.forEach((v, i) => assert.ok(Math.abs(v - [0.46, 0.567, 0.676, 0.782][i]) < 0.01, `${inside.box} is not the moat`));
+    await t.shot('inside');
+    await t.page.click('text=Check and save');
+    const kept = JSON.parse((await t.download('#save-recipe')).data).result.only_inside;
+    assert.equal(kept.name, 'Moat');
+    assert.equal(kept.outline.coordinates[0].length, 2, 'the outline and the hole in it');
+    await t.page.click('.steps button:has-text("Analyse")');
+    // The whole picture is one click away.
+    await t.page.click('text=Change settings');
+    await t.page.click('#stay-inside');
+    await t.run();
+    assert.doesNotMatch(await t.panel(), /your study area/);
+    assert.ok((await t.filled()).share > 0.9);
+    // More files, in the formats that surveys come in.
+    await t.drop({ 'survey.gpkg': readFileSync(join(here, '../files/survey.gpkg')), 'moats.zip': readFileSync(join(here, '../files/moats-indian-1960.zip')) });
+    await t.page.waitForFunction(() => document.querySelectorAll('.layers-window .own-layers > li').length === 4);
+    await tipped(t, 'Layers, with files');
+    await t.shot('layers');
+    // An eye takes one off the map, and the cross off the list.
+    const before = await t.map();
+    await t.page.locator('.own-layers .eye').first().click();
+    assert.notEqual(await t.map(), before);
+    await t.page.locator('.own-layers .gone').first().click();
+    assert.equal((await names()).length, 3);
+    // The files that are saved hold them too, unless the place is a secret.
+    await t.page.click('.steps button:has-text("Save")');
+    writeFileSync(join(shots, 'own-picture.png'), (await t.download('#save-picture')).data);
+    const facts = JSON.parse((await t.download('#save-recipe')).data);
+    assert.equal(facts.own_layers.length, 3);
+    assert.equal(facts.result.only_inside, undefined);
+    await t.page.click('#hide-location');
+    const hidden = (await t.download('#save-recipe')).data.toString();
+    assert.doesNotMatch(hidden, /103\.8\d|Moat|Survey/i);
+    writeFileSync(join(shots, 'own-picture-hidden.png'), (await t.download('#save-picture')).data);
+  },
+
+  /** A large image of the user's own opens at the study area, and the examples for Teach come from any file. */
+  async ownimage(t) {
+    await t.drop({ 'Survey.kml': KML });
+    await t.page.waitForSelector('.own-layers');
+    await t.page.selectOption('.own-layers select', { label: 'Moat' });
+    await t.page.click('text=Use as study area');
+    await t.drop({ 'my-image.tif': readFileSync(join(root, 'public/practice/angkor-2026-01-02.tif')) });
+    await t.page.waitForSelector('text=Is this right?');
+    assert.match(await t.panel(), /the part around your study area, “Moat”/);
+    await t.page.click('#confirm-bands');
+    await t.page.waitForSelector('text=Take a look around');
+    await t.idle();
+    await t.settle();
+    const width = () => t.page.evaluate(() => { const [nw, ne] = window.findspotMap.getSource('image').coordinates; return ne[0] - nw[0]; });
+    assert.ok((await width()) < 0.04, 'only a part is open');
+    await t.shot('part');
+    await t.page.click('text=Show the whole image again');
+    await t.idle();
+    await t.settle();
+    assert.ok((await width()) > 0.07);
+    await t.page.click('#next');
+    await t.method('Teach');
+    await t.page.setInputFiles('#open-examples', { name: 'examples.kml', mimeType: 'application/vnd.google-earth.kml+xml', buffer: Buffer.from(EXAMPLES) });
+    await t.page.waitForFunction(() => document.querySelectorAll('.classes li').length === 2);
+    await t.shot('examples');
   },
 
   /** Satellite archives and place search that do not answer. */
@@ -1102,7 +1565,7 @@ const scenarios = {
     assert.equal(await t.page.locator('table thead th').count(), 7, 'six bands are left');
     await t.shot('numbers');
     // Two groups given one name become one.
-    const names = t.page.locator('.keys input');
+    const names = t.page.locator('.keys input[type=text]');
     const before = await t.page.locator('.keys li .small').allInnerTexts();
     await names.nth(1).fill(await names.nth(0).inputValue());
     await names.nth(1).press('Enter');
@@ -1389,6 +1852,272 @@ const scenarios = {
     assert.equal(await t.page.locator('.workspace').isVisible(), false);
     await t.shot('phone');
   },
+
+  /** The whole of an accuracy assessment with random check points, from an empty window to the saved table. */
+  async accuracy(t) {
+    const w = t.page.locator('.accuracy');
+    await t.practice();
+    await t.page.click('#open-accuracy');
+    assert.match(await w.innerText(), /There is no map to test yet/);
+    await t.method('Group');
+    await t.page.locator('#groups').fill('3');
+    await t.run();
+    await tipped(t, 'accuracy, map');
+    await answered(t, 'accuracy, map');
+    await t.shot('map');
+
+    // The points come from every class, and the map hides while the user says what is there.
+    await t.page.click('#accuracy-next');
+    await t.page.locator('#points').fill('60');
+    await tipped(t, 'accuracy, ground truth');
+    await t.shot('plan');
+    const covered = () => t.page.evaluate(() => Boolean(window.findspotMap.getLayer('result')));
+    const zoom = () => t.page.evaluate(() => window.findspotMap.getZoom());
+    const [before] = [await zoom()];
+    await t.page.click('#place-points');
+    assert.equal(await covered(), false, 'the answer of the map is hidden');
+    await t.settle();
+    assert.ok((await zoom()) > before + 2, 'close enough to see a pixel');
+    await tipped(t, 'accuracy, asking');
+    await t.shot('asking');
+    const at = () => t.page.locator('#asking-at').innerText();
+    for (let i = 0; i < 40; i++) await t.page.keyboard.press(['1', '2', '3', '2', '1', '0'][i % 6]);
+    assert.equal(await at(), 'Point 41 of 60');
+    // A slip can be mended, and the questions then go on where they stopped.
+    await t.page.keyboard.press('Backspace');
+    assert.equal(await at(), 'Point 40 of 60');
+    await t.page.locator('.answers button').nth(2).click();
+    assert.equal(await at(), 'Point 41 of 60');
+    await t.page.click('#stop-asking');
+    await t.settle();
+    assert.equal(await covered(), true, 'the map is back');
+    assert.ok(Math.abs((await zoom()) - before) < 0.01, 'and so is the view');
+    assert.match(await w.innerText(), /40 of 60 points answered/);
+    await t.shot('stopped');
+    await t.page.click('#more-points');
+    assert.match(await w.innerText(), /40 of 110 points answered/);
+
+    // Everything in the table is worked out here once more, from the files that the page saves.
+    await t.page.click('#accuracy-next');
+    await tipped(t, 'accuracy, matrix');
+    await answered(t, 'accuracy, matrix');
+    await t.shot('matrix');
+    await t.page.click('#part-report');
+    await tipped(t, 'accuracy, report');
+    assert.match(await t.page.locator('#report-text').innerText(), /34 check points drawn at random within each class.*6 points could not be judged.*Overall accuracy is/);
+    assert.equal(await recount(t), 34);
+
+    // A cell leads to its places. The rings go when the user is done.
+    await t.page.click('.steps button:has-text("Analyse")');
+    await t.page.click('#part-matrix');
+    await t.page.locator('#matrix .miss button').first().click();
+    await t.page.click('#look-first');
+    await t.shot('cell');
+    const rings = () => t.page.evaluate(() => window.findspotMap.querySourceFeatures('truth-ring').length);
+    assert.ok((await rings()) > 0);
+    await t.page.click('#look-done');
+    await t.settle();
+    assert.equal(await rings(), 0);
+    // Closing the window keeps the work.
+    await t.page.click('#close-accuracy');
+    assert.equal(await w.count(), 0);
+    await t.page.click('#open-accuracy');
+    assert.match(await t.page.locator('#overall').innerText(), /%/);
+  },
+
+  /** What was made apart, used together: a study area, larger pixels, a support vector machine, a colour of one's own and the check of accuracy. */
+  async together(t) {
+    await t.drop({ 'Survey.kml': KML });
+    await t.page.waitForSelector('.own-layers');
+    await t.page.selectOption('.own-layers select', { label: 'City' });
+    await t.page.click('text=Use as study area');
+    await t.practice(false);
+    const resample = async (metres) => {
+      await t.page.locator('.more:not([open]) summary:has-text("Resample to another pixel size")').click({ timeout: 2000 }).catch(() => {});
+      await t.page.fill('#pixel-size', String(metres));
+      await t.page.click('#resample');
+      await t.page.waitForSelector(`text=Resampled to ${metres} m pixels`);
+      await t.idle();
+    };
+    await resample(20);
+    await t.page.click('#next');
+    await t.method('Teach');
+    await openLand(t);
+    await t.page.click('.choice:has-text("Support vector machine")');
+    assert.equal(await t.page.locator('#stay-inside').isChecked(), true);
+    await t.run();
+    assert.match(await t.panel(), /Support vector machine classification[\s\S]*Only inside “City”, your study area/);
+    assert.ok((await t.filled()).share < 0.3, 'nothing outside the city is mapped');
+
+    // The questions beside the result lead to the accuracy window, at the part that they speak of.
+    for (const [ask, link] of [['What would a specialist do next?', '.options button:has-text("Test it at random places")'], ['How far can I trust this?', '.to-accuracy']]) {
+      await t.page.click(`.ask:has-text("${ask}")`);
+      if (link !== '.to-accuracy') await t.shot('what-next');
+      await t.page.locator('.prompts').locator(link).click();
+      assert.match(await t.page.locator('.accuracy').innerText(), /Which map do you want to test\?[\s\S]*support vector machine/);
+      await t.page.click('#close-accuracy');
+      await t.page.click(`.ask:has-text("${ask}")`);
+    }
+    // The check points stay inside the study area, and the matrix has the colours of the map.
+    await t.page.click('#open-accuracy');
+    await t.page.locator('.keys li:has-text("Forest") input[type=color]').fill('#ff8000');
+    await t.page.click('#accuracy-next');
+    await t.page.locator('#points').fill('60');
+    await t.page.click('#place-points');
+    await t.settle();
+    await t.shot('asking');
+    for (let i = 0; i < 60; i++) await t.page.keyboard.press(['1', '1', '2', '3'][i % 4]);
+    await t.page.click('#part-matrix');
+    await t.page.locator('.keys li:has-text("Water") input[type=color]').fill('#ff00ff');
+    const colours = await t.page.locator('#matrix tbody th .dot').evaluateAll((l) => l.map((e) => getComputedStyle(e).backgroundColor));
+    assert.ok(colours.includes('rgb(255, 128, 0)') && colours.includes('rgb(255, 0, 255)'), `${colours}`);
+    await tipped(t, 'the matrix of a map in a study area');
+    await t.shot('matrix');
+    assert.equal(await recount(t), 60);
+
+    // Another pixel size clears the maps and keeps the answers, which then test the next map.
+    await t.page.click('.steps button:has-text("Look")');
+    await resample(40);
+    await t.page.click('#part-matrix');
+    assert.match(await t.page.locator('.accuracy').innerText(), /There is no map to test yet/);
+    await t.page.click('.steps button:has-text("Analyse")');
+    if (await t.page.locator('.back').count()) await t.page.click('.back');
+    await t.method('Teach');
+    await t.page.click('.choice:has-text("Random forest")');
+    await t.run();
+    assert.match(await t.page.locator('.accuracy').innerText(), /judged by (5[5-9]|60) points/, 'a larger pixel at the edge may lie outside');
+    await t.shot('another-map');
+  },
+
+  /** Points, areas and files as ground truth, the split, a map taught with one half and tested with the other. */
+  async truth(t) {
+    const w = t.page.locator('.accuracy');
+    await t.practice();
+    await t.page.click('#open-accuracy');
+    await t.page.click('#part-truth');
+    await t.page.click('.choice:has-text("Points you know")');
+    for (const name of ['Forest', 'Water', 'Bare ground']) {
+      await t.page.fill('#new-truth-class', name);
+      await t.page.keyboard.press('Enter');
+    }
+    await t.shot('classes');
+    // Clicks add points, a click on a point removes it, and undo brings it back.
+    const count = async (n) => assert.equal(await t.page.locator('.places li').count(), n, `${n} places`);
+    const mark = async (name, spots) => {
+      await t.page.click(`.answers button:has-text("${name}")`);
+      for (const p of spots) await t.clickImage(...p);
+    };
+    await t.page.evaluate(() => document.querySelectorAll('details').forEach((d) => (d.open = true)));
+    await mark('Forest', [[0.3, 0.1], [0.36, 0.14], [0.42, 0.1], [0.3, 0.24], [0.36, 0.3], [0.43, 0.35], [0.5, 0.2], [0.48, 0.3]]);
+    await t.page.click('details:has-text("Your 8 points") summary');
+    await count(8);
+    await t.clickImage(0.3, 0.1);
+    await count(7);
+    await t.page.keyboard.press('Control+z');
+    await count(8);
+    await mark('Bare ground', [[0.23, 0.45], [0.2, 0.62], [0.3, 0.5], [0.27, 0.7], [0.1, 0.72], [0.34, 0.6], [0.15, 0.8], [0.2, 0.9]]);
+    await tipped(t, 'accuracy, points');
+    await t.shot('points');
+    await t.page.click('.choice:has-text("Areas you draw")');
+    await t.page.click('.answers button:has-text("Water")');
+    for (const p of [[0.04, 0.38], [0.13, 0.38], [0.13, 0.42]]) await t.clickImage(...p);
+    await t.page.mouse.move(...(await t.onScreen(0.04, 0.46)));
+    await t.shot('drawing');
+    await t.page.mouse.dblclick(...(await t.onScreen(0.04, 0.46)));
+    await count(17);
+    // Escape first drops the corners, and then stops.
+    await t.clickImage(0.3, 0.44);
+    await t.page.keyboard.press('Escape');
+    assert.equal(await t.page.locator('.banner').count(), 1);
+    await count(17);
+    for (const p of [[0.03, 0.47], [0.1, 0.47], [0.1, 0.475], [0.03, 0.475]]) await t.clickImage(...p);
+    await t.page.keyboard.press('Enter');
+    await count(18);
+    await t.page.keyboard.press('Escape');
+    assert.equal(await t.page.locator('.banner').count(), 0);
+    await tipped(t, 'accuracy, areas');
+    await answered(t, 'accuracy, areas');
+
+    // Half of them teach. The samples go to a file and come back from it with their classes and their part in the test.
+    await t.page.click('#accuracy-next');
+    await t.page.locator('#train-share').fill('0.7');
+    await t.page.click('#split-places');
+    await tipped(t, 'accuracy, split');
+    await answered(t, 'accuracy, split');
+    await t.shot('split');
+    const rows = () => t.page.locator('.accuracy .plan tbody tr').allInnerTexts();
+    const before = await rows();
+    assert.deepEqual(before.map((r) => r.trim().split(/\s*\t\s*/)), [['Forest', '6', '2'], ['Water', '1', '1'], ['Bare ground', '6', '2']]);
+    await t.page.click('#part-report');
+    const json = await t.download('#report-geojson');
+    const kml = await t.download('#report-kml');
+    assert.match(json.name, /samples.*\.geojson$/);
+    const features = JSON.parse(json.data).features;
+    assert.deepEqual([features.length, features.filter((f) => f.geometry.type === 'Polygon').length, features.filter((f) => f.properties.use === 'training').length], [18, 2, 13]);
+    for (const [name, file] of [['Back.geojson', json], ['Again.kml', kml]]) {
+      await t.page.click('#part-truth');
+      await t.page.click('.choice:has-text("Areas you draw")');
+      await t.page.click('#clear-places');
+      await t.page.click('.choice:has-text("A file")');
+      await t.drop({ [name]: file.data });
+      assert.equal(await t.page.locator('#class-column').inputValue(), 'class');
+      await tipped(t, `accuracy, ${name}`);
+      if (name === 'Again.kml') await t.shot('file');
+      await t.page.click('#take-file');
+      await t.page.click('#part-split');
+      assert.deepEqual(await rows(), before, name);
+    }
+
+    // The training places become Teach's examples, and the others test its map.
+    await t.page.click('#to-teach');
+    await t.page.waitForSelector('h1:has-text("Teach")');
+    await t.shot('teach');
+    await t.run();
+    await t.page.click('#part-matrix');
+    const total = async () => (await t.page.locator('#matrix tbody td button').allInnerTexts()).reduce((sum, n) => sum + Number(n.replace(/\D/g, '')), 0);
+    assert.match(await w.innerText(), /These places were chosen, not drawn at random/);
+    assert.ok((await total()) > 5, 'every pixel of an area counts');
+    await t.page.click('.chips button:has-text("Count each area once")');
+    assert.equal(await total(), 5);
+    await tipped(t, 'accuracy, places');
+    await t.shot('places');
+
+    // Another map as ground truth: the same one with other numbers, and its upper part all forest.
+    await t.page.click('.steps button:has-text("Save")');
+    const image = await (await fromArrayBuffer((await t.download('#save-tiff')).buffer)).getImage();
+    const [labels] = await image.readRasters();
+    const [width, height] = [image.getWidth(), image.getHeight()];
+    const [left, top] = image.getOrigin();
+    const facts = JSON.parse((await t.download('#save-recipe')).data);
+    const code = [0];
+    for (const c of facts.result.classes) code[c.value] = { Forest: 10, Water: 80, 'Bare ground': 60 }[c.name];
+    const pixels = Uint16Array.from(labels, (v, i) => (i < width * 200 ? 10 : code[v]));
+    const agree = labels.reduce((n, v, i) => n + (v && pixels[i] === code[v] ? 1 : 0), 0) / labels.filter((v) => v).length;
+    await t.page.click('#part-truth');
+    await t.page.setInputFiles('#truth-map', { name: 'official.tif', mimeType: 'image/tiff', buffer: tiff({ width, height, pixels, left, top, size: 10, epsg: Number(facts.image.projection.slice(5)) }) });
+    await t.page.waitForSelector('text=official.tif');
+    await t.idle();
+    // Its numbers are those of WorldCover, and tree cover is another word for forest.
+    assert.equal(await t.page.locator('[aria-label="Class of Tree cover"] option:checked').innerText(), 'Forest');
+    await tipped(t, 'accuracy, another map');
+    await t.shot('raster');
+    await t.page.click('#part-matrix');
+    await t.page.click('.chips button:has-text("Another map")');
+    await t.page.click('label[for=leave-taught]');
+    assert.equal(await t.page.locator('#overall').innerText(), `${Math.round(agree * 100)}%`);
+    assert.equal(await total(), labels.filter((v) => v).length);
+    await t.shot('raster-matrix');
+
+    // It can teach as well, and Teach can give up some of its own examples for the test.
+    await t.page.click('#part-split');
+    await t.page.click('#raster-points');
+    assert.deepEqual((await rows()).map((r) => r.trim().split(/\s*\t\s*/).slice(0, 2)), [['Forest', '56'], ['Bare ground', '56'], ['Water', '51']]);
+    const kept = async () => Number((await w.innerText()).match(/Teach has (\d+) examples/)[1]);
+    const had = await kept();
+    await t.page.click('#hold-back');
+    assert.ok((await kept()) < had, 'some of its examples now test');
+    await t.shot('held-back');
+  },
 };
 
 /** Needs the internet, so it runs only when asked for. */
@@ -1516,6 +2245,36 @@ async function tools(browser, name, address) {
     async hectares(n) {
       const text = await page.locator('.outlined > li').nth(n).locator('.figure').innerText();
       return Number.parseFloat(text) * (/km/.test(text) ? 100 : 1);
+    },
+    /** Drops files on the page as the user would, by name and content. Whatever happens while they hang over it comes in between. */
+    async drop(files, meanwhile) {
+      const list = Object.entries(files).map(([name, data]) => ({ name, data: Buffer.from(data).toString('base64') }));
+      const held = await page.evaluateHandle((all) => {
+        const d = new DataTransfer();
+        for (const f of all) d.items.add(new File([Uint8Array.from(atob(f.data), (c) => c.charCodeAt(0))], f.name));
+        return d;
+      }, list);
+      await page.dispatchEvent('.maplibregl-canvas', 'dragover', { dataTransfer: held });
+      await meanwhile?.();
+      await page.dispatchEvent('.maplibregl-canvas', 'drop', { dataTransfer: held });
+      await t.idle();
+    },
+    /** How much of the image the map file of the result fills, and between which shares of its width and height. */
+    async filled() {
+      await page.click('.steps button:has-text("Save")');
+      const image = await (await fromArrayBuffer((await t.download('#save-tiff')).buffer)).getImage();
+      const [v] = await image.readRasters();
+      const [w, h] = [image.getWidth(), image.getHeight()];
+      const box = [1, 1, 0, 0];
+      let n = 0;
+      v.forEach((x, i) => {
+        if (!x || Number.isNaN(x)) return;
+        n++;
+        const [a, b] = [(i % w) / w, Math.floor(i / w) / h];
+        box.splice(0, 4, Math.min(box[0], a), Math.min(box[1], b), Math.max(box[2], a), Math.max(box[3], b));
+      });
+      await page.click('.steps button:has-text("Analyse")');
+      return { share: n / v.length, box };
     },
     async download(button) {
       const [d] = await Promise.all([page.waitForEvent('download'), page.click(button)]);

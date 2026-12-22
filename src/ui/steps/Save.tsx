@@ -1,6 +1,7 @@
 import { useState } from 'preact/hooks';
 import { nameOf, openLayer } from '../../layers';
 import * as s from '../../state';
+import { ToAccuracy } from '../accuracy/ToAccuracy';
 import { featuresFile, fileStem, makeBandsFile, makeGeoTiff, makePicture, placesFile, recipe, saveFile, shapesFile } from '../export';
 import { flyToPoint } from '../MapView';
 import { Button, Hint, Icon, Prompt, Toggle } from '../parts';
@@ -127,7 +128,7 @@ function HowToCheck() {
     <Prompt id="how-check" ask="How should I check a result?">
       <ul class="plain">
         <li>
-          <strong>Look where you do not expect trouble.</strong> Checking only the promising places makes any map look good. Pick some places at random too.
+          <strong>Look where you do not expect trouble.</strong> Checking only the promising places makes any map look good. <ToAccuracy /> draws places at random for you, and counts how often the map is right.
         </li>
         <li>
           <strong>Look for what it missed.</strong> Find a feature you already know and see whether the result shows it. If it does not, you know how much weight an empty area deserves.

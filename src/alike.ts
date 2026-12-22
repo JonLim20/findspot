@@ -75,8 +75,10 @@ interface Field {
   /** One description per place. This is most of the memory the method takes. */
   all: Float32Array;
   seen: Uint8Array;
-  /** The pixels that had a picture when it was searched. */
+  /** The pixels that had a picture when it was searched, inside the study area if there is one. */
   shown: Uint8Array;
+  /** 1 for each place that lies outside the study area. An example may lie there, but nothing is suggested. */
+  barred: Uint8Array | null;
   examples: { x: number; y: number }[];
   /** Where each suggested place lies, by its number. */
   at: Map<number, { x: number; y: number }>;
@@ -121,7 +123,13 @@ export function runAlike(): Promise<void> {
       const described = await runJob('describe', { all, seen, cols: plan.cols, rows: plan.rows }, report, signal, [all.buffer]);
       // Answers from the search before this one still hold, because they are about the same picture of the same ground.
       const kept = s.result.value?.method === 'alike' ? s.spots.value.filter((x) => x.verdict) : [];
-      const next: Field = { scene, plan, all: described, seen, shown: Uint8Array.from({ length: width * height }, (_, i) => (p.rgba[i * 4 + 3] ? 1 : 0)), examples, at: new Map(kept.map((x) => [x.id, field!.at.get(x.id)!])), next: Math.max(0, ...kept.map((x) => x.id)) + 1 };
+      const outside = s.outside.value;
+      const barred = outside && Uint8Array.from(seen, (_, i) => {
+        const x = Math.min(width - 1, Math.floor(plan.area.left + ((i % plan.cols) + 1) * plan.square));
+        const y = Math.min(height - 1, Math.floor(plan.area.top + (Math.floor(i / plan.cols) + 1) * plan.square));
+        return outside[y * width + x];
+      });
+      const next: Field = { scene, plan, all: described, seen, barred, shown: Uint8Array.from({ length: width * height }, (_, i) => (p.rgba[i * 4 + 3] && !outside?.[i] ? 1 : 0)), examples, at: new Map(kept.map((x) => [x.id, field!.at.get(x.id)!])), next: Math.max(0, ...kept.map((x) => x.id)) + 1 };
       const scores = rank(next, kept);
       batch(() => {
         dropLimits();
@@ -146,7 +154,8 @@ function rank(f: Field, spots: Spot[]): Float32Array {
   const { left, top, width, height } = f.plan.area;
   const area = { left, top, right: left + width, bottom: top + height };
   const of = (verdict: 'right' | 'wrong'): number[] => judged(spots, verdict).map((p) => f.at.get(p.id)!).filter((p) => holdsPoint(area, p)).map(square);
-  return likeness(f.all, f.seen, [...f.examples.map(square), ...of('right')], of('wrong'));
+  const scores = likeness(f.all, f.seen, [...f.examples.map(square), ...of('right')], of('wrong'));
+  return f.barred ? scores.map((v, i) => (f.barred![i] ? NaN : v)) : scores;
 }
 
 /** Adds the best places that are not on the list yet. */

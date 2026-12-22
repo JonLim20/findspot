@@ -1,5 +1,5 @@
 import { wantedInside } from '../alike';
-import { converter, gridBox, lngLatToPixel, pixelSizeM } from '../core/geo';
+import { boxesOverlap, converter, gridBox, lngLatToPixel, pixelSizeM } from '../core/geo';
 import { sayArea, sayKm, sayShare, sayWhen } from '../core/describe';
 import { writeGeoTiff } from '../core/geotiffWrite';
 import { formulaOf } from '../core/indices';
@@ -8,9 +8,12 @@ import { stopsFor } from '../core/ramps';
 import { layerRange, layerStops, limits, renderResult, renderView, SPOTLIGHT, USUAL_CUT } from '../core/render';
 import { toPolygons } from '../core/outline';
 import { outlines } from '../core/shapes';
-import type { AnalysisResult, LngLat, Scene } from '../core/types';
+import { mapPixel, sayResampled } from '../core/resample';
+import type { AnalysisResult, Grid, LngLat, Scene } from '../core/types';
+import { sayContents, type Shape } from '../core/vectors';
 import { isLayer, layerKey, PAIRS, type View } from '../core/views';
 import { nameOf } from '../layers';
+import { accuracyFacts, outcome } from '../matrix';
 import * as s from '../state';
 import { sayValue, unitOf } from './LayerControls';
 
@@ -73,6 +76,41 @@ function layerFacts(name: string, [low, high]: [number, number]) {
  */
 export const inPicture = (): s.Layer[] => s.layers.value.filter((l) => l.shown && (l.result.method !== 'alike' || s.onMap.value.includes(l.id)));
 
+/** The user's own layers that are switched on and reach into the image, the topmost first. */
+const ownInPicture = (g: Grid): s.OwnLayer[] => s.ownLayers.value.filter((l) => l.shown && boxesOverlap(padded(l.box), gridBox(g))).reverse();
+/** A single point has no width, and would overlap nothing. */
+const padded = (b: s.OwnLayer['box']): s.OwnLayer['box'] => [b[0] - 1e-6, b[1] - 1e-6, b[2] + 1e-6, b[3] + 1e-6];
+
+/** Draws the user's own shapes as the map does. The place is where a position falls in the picture. */
+function drawShapes(c: CanvasRenderingContext2D, shapes: Shape[], colour: string, place: (p: GeoJSON.Position) => [number, number], u: number): void {
+  const path = new Path2D();
+  const dots: [number, number][] = [];
+  const line = (list: GeoJSON.Position[]): void => list.forEach((p, i) => (i ? path.lineTo(...place(p)) : path.moveTo(...place(p))));
+  for (const x of shapes) {
+    if (x.type === 'Point') dots.push(place(x.coordinates));
+    else if (x.type === 'MultiPoint') dots.push(...x.coordinates.map(place));
+    else if (x.type === 'LineString') line(x.coordinates);
+    else if (x.type === 'MultiPolygon') x.coordinates.flat().forEach(line);
+    else x.coordinates.forEach(line);
+  }
+  c.lineJoin = c.lineCap = 'round';
+  c.lineWidth = u * 0.32;
+  c.strokeStyle = 'rgba(18,40,45,.5)';
+  c.stroke(path);
+  c.lineWidth = u * 0.16;
+  c.strokeStyle = colour;
+  c.stroke(path);
+  c.fillStyle = colour;
+  c.strokeStyle = '#12282d';
+  c.lineWidth = u * 0.11;
+  for (const [x, y] of dots) {
+    c.beginPath();
+    c.arc(x, y, u * 0.38, 0, Math.PI * 2);
+    c.fill();
+    c.stroke();
+  }
+}
+
 /** A finished picture with title, key, scale bar and credit, ready for a report. */
 export async function makePicture(): Promise<Blob> {
   await document.fonts.ready;
@@ -89,7 +127,8 @@ export async function makePicture(): Promise<Blob> {
   const pad = u * 1.6;
   const view = s.view.value!;
   const colours = r ? [] : bandColours(scene, view);
-  const keyWidth = (r ? stack.length > 1 || r.kind !== 'colour' : isLayer(view) || colours.length > 0) ? Math.max(u * 18, W * 0.26) : 0;
+  const own = ownInPicture(g);
+  const keyWidth = own.length || (r ? stack.length > 1 || r.kind !== 'colour' : isLayer(view) || colours.length > 0) ? Math.max(u * 18, W * 0.26) : 0;
   const canvas = document.createElement('canvas');
   canvas.width = Math.round(W + pad * 2 + keyWidth);
   canvas.height = Math.round(H + pad * 2 + u * 7.4);
@@ -107,7 +146,7 @@ export async function makePicture(): Promise<Blob> {
   font(u * 1.05);
   const pair = stack.some((l) => l.result.method === 'compare') && s.second.value ? [s.second.value.scene, scene].sort((a, b) => (a.date ?? '').localeCompare(b.date ?? '')) : [scene];
   const dates = pair.map(sayWhen).join(pair.some((x) => x.mosaic) ? ' and ' : ' to ');
-  c.fillText([dates, scene.sensorName, stack.length > 1 ? [...new Set(stack.map((l) => l.result.technical))].join(' and ') : r ? r.technical : view.measure ? view.technical : null].filter(Boolean).join('  ·  '), pad, pad + u * 3.4);
+  c.fillText([dates, scene.sensorName, stack.length > 1 ? [...new Set(stack.map((l) => l.result.technical))].join(' and ') : r ? r.technical : view.measure ? view.technical : null, r?.inside && stack.every((l) => l.result.inside?.name === r.inside!.name) && !s.hideLocation.value ? `inside ${r.inside.name}` : null].filter(Boolean).join('  ·  '), pad, pad + u * 3.4);
 
   const top = pad + u * 4.6;
   c.imageSmoothingEnabled = false;
@@ -119,6 +158,20 @@ export async function makePicture(): Promise<Blob> {
     c.drawImage(layer(g.width, g.height, renderResult(l.result, { only: l.onlyClass, topShare: l.topShare, showUnreliable: l.showUnreliable, layer: s.styleOf(s.scoreOf(l.result)), noShade: i > 0 })), pad, top, W, H);
     c.globalAlpha = 1;
     l.result.outlines?.list.forEach((o, i) => numbered(c, i + 1, pad + (o.piece.left + o.piece.width / 2) * zoom, Math.max(top + u, top + o.piece.top * zoom - u * 1.1), u));
+  }
+  if (own.length) {
+    const { fromLngLat } = converter(g.proj);
+    c.save();
+    c.beginPath();
+    c.rect(pad, top, W, H);
+    c.clip();
+    for (const l of [...own].reverse()) {
+      drawShapes(c, l.features.map((f) => f.shape), l.color, ([lng, lat]) => {
+        const [mx, my] = fromLngLat(lng, lat);
+        return [pad + ((mx - g.left) / g.resX) * zoom, top + ((g.top - my) / g.resY) * zoom];
+      }, u);
+    }
+    c.restore();
   }
   // What the user called wrong stays out of the picture. The file of places still has it.
   const finds = alike ? s.spots.value.filter((p) => p.verdict !== 'wrong') : [];
@@ -135,6 +188,23 @@ export async function makePicture(): Promise<Blob> {
   const x = pad + W + u * 1.6;
   let y = top + u;
   const room = keyWidth - u * 2;
+  own.slice(0, MOST_OWN_KEYS).forEach((l, i) => {
+    const kinds = new Set(l.features.map((f) => f.shape.type.replace('Multi', '')));
+    const mark: Shape = kinds.has('Polygon') || kinds.has('LineString') ? { type: 'LineString', coordinates: [[x + u * 0.1, y - u * 0.3], [x + u * 1.3, y - u * 0.3]] } : { type: 'Point', coordinates: [x + u * 0.7, y - u * 0.35] };
+    drawShapes(c, [mark], l.color, ([a, b]) => [a, b], u);
+    c.fillStyle = '#12282d';
+    font(u * 1.05, 550);
+    // The name of a file can give a place away.
+    c.fillText(fit(c, s.hideLocation.value ? `Own layer ${i + 1}` : l.name, room - u * 2), x + u * 2, y);
+    y += u * 2.1;
+  });
+  if (own.length > MOST_OWN_KEYS) {
+    c.fillStyle = '#55686d';
+    font(u * 0.95);
+    c.fillText(`and ${own.length - MOST_OWN_KEYS} more layers`, x + u * 2, y);
+    y += u * 2.1;
+  }
+  if (own.length) y += u * 0.8;
   /** The colours from low to high, with the values at both ends. */
   const ramp = (stops: string[], from: string, to: string): void => {
     const grad = c.createLinearGradient(x, 0, x + room, 0);
@@ -292,6 +362,9 @@ export async function makePicture(): Promise<Blob> {
   return new Promise((done, fail) => canvas.toBlob((b) => (b ? done(b) : fail(new Error('The picture could not be made.'))), 'image/png'));
 }
 
+/** Beyond this the key of the user's own layers would leave no room for the results. */
+const MOST_OWN_KEYS = 6;
+
 /** A number in a dark circle, as on the map. */
 function numbered(c: CanvasRenderingContext2D, n: number, x: number, y: number, u: number): void {
   c.beginPath();
@@ -395,7 +468,7 @@ export async function makeBandsFile(): Promise<Blob> {
     grid: scene.grid,
     data: bands.map((b) => (hide ? b.data.map((v, i) => (hide[i] ? NaN : v)) : b.data)),
     names: bands.map((b) => b.label + (short[b.key] ?? '')),
-    description: `${scene.title}, ${sayWhen(scene)}. ${units}. ${scene.credit}. Made with Findspot ${VERSION}.`,
+    description: `${scene.title}, ${sayWhen(scene)}. ${units}.${scene.resampled ? ` Resampled from ${sayResampled(scene)}.` : ''} ${scene.credit}. Made with Findspot ${VERSION}.`,
   });
   return new Blob([bytes], { type: 'image/tiff' });
 }
@@ -458,6 +531,16 @@ function alikeFigures(hide: boolean): Record<string, unknown> {
   };
 }
 
+/** Enough to repeat most work, and short enough for a small file of text. */
+const MOST_CORNERS = 5000;
+
+/** The outline that a method was kept inside, to use again. */
+function outlineFacts(areas: LngLat[][][]): unknown {
+  const corners = areas.reduce((n, rings) => n + rings.reduce((k, r) => k + r.length, 0), 0);
+  if (corners > MOST_CORNERS) return `${corners} corners, too many to repeat here. Keep the file it came from.`;
+  return { type: 'MultiPolygon', coordinates: areas.map((rings) => rings.map((r) => r.map((p) => p.map((v) => Number(v.toFixed(6)))))) };
+}
+
 function resultFacts(r: AnalysisResult, hide: boolean) {
   return {
     method: r.method,
@@ -469,6 +552,7 @@ function resultFacts(r: AnalysisResult, hide: boolean) {
     colours: r.kind === 'score' ? layerFacts(formulaOf(s.scoreOf(r)), s.styleOf(s.scoreOf(r)) ? limits(r.values!, s.styleOf(s.scoreOf(r))) : r.range!) : undefined,
     classes: r.classes?.map((c) => ({ value: c.value, name: c.name, color: c.color, share: Number(c.share.toFixed(4)), area_m2: Math.round(c.areaM2) })),
     unreliable_share: r.unreliableShare,
+    only_inside: r.inside && (hide ? 'an outline that is left out here to protect the location' : { name: r.inside.name, outline: outlineFacts(r.inside.areas) }),
     figures: hide && r.method === 'compare' ? { ...r.figures, earlier: undefined, later: undefined } : r.method === 'alike' ? alikeFigures(hide) : r.figures,
     notes: [...r.meaning, ...(r.warning ? [r.warning] : []), ...r.checks],
   };
@@ -480,7 +564,8 @@ export function recipe(): Blob {
   const r = s.result.value;
   const hide = s.hideLocation.value;
   const box = gridBox(scene.grid).map((v) => (hide ? blur(v) : Number(v.toFixed(6))));
-  const facts = (x: Scene) => ({ date: x.date, sensor: x.sensorName, sources: hide ? ['hidden to protect the location'] : x.sources, credit: x.credit, mosaic: x.mosaic && { from: x.mosaic.from, to: x.mosaic.to, dates: x.mosaic.dates, combined_by: x.mosaic.blend, settings: x.mosaic.settings, share_dropped_as_missed_cloud: Number(x.mosaic.missed.toFixed(4)) } });
+  const metres = (g: Grid): number => Number(mapPixel(g).x.toFixed(4));
+  const facts = (x: Scene) => ({ date: x.date, sensor: x.sensorName, sources: hide ? ['hidden to protect the location'] : x.sources, credit: x.credit, mosaic: x.mosaic && { from: x.mosaic.from, to: x.mosaic.to, dates: x.mosaic.dates, combined_by: x.mosaic.blend, settings: x.mosaic.settings, share_dropped_as_missed_cloud: Number(x.mosaic.missed.toFixed(4)) }, resampled: x.resampled && { method: x.resampled.method, from_pixels_of_m: metres(x.resampled.from), to_pixels_of_m: metres(x.grid) } });
   const classes = s.teachClasses.value;
   const text = {
     made_with: `Findspot ${VERSION}`,
@@ -490,10 +575,12 @@ export function recipe(): Blob {
     area_west_south_east_north: box,
     image: { ...facts(scene), units: scene.units, bands: scene.bands.map((b) => b.key), pixel_size: [scene.grid.resX, scene.grid.resY], projection: scene.grid.epsg ? `EPSG:${scene.grid.epsg}` : scene.grid.proj, cloud_hidden: Boolean(scene.cloud) && s.hideCloud.value },
     view: viewFacts(scene, s.view.value!),
+    own_layers: s.ownLayers.value.length && !hide ? s.ownLayers.value.map((l) => ({ name: l.name, format: l.format, contents: sayContents(l.features), on_the_map: l.shown })) : undefined,
     second_image: r?.method === 'compare' && s.second.value ? facts(s.second.value.scene) : undefined,
     result: r && resultFacts(r, hide),
     // The order on the map, for a picture that shows several.
     all_results_from_top: s.layers.value.length > 1 ? s.layers.value.map((l) => ({ ...resultFacts(l.result, hide), on_the_map: s.onMap.value.includes(l.id), opacity: l.opacity, only_highest_share: l.topShare < 1 ? l.topShare : undefined })) : undefined,
+    accuracy_assessment: outcome.value ? accuracyFacts(outcome.value) : undefined,
     examples:
       r?.method === 'teach' && !hide
         ? s.examples.value.map((e) => ({ class: classes.find((c) => c.id === e.classId)?.name, lng: Number(e.at[0].toFixed(6)), lat: Number(e.at[1].toFixed(6)) }))

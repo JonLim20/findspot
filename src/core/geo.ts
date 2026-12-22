@@ -109,6 +109,11 @@ export function boxesOverlap(a: LngLatBox, b: LngLatBox): boolean {
   return a[0] < b[2] && a[2] > b[0] && a[1] < b[3] && a[3] > b[1];
 }
 
+/** The part that two boxes share, or null when they lie apart. */
+export function sharedBox(a: LngLatBox, b: LngLatBox): LngLatBox | null {
+  return boxesOverlap(a, b) ? [Math.max(a[0], b[0]), Math.max(a[1], b[1]), Math.min(a[2], b[2]), Math.min(a[3], b[3])] : null;
+}
+
 /** Extent of a lng/lat box in a projection, following its edges as well as its corners. */
 export function projectBox(b: LngLatBox, proj: string): { left: number; right: number; top: number; bottom: number } {
   const { fromLngLat } = converter(proj);
@@ -164,6 +169,7 @@ export function gridForArea(
     resY,
     width: Math.max(1, Math.ceil((e.right - left) / resX - 1e-6)),
     height: Math.max(1, Math.ceil((top - e.bottom) / resY - 1e-6)),
+    ...(step > 1 ? { step } : {}),
   };
 }
 

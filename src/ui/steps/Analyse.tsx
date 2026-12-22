@@ -1,17 +1,19 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import {
   addClass, compareChoice, examplesFile, examplesInside, findSpots, FORMS, highlightChoice, MIN_EXAMPLES, openExamples, openPracticeSecond, openSecond, pickFile,
-  recutShapes, removeClass, renameGroup, runCompare, runGroup, runHighlight, runShapes, runTeach, searchSecond, undoExample, CLASS_IDEAS, MOST_CLASSES,
+  recolour, recolourTaught, recutShapes, removeClass, renameGroup, runCompare, runGroup, runHighlight, runShapes, runTeach, searchSecond, undoExample, MOST_CLASSES,
 } from '../../actions';
+import { CLASS_IDEAS, colourSets, isUsing, tooAlike } from '../../core/classColours';
 import { sayArea, sayShare, sayWhen } from '../../core/describe';
 import { formulaOf } from '../../core/indices';
 import { MEASURES, measureById, measureProblem, MORE_MEASURES, type Measure } from '../../core/measures';
 import { stopsFor } from '../../core/ramps';
 import { limits, SPOTLIGHT, topThreshold } from '../../core/render';
 import { bestMeasure, pcaFirst, suggestMethods } from '../../core/suggest';
-import type { MethodId } from '../../core/types';
+import type { AnalysisResult, MethodId } from '../../core/types';
 import type { Candidate } from '../../sources/catalogue';
 import { capital } from '../../sources/local';
+import { VECTOR_FILES } from '../../sources/vectors';
 import { layerOf } from '../../layers';
 import * as s from '../../state';
 import { MethodPicture } from '../diagrams';
@@ -19,12 +21,14 @@ import { fileStem, saveFile } from '../export';
 import { LayerControls, unitOf } from '../LayerControls';
 import { runOutline } from '../../outlining';
 import { flyToPoint, visibleBox } from '../MapView';
+import { StayInside } from '../OwnLayers';
 import { Menu } from '../Menu';
-import { METHODS, PATTERNS } from '../methods';
+import { LEARNERS, METHODS, PATTERNS } from '../methods';
 import { Papers } from '../Papers';
-import { Button, Choice, Hint, Icon, More, Slider, Toggle } from '../parts';
+import { Button, Choice, Hint, Icon, More, Options, Prompt, Slider, Toggle } from '../parts';
 import { CandidateList } from './Image';
 import { ChoosingAMethod, MethodPrompts, Noticed, openMethod, ResultPrompts } from './MethodHelp';
+import { LearnAgain, LearnerChoice, LearnerDetail, MachineSettings, triedLearner } from './Learner';
 import { Numbers } from './Numbers';
 import { Components, PatternTable } from './Patterns';
 import { SecondMosaic } from './Mosaic';
@@ -89,7 +93,7 @@ const RUN: Record<MethodId, () => Promise<void>> = { highlight: runHighlight, gr
 
 function ExplainCard({ id }: { id: MethodId }) {
   const patterns = id === 'highlight' && highlightChoice(s.scene.value!) === 'pca';
-  const m = patterns ? { ...METHODS[id], ...PATTERNS } : METHODS[id];
+  const m = { ...METHODS[id], ...(patterns ? PATTERNS : id === 'teach' ? LEARNERS[s.teachBy.value] : {}) };
   const blocked = whatIsMissing(id);
   return (
     <>
@@ -100,9 +104,9 @@ function ExplainCard({ id }: { id: MethodId }) {
       </div>
       {id === 'highlight' && <FirstStep />}
       {/* Open until the user closes it, and then closed for every method. Someone back from a result has read it already. */}
-      <More name="how" open={s.prompts.value && (id === 'shapes' || !layerOf(id))} title="How it works" tip="What the method does, in a picture and a few words. If you close it, it stays closed for every method.">
+      <More name="how" open={s.prompts.value && (id === 'shapes' || (id === 'teach' ? !triedLearner() : !layerOf(id)))} title="How it works" tip="What the method does, in a picture and a few words. If you close it, it stays closed for every method.">
         <figure class="picture">
-          <MethodPicture id={id} patterns={patterns} />
+          <MethodPicture id={id} patterns={patterns} learner={s.teachBy.value} />
           <figcaption>
             {m.steps.map((t) => (
               <span key={t}>{t}</span>
@@ -119,6 +123,7 @@ function ExplainCard({ id }: { id: MethodId }) {
         {id === 'compare' && <CompareSettings />}
         {id === 'outline' && <p class="small muted">The first time, your browser fetches the model, about 25 MB, and keeps it. The model runs on this computer, and your image never leaves it.</p>}
         {id === 'alike' && <AlikeSettings />}
+        {id !== 'outline' && <StayInside />}
         <MethodPrompts id={id} />
       </section>
       {hasFineSettings(id) && (
@@ -155,7 +160,7 @@ function FineSettings({ id }: { id: MethodId }) {
       {id === 'teach' && (
         <>
           <Toggle id="texture" label="Look at texture too" tip="Adds how rough and how even the ground looks around each pixel. It helps tell forest from fields, and blurs edges a little." on={s.teachTexture.value} onChange={(v) => (s.teachTexture.value = v)} />
-          <Slider id="trees" label={`Number of trees: ${s.teachTrees.value}`} tip="More trees give a steadier map and take longer. Beyond a few hundred the map hardly changes." min={50} max={500} step={50} value={s.teachTrees.value} low="Faster" high="Steadier" onInput={(v) => (s.teachTrees.value = v)} />
+          {s.teachBy.value === 'svm' ? <MachineSettings /> : <Slider id="trees" label={`Number of trees: ${s.teachTrees.value}`} tip="More trees give a steadier map and take longer. Beyond a few hundred the map hardly changes." min={50} max={500} step={50} value={s.teachTrees.value} low="Faster" high="Steadier" onInput={(v) => (s.teachTrees.value = v)} />}
         </>
       )}
       {(id === 'group' || id === 'teach' || id === 'compare') && (
@@ -217,7 +222,7 @@ function Detail({ id }: { id: MethodId }) {
       )}
       {id === 'highlight' && score === 'pca' && <p>Bands are put on a common scale, so that a bright band does not outweigh a dark one. Then they are added up, each in its own amount, into a new picture that holds as much of the variation as one picture can. That is component 1. The next holds as much as possible of what is left, and so on, until there are as many components as bands. No two of them repeat each other.</p>}
       {id === 'group' && <p>Bands are put on a common scale. Centres are learned from up to 20,000 pixels spread over the image, with four careful starts, and then every pixel joins its nearest centre.</p>}
-      {id === 'teach' && <p>{s.teachTrees.value} trees. Each click teaches a 3 by 3 pixel patch{s.teachTexture.value && ', and the trees also see how rough and how even the ground looks around it'}. Whole clicks are held back from each tree, so the score is an honest test on examples it has not seen. Stripes mark pixels further from your examples than those examples are from one another, or where under half of the vote agrees.</p>}
+      {id === 'teach' && <LearnerDetail />}
       {id === 'shapes' && (
         <p>
           Bands are put on a common scale and the image is cut into small pieces about 5 pixels wide. Then the two most alike neighbours join, over and over. Alike means that little detail is lost for each step of border that goes. A rectangular shape is scored by how much of the smallest rectangle around it lies inside its outer edge, a round one by how much of a circle, and a long one by length over width. Holes count as part of the shape, so a moat scores as the enclosure it surrounds.
@@ -242,7 +247,7 @@ function Detail({ id }: { id: MethodId }) {
         </>
       )}
       {id === 'compare' && <p>Later minus earlier. A change counts when it is larger than the ordinary scatter between the dates, measured by the median absolute deviation.</p>}
-      <Papers list={[...(measure?.papers ?? []), ...(id === 'highlight' && score !== 'pca' ? [] : METHODS[id].finer)]} />
+      <Papers list={[...(measure?.papers ?? []), ...(id === 'highlight' && score !== 'pca' ? [] : id === 'teach' ? LEARNERS[s.teachBy.value].finer : METHODS[id].finer)]} />
     </>
   );
 }
@@ -365,6 +370,7 @@ function TeachSettings() {
   const unused = CLASS_IDEAS.map((i) => i.name).filter((i) => !classes.some((c) => c.name.toLowerCase() === i.toLowerCase()));
   return (
     <>
+      <LearnerChoice />
       <ol class="classes">
         {classes.map((c) => {
           const n = inside.get(c.id)?.length ?? 0;
@@ -375,7 +381,7 @@ function TeachSettings() {
                 value={c.color}
                 aria-label={`Colour of ${c.name}`}
                 data-tip="Change this class’s colour on the map."
-                onInput={(e) => (s.teachClasses.value = classes.map((x) => (x.id === c.id ? { ...x, color: e.currentTarget.value } : x)))}
+                onInput={(e) => recolourTaught(c.id, e.currentTarget.value)}
               />
               <input type="text" value={c.name} aria-label="Class name" data-tip="Rename this class." onInput={(e) => (s.teachClasses.value = classes.map((x) => (x.id === c.id ? { ...x, name: e.currentTarget.value } : x)))} />
               <span class="small muted" data-tip={n < MIN_EXAMPLES ? `${MIN_EXAMPLES - n} more to reach the minimum.` : n < 20 ? 'Enough to run. Around 20 makes a better map.' : 'A good number of examples.'}>
@@ -443,22 +449,23 @@ function KeepExamples() {
             s.unsavedExamples.value = false;
           }}
         >
-          Save these examples
+          Download these examples
         </button>
       )}
-      <button type="button" class="link" data-tip="Opens points from a GeoJSON file, saved here or exported from QGIS. Each point needs a column called “class”." onClick={() => file.current?.click()}>
+      <button type="button" class="link" data-tip="Opens points with a class: a file saved here, or any GeoJSON, KML, GPX, GeoPackage or shapefile. The class is read from a column called “class”, or else from the name of each point." onClick={() => file.current?.click()}>
         Open examples from a file
       </button>
       <input
         ref={file}
         id="open-examples"
         type="file"
-        accept=".geojson,.json,application/geo+json,application/json"
+        accept={VECTOR_FILES}
+        multiple
         hidden
         onChange={(e) => {
-          const f = e.currentTarget.files?.[0];
+          const files = [...(e.currentTarget.files ?? [])];
           e.currentTarget.value = '';
-          if (f) void openExamples(f);
+          if (files.length) void openExamples(files);
         }}
       />
     </p>
@@ -602,6 +609,7 @@ function ResultCard() {
       <div>
         <h1>{r.outlines || alike ? m.name : r.title}</h1>
         <p class="technical muted">{r.technical}</p>
+        {r.inside && <p class="small muted">Only inside “{r.inside.name}”, your study area.</p>}
       </div>
       {!r.pca && <TryAnother />}
       {r.pca && <Components p={r.pca} />}
@@ -657,6 +665,7 @@ function TryAnother() {
       </label>
     );
   }
+  if (r.method === 'teach') return <LearnAgain />;
   if (r.method !== 'highlight' && r.method !== 'compare') return null;
   const compare = r.method === 'compare';
   const options = [...measureOptions(!compare, null), ...moreScores().flatMap((g) => g.items.map((x) => ({ ...x, short: x.note })))].filter((o) => !o.off);
@@ -772,14 +781,22 @@ export function Legend() {
     );
   }
   if (r.kind === 'colour') return <p class="explain">Similar colours mean similar ground. Look for edges, lines and shapes.</p>;
-  const rename = r.method === 'group';
+  return <ClassKeys r={r} />;
+}
+
+/** The classes of a map, each with its colour to change, its share and an eye to see it alone. */
+function ClassKeys({ r }: { r: AnalysisResult }) {
+  const id = s.layerId.value!;
+  const classes = r.classes!;
+  const only = s.onlyClass.value;
+  const alike = tooAlike(classes);
   return (
     <div class="legend">
       <ul class="keys">
-        {r.classes!.map((c) => (
-          <li key={c.value} class={s.onlyClass.value && s.onlyClass.value !== c.value ? 'dim' : ''}>
-            <button type="button" class="swatch" style={{ background: c.color }} aria-pressed={s.onlyClass.value === c.value} aria-label={`Show only ${c.name}`} data-tip={s.onlyClass.value === c.value ? 'Show everything again.' : 'Show only this one on the map.'} onClick={() => (s.onlyClass.value = s.onlyClass.value === c.value ? null : c.value)} />
-            {rename ? (
+        {classes.map((c) => (
+          <li key={c.value} class={only && only !== c.value ? 'dim' : ''}>
+            <input type="color" value={c.color} aria-label={`Colour of ${c.name}`} data-tip="Click to choose another colour. The map follows at once, and the files you save have it too." onInput={(e) => recolour(id, new Map([[c.value, e.currentTarget.value]]))} />
+            {r.method === 'group' ? (
               <input
                 type="text"
                 value={c.name}
@@ -796,13 +813,57 @@ export function Legend() {
             <span class="small muted" data-tip={`${sayArea(c.areaM2)} in total.`}>
               {sayShare(c.share)}
             </span>
+            <button type="button" class="alone" aria-pressed={only === c.value} aria-label={`Show only ${c.name}`} data-tip={only === c.value ? 'Show everything again.' : 'Show only this one on the map.'} onClick={() => (s.onlyClass.value = only === c.value ? null : c.value)}>
+              <Icon name="eye" />
+            </button>
           </li>
         ))}
       </ul>
+      {alike && (
+        <p class="note small" role="status">
+          “{alike[0].name}” and “{alike[1].name}” now look almost the same on the map.
+        </p>
+      )}
+      {classes.some((c) => c.color !== c.usual) && (
+        <button type="button" class="link small" id="usual-colours" data-tip="Gives every class the colour it had at first." onClick={() => recolour(id, new Map(classes.map((c) => [c.value, c.usual])))}>
+          Put the usual colours back
+        </button>
+      )}
+      {s.step.value === 'analyse' && <WhichColours r={r} />}
       {r.unreliable && (
         <Toggle id="unreliable" label={`Stripe the unreliable places (${sayShare(r.unreliableShare ?? 0)})`} tip="Stripes mark ground unlike your examples, or where the method was torn between classes. Do not rely on the map there." on={s.showUnreliable.value} onChange={(v) => (s.showUnreliable.value = v)} />
       )}
     </div>
+  );
+}
+
+function WhichColours({ r }: { r: AnalysisResult }) {
+  const classes = r.classes!;
+  const sets = colourSets(r.method, classes);
+  return (
+    <Prompt id="which-class-colours" ask="Which colours should I choose?">
+      {sets.length > 0 && <Options items={sets.map((x) => ({ label: x.name, why: x.why, on: isUsing(classes, x), pick: () => recolour(s.layerId.value!, x.colours) }))} />}
+      <ul class="plain">
+        {r.method === 'compare' ? (
+          <li>
+            <strong>Keep the two ends equally strong and the middle pale.</strong> Otherwise a drop looks more important than a rise, or the other way round.
+          </li>
+        ) : (
+          <>
+            <li>
+              <strong>Use the colours people expect.</strong> Blue for water and green for plants are read without looking at the key.
+            </li>
+            <li>
+              <strong>Give related classes shades of one colour.</strong> Two kinds of forest in two greens still read as forest.
+            </li>
+          </>
+        )}
+        <li>
+          <strong>To point out one class in a report,</strong> give it a strong colour and the others pale greys.
+        </li>
+      </ul>
+      <Papers list={[{ id: 'crameri', on: 'how colours mislead, and which do not' }]} />
+    </Prompt>
   );
 }
 

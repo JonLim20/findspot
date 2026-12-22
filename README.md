@@ -8,9 +8,9 @@ Browse satellite and aerial images, see what your eyes cannot, and find patterns
 
 Every option is on the screen. Beside the choices sit small questions, such as “How much cloud is too much?”. Click one to see how a specialist would decide, or hide them all with **Prompts** at the top.
 
-1. **Place.** Search for a place, type coordinates, draw a box, or open your own image. A practice image of Angkor is one click away.
+1. **Place.** Search for a place, type coordinates, draw a box, open your own image, or use an outline from a KML or shapefile. A practice image of Angkor is one click away.
 2. **Image.** Choose from the full catalogue of sources, each with who made it and where it is read from. Then filter every scene by date, month and cloud, with small previews of your own area. Open one date, or combine a period into one cloud-free mosaic.
-3. **Look.** Pick a suggested view from a menu that says what each one is good for, mix your own bands, or make your own index. Step to the next or previous date with one click. Click up to four spots to compare what they reflect, and Findspot names the score that tells them apart best.
+3. **Look.** Pick a suggested view from a menu that says what each one is good for, mix your own bands, or make your own index. Step to the next or previous date with one click. Click up to four spots to compare what they reflect, and Findspot names the score that tells them apart best. Resample the image to larger or smaller pixels.
 4. **Analyse.** Pick a method. The suggested start is **Highlight** with a principal component analysis (PCA), and every other method is open from the beginning. A diagram shows how it works, and you choose its bands and settings. Each result comes with the figures behind it, such as accuracy tables and band weights. Before a run, Findspot points out what a specialist would stop at in your own work, such as two dates from different seasons or examples that all lie in one corner. You decide what to do about it.
 5. **Save.** Compare the result with the picture, then download it.
 
@@ -18,15 +18,25 @@ Every option is on the screen. Beside the choices sit small questions, such as �
 | --- | --- | --- |
 | Highlight | Can I make faint features stand out? | Band indices and principal component analysis |
 | Group | What kinds of ground are here? | K-means clustering |
-| Teach | Can I map land cover? | Random forest, with unreliable places marked |
+| Teach | Can I map land cover? | Random forest or support vector machine, with unreliable places marked |
 | Compare | What has changed? | Index difference |
 | Shapes | Is anything here a regular shape? | Superpixels and region merging, with form measures |
 | Outline | Where exactly is the edge of this feature? | Segment Anything, a deep learning model |
 | Find alike | Where else is there something like this? | Similarity search with a deep learning model |
 
-You can save a picture for a report, the result or the image itself as a GeoTIFF for QGIS or ArcGIS, the outlines of shapes and traced features, a list of places to check, your training examples to open again later, and a recipe file that records how the result was made. A switch hides the exact location of sensitive sites.
+You can save a picture for a report, the result or the image itself as a GeoTIFF for QGIS or ArcGIS, the outlines of shapes and traced features, a list of places to check, your training examples and check points to open again later, and a recipe file that records how the result was made. A switch hides the exact location of sensitive sites.
 
 Results are leads to check, not proof.
+
+## Your own points, lines and areas
+
+Drop files anywhere on the page, at any step, or choose them in **Place** or **Layers**. Findspot reads KML, KMZ, GeoJSON, GPX, GeoPackage and shapefiles. Drop the parts of a shapefile together, or as a zip.
+
+- **On the map.** Each file lies over the pictures and results, in a colour that you choose. Rest the pointer on a shape to see its name. The saved picture shows them too, with a key.
+- **As your study area.** Pick one area in a file, or all of them. Findspot looks for images there, and opens only that part of a large image of your own. The methods then leave out everything outside the outline, so the ground around it does not sway the result. A switch in each method brings the rest back. Outline has no such switch, because it only traces what you point at.
+- **As examples for Teach.** Points with a class, or with names such as “water” and “forest”, can teach the map.
+
+Files can be in any coordinate system that names itself. Findspot moves old national systems, such as Indian 1960, to match satellite images. That is usually right to within some tens of metres, and the file says so in the list when it applies.
 
 ## Start with the strongest patterns
 
@@ -39,7 +49,33 @@ Bands mostly repeat each other. A principal component analysis mixes them into n
 ## Compare on the map
 
 - **Split screen** stands above the map at every step. Each side shows a view, a date or a result, and you drag the line between them.
-- **Layers** lists the results of all analyses of the open image. Drag them into another order, switch them on and off, and fade one to see the next. The saved picture shows them as you stacked them.
+- **Layers** lists your own files and the results of all analyses of the open image. Drag results into another order, switch them on and off, and fade one to see the next. The saved picture shows them as you stacked them.
+
+## Check how right a map is
+
+**Check accuracy**, at the bottom right, opens a small window over the map. It leads through an accuracy assessment with a confusion matrix, also called an error matrix, in five parts that you can open in any order.
+
+1. **Map.** Choose which result to test, and say what each of its classes stands for on the ground.
+2. **Ground truth.** Say what is really there, in one of four ways:
+   - *Random check points.* Findspot draws points in every class, hides the map, and asks what is in each one. This is the only way that says how right the whole map is.
+   - *Points you know,* clicked on the map.
+   - *Areas you draw* around ground you are sure of.
+   - *A file.* Points or areas from any map file with a column of classes, or a GeoTIFF with a class number in every pixel, such as ESA WorldCover.
+3. **Train, test.** Split your places into some that teach a map and others that test it. Neighbours stay on the same side, because a test point beside a training point proves little. The training places go to Teach with one click.
+4. **Matrix.** Overall, user’s and producer’s accuracy with their 95% margins, and warnings where the figures should not be trusted. Click a number to see its places on the map.
+5. **Report.** A paragraph for your methods section, the matrix as a CSV table, and your places.
+
+**Download the points and areas you made** as GeoJSON or KML. Both open in QGIS, the KML in Google Earth too, and Findspot opens either again with its classes and its split.
+
+The sums follow [Olofsson and others (2014)](https://doi.org/10.1016/j.rse.2014.02.015) and [Stehman (2014)](https://doi.org/10.1080/01431161.2014.930207), and the tests repeat the worked examples of both papers. Areas and overall accuracy are weighted by how much of the map each class covers. Kappa is there for those who must report it, with the reasons why many specialists no longer do.
+
+## Colours of a map
+
+Group, Teach and Compare sort the ground into classes, and you choose the colours.
+
+- **Click a colour in the key** to change it. The map, the layers and the examples you clicked follow at once, and so do the picture, the GeoTIFF and the recipe you save.
+- **Ready sets** stand under “Which colours should I choose?”. One keeps every class easy to tell apart for people with colour blindness too, and Compare has three pairs of colours for drops and rises.
+- Findspot says so when two of your colours look almost the same, and one click puts the usual ones back. A new run of Group or Compare takes over your colours for the classes it finds again.
 
 ## Bands and indices
 
@@ -48,6 +84,23 @@ Bands mostly repeat each other. A principal component analysis mixes them into n
 - **Make your own index.** Compare two bands, or type any formula, such as `CIg = NIR / green - 1`. A list of published ones can be used as they are or changed. Findspot reads the formula itself and never runs it as code. Your index then works in Highlight and Compare too, and you can keep it for later visits.
 
 Two indices are for built-up ground: NDBI, and PISI for images without shortwave infrared, such as PlanetScope.
+
+## Resample to another pixel size
+
+Under **Look**, give the image larger or smaller pixels, for example to match a coarser satellite or to calm noise. A close-up shows your own image before and after, and follows every choice.
+
+| Method | What it does |
+| --- | --- |
+| Nearest neighbour | Copies the closest pixel, so no new values appear |
+| Bilinear, Cubic, Cubic B-spline, Lanczos | Blend the pixels around, from plain to sharpest or smoothest |
+| Average, Median, Majority, Minimum, Maximum | Look at all the ground under each new pixel |
+
+- **Always from the original.** However many sizes you try, Findspot starts from the image as it was opened. If it opened a large file coarsely, it goes back to the finer pixels in the file. One click undoes it.
+- **Clouds stay out.** A new pixel is cloudy when at least half its ground is. Otherwise it is made from the clear part alone.
+- **Radar and heights.** Radar is blended as power, not as decibels. Slope and relief are worked out again from the new heights.
+- **Everything follows.** All methods, a second date for Compare, the downloads and the recipe file use the new pixels. An image can have up to 5 million of them.
+
+The automatic tests compare the results with [GDAL](https://gdal.org), the library behind QGIS. They agree, apart from these cases. When pixels get smaller, GDAL turns cubic into bilinear along the outer edge of the image. Where a new pixel cuts through old ones, GDAL's median and majority count those old ones in full, and Findspot counts the part. Lanczos was not compared at three times the width, where GDAL reads only some of the pixels.
 
 ## Mosaics of a period
 
@@ -58,6 +111,26 @@ Clouds move and the ground stays. A mosaic reads the same area on many dates, ta
 - **Choose how to combine.** Average (mean), middle value (median), most typical date (medoid) or newest clear date.
 
 A mosaic works like any other picture in Look, Analyse and Save. The view **Clear dates** shows how many dates stand behind each pixel, and **Compare** can make the same mosaic for another year.
+
+## Teach, and which way to learn
+
+You name classes and click a few examples of each, and Findspot maps the rest. It can learn in two ways, and you can run both on the same examples and lay one map beside the other.
+
+- **Random forest.** Many small decision trees vote. It has hardly any settings, and learns from every example.
+- **Support vector machine.** It finds the border with the widest gap between every two classes, with a radial (RBF) kernel. It tests 16 pairs of its two settings, C and gamma, on held-back examples, or you set them yourself. It learns from at most 1,500 examples.
+
+We tried both on six Sentinel-2 images of 8 by 8 km from 2021. The examples were drawn at random from the [ESA WorldCover](https://esa-worldcover.org) map of that year, ten times for each figure, and the score is how often Findspot then agreed with that map on other places, with every class counting the same. WorldCover has mistakes of its own, so these figures compare the two ways and do not say how good your map will be.
+
+| Area | Forest, 8 examples a class | Support vector machine | Forest, 20 examples a class | Support vector machine |
+| --- | --- | --- | --- | --- |
+| Stonehenge, England | 83% | 87% | 88% | 90% |
+| Khabur valley, Syria | 85% | 88% | 90% | 93% |
+| Angkor, Cambodia | 80% | 81% | 83% | 85% |
+| Po plain, Italy | 71% | 74% | 78% | 82% |
+| Cahokia, Illinois | 72% | 71% | 77% | 79% |
+| Saqqara, Egypt | 70% | 70% | 72% | 72% |
+
+Findspot tests each map on examples that had no part in making it, nor in choosing the settings. On average that score was within 2 points of the figures above.
 
 ## Outline, and how far to trust it
 
@@ -103,8 +176,8 @@ Files you open are read and analysed on your own computer. They are never upload
 ## It uses your whole computer
 
 - **Teach** and **mosaics** share their work between all your processor cores but one, which keeps the map moving.
-- **Teach** also uses your graphics card, if your browser offers one through WebGPU. The card and the processor take pieces from the same pile until it is empty. If the card fails, the processor finishes the work.
-- The result does not depend on your computer. Votes are counted in whole numbers, so every processor and graphics card gives the same map from the same examples and settings.
+- **Teach** with a random forest also uses your graphics card, if your browser offers one through WebGPU. The card and the processor take pieces from the same pile until it is empty. If the card fails, the processor finishes the work.
+- The result does not depend on your computer. The votes of a random forest are counted in whole numbers, so every processor and graphics card gives the same map from the same examples and settings. A support vector machine needs decimals, which graphics cards round in their own way, so only the processor works on it.
 
 The other methods usually take a second or two, so sharing them would gain little.
 
@@ -149,7 +222,7 @@ Every push to `main` is tested, built and published to GitHub Pages by `.github/
 | Folder | Contents |
 | --- | --- |
 | `src/core` | The methods and image reading, with no page code. This part is meant to be reused in other tools |
-| `src/sources` | Satellite archives, files from the computer, and place search |
+| `src/sources` | Satellite archives, images and map files from the computer, and place search |
 | `src/worker` | Runs the slow methods in the background, on all processor cores and the graphics card |
 | `src/ui` | The five steps, the map and the downloads |
 | `public/practice` | The practice images |
@@ -161,8 +234,9 @@ Every push to `main` is tested, built and published to GitHub Pages by `.github/
 - Map: © [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors.
 - Satellite background: [EOxCloudless](https://cloudless.eox.at) by EOX IT Services GmbH (contains modified Copernicus Sentinel data 2020). It is free for **non-commercial** use under CC BY-NC-SA 4.0. Replace it before any commercial use.
 - Place search: [Nominatim](https://nominatim.org), with [Photon](https://photon.komoot.io) in reserve. Both use OpenStreetMap data.
-- Built with [MapLibre GL JS](https://maplibre.org), [geotiff.js](https://geotiffjs.github.io), [Proj4js](http://proj4js.org), [Preact](https://preactjs.com), [ONNX Runtime Web](https://onnxruntime.ai) and the [Figtree](https://github.com/erikdkennedy/figtree) typeface.
+- Built with [MapLibre GL JS](https://maplibre.org), [geotiff.js](https://geotiffjs.github.io), [Proj4js](http://proj4js.org), [Preact](https://preactjs.com), [ONNX Runtime Web](https://onnxruntime.ai), [toGeoJSON](https://github.com/placemark/togeojson), [shpjs](https://github.com/calvinmetcalf/shapefile-js), [sql.js](https://sql.js.org), [fflate](https://github.com/101arrowz/fflate) and the [Figtree](https://github.com/erikdkennedy/figtree) typeface.
 - Colour ramps: Viridis, Magma and Cividis from [Matplotlib](https://matplotlib.org) (CC0), Batlow and Vik from the [Scientific colour maps](https://www.fabiocrameri.ch/colourmaps/) by Fabio Crameri (MIT), and Turbo from [Google](https://research.google/blog/turbo-an-improved-rainbow-colormap-for-visualization/) (Apache 2.0).
+- Colours for change: two of the three sets are from [ColorBrewer](https://colorbrewer2.org) by Cynthia Brewer, Mark Harrower and Pennsylvania State University (Apache 2.0).
 - Outline uses [MobileSAM](https://github.com/ChaoningZhang/MobileSAM) by Zhang and others (2023), which builds on [Segment Anything](https://github.com/facebookresearch/segment-anything) by Meta AI. Both are under the Apache 2.0 licence. The converted files come from [Acly/MobileSAM](https://huggingface.co/Acly/MobileSAM).
 - Find alike uses [TIPS](https://github.com/google-deepmind/tips) by Maninis and others (2025) at Google DeepMind. The weights are under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) and were converted for Findspot, as `public/models/tips-s14/README.md` explains.
 

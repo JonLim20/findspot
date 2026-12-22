@@ -3,7 +3,7 @@ import { openRaster, PlainError, rasterPixelSize, readOntoGrid, type OpenRaster 
 import { BAND_NAMES } from '../core/measures';
 import { boxMean } from '../core/stats';
 import type { Band, BandKey, Grid, LngLatBox, Scene, SensorKind, Units } from '../core/types';
-import { addTerrain, capital, MAX_PIXELS } from './local';
+import { addTerrain, capital, MAX_PIXELS, type ReadOptions } from './local';
 
 export type SensorId = 'sentinel2' | 'landsat' | 'landsat7' | 'landsatMss' | 'sentinel1' | 'naip' | 'dem';
 
@@ -474,7 +474,7 @@ export function itemEpsg(it: Pick<StacItem, 'properties'>): number | null {
 export async function loadCandidate(
   c: Candidate,
   area: LngLatBox,
-  options: { onto?: Grid; signal?: AbortSignal; onProgress?: (done: number, total: number, what: string) => void } = {},
+  options: Omit<ReadOptions, 'cache'> & { onProgress?: (done: number, total: number, what: string) => void } = {},
 ): Promise<Scene> {
   const { sensor, archive, items } = c;
   const { signal, onProgress } = options;
@@ -544,8 +544,8 @@ export async function loadCandidate(
       for (let i = 0; i < m.length; i++) b.data[i] = 10 * Math.log10(m[i]);
     }
   }
-  if (sensor.kind === 'elevation') addTerrain(bands, grid);
-  if (!bands[0].data.some((v) => v === v)) throw new PlainError('This picture turned out to be empty over your area. Try another date.');
+  if (sensor.kind === 'elevation' && !options.slice) addTerrain(bands, grid);
+  if (!options.slice && !bands[0].data.some((v) => v === v)) throw new PlainError('This picture turned out to be empty over your area. Try another date.');
 
   const notes: string[] = [];
   if (c.coverage < 0.97) notes.push(`This picture covers about ${Math.round(c.coverage * 100)}% of your area. The rest stays blank.`);

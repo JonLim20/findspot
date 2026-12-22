@@ -1,8 +1,10 @@
 import { batch, computed } from '@preact/signals';
-import { boxesOverlap, lngLatToPixel, pixelSizeM, pixelToLngLat, gridBox } from './core/geo';
+import type { BlockCache } from './core/blocks';
+import { boxesOverlap, lngLatToPixel, sharedBox, pixelSizeM, pixelToLngLat, gridBox } from './core/geo';
 import { sayArea, sayDate, sayKm, sayShare, seasonGap, trim, sayWhen } from './core/describe';
+import { CHANGE_COLOURS, CLASS_IDEAS, OWN_COLOURS } from './core/classColours';
 import { nameGroups } from './core/groups';
-import { readExamples, writeExamples } from './core/examples';
+import { examplesOf, writeExamples } from './core/examples';
 import { computeMeasure, measureById, measureProblem, MEASURES } from './core/measures';
 import { readPattern } from './core/patterns';
 import { paintComponent } from './core/pca';
@@ -19,7 +21,9 @@ import type { TrainingSet } from './core/forest';
 import { checkLocalCloud, loadCandidate, narrow, rankCandidates, searchImages, sensorById, type Candidate, type SensorId } from './sources/catalogue';
 import { LAYOUTS, type BandLayout } from './sources/bandNames';
 import { loadLocal, openLocal, type LocalImage } from './sources/local';
+import { readVectorFiles } from './sources/vectors';
 import { choosePictures, expectLooks, glanceAt, judge, likeliest, loadMosaic, megabytes, passOf, usualBlend, type Choosing, type Glance, type MosaicSettings } from './sources/mosaic';
+import { readToMatch, type ReadPart, type RunResample } from './sources/resampled';
 import { addLayer, nameOf, revealLayer } from './layers';
 import * as s from './state';
 import { isOutOfDate } from './version';
@@ -58,11 +62,13 @@ async function explain(doing: string, e: unknown, retry?: () => void): Promise<s
 
 // ---------- Place ----------
 
-export function setArea(box: LngLatBox, name = ''): void {
+/** Marks the area to look at. An outline goes with it only when the area was made from one. */
+export function setArea(box: LngLatBox, name = '', study: s.StudyArea | null = null): void {
   batch(() => {
     const changed = s.area.value?.join() !== box.join();
     s.area.value = box;
     s.placeName.value = name;
+    s.studyArea.value = study;
     s.mapMode.value = 'none';
     if (changed) {
       s.candidates.value = null;
@@ -208,20 +214,25 @@ export function confirmFile(): Promise<void> {
     if (p.purpose === 'second') {
       const main = s.scene.value!;
       if (!boxesOverlap(p.image.box, gridBox(main.grid))) throw new PlainError('This image shows a different place from the first one, so there is nothing to compare.');
-      const scene = await loadLocal(p.image, p.layout, null, { ...reading, onto: main.grid });
-      batch(() => {
-        s.second.value = { scene, source: { type: 'file', image: p.image, layout: p.layout } };
-        s.pendingFile.value = null;
-      });
+      await showSecond({ type: 'file', image: p.image, layout: p.layout }, signal, report);
+      s.pendingFile.value = null;
       return;
     }
-    await showLocal(p.image, p.layout, null, reading);
+    const part = studyPart(p.image);
+    await showLocal(p.image, p.layout, part, reading);
     batch(() => {
+      if (part) {
+        s.placeName.value = s.studyArea.value!.name;
+        s.wholeBox.value = p.image.box;
+      }
       s.pendingFile.value = null;
       s.isPractice.value = false;
     });
   });
 }
+
+/** The part of a file that covers the study area. Null when there is no study area in it, and then all of it is read. */
+export const studyPart = (image: LocalImage): LngLatBox | null => s.studyArea.value && sharedBox(s.studyArea.value.box, image.box);
 
 async function showLocal(image: LocalImage, layout: BandLayout, area: LngLatBox | null, reading: { signal?: AbortSignal; onProgress?: (share: number) => void } = {}): Promise<void> {
   const scene = await loadLocal(image, layout, area, reading);
@@ -276,8 +287,7 @@ export function openPractice(): Promise<void> {
 export function openPracticeSecond(): Promise<void> {
   return whileBusy('Fetching the earlier practice image', async (signal, report) => {
     const image = await fetchPractice(PRACTICE.earlier, signal, report);
-    const scene = await loadLocal(image, image.guess.layout, null, { onto: s.scene.value!.grid, signal });
-    s.second.value = { scene, source: { type: 'file', image, layout: image.guess.layout } };
+    await showSecond({ type: 'file', image, layout: image.guess.layout }, signal, report);
   }, () => void openPracticeSecond());
 }
 
@@ -349,8 +359,33 @@ function readSpotsAgain(scene: Scene): void {
   });
 }
 
+/** Runs the arithmetic of a new pixel size away from the page. */
+export const resampler = (signal: AbortSignal): RunResample => (job, give, onProgress) => runJob('resample', job, onProgress, signal, give);
+
+/** Reads any image that is or was open again, onto the pixels asked for. */
+export function readerOf(source: s.Source, signal: AbortSignal, report: (p: number | null, label: string) => void): ReadPart {
+  const cache: BlockCache = new Map();
+  return (onto, slice = false) => {
+    // The slices are counted by whoever asks for them.
+    const tell = slice ? () => {} : report;
+    if (source.type === 'mosaic') return blend(source.chosen, gridBox(onto), source.settings, signal, tell, onto);
+    if (source.type === 'archive') return loadCandidate(source.candidate, gridBox(onto), { onto, slice, signal, onProgress: (d, t, what) => tell(d / t, what) });
+    return loadLocal(source.image, source.layout, null, { onto, slice, cache: slice ? cache : undefined, signal, onProgress: (p) => tell(p, 'Reading the bands') });
+  };
+}
+
+/** Opens a picture to compare with the one on the map, with the same pixels. */
+async function showSecond(source: s.Source, signal: AbortSignal, report: (p: number | null, label: string) => void): Promise<void> {
+  const main = s.scene.value!;
+  const { scene, plain } = await readToMatch(main, s.opened.value?.scene ?? main, readerOf(source, signal, report), { run: resampler(signal), signal, onProgress: (p) => report(p, 'Giving it the same pixels as the first') });
+  batch(() => {
+    if (s.opened.value) s.opened.value = { ...s.opened.value, second: plain };
+    s.second.value = { scene, source };
+  });
+}
+
 /** Opens a picture in place of the one before it. */
-function show(scene: Scene, from: s.Source | null): void {
+export function show(scene: Scene, from: s.Source | null): void {
   batch(() => {
     s.showScene(scene, from);
     readSpotsAgain(scene);
@@ -376,19 +411,24 @@ export function analysisBands(scene: Scene): Band[] {
   return kept.length ? kept : all;
 }
 
-export const hideMask = (scene: Scene): Uint8Array | null => (s.hideCloud.value ? scene.cloud : null);
+const cloudMask = (scene: Scene): Uint8Array | null => (s.hideCloud.value ? scene.cloud : null);
+/** What the methods leave out: cloud, and everything outside the study area. Both dates of a comparison share one grid. */
+const hideMask = (scene: Scene): Uint8Array | null => combine(cloudMask(scene), s.outside.value);
 
-function classTable(labels: Uint8Array, grid: Grid, names: { value: number; name: string; color: string; hint?: string }[]): ClassInfo[] {
+/** Adds up how much ground each class holds. Classes that the user has coloured before get the same colour again. */
+function classTable(labels: Uint8Array, grid: Grid, names: (Omit<ClassInfo, 'usual' | 'share' | 'areaM2'> & { usual?: string })[]): ClassInfo[] {
   const counts = new Array<number>(256).fill(0);
   for (const l of labels) counts[l]++;
   const total = labels.length - counts[0] || 1;
   const px = pixelSizeM(grid);
-  return names.map((n) => ({ ...n, share: counts[n.value] / total, areaM2: counts[n.value] * px.x * px.y }));
+  const chosen = s.classColours.peek();
+  return names.map((n) => ({ ...n, color: (n.same && chosen[n.same]) || n.color, usual: n.usual ?? n.color, share: counts[n.value] / total, areaM2: counts[n.value] * px.x * px.y }));
 }
 
 export function showResult(r: AnalysisResult): void {
+  const study = r.method !== 'outline' && s.outside.value ? s.studyArea.value : null;
   batch(() => {
-    addLayer(r);
+    addLayer(study ? { ...r, inside: { name: study.name, areas: study.areas } } : r);
     s.mapMode.value = 'none';
     s.methodFace.value = 'result';
     s.showing.value = 'result';
@@ -458,7 +498,7 @@ export function runHighlight(): Promise<void> {
 function componentOf(scene: Scene, r: AnalysisResult, shown: number | 'mix'): AnalysisResult {
   const p = r.pca!;
   const first = r.rgb![0];
-  const base = { method: r.method, title: r.title, technical: r.technical, grid: r.grid, rgb: r.rgb, figures: r.figures };
+  const base = { method: r.method, title: r.title, technical: r.technical, grid: r.grid, rgb: r.rgb, figures: r.figures, inside: r.inside };
   const checks = ['A pattern here is only a difference. Compare it with the natural colour view to see what causes it.', 'Bright and dark have no meaning of their own. The whole picture could be turned round and would say the same.'];
   if (shown === 'mix') {
     const three = Math.min(3, p.explained.length);
@@ -525,6 +565,36 @@ export function renameGroup(value: number, name: string): void {
   });
 }
 
+/** Gives classes of a result other colours, by the value of the class. */
+export function recolour(id: number, colours: ReadonlyMap<number, string>): void {
+  const l = s.layers.peek().find((x) => x.id === id);
+  if (!l?.result.classes) return;
+  const changed = l.result.classes.filter((c) => colours.has(c.value));
+  const kept = { ...s.classColours.peek() };
+  for (const c of changed) {
+    if (!c.same) continue;
+    const color = colours.get(c.value)!;
+    if (color === c.usual) delete kept[c.same];
+    else kept[c.same] = color;
+  }
+  batch(() => {
+    s.classColours.value = kept;
+    s.changeLayer(id, { result: { ...l.result, classes: l.result.classes!.map((c) => ({ ...c, color: colours.get(c.value) ?? c.color })) } });
+    // The examples on the map have the colours of their classes too.
+    for (const c of changed) if (c.taught !== undefined) recolourTaught(c.taught, colours.get(c.value)!);
+  });
+}
+
+/** Gives a class of the user's examples another colour, also in the map that was made from them. */
+export function recolourTaught(id: number, color: string): void {
+  batch(() => {
+    s.teachClasses.value = s.teachClasses.peek().map((c) => (c.id === id ? { ...c, color } : c));
+    for (const { id: layer, result } of s.layers.peek()) {
+      if (result.classes?.some((c) => c.taught === id && c.color !== color)) s.changeLayer(layer, { result: { ...result, classes: result.classes.map((c) => (c.taught === id ? { ...c, color } : c)) } });
+    }
+  });
+}
+
 const lower = (t: string): string => t.charAt(0).toLowerCase() + t.slice(1);
 
 export function runGroup(): Promise<void> {
@@ -544,7 +614,7 @@ export function runGroup(): Promise<void> {
       grid: scene.grid,
       kind: 'classes',
       labels: r.labels,
-      classes: classTable(r.labels, scene.grid, order.map((i) => ({ value: i + 1, name: names[i].name, color: names[i].color }))),
+      classes: classTable(r.labels, scene.grid, order.map((i) => ({ value: i + 1, name: names[i].name, color: names[i].color, same: names[i].guessed ? `group ${names[i].name}` : undefined }))),
       meaning: [
         'Pixels with the same colour look alike to the satellite.',
         guessed
@@ -610,7 +680,7 @@ export function addExampleAt(at: LngLat): void {
   if (!scene || s.teachActive.value === null) return;
   const p = lngLatToPixel(scene.grid, at);
   if (!p) return sayOnMap('That is outside your image');
-  if (hideMask(scene)?.[p.row * scene.grid.width + p.col]) return sayOnMap('That spot is hidden by cloud');
+  if (cloudMask(scene)?.[p.row * scene.grid.width + p.col]) return sayOnMap('That spot is hidden by cloud');
   changeExamples([...s.examples.value, { id: s.newId(), classId: s.teachActive.value, at }]);
 }
 
@@ -624,10 +694,12 @@ export function examplesFile(): Blob {
   return new Blob([writeExamples(list)], { type: 'application/geo+json' });
 }
 
-/** Adds examples from a file to the ones already there. Classes with the same name are joined. */
-export async function openExamples(file: Blob): Promise<void> {
+/** Adds examples from the points in a file to the ones already there. Classes with the same name are joined. */
+export async function openExamples(files: File[]): Promise<void> {
   try {
-    const found = readExamples(await file.text());
+    const { layers, failed } = await readVectorFiles(files);
+    if (!layers.length) throw new PlainError(failed.join(' ') || 'This file holds no points.');
+    const found = examplesOf(layers.flatMap((l) => l.features.map((f) => ({ geometry: f.shape, properties: f.properties }))));
     const classes = [...s.teachClasses.value];
     const byName = new Map(classes.map((c) => [c.name.toLowerCase(), c]));
     const added: s.Example[] = [];
@@ -635,7 +707,8 @@ export async function openExamples(file: Blob): Promise<void> {
       let c = byName.get(e.name.toLowerCase());
       if (!c) {
         if (classes.length >= MOST_CLASSES) throw new PlainError(`This file has more classes than Findspot can keep apart, which is ${MOST_CLASSES}. Join some of them first.`);
-        c = { id: s.newId(), name: e.name, color: freeColour(classes, e.name, e.color) };
+        const color = freeColour(classes, e.name, e.color);
+        c = { id: s.newId(), name: e.name, color, usual: color };
         classes.push(c);
         byName.set(e.name.toLowerCase(), c);
       }
@@ -690,18 +763,21 @@ export function runTeach(): Promise<void> {
   const scene = s.scene.value!;
   return whileBusy('Learning from your examples', async (signal, report) => {
     const hide = hideMask(scene);
+    // Examples from outside the study area still teach what their kind of ground looks like.
+    const cloud = cloudMask(scene);
     const bands = analysisBands(scene);
     // Ready-made scores help the method learn from few examples.
     const usable = new Set(bands.map((b) => b.key));
     const extra = MEASURES.filter((m) => ['ndvi', 'ndwi', 'bsi', 'gli', 'rvi'].includes(m.id) && m.kinds.includes(scene.kind) && m.needs.every((k) => usable.has(k)) && !measureProblem(m, scene));
     const { width, height } = scene.grid;
-    const ground = s.teachTexture.value ? await runJob('texture', { bands: bands.map((b) => b.data), hide, width, height }, report, signal) : null;
+    const ground = s.teachTexture.value ? await runJob('texture', { bands: bands.map((b) => b.data), hide: cloud, width, height }, report, signal) : null;
     const features = [...bands.map((b) => b.data), ...extra.map((m) => computeMeasure(m, scene)), ...(ground ? [ground.rough, ground.even] : [])];
     const names = [...bands.map((b) => b.label), ...extra.map((m) => m.name), ...(ground ? ['How rough the ground looks', 'How even the ground looks'] : [])];
-    const { training, classes } = buildTraining(scene, features, hide);
+    const { training, classes } = buildTraining(scene, features, cloud);
     if (classes.length < 2) throw new PlainError(`Findspot needs at least two classes with ${MIN_EXAMPLES} examples each, inside the picture and away from cloud.`);
+    const svm = s.teachBy.value === 'svm';
     const trees = s.teachTrees.value;
-    const r = await runJob('teach', { bands: features, hide, training, trees, tidy: s.tidy.value, width, height }, report, signal);
+    const r = await runJob('teach', { bands: features, hide, training, by: svm ? { learner: 'svm', setting: s.teachSetting.value } : { learner: 'forest', trees }, tidy: s.tidy.value, width, height }, report, signal);
 
     const right = r.confusion.reduce((a, row, i) => a + row[i], 0);
     const tested = r.confusion.flat().reduce((a, b) => a + b, 0);
@@ -724,6 +800,8 @@ export function runTeach(): Promise<void> {
       `${sayShare(share)} of the map is marked as unreliable, because the ground there looks unlike your examples or the method was torn between classes.`,
       `It relied most on ${top.join(' and ')}.`,
     ];
+    const clicks = new Set(training.group).size;
+    if (r.machine && r.machine.clicks < clicks) meaning.push(`It learned from ${r.machine.clicks.toLocaleString('en-GB')} of your ${clicks.toLocaleString('en-GB')} examples, taken evenly from every class, because a support vector machine slows down steeply with more. A random forest uses them all.`);
     const checks: string[] = [];
     if (worst.n > 0) checks.push(`It most often mistook ${classes[worst.a].name} for ${classes[worst.b].name}. A few more examples of both would help.`);
     if (share > 0.15) checks.push('Add examples inside the striped areas, then run it again. The map should improve.');
@@ -732,17 +810,19 @@ export function runTeach(): Promise<void> {
     showResult({
       method: 'teach',
       title: 'Your land cover map',
-      technical: 'Random forest classification',
+      technical: svm ? 'Support vector machine classification' : 'Random forest classification',
       grid: scene.grid,
       kind: 'classes',
       labels: r.labels,
-      classes: classTable(r.labels, scene.grid, classes.map((c, i) => ({ value: i + 1, name: c.name, color: c.color }))),
+      // The colour can have changed while the method was learning.
+      classes: classTable(r.labels, scene.grid, classes.map((c, i) => ({ value: i + 1, name: c.name, color: s.teachClasses.value.find((x) => x.id === c.id)?.color ?? c.color, usual: c.usual, taught: c.id }))),
       unreliable,
       unreliableShare: share,
       meaning,
       checks,
-      settings: { trees, texture: ground !== null, tidy: s.tidy.value, bands: bands.map((b) => b.key) },
-      figures: { classes: classes.map((c) => c.name), confusion: r.confusion, importance: Object.fromEntries(names.map((n, i) => [n, r.importance[i]])) },
+      settings: { ...(r.machine ? { learner: 'support vector machine', cost: r.machine.cost, gamma: Number(r.machine.gamma.toPrecision(4)), settings_chosen_by_testing: s.teachSetting.value === null } : { learner: 'random forest', trees }), texture: ground !== null, tidy: s.tidy.value, bands: bands.map((b) => b.key) },
+      taught: s.examples.value.filter((e) => classes.some((c) => c.id === e.classId)).map((e) => e.at),
+      figures: { classes: classes.map((c) => c.name), confusion: r.confusion, importance: Object.fromEntries(names.map((n, i) => [n, r.importance[i]])), machine: r.machine },
     });
   });
 }
@@ -759,7 +839,7 @@ export function runShapes(): Promise<void> {
   return whileBusy('Finding the shapes', async (signal, report) => {
     const { width, height } = scene.grid;
     const tree = await runJob('shapes', { bands: analysisBands(scene).map((b) => b.data), hide: hideMask(scene), width, height }, report, signal);
-    if (tree.count === 0) throw new PlainError('Cloud covers this whole picture, so there are no shapes to find. Try another date.');
+    if (tree.count === 0) throw new PlainError(`Cloud covers ${s.outside.value ? 'the whole of your study area' : 'this whole picture'}, so there are no shapes to find. Try another date.`);
     showResult(shapesResult(scene, tree));
   });
 }
@@ -768,7 +848,7 @@ export function runShapes(): Promise<void> {
 export function recutShapes(): void {
   const r = s.result.value;
   if (!r?.shapes) return;
-  const next = shapesResult(s.scene.value!, r.shapes.tree);
+  const next = { ...shapesResult(s.scene.value!, r.shapes.tree), inside: r.inside };
   batch(() => {
     s.result.value = next;
     s.spots.value = [];
@@ -789,7 +869,7 @@ function shapesResult(scene: Scene, tree: ShapeTree): AnalysisResult {
   const judged = list.filter((x) => x !== null).length;
   const lit = match.reduce((n, m) => n + (m > 0 ? 1 : 0), 0);
   const name = FORMS.find((f) => f.id === form)!.name.toLowerCase();
-  const each = `Shapes under ${SMALLEST_SHAPE} pixels (about ${sayArea(Number((SMALLEST_SHAPE * pixel.x * pixel.y).toPrecision(1)))}) are too small to judge, and so are shapes cut off by cloud or the edge of the picture.`;
+  const each = `Shapes under ${SMALLEST_SHAPE} pixels (about ${sayArea(Number((SMALLEST_SHAPE * pixel.x * pixel.y).toPrecision(1)))}) are too small to judge, and so are shapes cut off by cloud or by the edge of the picture or study area.`;
   return {
     method: 'shapes',
     title: form === 'any' ? 'Shapes in your image' : `${FORMS.find((f) => f.id === form)!.name} shapes`,
@@ -811,7 +891,7 @@ function shapesResult(scene: Scene, tree: ShapeTree): AnalysisResult {
   };
 }
 
-const CHANGE_COLOURS = { strongLoss: '#8f3b1b', loss: '#dc9a6a', same: '#eceeea', gain: '#7db9c2', strongGain: '#14606e' };
+const CHANGES = ['Dropped a lot', 'Dropped', 'No clear change', 'Rose', 'Rose a lot'];
 
 export function compareChoice(scene: Scene): string | null {
   const chosen = s.compareMeasure.value;
@@ -839,13 +919,7 @@ export function runCompare(): Promise<void> {
       signal,
     );
     const word = m.name.toLowerCase();
-    const classes = classTable(r.labels, main.grid, [
-      { value: 1, name: 'Dropped a lot', color: CHANGE_COLOURS.strongLoss },
-      { value: 2, name: 'Dropped', color: CHANGE_COLOURS.loss },
-      { value: 3, name: 'No clear change', color: CHANGE_COLOURS.same },
-      { value: 4, name: 'Rose', color: CHANGE_COLOURS.gain },
-      { value: 5, name: 'Rose a lot', color: CHANGE_COLOURS.strongGain },
-    ]);
+    const classes = classTable(r.labels, main.grid, CHANGES.map((name, i) => ({ value: i + 1, name, color: CHANGE_COLOURS[i], same: `compare ${name}` })));
     const changed = 1 - classes[2].share;
     const meaning = [
       `Shows where “${word}” (${m.technical}) went down or up ${early.mosaic || late.mosaic ? `when ${sayWhen(early)} is compared with ${sayWhen(late)}` : `from ${sayDate(early.date)} to ${sayDate(late.date)}`}.`,
@@ -896,12 +970,10 @@ export async function searchSecond(year: number, wholeYear: boolean, signal: Abo
 }
 
 export function openSecond(c: Candidate): Promise<void> {
-  const main = s.scene.value!;
   return whileBusy(
     `Opening ${sayDate(c.date)}`,
     async (signal, report) => {
-      const scene = await loadCandidate(c, gridBox(main.grid), { onto: main.grid, signal, onProgress: (d, t, what) => report(d / t, what) });
-      s.second.value = { scene, source: { type: 'archive', candidate: c } };
+      await showSecond({ type: 'archive', candidate: c }, signal, report);
     },
     () => void openSecond(c),
   );
@@ -985,20 +1057,10 @@ function describe(r: AnalysisResult, at: LngLat): string | null {
   return null;
 }
 
-/** Class ideas in colours people expect. Every pair stays apart for colour-blind readers too. */
-export const CLASS_IDEAS: { name: string; color: string }[] = [
-  { name: 'Forest', color: '#155a30' },
-  { name: 'Fields', color: '#fce078' },
-  { name: 'Water', color: '#2b7fe1' },
-  { name: 'Bare ground', color: '#b06d26' },
-  { name: 'Grass', color: '#58c341' },
-  { name: 'Buildings', color: '#e72898' },
-];
-const OWN_COLOURS = ['#581a9b', '#6fd1f5', ...CLASS_IDEAS.map((i) => i.color).reverse()];
 export const MOST_CLASSES = OWN_COLOURS.length;
 
 /** The colour people expect for a class, or the one from its file, or else the next that is free. */
-function freeColour(list: s.TeachClass[], name: string, wanted?: string): string {
+export function freeColour(list: s.TeachClass[], name: string, wanted?: string): string {
   const used = new Set(list.map((c) => c.color));
   const usual = wanted ?? CLASS_IDEAS.find((i) => i.name === name)?.color;
   return usual && !used.has(usual) ? usual : (OWN_COLOURS.find((c) => !used.has(c)) ?? OWN_COLOURS[0]);
@@ -1006,7 +1068,8 @@ function freeColour(list: s.TeachClass[], name: string, wanted?: string): string
 
 export function addClass(name = ''): void {
   const list = s.teachClasses.value;
-  const c = { id: s.newId(), name: name || `Class ${list.length + 1}`, color: freeColour(list, name) };
+  const color = freeColour(list, name);
+  const c = { id: s.newId(), name: name || `Class ${list.length + 1}`, color, usual: color };
   batch(() => {
     s.teachClasses.value = [...list, c];
     s.teachActive.value = c.id;
@@ -1130,8 +1193,7 @@ export function openSecondMosaic(year: number): Promise<void> {
       await glanceAt(found, box, (g) => got.push(g) && report(null, `Checking cloud, ${got.length} of ${found.length}`), signal);
       const { chosen } = choosePictures(got.map((g) => judge(g, src.settings.remove)), { ...src.choosing, byHand: new Map() });
       if (!chosen.length) throw new PlainError('No pictures from that period are clear enough. Try another year, or make the first mosaic again with more cloud allowed.');
-      const scene = await blend(chosen.map((g) => g.candidate), box, src.settings, signal, report, main.grid);
-      s.second.value = { scene, source: { ...src, chosen: chosen.map((g) => g.candidate), from: move(src.from), to: move(src.to) } };
+      await showSecond({ ...src, chosen: chosen.map((g) => g.candidate), from: move(src.from), to: move(src.to) }, signal, report);
     },
     () => void openSecondMosaic(year),
   );
