@@ -56,10 +56,10 @@ async function tipped(t, screen) {
 
 /** Opens every question in turn and checks what it says. */
 async function answered(t, screen) {
-  const asks = await t.page.locator('.ask').allInnerTexts();
+  const asks = await t.page.locator('.ask:visible').allInnerTexts();
   assert.ok(asks.length > 0, `no questions on ${screen}`);
   for (let i = 0; i < asks.length; i++) {
-    await t.page.locator('.ask').nth(i).click();
+    await t.page.locator('.ask:visible').nth(i).click();
     assert.equal(await t.page.locator('.answer').count(), 1, 'one answer at a time');
     await tipped(t, `${screen}, ${asks[i]}`);
   }
@@ -126,7 +126,7 @@ async function cloudyArchive(page) {
 const scenarios = {
   async highlight(t) {
     await t.practice();
-    await t.method('Highlight');
+    await t.score('Plant health');
     await t.shot('explain');
     await t.run();
     assert.match(await t.panel(), /Plant health/);
@@ -135,11 +135,6 @@ const scenarios = {
     assert.ok(places > 0 && places <= 10, `${places} places`);
     assert.equal(await t.page.locator('.spot-mark').count(), places);
     await t.shot('places');
-    await t.page.click('text=Change settings');
-    await t.page.click('.choice:has-text("Strongest patterns")');
-    await t.run();
-    assert.match(await t.panel(), /hold \d+% of all the variation/);
-    await t.shot('patterns');
     // Another score is one choice away, on the result itself.
     await t.page.selectOption('#again', 'ndwi');
     await t.page.waitForSelector('h1:text-is("Open water")');
@@ -157,6 +152,193 @@ const scenarios = {
     await t.page.click('.back');
     await t.method('Teach');
     assert.equal(await covered(), false);
+  },
+
+  /** The recommended start: the strongest patterns, one at a time, with a table that explains itself. */
+  async pca(t) {
+    await t.practice();
+    assert.match(await t.page.locator('.methods li').first().innerText(), /Suggested start: Highlight[\s\S]*Begin with the strongest patterns/);
+    await t.method('Highlight');
+    assert.match(await t.page.locator('#pca[aria-pressed=true]').innerText(), /Recommended first step[\s\S]*Strongest patterns/);
+    assert.ok(await t.page.locator('.choice').count() > 5, 'the scores stay one click away');
+    await t.shot('explain');
+    await t.run();
+    // The strongest component comes alone, and it is the one that holds the most.
+    assert.equal(await t.page.locator('#component-1').getAttribute('aria-checked'), 'true');
+    const held = (await t.page.locator('.components .share').allInnerTexts()).map(Number.parseFloat);
+    assert.equal(held.length, 7);
+    assert.deepEqual(held, held.toSorted((a, b) => b - a), 'the strongest comes first');
+    const first = await t.map();
+    await t.shot('component-1');
+    await t.page.click('#component-2');
+    const second = await t.map();
+    assert.notEqual(second, first);
+    await t.page.click('#component-mix');
+    assert.notEqual(await t.map(), second);
+    await t.page.click('#component-1');
+    assert.equal(await t.map(), first);
+    // One row for each band, with notes that speak of this image.
+    const rows = (await t.page.locator('.pattern-table tbody tr').allInnerTexts()).join('\n');
+    for (const band of ['Blue', 'Green', 'Red', 'Red edge', 'Near-infrared', 'SWIR 1', 'SWIR 2']) assert.match(rows, new RegExp(`^${band}\\s+[−\\d]`, 'm'));
+    const text = await t.panel();
+    for (const say of [/What the numbers mean/, /Component 1 holds \d+%/, /Plus and minus/]) assert.match(text, say);
+    await t.page.locator('.pattern-table').scrollIntoViewIfNeeded();
+    await t.shot('table');
+    await tipped(t, 'PCA');
+    await answered(t, 'PCA');
+    // The map file holds what is on the map, and the recipe the whole table.
+    await t.page.click('#component-mix');
+    await t.page.click('text=Check and save');
+    const file = await t.download('#save-tiff');
+    assert.equal((await (await fromArrayBuffer(file.buffer)).getImage()).getSamplesPerPixel(), 3);
+    const recipe = JSON.parse((await t.download('#save-recipe')).data);
+    assert.equal(recipe.result.components.length, 7);
+    assert.ok(Math.abs(recipe.result.components.reduce((sum, c) => sum + c.share, 0) - 1) < 0.001);
+    assert.equal(Object.keys(recipe.result.components[0].loadings).length, 7);
+  },
+
+  /** Mixing bands begins with a tip to do a PCA first, and ends with the bands that it found. */
+  async mixtip(t) {
+    await t.practice(false);
+    await t.page.click('text=Mix your own bands');
+    assert.match(await t.panel(), /Tip: do a PCA first/);
+    await t.page.click('#pca-first');
+    await t.page.waitForSelector('#pca[aria-pressed=true]');
+    await t.run();
+    await t.page.click('.steps button:has-text("Look")');
+    assert.match(await t.panel(), /From your PCA/);
+    const before = await t.map();
+    await t.page.click('#mix-pca');
+    assert.notEqual(await t.map(), before);
+    const picked = await t.page.locator('#mix-0, #mix-1, #mix-2').evaluateAll((all) => all.map((e) => e.value));
+    assert.equal(new Set(picked).size, 3);
+    await t.shot('mixed');
+    await t.page.click('#pca-again');
+    await t.page.waitForSelector('.pattern-table');
+    // With the prompts off, the tip is gone too.
+    await t.page.click('.steps button:has-text("Look")');
+    await t.page.click('header >> text=Prompts on');
+    assert.equal(await t.page.locator('#mix-pca, #pca-first').count(), 0);
+  },
+
+  /** The screen can be split on every step once an image is open. */
+  async split(t) {
+    assert.equal(await t.page.locator('#split').count(), 0, 'nothing to split without an image');
+    await t.practice(false);
+    for (const step of ['Place', 'Image', 'Look', 'Analyse', 'Save']) {
+      await t.page.click(`.steps button:has-text("${step}")`);
+      assert.equal(await t.page.locator('#split').count(), 1, step);
+    }
+    await t.page.click('.steps button:has-text("Look")');
+    const whole = await t.map();
+    await t.page.click('#split');
+    assert.notEqual(await t.map(), whole);
+    const right = () => t.page.locator('#side-right').inputValue();
+    assert.notEqual(await right(), await t.page.locator('#side-left').inputValue(), 'the two sides differ');
+    await tipped(t, 'split screen');
+    await t.shot('views');
+    const other = await t.map();
+    await t.page.selectOption('#side-right', { index: 4 });
+    assert.notEqual(await t.map(), other);
+    await t.page.click('#split');
+    assert.equal(await t.map(), whole, 'and back again');
+    // A result takes the right side by itself.
+    await t.page.click('#next');
+    await t.method('Group');
+    await t.run();
+    await t.page.click('#split');
+    assert.match(await t.page.locator('.divider .right').innerText(), /6 groups/);
+    const handle = t.page.locator('.divider [role=slider]');
+    await handle.focus();
+    const at = Number(await handle.getAttribute('aria-valuenow'));
+    await t.page.keyboard.press('ArrowRight');
+    assert.ok(Number(await handle.getAttribute('aria-valuenow')) > at);
+    // The line cannot be lost under the panel.
+    const from = await handle.boundingBox();
+    await t.page.mouse.move(from.x + from.width / 2, from.y + from.height / 2);
+    await t.page.mouse.down();
+    await t.page.mouse.move(60, 430, { steps: 6 });
+    await t.page.mouse.up();
+    const [line, panel] = [await handle.boundingBox(), await t.page.locator('.panel').boundingBox()];
+    assert.ok(line.x + line.width / 2 >= panel.x + panel.width);
+    // On a narrower window the bar wraps and stays inside.
+    await t.page.setViewportSize({ width: 1000, height: 760 });
+    await t.settle();
+    const bar = await t.page.locator('.map-bar').boundingBox();
+    assert.ok(bar.x >= 400 && bar.x + bar.width <= 1000);
+    await t.shot('narrow');
+  },
+
+  /** Several results on one image: their order, which of them show, and what the files take over. */
+  async layers(t) {
+    await t.practice();
+    await t.score('Plant health');
+    await t.run();
+    assert.equal(await t.page.locator('.layers-window').count(), 0, 'one result needs no order');
+    await t.page.click('.back');
+    await t.method('Group');
+    await t.run();
+    const names = () => t.page.locator('.layers-window li strong').allInnerTexts();
+    assert.deepEqual(await names(), ['6 groups', 'Plant health']);
+    const groups = await t.map();
+    // The older one comes on under the groups, so nothing changes until the order does.
+    const eye = (n) => t.page.locator('.layers-window li').nth(n).locator('.eye');
+    await eye(1).click();
+    assert.equal(await eye(1).getAttribute('aria-pressed'), 'true');
+    assert.equal(await t.map(), groups);
+    await t.page.click('[aria-label="Move 6 groups down"]');
+    assert.deepEqual(await names(), ['Plant health', '6 groups']);
+    const plants = await t.map();
+    assert.notEqual(plants, groups);
+    // Fading the upper one lets the lower one through.
+    await t.page.locator('.layer-fade').first().fill('0.5');
+    const both = await t.map();
+    assert.ok(both !== plants && both !== groups);
+    await t.page.locator('.layer-fade').first().fill('1');
+    assert.equal(await t.map(), plants);
+    // Dragging and the arrow keys do what the arrows do.
+    const rows = t.page.locator('.layers-window li');
+    const [a, b] = [await rows.nth(0).locator('.grip').boundingBox(), await rows.nth(1).boundingBox()];
+    await t.page.mouse.move(a.x + a.width / 2, a.y + a.height / 2);
+    await t.page.mouse.down();
+    await t.page.mouse.move(a.x + a.width / 2, b.y + b.height - 4, { steps: 8 });
+    await t.page.mouse.up();
+    assert.deepEqual(await names(), ['6 groups', 'Plant health']);
+    await rows.nth(1).locator('.grip').focus();
+    await t.page.keyboard.press('ArrowUp');
+    assert.deepEqual(await names(), ['Plant health', '6 groups']);
+    await tipped(t, 'Layers');
+    // The prompt offers what an expert would do next, on the real results.
+    await t.page.click('.layers-window .ask');
+    await t.page.click('.layers-window .options button:has-text("strongest tenth")');
+    assert.notEqual(await t.map(), plants);
+    await t.shot('stack');
+    // Back to an earlier result with one click on its name.
+    await t.page.click('.layers-window .layer-name:has-text("6 groups")');
+    await t.page.waitForSelector('h1:text-is("6 groups")');
+    // Two results side by side.
+    await t.page.click('#split');
+    await t.page.selectOption('#side-left', { label: 'Plant health' });
+    await t.page.selectOption('#side-right', { label: '6 groups' });
+    assert.deepEqual([await t.page.locator('.divider .left').innerText(), await t.page.locator('.divider .right').innerText()], ['Plant health', '6 groups']);
+    await t.shot('side-by-side');
+    await t.page.click('#split');
+    // The files say which result they hold, and the recipe lists them all.
+    await t.page.click('.steps button:has-text("Save")');
+    assert.equal(await t.page.locator('#which-result option').count(), 2);
+    const recipe = JSON.parse((await t.download('#save-recipe')).data);
+    assert.equal(recipe.all_results_from_top.length, 2);
+    writeFileSync(join(shots, 'layers-saved.png'), (await t.download('#save-picture')).data);
+    await t.page.click('.steps button:has-text("Analyse")');
+    await t.page.click('[aria-label="Remove 6 groups"]');
+    await t.page.waitForSelector('.methods');
+    assert.match(await t.page.locator('#layers').innerText(), /Layers\s*1/);
+    // A second run of the same method takes the place of the first.
+    await t.method('Group');
+    await t.run();
+    await t.page.selectOption('#again', '4');
+    await t.page.waitForSelector('h1:text-is("4 groups")');
+    assert.deepEqual(await names(), ['4 groups', 'Plant health']);
   },
 
   /** A box, corrections, one click with three sizes, and the files that come out. */
@@ -377,7 +559,7 @@ const scenarios = {
     await t.page.click('text=Try it in Highlight');
     assert.match(await t.page.locator('.choice.on').innerText(), /Open water/);
     await t.page.click('text=Which score suits my question?');
-    assert.match(await t.page.locator('.options li').first().innerText(), /my last two spots[\s\S]*Open water/);
+    assert.match(await t.page.locator('.options li').nth(1).innerText(), /my last two spots[\s\S]*Open water/);
   },
 
   /** From one date to the next without going back to the list. */
@@ -527,7 +709,7 @@ const scenarios = {
     assert.equal(await t.page.locator('.methods .tag').count(), 0, 'nothing is suggested until someone asks');
     await t.page.click('text=Which method suits my question?');
     await t.page.click('.goal:has-text("Changes over time")');
-    assert.match(await t.page.locator('.methods li:has(strong:text-is("Compare"))').innerText(), /Good place to start/);
+    assert.match(await t.page.locator('.methods li:has(strong:text-is("Compare"))').innerText(), /Suits your question/);
     assert.equal(await t.page.locator('.methods li').count(), 7, 'every method stays open');
     await t.shot('suggestions');
     await t.method('Compare');
@@ -561,7 +743,7 @@ const scenarios = {
     await t.practice();
     await t.page.click('text=Which method suits my question?');
     await t.page.click('.goal:has-text("Enclosures and regular shapes")');
-    assert.match(await t.page.locator('.methods li:has(strong:text-is("Shapes"))').innerText(), /Good place to start/);
+    assert.match(await t.page.locator('.methods li:has(strong:text-is("Shapes"))').innerText(), /Suits your question/);
     await t.method('Shapes');
     await t.shot('explain');
     await t.run();
@@ -1278,16 +1460,21 @@ async function tools(browser, name, address) {
       await page.click(`[role=option] .choice-name:text("${label}")`);
       await page.waitForFunction((x) => document.querySelector('#view .choice-name').textContent.includes(x), label);
     },
-    /** A fingerprint of what the map shows, to tell whether a control changed the picture. Leaves out the side where tips stand. */
+    /** A fingerprint of what the map shows, to tell whether a control changed the picture. Leaves out the sides where tips and the layers stand. */
     async map() {
       await t.settle();
       await page.waitForTimeout(150);
-      return createHash('sha1').update(await page.screenshot({ clip: { x: 760, y: 120, width: 520, height: 640 } })).digest('hex');
+      return createHash('sha1').update(await page.screenshot({ clip: { x: 760, y: 120, width: 300, height: 640 } })).digest('hex');
     },
-    method: (label) => page.click(`.methods button:has(strong:text-is("${label}"))`),
+    method: (label) => page.click(`.methods button:has(strong:text-is("${label === 'Highlight' ? 'Suggested start: Highlight' : label}"))`),
+    /** Opens Highlight and picks one score, past the strongest patterns that it begins with. */
+    async score(label) {
+      await t.method('Highlight');
+      await page.click(`.choice:has-text("${label}")`);
+    },
     async run() {
       await page.click('#run');
-      await page.waitForSelector('text=What it shows', { timeout: 90_000 });
+      await page.waitForSelector('text=/What it shows|What the numbers mean/', { timeout: 90_000 });
       await t.idle();
     },
     async clickMap(x, y) {
@@ -1359,7 +1546,7 @@ const worker = async () => {
       console.log(`ok      ${name}  ${((Date.now() - began) / 1000).toFixed(1)} s`);
     } catch (e) {
       failed++;
-      console.log(`FAILED  ${name}  ${String(e.message ?? e).slice(0, 900)}`);
+      console.log(`FAILED  ${name}  ${String(e.message ?? e).slice(0, 900)}\n        ${String(e.stack).split('\n').find((l) => /run\.mjs/.test(l) && /scenarios|Object\./.test(l))?.trim() ?? ''}`);
       await t?.page.screenshot({ path: join(shots, `${name}-FAILED.png`) }).catch(() => {});
     }
     await t?.close();

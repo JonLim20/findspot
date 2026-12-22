@@ -24,7 +24,7 @@ export function nameOf(r: AnalysisResult): string {
 export function addLayer(r: AnalysisResult): void {
   const all = s.layers.peek();
   const old = all.find((l) => keyOf(l.result) === keyOf(r));
-  const stacked = all.filter((l) => l.shown && l !== old).length > 1;
+  const stacked = all.filter((l) => l.shown).length > 1;
   const fresh: s.Layer = { id: old?.id ?? s.newId(), result: r, shown: true, opacity: 1, onlyClass: null, topShare: 1, showUnreliable: true, spots: [] };
   const rest = all.filter((l) => l !== old).map((l) => (stacked ? l : { ...l, shown: false }));
   // In a stack, a result that is worked out again stays where the user put it.

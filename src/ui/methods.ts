@@ -21,7 +21,7 @@ export interface MethodText {
 export const PATTERNS: Pick<MethodText, 'steps' | 'what' | 'papers' | 'run'> = {
   steps: ['Bands repeat each other', 'Sorted by how much they show', 'The strongest, by itself'],
   what: 'Bands mostly show the same thing over and over. This mixes them into new pictures, called components, that no longer repeat each other. The first shows the biggest differences in the image, whatever they are, and each one after it shows less. You then look at the strongest by itself, beside a table that says what each one is made of.',
-  papers: [{ id: 'jolliffe', on: 'how principal components work' }, { id: 'penaVillasenin', on: 'buried walls that components brought out' }],
+  papers: [{ id: 'jolliffe', on: 'how principal components work' }, { id: 'penaVillasenin', on: 'crop marks that components brought out' }],
   run: 'Find the strongest patterns',
 };
 

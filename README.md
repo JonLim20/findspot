@@ -11,7 +11,7 @@ Every option is on the screen. Beside the choices sit small questions, such as â
 1. **Place.** Search for a place, type coordinates, draw a box, or open your own image. A practice image of Angkor is one click away.
 2. **Image.** Choose from the full catalogue of sources, each with who made it and where it is read from. Then filter every scene by date, month and cloud, with small previews of your own area. Open one date, or combine a period into one cloud-free mosaic.
 3. **Look.** Pick a suggested view from a menu that says what each one is good for, mix your own bands, or make your own index. Step to the next or previous date with one click. Click up to four spots to compare what they reflect, and Findspot names the score that tells them apart best.
-4. **Analyse.** Pick a method. A diagram shows how it works, and you choose its bands and settings. Each result comes with the figures behind it, such as accuracy tables and band weights. Before a run, Findspot points out what a specialist would stop at in your own work, such as two dates from different seasons or examples that all lie in one corner. You decide what to do about it. A switch on the map shows the picture, the result, or the places where the map is unsure.
+4. **Analyse.** Pick a method. The suggested start is **Highlight** with a principal component analysis (PCA), and every other method is open from the beginning. A diagram shows how it works, and you choose its bands and settings. Each result comes with the figures behind it, such as accuracy tables and band weights. Before a run, Findspot points out what a specialist would stop at in your own work, such as two dates from different seasons or examples that all lie in one corner. You decide what to do about it.
 5. **Save.** Compare the result with the picture, then download it.
 
 | Method | The question it answers | Technical name |
@@ -27,6 +27,19 @@ Every option is on the screen. Beside the choices sit small questions, such as â
 You can save a picture for a report, the result or the image itself as a GeoTIFF for QGIS or ArcGIS, the outlines of shapes and traced features, a list of places to check, your training examples to open again later, and a recipe file that records how the result was made. A switch hides the exact location of sensitive sites.
 
 Results are leads to check, not proof.
+
+## Start with the strongest patterns
+
+Bands mostly repeat each other. A principal component analysis mixes them into new pictures, called components, that do not, and puts the ones that show the most differences first. Findspot recommends it as the first step, because it shows what stands out in an image before you decide what to look for.
+
+- **One component at a time.** The strongest opens by itself, and each of the others is one click away. A line under the bars says which bands make it up.
+- **The table of results.** It shows how much of the differences each component holds and how much of each band goes into it. Notes below it explain every number with examples from your own image. The recipe file keeps the whole table.
+- **From there to a band mix.** Mix your own bands offers the three bands that count most in the first three components.
+
+## Compare on the map
+
+- **Split screen** stands above the map at every step. Each side shows a view, a date or a result, and you drag the line between them.
+- **Layers** lists the results of all analyses of the open image. Drag them into another order, switch them on and off, and fade one to see the next. The saved picture shows them as you stacked them.
 
 ## Bands and indices
 

@@ -201,7 +201,7 @@ function Notes({ p, sums }: { p: PcaTable; sums: number[] }) {
           <Mark is="B" />
           <p>
             <strong>So far</strong> adds the shares up. {enough === 1 ? `The first alone already holds ${sayShare(sums[0])}` : `The first ${enough} together hold ${sayShare(sums[enough - 1])}`}
-            {enough < n ? `, so what is left in the other ${n - enough === 1 ? 'one' : n - enough} is small detail and noise.` : '.'}
+            {enough < n ? `, so what is left in the other ${n - enough === 1 ? 'one' : n - enough} is mostly noise, with now and then a faint feature in it.` : '.'}
           </p>
         </li>
       )}
