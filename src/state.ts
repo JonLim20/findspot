@@ -2,6 +2,7 @@ import { batch, computed, effect, signal, type Signal } from '@preact/signals';
 import type { BlendId } from './core/composite';
 import type { AnalysisResult, BandKey, LngLat, LngLatBox, MethodId, Scene, Spot } from './core/types';
 import type { Form } from './core/shapes';
+import type { Reading } from './core/separate';
 import type { GoalId } from './core/suggest';
 import { viewsFor } from './core/views';
 import type { BandLayout } from './sources/bandNames';
@@ -36,6 +37,16 @@ export interface Example {
   classId: number;
   at: LngLat;
 }
+/** What one place reflects. */
+export interface SpotReading {
+  id: number;
+  at: LngLat;
+  values: Reading[];
+  /** Clear dates behind this pixel of a mosaic. */
+  looks?: number;
+}
+/** The picture alone, the picture of the second date, the picture with the doubtful places striped, or the result. */
+export type Showing = 'picture' | 'second' | 'unsure' | 'result';
 export interface Pin {
   id: number;
   at: LngLat;
@@ -114,7 +125,15 @@ export const clip = signal(0.02);
 export const brightness = signal(0);
 export const imageOpacity = signal(1);
 export const hideCloud = signal(true);
-export const spotReading = signal<{ at: LngLat; values: { label: string; value: number }[]; /** Clear dates behind this pixel of a mosaic. */ looks?: number } | null>(null);
+/** Places the user clicked to read what they reflect, oldest first. */
+export const spotReadings = signal<SpotReading[]>([]);
+/** A short remark on the map, such as why a click did nothing. */
+export const mapNote = signal<string | null>(null);
+
+/** What lies on the map in Analyse and Save. */
+export const showing = signal<Showing>('result');
+/** True while the user holds the key that uncovers the picture. */
+export const peeking = signal(false);
 
 export const goal = signal<GoalId>('unsure');
 export const openMethod = signal<MethodId | null>(null);
@@ -142,6 +161,11 @@ export const teachTexture = signal(true);
 export const teachClasses = signal<TeachClass[]>([]);
 export const teachActive = signal<number | null>(null);
 export const examples = signal<Example[]>([]);
+/** The examples as they were before each click, so that a click can be undone. */
+export const exampleHistory = signal<Example[][]>([]);
+/** Work done by hand that no file holds yet. */
+export const unsavedExamples = signal(false);
+export const unsavedPins = signal(false);
 
 export const result = signal<AnalysisResult | null>(null);
 export const resultOpacity = signal(1);
@@ -161,6 +185,18 @@ export const helpOpen = signal(false);
 export const views = computed(() => (scene.value ? viewsFor(scene.value, mix.value) : []));
 export const view = computed(() => views.value.find((v) => v.id === viewId.value) ?? views.value[0] ?? null);
 
+const late = computed(() => step.value === 'analyse' || step.value === 'save');
+/** Which date is on the map. */
+export const under = computed((): 'main' | 'second' => (late.value && showing.value === 'second' && second.value ? 'second' : 'main'));
+/** What lies over it. */
+export const over = computed((): 'none' | 'unsure' | 'result' => {
+  const r = result.value;
+  if (!late.value || !r || peeking.value) return 'none';
+  // The before and after line needs something on both of its sides.
+  if (divider.value !== null || showing.value === 'result') return 'result';
+  return showing.value === 'unsure' && r.unreliable ? 'unsure' : 'none';
+});
+
 export const reachable = computed<Record<StepId, boolean>>(() => ({
   place: true,
   image: area.value !== null || scene.value !== null,
@@ -178,7 +214,7 @@ export function showScene(next: Scene, from: Source | null): void {
     result.value = null;
     second.value = null;
     spots.value = [];
-    spotReading.value = null;
+    showing.value = 'result';
     divider.value = null;
     onlyClass.value = null;
     methodFace.value = 'explain';

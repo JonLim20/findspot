@@ -139,6 +139,91 @@ const scenarios = {
     await t.run();
     assert.match(await t.panel(), /hold \d+% of all the variation/);
     await t.shot('patterns');
+    // Another score is one choice away, on the result itself.
+    await t.page.selectOption('#again', 'ndwi');
+    await t.page.waitForSelector('h1:text-is("Open water")');
+    // The picture is one click away too, or one key held down.
+    const covered = () => t.page.evaluate(() => Boolean(window.findspotMap.getLayer('result')));
+    assert.equal(await covered(), true);
+    await t.page.click('.segments >> text=Picture');
+    assert.equal(await covered(), false);
+    await t.page.click('.segments >> text=Result');
+    await t.page.keyboard.down('p');
+    assert.equal(await covered(), false);
+    await t.page.keyboard.up('p');
+    assert.equal(await covered(), true);
+    // An old result never hides the picture while another method is being set up.
+    await t.page.click('.back');
+    await t.method('Teach');
+    assert.equal(await covered(), false);
+  },
+
+  /** Two places side by side, and the score that tells them apart. */
+  async spots(t) {
+    await t.practice(false);
+    await t.clickImage(0.55, 0.745);
+    assert.match(await t.page.locator('.spot-card').innerText(), /This spot reflects[\s\S]*Click a second spot/);
+    await t.clickImage(0.72, 0.4);
+    const card = await t.page.locator('.spot-card').innerText();
+    assert.match(card, /A and B differ most in near-infrared/);
+    assert.match(card, /open water \(NDWI\), 0\.\d+ against −0\.\d+/);
+    assert.equal(await t.page.locator('.spot-mark').count(), 2);
+    assert.equal(await t.page.locator('.profile polyline').count(), 2);
+    await tipped(t, 'Spots');
+    await t.page.click('text=The figures');
+    await t.shot('two');
+    // Two places in the same forest are alike, and the app says so instead of naming a score.
+    for (let i = 0; i < 3; i++) await t.clickImage(0.72 + i * 0.002, 0.4);
+    assert.equal(await t.page.locator('.spot-keys button').count(), 4, 'four at most');
+    await t.page.click('.spot-keys button >> nth=3');
+    assert.equal(await t.page.locator('.spot-mark').count(), 3);
+    // A click beside the image says why nothing happened.
+    await t.page.evaluate(() => window.findspotMap.zoomTo(window.findspotMap.getZoom() - 1, { duration: 0 }));
+    await t.page.mouse.click(1300, 120);
+    await t.page.waitForSelector('.banner:has-text("outside your image")');
+    await t.page.click('.spot-card >> text=Clear');
+    await t.clickImage(0.55, 0.745);
+    await t.clickImage(0.72, 0.4);
+    await t.page.click('text=Try it in Highlight');
+    assert.match(await t.page.locator('.choice.on').innerText(), /Open water/);
+    await t.page.click('text=Which score suits my question?');
+    assert.match(await t.page.locator('.options li').first().innerText(), /my last two spots[\s\S]*Open water/);
+  },
+
+  /** From one date to the next without going back to the list. */
+  async dates(t) {
+    await cloudyArchive(t.page);
+    await t.page.fill('#place', '13.41, 103.87');
+    await t.page.click('.found button');
+    await t.page.click('#next');
+    await t.page.click('[data-source=sentinel2]');
+    await t.page.fill('#date-from', '2025-01-01');
+    await t.page.fill('#date-to', '2025-12-31');
+    await t.page.selectOption('#sort', 'oldest');
+    await t.page.click('.pictures button >> nth=1');
+    await t.page.waitForSelector('text=Take a look around');
+    await t.idle();
+    await t.settle();
+    const date = () => t.page.locator('.lead').innerText();
+    const first = await date();
+    await t.clickImage(0.5, 0.5);
+    const zoom = await t.page.evaluate(() => {
+      const m = window.findspotMap;
+      m.jumpTo({ zoom: m.getZoom() + 1 });
+      return m.getZoom();
+    });
+    await t.shot('one');
+    await t.page.click('.step-date:has-text("Later")');
+    await t.page.waitForFunction((old) => document.querySelector('.lead').innerText !== old, first);
+    await t.idle();
+    assert.equal(await t.page.evaluate(() => window.findspotMap.getZoom()), zoom, 'the map stays where it was');
+    assert.equal(await t.page.locator('.spot-mark').count(), 1, 'the spot is read again');
+    await t.page.click('.step-date:has-text("Earlier")');
+    await t.page.waitForFunction((old) => document.querySelector('.lead').innerText === old, first);
+    await t.idle();
+    await t.page.click('.steps button >> nth=1');
+    assert.match(await t.page.locator('.pictures li').nth(1).innerText(), /Open now/);
+    await t.shot('list');
   },
 
   async group(t) {
@@ -201,7 +286,23 @@ const scenarios = {
     // Clicking an example again takes it away.
     await t.clickImage(...examples.Water[7]);
     assert.match(await t.panel(), /7 of 20/);
+    await t.page.keyboard.press('Control+z');
+    assert.doesNotMatch(await t.panel(), /7 of 20/, 'a click can be taken back');
+    await t.page.click('.banner >> text=Undo');
+    assert.match(await t.panel(), /7 of 20/);
     await t.shot('examples');
+    // Examples can be kept, and come back from their file.
+    const kept = await t.download('#keep-examples');
+    const points = JSON.parse(kept.data).features;
+    assert.equal(points.length, 23);
+    assert.equal(points[0].properties.class, 'Forest');
+    for (let i = 0; i < 3; i++) await t.page.click('.classes li button:text-is("×") >> nth=0');
+    assert.equal(await t.page.locator('.classes li').count(), 0);
+    await t.page.setInputFiles('#open-examples', { name: kept.name, mimeType: 'application/geo+json', buffer: kept.data });
+    await t.page.waitForFunction(() => document.querySelectorAll('.classes li').length === 3);
+    assert.match(await t.panel(), /8 of 20[\s\S]*8 of 20[\s\S]*7 of 20/);
+    // All the water was clicked around one moat, and that is the only thing a specialist would stop at.
+    assert.deepEqual(await t.page.locator('.noticed .ask').allInnerTexts(), ['?\nYour water examples are all in one part of the image. Does that matter?']);
     await t.run();
     const text = await t.panel();
     const [, right, of] = text.match(/it got (\d+) of (\d+) right/);
@@ -210,6 +311,15 @@ const scenarios = {
     await t.shot('result');
     await t.page.click('#unreliable');
     await t.shot('without-stripes');
+    // Back to the examples, with stripes on the picture where the map is unsure.
+    await t.page.click('text=Add examples');
+    assert.match(await t.page.locator('.segments .on').innerText(), /Unsure places/);
+    await t.shot('unsure');
+    // Without its water the map would call the moats something else, and the app asks about that.
+    await t.page.click('.classes li:has(input[value="Water"]) button:text-is("×")');
+    await t.page.click('.noticed .ask:has-text("open water")');
+    await t.page.click('.options button:has-text("Add a class for water")');
+    assert.match(await t.page.locator('.banner').innerText(), /places that are water/);
   },
 
   async compare(t) {
@@ -223,6 +333,14 @@ const scenarios = {
     await t.method('Compare');
     await t.page.click('text=Use the practice image from January 2020');
     await t.page.waitForSelector('.dates >> text=14 January 2020');
+    // Either date can be looked at before and after the comparison.
+    const pixel = () => t.page.evaluate(() => [...window.findspotMap.getSource('image').canvas.getContext('2d').getImageData(60, 300, 1, 1).data].join());
+    const now = await pixel();
+    await t.page.click('.segments >> text=14 January 2020');
+    assert.notEqual(await pixel(), now, 'the other date is on the map');
+    await t.shot('other-date');
+    await t.page.click('.segments >> text=2 January 2026');
+    assert.equal(await pixel(), now);
     await t.shot('explain');
     await t.run();
     assert.match(await t.panel(), /from 14 January 2020 to 2 January 2026/);
@@ -471,7 +589,7 @@ const scenarios = {
     await t.shot('look');
     await t.page.click('.choice:has-text("Clear dates")');
     await t.clickImage(0.5, 0.5);
-    assert.match(await t.panel(), /\d+ clear dates/);
+    assert.match(await t.page.locator('.spot-card').innerText(), /from \d+ clear dates/);
     await t.shot('looks');
 
     await t.page.click('.steps button >> nth=4');
@@ -597,9 +715,16 @@ const scenarios = {
     await t.page.click('header >> text=Help');
     await check('Help');
     await t.shot('help');
-    await t.page.click('text=Got it');
-    await t.page.hover('.steps button >> nth=3');
+    // A tip inside the help window lies above it.
+    await t.page.hover('.help a >> nth=0');
     await t.page.waitForSelector('.tip');
+    assert.equal(await t.page.locator('.tip').evaluate((e) => e.matches(':popover-open')), true);
+    await t.page.click('text=Got it');
+    // Tips stand beside the panel and never cover it.
+    await t.page.hover('.steps button >> nth=3');
+    await t.page.waitForSelector('.tip.at-right');
+    const [tip, panel] = [await t.page.locator('.tip').boundingBox(), await t.page.locator('.panel').boundingBox()];
+    assert.ok(tip.x >= panel.x + panel.width);
   },
 
   async small(t) {

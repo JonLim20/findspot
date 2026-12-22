@@ -2,6 +2,7 @@ import { batch, computed } from '@preact/signals';
 import { boxesOverlap, lngLatToPixel, pixelSizeM, pixelToLngLat, gridBox } from './core/geo';
 import { sayArea, sayDate, sayKm, sayShare, seasonGap, trim, sayWhen } from './core/describe';
 import { nameGroups } from './core/groups';
+import { readExamples, writeExamples } from './core/examples';
 import { computeMeasure, measureById, measureProblem, MEASURES } from './core/measures';
 import { PlainError } from './core/raster';
 import { largestPatches } from './core/spots';
@@ -11,7 +12,7 @@ import type { AnalysisResult, Band, ClassInfo, Grid, LngLat, LngLatBox, Scene } 
 import { topThreshold } from './core/render';
 import { cutShapes, FEWEST_SHAPES, formLimit, formMatch, formScore, measureShapes, middles, SMALLEST_SHAPE, type Form, type Shape, type ShapeTree } from './core/shapes';
 import type { TrainingSet } from './core/forest';
-import { checkLocalCloud, loadCandidate, rankCandidates, searchImages, sensorById, type Candidate, type SensorId } from './sources/catalogue';
+import { checkLocalCloud, loadCandidate, narrow, rankCandidates, searchImages, sensorById, type Candidate, type SensorId } from './sources/catalogue';
 import { LAYOUTS, type BandLayout } from './sources/bandNames';
 import { loadLocal, openLocal, type LocalImage } from './sources/local';
 import { choosePictures, expectLooks, glanceAt, judge, likeliest, loadMosaic, megabytes, passOf, usualBlend, type Choosing, type Glance, type MosaicSettings } from './sources/mosaic';
@@ -163,7 +164,7 @@ export function openCandidate(c: Candidate): Promise<void> {
       batch(() => {
         s.isPractice.value = false;
         s.wholeBox.value = area;
-        s.showScene(scene, { type: 'archive', candidate: c });
+        show(scene, { type: 'archive', candidate: c });
         s.step.value = 'look';
       });
     },
@@ -218,7 +219,7 @@ async function showLocal(image: LocalImage, layout: BandLayout, area: LngLatBox 
     }
     s.candidates.value = null;
     s.mosaicCovers.value = new Map();
-    s.showScene(scene, { type: 'file', image, layout });
+    show(scene, { type: 'file', image, layout });
     s.step.value = 'look';
   });
 }
@@ -289,7 +290,7 @@ export function focusOn(box: LngLatBox): Promise<void> {
           s.area.value = box;
           s.candidates.value = null;
           s.mosaicCovers.value = new Map();
-          s.showScene(scene, src);
+          show(scene, src);
         });
       }
       s.viewId.value = keepView;
@@ -298,17 +299,59 @@ export function focusOn(box: LngLatBox): Promise<void> {
   );
 }
 
+/** As many places as can be told apart on one chart. */
+export const MOST_SPOTS = 4;
+
+let noteTimer = 0;
+/** Says something on the map for a moment. */
+export function sayOnMap(text: string): void {
+  window.clearTimeout(noteTimer);
+  s.mapNote.value = text;
+  noteTimer = window.setTimeout(() => (s.mapNote.value = null), 2600);
+}
+
+function readingAt(scene: Scene, at: LngLat): Omit<s.SpotReading, 'id'> | null {
+  const p = lngLatToPixel(scene.grid, at);
+  if (!p) return null;
+  const i = p.row * scene.grid.width + p.col;
+  const values = scene.bands.filter((b) => b.key !== 'shade').map((b) => ({ key: b.key, label: b.label, value: b.data[i] }));
+  return values.every((v) => Number.isFinite(v.value)) ? { at, values, looks: scene.mosaic?.looks[i] } : null;
+}
+
+/** Reads a place the user clicked and puts it beside the ones already read. A fifth place takes the spot of the fourth. */
 export function readSpot(at: LngLat): void {
   const scene = s.scene.value;
-  const p = scene && lngLatToPixel(scene.grid, at);
-  if (!scene || !p) {
-    s.spotReading.value = null;
-    return;
-  }
-  const i = p.row * scene.grid.width + p.col;
-  const values = scene.bands.filter((b) => b.key !== 'shade').map((b) => ({ label: b.label, value: b.data[i] }));
-  s.spotReading.value = values.every((v) => Number.isFinite(v.value)) ? { at, values, looks: scene.mosaic?.looks[i] } : null;
+  if (!scene) return;
+  const read = readingAt(scene, at);
+  if (!read) return sayOnMap(lngLatToPixel(scene.grid, at) ? 'There is no data at that spot' : 'That is outside your image');
+  s.spotReadings.value = [...s.spotReadings.value.slice(0, MOST_SPOTS - 1), { id: s.newId(), ...read }];
 }
+
+/** Reads the same places again in another picture, so that dates can be compared at one spot. */
+function readSpotsAgain(scene: Scene): void {
+  s.spotReadings.value = s.spotReadings.value.flatMap((x) => {
+    const read = readingAt(scene, x.at);
+    return read ? [{ id: x.id, ...read }] : [];
+  });
+}
+
+/** Opens a picture in place of the one before it. */
+function show(scene: Scene, from: s.Source | null): void {
+  batch(() => {
+    s.showScene(scene, from);
+    readSpotsAgain(scene);
+  });
+}
+
+/** The pictures just before and after the open one, among those that pass the filters of the Image step. */
+export const neighbours = computed((): { earlier: Candidate | null; later: Candidate | null } | null => {
+  const src = s.source.value;
+  const all = s.candidates.value;
+  if (src?.type !== 'archive' || !all || !src.candidate.date || src.candidate.sensor.id !== s.sensorId.value) return null;
+  const { id, date } = src.candidate;
+  const list = narrow(all, { months: s.months.value, maxCloud: s.maxCloud.value, sort: 'oldest' }).filter((c) => c.id !== id);
+  return { earlier: list.filter((c) => c.date! < date!).at(-1) ?? null, later: list.find((c) => c.date! > date!) ?? null };
+});
 
 // ---------- Analyse ----------
 
@@ -339,6 +382,7 @@ function showResult(r: AnalysisResult): void {
     s.spots.value = [];
     s.mapMode.value = 'none';
     s.methodFace.value = 'result';
+    s.showing.value = 'result';
   });
 }
 
@@ -467,6 +511,74 @@ export function examplesInside(scene: Scene): Map<number, { col: number; row: nu
     if (p) out.get(e.classId)?.push(p);
   }
   return out;
+}
+
+/** Adds an example, or takes one away when it is clicked again. */
+export function changeExamples(next: s.Example[]): void {
+  batch(() => {
+    s.exampleHistory.value = [...s.exampleHistory.value.slice(-99), s.examples.value];
+    s.examples.value = next;
+    s.unsavedExamples.value = true;
+  });
+}
+
+export function undoExample(): void {
+  const past = s.exampleHistory.value;
+  if (!past.length) return;
+  batch(() => {
+    s.examples.value = past.at(-1)!;
+    s.exampleHistory.value = past.slice(0, -1);
+  });
+}
+
+export function addExampleAt(at: LngLat): void {
+  const scene = s.scene.value;
+  if (!scene || s.teachActive.value === null) return;
+  const p = lngLatToPixel(scene.grid, at);
+  if (!p) return sayOnMap('That is outside your image');
+  if (hideMask(scene)?.[p.row * scene.grid.width + p.col]) return sayOnMap('That spot is hidden by cloud');
+  changeExamples([...s.examples.value, { id: s.newId(), classId: s.teachActive.value, at }]);
+}
+
+/** Every example with its class, as a file for QGIS or for opening here again. */
+export function examplesFile(): Blob {
+  const classes = new Map(s.teachClasses.value.map((c) => [c.id, c]));
+  const list = s.examples.value.flatMap((e) => {
+    const c = classes.get(e.classId);
+    return c ? [{ name: c.name, color: c.color, at: e.at }] : [];
+  });
+  return new Blob([writeExamples(list)], { type: 'application/geo+json' });
+}
+
+/** Adds examples from a file to the ones already there. Classes with the same name are joined. */
+export async function openExamples(file: Blob): Promise<void> {
+  try {
+    const found = readExamples(await file.text());
+    const classes = [...s.teachClasses.value];
+    const byName = new Map(classes.map((c) => [c.name.toLowerCase(), c]));
+    const added: s.Example[] = [];
+    for (const e of found) {
+      let c = byName.get(e.name.toLowerCase());
+      if (!c) {
+        if (classes.length >= MOST_CLASSES) throw new PlainError(`This file has more classes than Findspot can keep apart, which is ${MOST_CLASSES}. Join some of them first.`);
+        c = { id: s.newId(), name: e.name, color: freeColour(classes, e.name, e.color) };
+        classes.push(c);
+        byName.set(e.name.toLowerCase(), c);
+      }
+      added.push({ id: s.newId(), classId: c.id, at: e.at });
+    }
+    const scene = s.scene.value!;
+    const outside = added.filter((e) => !lngLatToPixel(scene.grid, e.at)).length;
+    batch(() => {
+      s.problem.value = outside ? { message: outside === added.length ? 'None of these examples lie inside this image, so they cannot teach it anything. They are kept in case you open another image.' : `${outside} of the ${added.length} examples lie outside this image and will not be used.` } : null;
+      s.teachClasses.value = classes;
+      changeExamples([...s.examples.value, ...added]);
+      s.mapMode.value = 'none';
+    });
+  } catch (e) {
+    if (!(e instanceof PlainError)) console.error(e);
+    s.problem.value = { message: e instanceof PlainError ? e.message : 'This file could not be read.' };
+  }
 }
 
 export function buildTraining(scene: Scene, bands: Float32Array[], hide: Uint8Array | null): { training: TrainingSet; classes: s.TeachClass[] } {
@@ -800,12 +912,16 @@ export const CLASS_IDEAS: { name: string; color: string }[] = [
 const OWN_COLOURS = ['#581a9b', '#6fd1f5', ...CLASS_IDEAS.map((i) => i.color).reverse()];
 export const MOST_CLASSES = OWN_COLOURS.length;
 
+/** The colour people expect for a class, or the one from its file, or else the next that is free. */
+function freeColour(list: s.TeachClass[], name: string, wanted?: string): string {
+  const used = new Set(list.map((c) => c.color));
+  const usual = wanted ?? CLASS_IDEAS.find((i) => i.name === name)?.color;
+  return usual && !used.has(usual) ? usual : (OWN_COLOURS.find((c) => !used.has(c)) ?? OWN_COLOURS[0]);
+}
+
 export function addClass(name = ''): void {
   const list = s.teachClasses.value;
-  const used = new Set(list.map((c) => c.color));
-  const usual = CLASS_IDEAS.find((i) => i.name === name)?.color;
-  const color = usual && !used.has(usual) ? usual : (OWN_COLOURS.find((c) => !used.has(c)) ?? OWN_COLOURS[0]);
-  const c = { id: s.newId(), name: name || `Class ${list.length + 1}`, color };
+  const c = { id: s.newId(), name: name || `Class ${list.length + 1}`, color: freeColour(list, name) };
   batch(() => {
     s.teachClasses.value = [...list, c];
     s.teachActive.value = c.id;
@@ -904,7 +1020,7 @@ export function openMosaic(): Promise<void> {
       batch(() => {
         s.isPractice.value = false;
         s.wholeBox.value = area;
-        s.showScene(scene, { type: 'mosaic', chosen, settings, choosing, from, to });
+        show(scene, { type: 'mosaic', chosen, settings, choosing, from, to });
         s.step.value = 'look';
       });
     },

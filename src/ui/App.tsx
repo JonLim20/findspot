@@ -1,11 +1,13 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
-import { confirmFile, layoutChoices, pickFile } from '../actions';
+import { confirmFile, layoutChoices, pickFile, undoExample } from '../actions';
 import { capital } from '../sources/local';
 import { BAND_NAMES } from '../core/measures';
 import type { BandKey } from '../core/types';
 import * as s from '../state';
+import { MapBar, shortWhen } from './MapBar';
 import { MapView, zoomBy } from './MapView';
 import { Button, Icon, Logo, More, Problem, TipLayer, Working } from './parts';
+import { SpotCard } from './SpotCard';
 import { AnalyseStep } from './steps/Analyse';
 import { ImageStep } from './steps/Image';
 import { LookStep } from './steps/Look';
@@ -58,6 +60,14 @@ function Workspace() {
     if (step !== 'save') s.divider.value = null;
     else if (s.result.value) s.divider.value = 0.62;
   }, [step]);
+  useEffect(() => {
+    // Examples and pins are made by hand, and nothing can bring them back once the page is gone.
+    const leaving = (e: BeforeUnloadEvent): void => {
+      if ((s.unsavedExamples.value && s.examples.value.length > 0) || (s.unsavedPins.value && s.pins.value.length > 0)) e.preventDefault();
+    };
+    window.addEventListener('beforeunload', leaving);
+    return () => window.removeEventListener('beforeunload', leaving);
+  }, []);
   return (
     <div
       class={`workspace ${dropping ? 'dropping' : ''}`}
@@ -78,7 +88,7 @@ function Workspace() {
       <MapView />
       <aside class="panel" aria-label="Findspot steps">
         <header>
-          <a class="brand" href="./" data-tip="Start again from the beginning." onClick={(e) => { if (s.scene.value && !window.confirm('Start again? Anything you have not saved will be lost.')) e.preventDefault(); }}>
+          <a class="brand" href="./" data-tip="Start again from the beginning." onClick={(e) => { if (s.scene.value && !window.confirm('Start again? Anything you have not saved will be lost.')) e.preventDefault(); else s.unsavedExamples.value = s.unsavedPins.value = false; }}>
             <Logo /> <span>Jtec Findspot</span>
           </a>
           <div class="row">
@@ -98,8 +108,12 @@ function Workspace() {
         <Working />
         {!s.pendingFile.value && <Footer />}
       </aside>
+      <div class="map-top">
+        <MapBar />
+        <ModeBanner />
+      </div>
+      <SpotCard />
       <MapButtons />
-      <ModeBanner />
       <Divider />
       {dropping && <div class="drop-message">Drop your GeoTIFF to open it</div>}
       <Help />
@@ -156,7 +170,7 @@ function Footer() {
   if (step === 'analyse' && s.openMethod.value) return null;
   const ready = next && s.reachable.value[next.to] && !(step === 'analyse' && !s.result.value);
   // The rail above already leads back, so a bar with nothing new on it would only take room from the lists.
-  if (!ready && (step === 'place' || step === 'image')) return null;
+  if (!ready) return null;
   return (
     <footer class="row between">
       {i > 0 ? (
@@ -276,12 +290,20 @@ function MapButtons() {
 function ModeBanner() {
   const mode = s.mapMode.value;
   const c = s.teachClasses.value.find((x) => x.id === s.teachActive.value);
+  const note = s.mapNote.value;
   const text = mode === 'draw' ? 'Press and drag across the area you want' : mode === 'pin' ? 'Click where you want the pin' : mode === 'teach' && c ? `Click places that are ${c.name.toLowerCase()}` : null;
-  if (!text) return null;
+  if (!text) return note ? <div class="banner plain" role="status">{note}</div> : null;
+  const done = mode === 'teach' && c ? s.examples.value.filter((e) => e.classId === c.id).length : 0;
   return (
     <div class="banner" role="status">
       {mode === 'teach' && c && <i style={{ background: c.color }} />}
-      {text}
+      {note ?? text}
+      {done > 0 && <span class="count">{done}</span>}
+      {mode === 'teach' && s.exampleHistory.value.length > 0 && (
+        <Button kind="quiet" tip="Take back the last click. Ctrl+Z does the same." onClick={undoExample}>
+          Undo
+        </Button>
+      )}
       <Button kind="quiet" tip="Stop this and use the map normally. The Escape key does the same." onClick={() => (s.mapMode.value = 'none')}>
         {mode === 'teach' ? 'Done' : 'Cancel'}
       </Button>
@@ -295,7 +317,7 @@ function Divider() {
   const move = (x: number): void => void (s.divider.value = Math.min(0.98, Math.max(0.02, x / window.innerWidth)));
   return (
     <div class="divider" style={{ left: `${d * 100}%` }}>
-      <span class="side left">Picture</span>
+      <span class="side left">{s.result.value.method === 'compare' && s.second.value ? shortWhen(s.under.value === 'second' ? s.second.value.scene : s.scene.value!) : 'Picture'}</span>
       <span class="side right">Result</span>
       <button
         type="button"
@@ -339,6 +361,21 @@ function Help() {
       </ol>
       <p>Every option is on the screen, and you can move between the steps in any order once an image is open. Hover over anything to see what it does.</p>
       <p>The small questions beside the choices open an answer that says how a specialist would decide. If you know your way around, switch them off with “Prompts” at the top.</p>
+      <h2>Shortcuts</h2>
+      <dl class="keys-list">
+        <dt>
+          <kbd>P</kbd>
+        </dt>
+        <dd>Hold it down to see the picture under a result</dd>
+        <dt>
+          <kbd>Ctrl</kbd> <kbd>Z</kbd>
+        </dt>
+        <dd>Take back the last example you clicked for Teach</dd>
+        <dt>
+          <kbd>Esc</kbd>
+        </dt>
+        <dd>Stop drawing, pinning or clicking examples</dd>
+      </dl>
       <h2>Your images stay with you</h2>
       <p>Files you open are read and analysed on this computer. They are never uploaded. When you search for satellite pictures or place names, the services that answer can see which area you asked about. For a sensitive site, work from your own files and skip the search.</p>
       <h2>Results are leads, not proof</h2>

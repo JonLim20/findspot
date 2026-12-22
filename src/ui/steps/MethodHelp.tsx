@@ -1,7 +1,12 @@
+import { addClass, examplesInside } from '../../actions';
+import { notice, type Notice } from '../../core/checks';
+import { sayShare } from '../../core/describe';
 import { bestMeasure, GOALS, suggestMethods } from '../../core/suggest';
 import { measureById, measureProblem } from '../../core/measures';
+import { compareReadings } from '../../core/separate';
 import type { AnalysisResult, MethodId } from '../../core/types';
 import * as s from '../../state';
+import { passOf } from '../../sources/mosaic';
 import { METHODS } from '../methods';
 import { Options, Prompt, type Option } from '../parts';
 
@@ -9,7 +14,10 @@ import { Options, Prompt, type Option } from '../parts';
 
 export function openMethod(id: MethodId): void {
   s.openMethod.value = id;
-  s.methodFace.value = s.result.value?.method === id ? 'result' : 'explain';
+  const again = s.result.value?.method === id;
+  s.methodFace.value = again ? 'result' : 'explain';
+  // An older result would hide the very picture that the next method is about.
+  s.showing.value = again ? 'result' : 'picture';
   s.openPrompt.value = null;
 }
 
@@ -112,10 +120,16 @@ function WhichScore() {
     if (!m.kinds.includes(scene.kind) || measureProblem(m, scene) || (x.id === 'gli' && scene.bands.some((b) => b.key === 'nir'))) return [];
     return [{ label: x.label, why: x.why, pick: () => void (s.highlightMeasure.value = x.id), on: now === x.id }];
   });
+  const spots = s.spotReadings.value;
+  if (spots.length > 1) {
+    const d = compareReadings(scene, spots.at(-2)!.values, spots.at(-1)!.values);
+    const m = d.score?.measure;
+    if (m && !d.alike) items.unshift({ label: 'Whatever separates my last two spots', why: `${m.name}. Of all the scores, it sets the two places you clicked in Look furthest apart.`, pick: () => void (s.highlightMeasure.value = m.id), on: now === m.id });
+  }
   items.push({ label: 'I do not know what to look for', why: 'Strongest patterns. It lets the image decide, and it often brings out things nobody thought to look for.', pick: () => void (s.highlightMeasure.value = 'pca'), on: now === 'pca' });
   return (
     <Prompt id="which-score" ask="Which score suits my question?">
-      <p>A score works when your feature and the ground beside it differ in the bands it uses. To find out, click both of them on the image in Look and compare the bars.</p>
+      <p>A score works when your feature and the ground beside it differ in the bands it uses. To find out, click both of them on the image in Look, and Findspot says which score sets them furthest apart.</p>
       <Options items={items} />
     </Prompt>
   );
@@ -211,6 +225,70 @@ function WhichBands() {
   );
 }
 
+// ---------- Things noticed in the user's own work ----------
+
+const directionOf = (src: s.Source | null | undefined): string | null => (src?.type === 'archive' ? passOf(src.candidate) : null);
+
+/** Questions about the user's own images and examples, asked only when there is something to ask, and never in the way. */
+export function Noticed({ id }: { id: MethodId }) {
+  const scene = s.scene.value!;
+  const inside = id === 'teach' ? examplesInside(scene) : null;
+  const found = notice({
+    method: id,
+    scene,
+    hideCloud: s.hideCloud.value,
+    second: s.second.value?.scene,
+    directions: [directionOf(s.source.value), directionOf(s.second.value?.source)],
+    classes: inside ? s.teachClasses.value.map((c) => ({ name: c.name, at: inside.get(c.id) ?? [] })) : undefined,
+    texture: s.teachTexture.value,
+  }).slice(0, 2);
+  if (!found.length || !s.prompts.value) return null;
+  return (
+    <div class="prompts noticed">
+      {found.map((n) => {
+        const { ask, say, options } = explain(n, id);
+        return (
+          <Prompt key={n.id} id={`noticed-${n.id}`} ask={ask}>
+            <p>{say}</p>
+            {options.length > 0 && <Options items={options} />}
+          </Prompt>
+        );
+      })}
+    </div>
+  );
+}
+
+function explain(n: Notice, id: MethodId): { ask: string; say: string; options: Option[] } {
+  const teachMore = (name: string): Option[] => {
+    const c = s.teachClasses.value.find((x) => x.name === name);
+    return c ? [{ label: `Add more ${name.toLowerCase()}`, why: 'Then click places on the map.', pick: () => ((s.teachActive.value = c.id), (s.mapMode.value = 'teach'), void (s.openPrompt.value = null)) }] : [];
+  };
+  const otherPicture: Option[] = s.source.value?.type === 'archive' ? [{ label: 'Choose another picture', why: 'Goes back to the list. A mosaic of several dates is there too.', pick: () => void (s.step.value = 'image') }] : [];
+  const otherSecond: Option[] = [{ label: 'Choose another second date', why: 'Takes this one out. Nothing else changes.', pick: () => ((s.second.value = null), (s.showing.value = 'picture'), void (s.openPrompt.value = null)) }];
+  switch (n.id) {
+    case 'cloud':
+      return n.hidden
+        ? { ask: `${sayShare(n.share)} of this image is under cloud. Does that matter?`, say: `Findspot leaves those places blank. Thin edges often slip past, though, and can turn into ${id === 'shapes' ? 'shapes' : id === 'highlight' ? 'high or low scores' : 'classes'} of their own. If your site lies near a gap, a clearer date is safer.`, options: otherPicture }
+        : { ask: `Cloud is included right now (${sayShare(n.share)}). Is that what you want?`, say: 'The method will treat cloud and its shadow as if they were ground. That is only useful when the cloud map is wrong, for example when it has taken a bright roof for cloud.', options: [{ label: 'Leave cloud out', why: 'Uses the satellite’s own cloud map.', pick: () => void (s.hideCloud.value = true) }] };
+    case 'season':
+      return { ask: `These dates are about ${Math.round(n.days / 30.4)} months apart in the year. Does that matter?`, say: 'Usually yes. Plants, damp ground and shadows all change with the season, so much of the change you find may only be the time of year. Specialists keep the season the same, unless the season is the point, as with marks in crops.', options: otherSecond };
+    case 'second-cloud':
+      return { ask: `One of these dates is ${sayShare(n.share)} cloud. Does that matter?`, say: 'Places hidden on either date are left out. Cloud edges that slip past show up as change, so be careful with any change that lies beside a gap.', options: otherSecond };
+    case 'direction':
+      return { ask: 'The radar looked from opposite sides on these dates. Does that matter?', say: 'On slopes and buildings, yes. A wall that faced the radar on one date is turned away on the other, and that looks like change. On flat, open ground it matters little.', options: otherSecond };
+    case 'uneven':
+      return { ask: `${n.most.name} has ${n.most.n} examples and ${n.least.name} has ${n.least.n}. Does that matter?`, say: `It can. The trees lean towards the class they have seen most, so ${n.least.name.toLowerCase()} may lose ground that belongs to it. Specialists aim for similar numbers, unless one class really is rare.`, options: teachMore(n.least.name) };
+    case 'corner':
+      return { ask: `Your ${n.name.toLowerCase()} examples are all in one part of the image. Does that matter?`, say: 'Yes. Places close together look alike, so the test score comes out better than the map really is, and the far side may be mapped badly. A few clicks in each part of the image fix both.', options: teachMore(n.name) };
+    case 'water': {
+      const own = s.teachClasses.value.find((c) => /water|river|pond|lake|moat/i.test(c.name));
+      return { ask: `About ${sayShare(n.share)} of this image looks like open water. Is it in your classes?`, say: 'The map can only use the classes you teach it. Without an example of water, every pond and river becomes something else.', options: own ? teachMore(own.name) : [{ label: 'Add a class for water', why: 'Then click a few ponds, rivers or moats.', pick: () => (addClass('Water'), void (s.openPrompt.value = null)) }] };
+    }
+    case 'joins':
+      return { ask: 'This mosaic has joins between dates. Could they pass for real edges?', say: 'They can. Where one date meets another, the light and the season jump. If a straight edge follows nothing you can see in the picture, suspect a join. An average or a middle-value mosaic avoids most of them.', options: [] };
+  }
+}
+
 /** Questions about a finished result. */
 export function ResultPrompts({ r }: { r: AnalysisResult }) {
   return (
@@ -237,7 +315,7 @@ function NextStep({ r }: { r: AnalysisResult }) {
   const save = { label: 'Check it against the picture', why: 'Put the two side by side and look for places where the result is wrong, not only where it is right.', pick: () => void (s.step.value = 'save') };
   const items: Record<MethodId, Option[]> = {
     highlight: [
-      { label: 'Try a second score', why: 'If the feature shows in two scores that use different bands, it is less likely to be chance.', pick: again },
+      { label: 'Try a second score', why: 'Pick one at the top of this result. If the feature shows in two scores that use different bands, it is less likely to be chance.', pick: () => void document.getElementById('again')?.focus() },
       { label: 'Look for it on another date', why: 'Compare. Something buried tends to come back in the same place, while a wet patch or a mown strip does not.', pick: goTo('compare') },
       { label: 'Look for its form', why: 'Shapes. Straight sides and right angles say more about people than any score.', pick: goTo('shapes') },
       save,
@@ -249,13 +327,13 @@ function NextStep({ r }: { r: AnalysisResult }) {
       save,
     ],
     teach: [
-      { label: 'Add examples where it is unsure', why: 'Click a few places inside the stripes, then run it again. A handful there helps more than many in easy places.', pick: again },
+      { label: 'Add examples where it is unsure', why: 'Click a few places inside the stripes, then run it again. A handful there helps more than many in easy places.', pick: () => (again(), void (s.showing.value = 'unsure')) },
       { label: 'See which classes it mixes up', why: 'Open “The numbers behind it” below. Two classes that often swap may need more examples, or may be one class.', pick: () => ((s.sections.value = { ...s.sections.value, numbers: true }), void (s.openPrompt.value = null)) },
       save,
     ],
     compare: [
       { label: 'Try a third date', why: 'A change that lasts shows again against another year. One bad picture does not.', pick: again },
-      { label: 'Check a few changes by eye', why: 'Look at the largest ones on the picture. Cloud edges, shadows and harvests are the usual false alarms.', pick: () => void (s.step.value = 'save') },
+      { label: 'Check a few changes by eye', why: 'Switch between the two dates at the top of the map and watch one place. Cloud edges, shadows and harvests are the usual false alarms.', pick: () => void (s.showing.value = 'second') },
     ],
     shapes: [
       { label: 'Check the matches one by one', why: 'Start with the largest. Fields and roofs are regular too, so rule those out first.', pick: () => void (s.step.value = 'save') },

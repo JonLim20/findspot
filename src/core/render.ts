@@ -104,11 +104,25 @@ export interface ResultStyle {
   /** Show only scores in this top share, 0 to 1. */
   topShare?: number;
   showUnreliable?: boolean;
+  /** Only stripe the unreliable places and leave the rest clear, to see what lies beneath them. */
+  onlyUnreliable?: boolean;
 }
 
 export function renderResult(r: AnalysisResult, style: ResultStyle): Uint8ClampedArray<ArrayBuffer> {
   const n = r.grid.width * r.grid.height;
   const out = new Uint8ClampedArray(n * 4);
+  if (style.onlyUnreliable) {
+    const w = r.grid.width;
+    const c = hexToRgb(SPOTLIGHT);
+    for (let i = 0; i < n; i++) {
+      if (!r.unreliable?.[i] || !r.labels?.[i]) continue;
+      const at = ((i % w) + Math.floor(i / w)) % 7;
+      // A dark edge keeps the bright line visible on pale ground.
+      if (at < 2) out.set([c[0], c[1], c[2], 255], i * 4);
+      else if (at === 2) out.set([10, 24, 28, 150], i * 4);
+    }
+    return out;
+  }
   if (r.kind === 'classes' && r.labels && r.classes) {
     const colours = new Map(r.classes.map((c) => [c.value, hexToRgb(c.color)]));
     for (let i = 0; i < n; i++) {

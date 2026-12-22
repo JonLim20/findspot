@@ -250,10 +250,14 @@ function SourceLine({ sensor }: { sensor: Sensor }) {
   return (
     <>
       <p class="small muted">
-        {sensor.provider}. Read from {archive.name} ({archive.host}). {sayRes(sensor.res)}.
+        {sensor.provider}, read from {archive.name}. {sayRes(sensor.res)}.
       </p>
       <More name="about-source" title="About this source" tip="Bands, dates, how often it comes, and where it is described in full.">
         <dl>
+          <dt>Read from</dt>
+          <dd>
+            {archive.name} ({archive.host})
+          </dd>
           <dt>Bands</dt>
           <dd>{sayList(bandNames(sensor))}</dd>
           <dt>Dates</dt>
@@ -458,6 +462,8 @@ function Results() {
 }
 
 export function CandidateList({ list, onPick, badge }: { list: Candidate[]; onPick: (c: Candidate) => void; badge?: string }) {
+  const src = s.source.value;
+  const open = src?.type === 'archive' ? src.candidate.id : null;
   return (
     <ul class="pictures">
       {list.map((c, i) => (
@@ -469,6 +475,7 @@ export function CandidateList({ list, onPick, badge }: { list: Candidate[]; onPi
               <span class="small muted">{sayConditions(c) || 'Covers your whole area'}</span>
               <span class="fine muted">{sceneFacts(c).join(', ')}</span>
               {i === 0 && badge && list.length > 1 && <span class="tag">{badge}</span>}
+              {c.id === open && <span class="tag">Open now</span>}
             </span>
           </button>
         </li>

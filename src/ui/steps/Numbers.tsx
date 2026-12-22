@@ -1,10 +1,8 @@
-import type { AnalysisResult, BandKey, Units } from '../../core/types';
+import type { AnalysisResult, Units } from '../../core/types';
 import { sayShare } from '../../core/describe';
 import * as s from '../../state';
+import { shortBand } from '../bandNames';
 import { Hint, More } from '../parts';
-
-const SHORT: Partial<Record<BandKey, string>> = { coastal: 'Coast', blue: 'Blue', greenI: 'Grn I', green: 'Green', yellow: 'Yellow', red: 'Red', rededge: 'RE', nir: 'NIR', nir2: 'NIR 2', swir1: 'SW 1', swir2: 'SW 2', vv: 'VV', vh: 'VH', height: 'Height', slope: 'Steep', relief: 'Relief' };
-const short = (k: string): string => SHORT[k as BandKey] ?? k.replace('band', 'B');
 
 const inUnits = (v: number, units: Units): string => (units === 'reflectance' ? v * 100 : v).toFixed(1).replace('-', '−');
 
@@ -136,7 +134,7 @@ function Centres({ r, centres, bands }: { r: AnalysisResult; centres: number[][]
               <th scope="col">Group</th>
               {bands.map((b) => (
                 <th scope="col" key={b}>
-                  {short(b)}
+                  {shortBand(b)}
                 </th>
               ))}
             </tr>
@@ -174,7 +172,7 @@ function Patterns({ explained, loadings, bands }: { explained: number[]; loading
               <th scope="col">Holds</th>
               {bands.map((b) => (
                 <th scope="col" key={b}>
-                  {short(b)}
+                  {shortBand(b)}
                 </th>
               ))}
             </tr>

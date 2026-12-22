@@ -3,6 +3,8 @@ import type { BandKey, Scene } from './types';
 /** A score worked out for each pixel from a few bands. */
 export interface Measure {
   id: string;
+  /** What the score is mostly used to look at, for sorting the list. */
+  about: 'plants' | 'water' | 'ground' | 'form';
   /** Plain name first, technical name second. */
   name: string;
   technical: string;
@@ -42,6 +44,7 @@ const RADAR = ['#f2f2ee', '#d3dbe0', '#a8bac6', '#7c97a9', '#54748a', '#33526a',
 export const MEASURES: Measure[] = [
   {
     id: 'ndvi',
+    about: 'plants',
     name: 'Plant health',
     technical: 'NDVI',
     needs: ['nir', 'red'],
@@ -59,6 +62,7 @@ export const MEASURES: Measure[] = [
   },
   {
     id: 'msavi',
+    about: 'plants',
     name: 'Sparse plants',
     technical: 'MSAVI2',
     needs: ['nir', 'red'],
@@ -77,6 +81,7 @@ export const MEASURES: Measure[] = [
   },
   {
     id: 'ndre',
+    about: 'plants',
     name: 'Plant stress',
     technical: 'NDRE',
     needs: ['nir', 'rededge'],
@@ -94,6 +99,7 @@ export const MEASURES: Measure[] = [
   },
   {
     id: 'gli',
+    about: 'plants',
     name: 'Greenness',
     technical: 'GLI',
     needs: ['green', 'red', 'blue'],
@@ -111,6 +117,7 @@ export const MEASURES: Measure[] = [
   },
   {
     id: 'ndwi',
+    about: 'water',
     name: 'Open water',
     technical: 'NDWI',
     needs: ['green', 'nir'],
@@ -128,6 +135,7 @@ export const MEASURES: Measure[] = [
   },
   {
     id: 'ndmi',
+    about: 'water',
     name: 'Moisture',
     technical: 'NDMI',
     needs: ['nir', 'swir1'],
@@ -145,6 +153,7 @@ export const MEASURES: Measure[] = [
   },
   {
     id: 'bsi',
+    about: 'ground',
     name: 'Bare ground',
     technical: 'BSI',
     needs: ['swir1', 'red', 'nir', 'blue'],
@@ -162,6 +171,7 @@ export const MEASURES: Measure[] = [
   },
   {
     id: 'redness',
+    about: 'ground',
     name: 'Red soil',
     technical: 'Redness index',
     needs: ['red', 'green'],
@@ -179,6 +189,7 @@ export const MEASURES: Measure[] = [
   },
   {
     id: 'clay',
+    about: 'ground',
     name: 'Clay-rich ground',
     technical: 'Clay minerals ratio',
     needs: ['swir1', 'swir2'],
@@ -196,6 +207,7 @@ export const MEASURES: Measure[] = [
   },
   {
     id: 'nbr',
+    about: 'ground',
     name: 'Burnt ground',
     technical: 'Inverted NBR',
     needs: ['swir2', 'nir'],
@@ -213,6 +225,7 @@ export const MEASURES: Measure[] = [
   },
   {
     id: 'rvi',
+    about: 'plants',
     name: 'Radar plant cover',
     technical: 'Dual-polarisation radar vegetation index',
     needs: ['vv', 'vh'],
@@ -235,6 +248,7 @@ export const MEASURES: Measure[] = [
   },
   {
     id: 'rough',
+    about: 'ground',
     name: 'Radar brightness',
     technical: 'VV backscatter',
     needs: ['vv'],
@@ -252,6 +266,7 @@ export const MEASURES: Measure[] = [
   },
   {
     id: 'slope',
+    about: 'form',
     name: 'Steepness',
     technical: 'Slope in degrees',
     needs: ['slope'],
@@ -269,6 +284,7 @@ export const MEASURES: Measure[] = [
   },
   {
     id: 'relief',
+    about: 'form',
     name: 'Bumps and hollows',
     technical: 'Local relief',
     needs: ['relief'],

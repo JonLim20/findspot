@@ -19,11 +19,19 @@ const COLOUR_VIEWS: (View & { kinds: Scene['kind'][] })[] = [
   { id: 'plants', name: 'Plants glow red', technical: 'colour infrared', tip: 'Healthy plants reflect near-infrared light, shown here as red. The brighter the red, the denser the plants.', bands: ['nir', 'red', 'green'], kinds: ['optical'] },
   { id: 'soil', name: 'Soil and rock', technical: 'SWIR 2, SWIR 1, blue', tip: 'Uses light our eyes cannot see to separate kinds of bare ground. Different soils and rocks take different colours.', bands: ['swir2', 'swir1', 'blue'], kinds: ['optical'] },
   { id: 'farm', name: 'Fields and moisture', technical: 'SWIR 1, NIR, blue', tip: 'Growing crops look bright green, dry ground looks pink or purple, and water looks dark.', bands: ['swir1', 'nir', 'blue'], kinds: ['optical'] },
-  { id: 'edge', name: 'Subtle plant differences', technical: 'NIR, red edge, red', tip: 'The red edge picks up small differences in plants that all look equally green to the eye.', bands: ['nir', 'rededge', 'red'], kinds: ['optical'] },
+  { id: 'edge', name: 'Plant differences', technical: 'NIR, red edge, red', tip: 'The red edge picks up small differences in plants that all look equally green to the eye.', bands: ['nir', 'rededge', 'red'], kinds: ['optical'] },
   { id: 'radar', name: 'Radar colour', technical: 'VV, VH, VV', tip: 'Green areas scramble the radar, as forest does. Pink areas bounce it straight back. Black is smooth, like calm water.', bands: ['vv', 'vh', 'vv'], kinds: ['radar'] },
   { id: 'shade', name: 'Shaded relief', technical: 'multi-direction hillshade', tip: 'Lights the ground from several sides so that hills and hollows stand out.', bands: ['shade'], kinds: ['elevation'] },
   { id: 'height', name: 'Height', technical: 'elevation in metres', tip: 'Dark is low and light is high.', bands: ['height'], kinds: ['elevation'] },
 ];
+
+/** The same view on another picture, or the first one it has when a band is missing there. */
+export function viewOn(scene: Scene, view: View): View {
+  const has = (k: BandKey): boolean => scene.bands.some((b) => b.key === k);
+  const m = view.measure && MEASURES.find((x) => x.id === view.measure);
+  const fits = view.looks ? Boolean(scene.mosaic) : m ? !measureProblem(m, scene) : view.bands.every(has);
+  return fits ? view : viewsFor(scene)[0];
+}
 
 /** Every view this image can show, with the user's own mix last. Falls back to its first bands when none are recognised. */
 export function viewsFor(scene: Scene, mix: [BandKey, BandKey, BandKey] | null = null): View[] {

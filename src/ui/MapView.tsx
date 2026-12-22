@@ -4,10 +4,11 @@ import { type CanvasSource, type GeoJSONSource, type Map as MapLibre, type MapMo
 import 'maplibre-gl/dist/maplibre-gl.css';
 import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url';
 import { useEffect, useRef, useState } from 'preact/hooks';
-import { describeAt, readSpot, setArea } from '../actions';
+import { addExampleAt, changeExamples, describeAt, readSpot, setArea, undoExample } from '../actions';
 import { converter, gridBox, gridCorners } from '../core/geo';
 import { renderResult, renderView } from '../core/render';
 import type { Grid, LngLat, LngLatBox } from '../core/types';
+import { viewOn } from '../core/views';
 import * as s from '../state';
 
 maplibregl.setWorkerUrl(workerUrl);
@@ -17,7 +18,7 @@ let map: MapLibre | null = null;
 export function visibleBox(): LngLatBox | null {
   if (!map) return null;
   // The panel covers part of the map, so use only what the person can see.
-  const pad = panelPadding();
+  const pad = { ...panelPadding(), top: 32 };
   const { clientWidth: w, clientHeight: h } = map.getContainer();
   const pts = [map.unproject([pad.left, pad.top]), map.unproject([w - pad.right, h - pad.bottom])];
   return [Math.min(pts[0].lng, pts[1].lng), Math.min(pts[0].lat, pts[1].lat), Math.max(pts[0].lng, pts[1].lng), Math.max(pts[0].lat, pts[1].lat)];
@@ -27,7 +28,7 @@ function panelPadding(): { left: number; right: number; top: number; bottom: num
   const p = document.querySelector('.panel')?.getBoundingClientRect();
   if (!p) return { left: 24, right: 24, top: 24, bottom: 24 };
   const narrow = p.width > window.innerWidth * 0.8;
-  return narrow ? { left: 16, right: 16, top: 64, bottom: Math.min(window.innerHeight - p.top + 12, window.innerHeight * 0.7) } : { left: p.right + 24, right: 64, top: 32, bottom: 40 };
+  return narrow ? { left: 16, right: 16, top: 64, bottom: Math.min(window.innerHeight - p.top + 12, window.innerHeight * 0.7) } : { left: p.right + 24, right: 64, top: 76, bottom: 40 };
 }
 
 export function flyTo(box: LngLatBox, animate = true): void {
@@ -205,15 +206,16 @@ function start(container: HTMLElement): () => void {
         const scene = s.scene.value;
         const view = s.view.value;
         if (!scene || !view) return image.remove();
-        image.set(scene.grid, renderView(scene, view, s.brightness.value, s.hideCloud.value, s.clip.value), null);
+        const shown = s.under.value === 'second' ? s.second.value!.scene : scene;
+        image.set(scene.grid, renderView(shown, viewOn(shown, view), s.brightness.value, s.hideCloud.value, s.clip.value), null);
         image.opacity(s.imageOpacity.peek());
       }),
       effect(() => image.opacity(s.imageOpacity.value)),
       effect(() => {
         const r = s.result.value;
-        const showing = s.step.value === 'analyse' || s.step.value === 'save';
-        if (!r || !showing) return found.remove();
-        found.set(r.grid, renderResult(r, { only: s.onlyClass.value, topShare: s.topShare.value, showUnreliable: s.showUnreliable.value }), dividerX());
+        const over = s.over.value;
+        if (!r || over === 'none') return found.remove();
+        found.set(r.grid, renderResult(r, { only: s.onlyClass.value, topShare: s.topShare.value, showUnreliable: s.showUnreliable.value, onlyUnreliable: over === 'unsure' }), dividerX());
         found.opacity(s.resultOpacity.peek());
       }),
       effect(() => found.opacity(s.resultOpacity.value)),
@@ -232,13 +234,16 @@ function start(container: HTMLElement): () => void {
       markers(),
       drawing(m),
     );
-    // Fly only when the picture itself changes, not when it is redrawn.
-    let last: Grid | null = null;
+    // Fly only when the place changes. Another date of the same place keeps the view, so that the two can be compared.
+    let last: LngLatBox | null = null;
     cleanups.push(
       effect(() => {
-        const g = s.scene.value?.grid ?? null;
-        if (g && g !== last) flyTo(gridBox(g));
-        last = g;
+        const g = s.scene.value?.grid;
+        if (!g) return void (last = null);
+        const box = gridBox(g);
+        const near = last?.every((v, i) => Math.abs(v - box[i]) < (box[i % 2 ? 3 : 2] - box[i % 2 ? 1 : 0]) * 0.03);
+        if (!near) flyTo(box);
+        last = box;
       }),
     );
   });
@@ -249,10 +254,11 @@ function start(container: HTMLElement): () => void {
     const at: LngLat = [e.lngLat.lng, e.lngLat.lat];
     if (s.mapMode.value === 'teach' && s.teachActive.value !== null) {
       const near = nearestExample(e);
-      if (near !== null) s.examples.value = s.examples.value.filter((x) => x.id !== near);
-      else s.examples.value = [...s.examples.value, { id: s.newId(), classId: s.teachActive.value, at }];
+      if (near !== null) changeExamples(s.examples.value.filter((x) => x.id !== near));
+      else addExampleAt(at);
     } else if (s.mapMode.value === 'pin') {
       s.pins.value = [...s.pins.value, { id: s.newId(), at, note: '' }];
+      s.unsavedPins.value = true;
       s.mapMode.value = 'none';
     } else if (s.step.value === 'look') {
       readSpot(at);
@@ -280,13 +286,18 @@ function dividerX(): number | null {
   return d === null || !map ? null : d * map.getContainer().clientWidth;
 }
 
-/** Numbered places from the result, the person's own pins, and the spot being read. */
+/** Letters and colours for the places being read. The colours stay apart for colour-blind readers, and the letters say the same. */
+export const LETTERS = ['A', 'B', 'C', 'D'];
+export const SPOT_COLOURS = ['#1668c7', '#c2570c', '#0a8463', '#a02a7a'];
+
+/** Numbered places from the result, the person's own pins, and the places being read. */
 function markers(): () => void {
   const shown: maplibregl.Marker[] = [];
-  const add = (at: LngLat, className: string, text: string, label: string): void => {
+  const add = (at: LngLat, className: string, text: string, label: string, colour = ''): void => {
     const el = document.createElement('div');
     el.className = className;
     el.textContent = text;
+    if (colour) el.style.background = colour;
     el.setAttribute('role', 'img');
     el.setAttribute('aria-label', label);
     shown.push(new maplibregl.Marker({ element: el, anchor: className.includes('pin') ? 'bottom' : 'center' }).setLngLat(at).addTo(map!));
@@ -296,8 +307,7 @@ function markers(): () => void {
     const late = s.step.value === 'analyse' || s.step.value === 'save';
     if (late) for (const p of s.spots.value) add(p.lngLat, 'spot-mark', String(p.id), `Place ${p.id}`);
     if (late) s.pins.value.forEach((p, i) => add(p.at, 'pin-mark', String.fromCharCode(65 + (i % 26)), `Your pin ${String.fromCharCode(65 + (i % 26))}`));
-    const r = s.spotReading.value;
-    if (r && s.step.value === 'look') add(r.at, 'read-mark', '', 'The spot being read');
+    if (s.step.value === 'look') s.spotReadings.value.forEach((r, i) => add(r.at, 'spot-mark', LETTERS[i], `Spot ${LETTERS[i]}`, SPOT_COLOURS[i]));
   });
 }
 
@@ -338,7 +348,14 @@ function drawing(m: MapLibre): () => void {
   });
   const key = (e: KeyboardEvent): void => {
     if (e.key === 'Escape' && s.mapMode.value !== 'none') s.mapMode.value = 'none';
+    if ((e.target as Element).closest?.('input:not([type=range], [type=checkbox]), select, textarea')) return;
+    if (e.key.toLowerCase() === 'z' && (e.ctrlKey || e.metaKey) && s.mapMode.value === 'teach') {
+      e.preventDefault();
+      undoExample();
+    }
+    if (e.key.toLowerCase() === 'p' && !e.ctrlKey && !e.metaKey && !e.altKey) s.peeking.value = true;
   };
+  const rest = (): void => void (s.peeking.value = false);
   m.on('mousedown', down);
   m.on('mousemove', move);
   m.on('mouseup', up);
@@ -346,9 +363,13 @@ function drawing(m: MapLibre): () => void {
   m.on('touchmove', move);
   m.on('touchend', up);
   window.addEventListener('keydown', key);
+  window.addEventListener('keyup', rest);
+  window.addEventListener('blur', rest);
   return () => {
     stop();
     window.removeEventListener('keydown', key);
+    window.removeEventListener('keyup', rest);
+    window.removeEventListener('blur', rest);
   };
 }
 
@@ -359,7 +380,7 @@ export function MapView() {
     const stop = start(ref.current!);
     const m = map!;
     const look = (e: MapMouseEvent): void => {
-      const show = (s.step.value === 'analyse' || s.step.value === 'save') && s.result.value && s.mapMode.value === 'none';
+      const show = s.over.value !== 'none' && s.mapMode.value === 'none';
       const left = s.divider.value !== null && e.point.x < (dividerX() ?? 0);
       const text = show && !left ? describeAt([e.lngLat.lng, e.lngLat.lat]) : null;
       setUnder(text ? { x: e.point.x, y: e.point.y, text } : null);

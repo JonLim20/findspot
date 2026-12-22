@@ -1,10 +1,10 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import {
-  addClass, compareChoice, examplesInside, findSpots, FORMS, highlightChoice, MIN_EXAMPLES, openPracticeSecond, openSecond, pickFile,
+  addClass, compareChoice, examplesFile, examplesInside, findSpots, FORMS, highlightChoice, MIN_EXAMPLES, openExamples, openPracticeSecond, openSecond, pickFile,
   recutShapes, renameGroup, runCompare, runGroup, runHighlight, runShapes, runTeach, searchSecond, CLASS_IDEAS, MOST_CLASSES,
 } from '../../actions';
 import { sayArea, sayShare, sayWhen } from '../../core/describe';
-import { MEASURES, measureById, measureProblem } from '../../core/measures';
+import { MEASURES, measureById, measureProblem, type Measure } from '../../core/measures';
 import { SPOTLIGHT, topThreshold } from '../../core/render';
 import { bestMeasure, suggestMethods } from '../../core/suggest';
 import type { MethodId } from '../../core/types';
@@ -12,11 +12,12 @@ import type { Candidate } from '../../sources/catalogue';
 import { capital } from '../../sources/local';
 import * as s from '../../state';
 import { MethodPicture } from '../diagrams';
+import { fileStem, saveFile } from '../export';
 import { flyToPoint } from '../MapView';
 import { METHODS } from '../methods';
 import { Button, Choice, Hint, Icon, More, Slider, Toggle } from '../parts';
 import { CandidateList } from './Image';
-import { ChoosingAMethod, MethodPrompts, openMethod, ResultPrompts } from './MethodHelp';
+import { ChoosingAMethod, MethodPrompts, Noticed, openMethod, ResultPrompts } from './MethodHelp';
 import { Numbers } from './Numbers';
 import { SecondMosaic } from './Mosaic';
 
@@ -82,8 +83,8 @@ function ExplainCard({ id }: { id: MethodId }) {
         <h1>{m.name}</h1>
         <p class="technical muted">{capital(m.technical)}</p>
       </div>
-      {/* Open until the user closes it, and then closed for every method. */}
-      <More name="how" open={s.prompts.value} title="How it works" tip="What the method does, in a picture and a few words. If you close it, it stays closed for every method.">
+      {/* Open until the user closes it, and then closed for every method. Someone back from a result has read it already. */}
+      <More name="how" open={s.prompts.value && (id === 'shapes' || s.result.value?.method !== id)} title="How it works" tip="What the method does, in a picture and a few words. If you close it, it stays closed for every method.">
         <figure class="picture">
           <MethodPicture id={id} />
           <figcaption>
@@ -110,12 +111,13 @@ function ExplainCard({ id }: { id: MethodId }) {
         <Detail id={id} />
       </More>
       <div class="run">
+        {!blocked && <Noticed id={id} />}
         <Button kind="main" id="run" tip={blocked ?? 'Runs on your own computer. You can stop it at any time.'} disabled={blocked !== null || s.busy.value !== null} onClick={() => void RUN[id]()}>
           {m.run}
         </Button>
         {blocked && <p class="small muted">{blocked}</p>}
         {!blocked && s.result.value?.method === id && (
-          <Button kind="quiet" tip="Go back to the result you already have." onClick={() => (s.methodFace.value = 'result')}>
+          <Button kind="quiet" tip="Go back to the result you already have." onClick={() => ((s.methodFace.value = 'result'), (s.showing.value = 'result'))}>
             See the last result
           </Button>
         )}
@@ -219,13 +221,51 @@ function Detail({ id }: { id: MethodId }) {
   );
 }
 
+const SHELVES: { id: Measure['about'] | 'all'; title: string }[] = [
+  { id: 'plants', title: 'Plants' },
+  { id: 'water', title: 'Water' },
+  { id: 'ground', title: 'Ground' },
+  { id: 'form', title: 'Form' },
+  { id: 'all', title: 'All bands' },
+];
+
+/** Every score, sorted by what it is about, with its technical name beside it. */
+function Scores({ label, value, withPca, suggested, onChange }: { label: string; value: string; withPca: boolean; suggested: string | null; onChange: (id: string) => void }) {
+  const options = measureOptions(withPca, suggested);
+  return (
+    <div class="scores" role="radiogroup" aria-label={label}>
+      {SHELVES.map((shelf) => {
+        const here = options.filter((o) => o.about === shelf.id);
+        if (!here.length) return null;
+        return (
+          <div key={shelf.id} class="score-shelf">
+            <span class="small muted">{shelf.title}</span>
+            <div>
+              {here.map((o) => (
+                <button type="button" key={o.id} role="radio" aria-checked={value === o.id} class={`choice ${value === o.id ? 'on' : ''}`} aria-disabled={o.off || undefined} data-tip={o.tip} onClick={() => !o.off && onChange(o.id)}>
+                  <span class="choice-name">{o.name}</span>
+                  <span class="choice-note">{o.short}</span>
+                  {o.badge && <span class="tag">{o.badge}</span>}
+                </button>
+              ))}
+            </div>
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
+/** Technical names that are too long to stand beside the plain one. */
+const SHORT_NAMES: Record<string, string> = { redness: 'red ÷ green', clay: 'SWIR ratio', nbr: 'NBR', rvi: 'RVI', rough: 'VV', slope: 'degrees', relief: 'metres' };
+
 function measureOptions(withPca: boolean, suggested: string | null) {
   const scene = s.scene.value!;
   const options = MEASURES.filter((m) => m.kinds.includes(scene.kind)).map((m) => {
     const problem = measureProblem(m, scene);
-    return { id: m.id, name: m.name, note: m.technical, tip: problem ?? `${m.what} Good for: ${m.goodFor}`, off: problem !== null, badge: m.id === suggested && s.goal.value !== 'unsure' ? 'Try first' : undefined };
+    return { id: m.id, about: m.about as Measure['about'] | 'all', name: m.name, short: SHORT_NAMES[m.id] ?? m.technical, note: m.technical, tip: problem ?? `${m.what} Good for: ${m.goodFor}`, off: problem !== null, badge: m.id === suggested && s.goal.value !== 'unsure' ? 'Try first' : undefined };
   });
-  if (withPca) options.push({ id: 'pca', name: 'Strongest patterns', note: 'PCA', tip: 'Mixes all the bands to bring out the biggest differences in the image, whatever they are. Good when you do not know what to look for.', off: false, badge: undefined });
+  if (withPca) options.push({ id: 'pca', about: 'all', short: 'PCA', name: 'Strongest patterns', note: 'PCA', tip: 'Mixes all the bands to bring out the biggest differences in the image, whatever they are. Good when you do not know what to look for.', off: false, badge: undefined });
   // Scores the image cannot support go last, still visible so that the user learns they exist.
   return options.sort((a, b) => Number(a.off) - Number(b.off));
 }
@@ -237,7 +277,7 @@ function HighlightSettings() {
   const m = chosen === 'pca' ? null : measureById(chosen);
   return (
     <>
-      <Choice label="What to highlight" value={chosen} options={measureOptions(true, suggested)} onChange={(id) => (s.highlightMeasure.value = id)} />
+      <Scores label="What to highlight" value={chosen} withPca suggested={suggested} onChange={(id) => (s.highlightMeasure.value = id)} />
       <p class="explain">
         {m ? `${m.what} ${m.high} gives a high score.` : 'Mixes all the bands to bring out the biggest differences in the image, whatever they are. The colours have no fixed meaning.'}
       </p>
@@ -316,7 +356,46 @@ function TeachSettings() {
           </button>
         </div>
       )}
+      <KeepExamples />
     </>
+  );
+}
+
+/** Examples take the longest to make of anything here, so they can be kept and used again. */
+function KeepExamples() {
+  const file = useRef<HTMLInputElement>(null);
+  return (
+    <p class="row small links">
+      {s.examples.value.length > 0 && (
+        <button
+          type="button"
+          id="keep-examples"
+          class="link"
+          data-tip="Saves your examples as a GeoJSON file of points. Open it here another day, use it on another date of this place, or look at it in QGIS. It holds exact positions."
+          onClick={() => {
+            saveFile(`${fileStem('teach-examples')}.geojson`, examplesFile());
+            s.unsavedExamples.value = false;
+          }}
+        >
+          Save these examples
+        </button>
+      )}
+      <button type="button" class="link" data-tip="Opens points from a GeoJSON file, saved here or exported from QGIS. Each point needs a column called “class”." onClick={() => file.current?.click()}>
+        Open examples from a file
+      </button>
+      <input
+        ref={file}
+        id="open-examples"
+        type="file"
+        accept=".geojson,.json,application/geo+json,application/json"
+        hidden
+        onChange={(e) => {
+          const f = e.currentTarget.files?.[0];
+          e.currentTarget.value = '';
+          if (f) void openExamples(f);
+        }}
+      />
+    </p>
   );
 }
 
@@ -375,7 +454,7 @@ function CompareSettings() {
           <p class="label">
             Compare by <Hint tip="The score worked out for both dates before one is taken from the other." />
           </p>
-          <Choice label="Compare by" value={chosen} options={measureOptions(false, suggested)} onChange={(id) => (s.compareMeasure.value = id)} />
+          <Scores label="Compare by" value={chosen} withPca={false} suggested={suggested} onChange={(id) => (s.compareMeasure.value = id)} />
           <Slider id="strict" label={`A change counts from ${s.compareStrict.value} times the usual scatter`} tip="Lower shows small changes and more false alarms. Higher shows only the clearest ones." min={1} max={6} step={0.5} value={s.compareStrict.value} low="Small ones too" high="Only clear ones" onInput={(v) => (s.compareStrict.value = v)} />
           <Toggle id="shift" label="Ignore change shared by the whole area" tip="Takes off any overall shift, such as a greener season, so that local change stands out." on={s.compareRemoveShift.value} onChange={(v) => (s.compareRemoveShift.value = v)} />
         </>
@@ -452,6 +531,7 @@ function ResultCard() {
         <h1>{r.title}</h1>
         <p class="technical muted">{r.technical}</p>
       </div>
+      <TryAnother />
       {r.shapes && <ShapeControls />}
       <Legend />
       {r.warning && <p class="note">{r.warning}</p>}
@@ -467,11 +547,63 @@ function ResultCard() {
         <Button kind="main" tip="Check it against the picture, then download it." onClick={() => (s.step.value = 'save')}>
           Check and save
         </Button>
-        <Button tip={r.shapes ? 'Read again how Shapes works. This result stays until you run it again.' : `Go back to ${m.name}’s settings. This result stays until you run it again.`} onClick={() => (s.methodFace.value = 'explain')}>
-          {r.shapes ? 'How it works' : 'Change settings'}
+        <Button
+          tip={r.shapes ? 'Read again how Shapes works. This result stays until you run it again.' : r.method === 'teach' ? 'Go back to your examples. The map shows the picture with stripes where it is unsure, which is where new ones help most.' : `Go back to ${m.name}’s settings. This result stays until you run it again.`}
+          onClick={() => {
+            s.methodFace.value = 'explain';
+            if (r.method === 'teach') s.showing.value = 'unsure';
+          }}
+        >
+          {r.shapes ? 'How it works' : r.method === 'teach' ? 'Add examples' : 'Change settings'}
         </Button>
       </div>
     </>
+  );
+}
+
+/** The setting people change most, on the result itself. Trying several is how a specialist finds the one that shows a feature. */
+function TryAnother() {
+  const r = s.result.value!;
+  const busy = s.busy.value !== null;
+  if (r.method === 'group') {
+    return (
+      <label class="row small again" for="again">
+        Try another number
+        <select id="again" class="slim" disabled={busy} value={s.groupCount.value} data-tip="Sorts the image again at once, into this many groups. Names you typed are lost." onChange={(e) => ((s.groupCount.value = Number(e.currentTarget.value)), void runGroup())}>
+          {[2, 3, 4, 5, 6, 7, 8, 9, 10].map((n) => (
+            <option key={n} value={n}>
+              {n} groups
+            </option>
+          ))}
+        </select>
+      </label>
+    );
+  }
+  if (r.method !== 'highlight' && r.method !== 'compare') return null;
+  const compare = r.method === 'compare';
+  const options = measureOptions(!compare, null).filter((o) => !o.off);
+  return (
+    <label class="row small again" for="again">
+      Try another score
+      <select
+        id="again"
+        class="slim"
+        disabled={busy}
+        value={String(r.settings.score)}
+        data-tip="Works it out again at once with this score. A feature that shows in two different scores is less likely to be chance."
+        onChange={(e) => {
+          if (compare) s.compareMeasure.value = e.currentTarget.value;
+          else s.highlightMeasure.value = e.currentTarget.value;
+          void (compare ? runCompare() : runHighlight());
+        }}
+      >
+        {options.map((o) => (
+          <option key={o.id} value={o.id}>
+            {o.name} ({o.short})
+          </option>
+        ))}
+      </select>
+    </label>
   );
 }
 

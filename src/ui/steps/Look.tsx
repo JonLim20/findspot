@@ -1,10 +1,13 @@
-import { focusOn } from '../../actions';
-import { sayDate, sayDetail, sayShare, sayWhen, trim } from '../../core/describe';
+import { batch } from '@preact/signals';
+import { focusOn, neighbours, openCandidate } from '../../actions';
+import { sayCloud, sayDate, sayDetail, sayShare, sayWhen, trim } from '../../core/describe';
 import { boxesOverlap, boxSizeKm, gridBox, pixelSizeM } from '../../core/geo';
+import { measureById } from '../../core/measures';
 import type { BandKey } from '../../core/types';
+import { cloudOf, type Candidate } from '../../sources/catalogue';
 import * as s from '../../state';
 import { visibleBox } from '../MapView';
-import { Button, Choice, Hint, More, Options, Prompt, Slider, Toggle, type Option } from '../parts';
+import { Button, Choice, Icon, More, Options, Prompt, Slider, Toggle, type Option } from '../parts';
 import { UNITS } from './Image';
 
 export function LookStep() {
@@ -23,18 +26,25 @@ export function LookStep() {
         {scene.date ? `${sayWhen(scene)}. ` : ''}
         {sayDetail(size)}.
       </p>
+      <OtherDates />
       {scene.notes.map((n) => (
         <p key={n} class="note">
           {n}
         </p>
       ))}
       <Choice label="Ways to see it" value={s.view.value?.id ?? null} options={s.views.value.map((v) => ({ id: v.id, name: v.name, note: v.technical, tip: v.tip }))} onChange={(id) => (s.viewId.value = id)} />
+      <ReadingTheView />
       <OwnMix />
       <div class="prompts">
         <WhichView />
         <GoodEnough cloudy={cloudy} />
       </div>
-      <SpotCard />
+      {s.spotReadings.value.length === 0 && (
+        <p class="small muted with-icon">
+          <Icon name="pin" />
+          <span>{ASK_SPOT[scene.kind]} Click a second place to compare the two.</span>
+        </p>
+      )}
       {coarse && (
         <div class="note">
           <p>
@@ -81,6 +91,11 @@ export function LookStep() {
       />
       <Slider id="brightness" label="Brightness" tip="Changes only how the picture looks. It never affects the analysis." value={s.brightness.value} min={-1} max={1} step={0.05} low="Darker" high="Brighter" onInput={(v) => (s.brightness.value = v)} />
       <Slider id="fade" label="Fade to the map" tip="Fades the image so that you can see the map and its place names underneath." value={s.imageOpacity.value} min={0} max={1} step={0.05} low="Map" high="Image" onInput={(v) => (s.imageOpacity.value = v)} />
+      {(s.clip.value !== 0.02 || s.brightness.value !== 0 || s.imageOpacity.value !== 1) && (
+        <button type="button" class="link small" data-tip="Puts contrast, brightness and fading back to where they began." onClick={() => batch(() => ((s.clip.value = 0.02), (s.brightness.value = 0), (s.imageOpacity.value = 1)))}>
+          Put these back
+        </button>
+      )}
       <More title="About this image" tip="Where the image came from and what is in it.">
         <dl>
           <dt>Source</dt>
@@ -116,6 +131,58 @@ export function LookStep() {
         </dl>
       </More>
     </>
+  );
+}
+
+const ASK_SPOT = {
+  optical: 'Click anywhere on the image to see how strongly it reflects each kind of light.',
+  radar: 'Click anywhere on the image to see how strongly it echoes the radar.',
+  elevation: 'Click anywhere on the image to see its height and steepness.',
+};
+
+/** Steps through the pictures of the Image step without going back to the list. */
+function OtherDates() {
+  const near = neighbours.value;
+  if (!near || (!near.earlier && !near.later)) return null;
+  const go = (c: Candidate | null, word: string, none: string) => {
+    const cloud = c && cloudOf(c);
+    return (
+      <button type="button" class="step-date" aria-disabled={!c || s.busy.value !== null || undefined} data-tip={c ? `Opens ${sayDate(c.date)}${cloud !== null ? `, ${sayCloud(cloud).toLowerCase()} (${Math.round(cloud)}%)` : ''}. The map and your spots stay where they are.` : none} onClick={() => c && !s.busy.value && void openCandidate(c)}>
+        {word === 'Earlier' && <Icon name="back" />}
+        <span>
+          <span class="small muted">{word}</span>
+          <strong>{c ? sayDate(c.date).replace(/ (\p{L}{3})\p{L}* /u, ' $1 ') : 'None'}</strong>
+        </span>
+        {word === 'Later' && <Icon name="forward" />}
+      </button>
+    );
+  };
+  return (
+    <div class="step-dates" role="group" aria-label="Other dates">
+      {go(near.earlier, 'Earlier', 'This is the oldest picture that passes your filters on the Image step.')}
+      {go(near.later, 'Later', 'This is the newest picture that passes your filters on the Image step.')}
+    </div>
+  );
+}
+
+/** What the colours of the present view mean. */
+function ReadingTheView() {
+  const v = s.view.value;
+  if (!v) return null;
+  const m = v.measure ? measureById(v.measure) : null;
+  return (
+    <div class="explain">
+      <p>{v.tip}</p>
+      {m && (
+        <>
+          <div class="ramp" style={{ background: `linear-gradient(90deg, ${m.ramp.join(', ')})` }} />
+          <div class="row between small">
+            <span>{m.low}</span>
+            <span class="right">{m.high}</span>
+          </div>
+        </>
+      )}
+    </div>
   );
 }
 
@@ -227,57 +294,5 @@ function GoodEnough({ cloudy }: { cloudy: number }) {
       </ul>
       <p>If it fails one of these, another date usually costs less time than working around it.</p>
     </Prompt>
-  );
-}
-
-/** What one spot reflects, as bars. */
-function SpotCard() {
-  const r = s.spotReading.value;
-  const scene = s.scene.value!;
-  const what = {
-    optical: { ask: 'how strongly that spot reflects each kind of light', title: 'This spot reflects', tip: 'Each bar is one band. Plants are low in red and high in near-infrared. Water is low everywhere. Bare soil climbs steadily.' },
-    radar: { ask: 'how strongly that spot echoes the radar', title: 'This spot echoes', tip: 'Echo strength in decibels. Calm water is around −20 or lower, and buildings are close to 0.' },
-    elevation: { ask: 'the height and steepness there', title: 'The ground here', tip: 'Height and local relief are in metres. Steepness is in degrees.' },
-  }[scene.kind];
-  if (!r) return <p class="small muted">Click anywhere on the image to see {what.ask}.</p>;
-  const signed = scene.units === 'decibels' || scene.units === 'metres';
-  const top = Math.max(...r.values.map((v) => Math.abs(v.value)), 1e-6);
-  const show = (v: number): string => (scene.units === 'reflectance' ? `${Math.round(v * 100)}%` : v.toFixed(scene.units === 'raw' ? 0 : 1));
-  return (
-    <figure class="spot">
-      <figcaption class="row between">
-        <span>
-          {what.title} <Hint tip={what.tip} />
-        </span>
-        <Button kind="quiet" tip="Close this chart." onClick={() => (s.spotReading.value = null)}>
-          Close
-        </Button>
-      </figcaption>
-      <ul>
-        {r.values.map((v) => (
-          <li key={v.label}>
-            <span>{v.label}</span>
-            {!signed && (
-              <span class="track">
-                <i style={{ width: `${Math.max(1, (Math.max(0, v.value) / top) * 100)}%` }} />
-              </span>
-            )}
-            <b>{show(v.value)}</b>
-          </li>
-        ))}
-      </ul>
-      {r.looks !== undefined && <p class="small muted">Worked out from {r.looks} clear date{r.looks === 1 ? '' : 's'}.</p>}
-      {scene.kind === 'optical' && scene.units === 'reflectance' && (
-        <Prompt id="read-spot" ask="How do I read these numbers?">
-          <ul class="plain">
-            <li>Low in red and high in near-infrared: living plants. The bigger the jump, the denser they are.</li>
-            <li>Low in everything, and lowest in infrared: water, or deep shadow.</li>
-            <li>Climbing steadily from blue to shortwave infrared: bare, dry soil.</li>
-            <li>High in everything: cloud, pale sand or a bright roof.</li>
-          </ul>
-          <p>Click your feature, then the ground just beside it. A view or score built on the band where they differ most will show it best.</p>
-        </Prompt>
-      )}
-    </figure>
   );
 }

@@ -17,6 +17,8 @@ export function SaveStep() {
     try {
       saveFile(`${stem}${name}`, await make());
       setSaved(what);
+      if (name === '-places.geojson') s.unsavedPins.value = false;
+      if (name === '-recipe.json' && r?.method === 'teach' && !hide) s.unsavedExamples.value = false;
     } catch (e) {
       console.error(e);
       setFailed(true);

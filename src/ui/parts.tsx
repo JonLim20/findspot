@@ -1,5 +1,5 @@
 import type { ComponentChildren } from 'preact';
-import { useEffect, useState } from 'preact/hooks';
+import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import * as s from '../state';
 
 /** Every control carries a tip. The type makes forgetting one a build error. */
@@ -171,15 +171,32 @@ export function Working() {
 
 /** One floating tip for the whole page, shown on hover, keyboard focus or a tap on a question mark. */
 export function TipLayer() {
-  const [tip, setTip] = useState<{ text: string; x: number; y: number; below: boolean } | null>(null);
+  const [tip, setTip] = useState<{ text: string; x: number; y: number; side: 'above' | 'below' | 'right' | 'left' } | null>(null);
+  const box = useRef<HTMLDivElement>(null);
+  // Open help is above everything else on the page, and only a popover can go above that. A tip at the side also has to stay on the screen.
+  useLayoutEffect(() => {
+    const el = box.current;
+    if (!el || !tip) return;
+    el.showPopover?.();
+    if (tip.side === 'right' || tip.side === 'left') el.style.top = `${Math.min(window.innerHeight - 12 - el.offsetHeight / 2, Math.max(12 + el.offsetHeight / 2, tip.y))}px`;
+  }, [tip]);
   useEffect(() => {
     let timer = 0;
     let owner: Element | null = null;
+    // Where the pointer was at the last click. Until it moves, whatever turns up beneath it was not asked about.
+    let still: { x: number; y: number } | null = null;
+    const same = (at: { x: number; y: number }, e: PointerEvent): boolean => Math.hypot(at.x - e.clientX, at.y - e.clientY) < 3;
     const show = (el: Element): void => {
       const r = el.getBoundingClientRect();
-      const below = r.top < 90;
+      const text = el.getAttribute('data-tip')!;
+      const middle = r.top + r.height / 2;
       owner = el;
-      setTip({ text: el.getAttribute('data-tip')!, x: Math.min(window.innerWidth - 150, Math.max(150, r.left + r.width / 2)), y: below ? r.bottom + 8 : r.top - 8, below });
+      // Beside the panel, so that a tip never covers the choices it is about.
+      const panel = el.closest('.panel')?.getBoundingClientRect();
+      if (panel) return setTip({ text, x: panel.right + 10, y: middle, side: 'right' });
+      if (el.closest('.map-buttons')) return setTip({ text, x: r.left - 10, y: middle, side: 'left' });
+      const below = r.top < 90;
+      setTip({ text, x: Math.min(window.innerWidth - 150, Math.max(150, r.left + r.width / 2)), y: below ? r.bottom + 8 : r.top - 8, side: below ? 'below' : 'above' });
     };
     const hide = (): void => {
       window.clearTimeout(timer);
@@ -189,16 +206,23 @@ export function TipLayer() {
     const over = (e: PointerEvent): void => {
       const el = (e.target as Element).closest?.('[data-tip]');
       if (e.pointerType === 'touch') return;
+      if (still && same(still, e)) return;
       if (!el) return hide();
       if (el === owner) return;
       hide();
       timer = window.setTimeout(() => show(el), el.classList.contains('hint') ? 60 : 420);
+    };
+    const move = (e: PointerEvent): void => {
+      if (!still || same(still, e)) return;
+      still = null;
+      over(e);
     };
     const focus = (e: FocusEvent): void => {
       const el = (e.target as Element).closest?.('[data-tip]');
       if (el?.matches(':focus-visible')) show(el);
     };
     const tap = (e: MouseEvent): void => {
+      still = { x: e.clientX, y: e.clientY };
       const el = (e.target as Element).closest?.('.hint');
       if (el) {
         e.preventDefault();
@@ -215,6 +239,7 @@ export function TipLayer() {
       if (e.key === 'Escape') hide();
     };
     document.addEventListener('pointerover', over);
+    document.addEventListener('pointermove', move);
     document.addEventListener('focusin', focus);
     document.addEventListener('focusout', hide);
     document.addEventListener('click', tap);
@@ -222,6 +247,7 @@ export function TipLayer() {
     document.addEventListener('scroll', hide, true);
     return () => {
       document.removeEventListener('pointerover', over);
+      document.removeEventListener('pointermove', move);
       document.removeEventListener('focusin', focus);
       document.removeEventListener('focusout', hide);
       document.removeEventListener('click', tap);
@@ -231,13 +257,13 @@ export function TipLayer() {
   }, []);
   if (!tip) return null;
   return (
-    <div class={`tip ${tip.below ? 'below' : ''}`} role="tooltip" style={{ left: `${tip.x}px`, top: `${tip.y}px` }}>
+    <div ref={box} key={`${tip.x},${tip.y}`} popover="manual" class={`tip at-${tip.side}`} role="tooltip" style={{ left: `${tip.x}px`, top: `${tip.y}px` }}>
       {tip.text}
     </div>
   );
 }
 
-export function Icon({ name }: { name: 'search' | 'box' | 'view' | 'file' | 'plus' | 'minus' | 'back' | 'layers' | 'help' | 'download' | 'pin' | 'check' }) {
+export function Icon({ name }: { name: 'search' | 'box' | 'view' | 'file' | 'plus' | 'minus' | 'back' | 'forward' | 'layers' | 'help' | 'download' | 'pin' | 'check' }) {
   const paths: Record<string, string> = {
     search: 'M11 4a7 7 0 1 0 0 14a7 7 0 0 0 0-14M16.2 16.2L21 21',
     box: 'M4 8V5a1 1 0 0 1 1-1h3M16 4h3a1 1 0 0 1 1 1v3M20 16v3a1 1 0 0 1-1 1h-3M8 20H5a1 1 0 0 1-1-1v-3',
@@ -246,6 +272,7 @@ export function Icon({ name }: { name: 'search' | 'box' | 'view' | 'file' | 'plu
     plus: 'M12 5v14M5 12h14',
     minus: 'M5 12h14',
     back: 'M15 5l-7 7l7 7',
+    forward: 'M9 5l7 7l-7 7',
     layers: 'M12 3l9 5l-9 5l-9-5zM3 13l9 5l9-5',
     help: 'M9.2 9a2.9 2.9 0 1 1 4.2 2.6c-.9.5-1.4 1-1.4 2.1M12 17.2v.1M12 3a9 9 0 1 0 0 18a9 9 0 0 0 0-18',
     download: 'M12 4v11M7 11l5 5l5-5M5 20h14',
