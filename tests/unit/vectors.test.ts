@@ -93,7 +93,7 @@ it('reads a zipped shapefile in an old national system and moves it to where sat
   expect(distanceM([west, south], [103.8435, 13.4055])).toBeLessThan(2);
   expect(distanceM([east, north], [103.875, 13.456])).toBeLessThan(2);
   expect(l.features[0].shape.coordinates).toHaveLength(2);
-  expect(l.notes[0]).toMatch(/old map system, Indian 1960/);
+  expect(l.notes[0]).toMatch(/map system, Indian 1960/);
 });
 
 it('puts the parts of a shapefile together, and asks for what is missing', async () => {

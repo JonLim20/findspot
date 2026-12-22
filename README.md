@@ -187,6 +187,8 @@ On a Windows laptop with two graphics cards, Chrome normally uses the one that s
 
 **From your computer:** GeoTIFF files, including PlanetScope with 4 or 8 bands, Maxar WorldView, drone images and elevation models. Findspot works out which band is which and asks you to confirm. Large scenes open coarsely at first, and **Focus on what I see** reads a part in full detail.
 
+An image can be in any coordinate system that names itself. Findspot moves older and national systems, such as the British National Grid or Kertau in Malaysia, to match satellite images, and says so before the image opens. That is usually right to within some tens of metres. When it does not know a system, it says that instead of guessing.
+
 **From free archives:**
 
 | Images | Pixel | Years | Made by | Read from |

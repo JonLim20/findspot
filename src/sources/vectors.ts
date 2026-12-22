@@ -1,7 +1,7 @@
 import { gpx, kml } from '@tmcw/togeojson';
 import { unzipSync } from 'fflate';
 import { parseDbf, parseShp } from 'shpjs';
-import { fromEpsg, fromWkt, LNGLAT } from '../core/projection';
+import { aboutSystem, fromEpsg, fromWkt, LNGLAT } from '../core/projection';
 import { PlainError } from '../core/raster';
 import { boxOf, nameColumn, shapesOf, type VectorLayer } from '../core/vectors';
 import { readGeoPackage, type RawLayer } from './geopackage';
@@ -145,8 +145,8 @@ function finish(raw: RawLayer, format: string): VectorLayer | null {
   }
   const notes = [...raw.notes];
   if (lost) notes.push(`${lost} ${lost === 1 ? 'shape has' : 'shapes have'} no usable position and ${lost === 1 ? 'is' : 'are'} left out.`);
-  if (raw.projection.moved) notes.push(`This file uses an old map system, ${raw.projection.moved}. Findspot has moved it to match satellite images, which is usually right to within some tens of metres.`);
-  if (raw.projection.rough) notes.push('This file uses an old map system that Findspot has no exact conversion for, so everything in it may sit up to a few hundred metres off. Exporting it from QGIS with the coordinate system EPSG:4326 will fix that.');
+  const about = aboutSystem(raw.projection, 'file');
+  if (about) notes.push(about);
   return { name: raw.name, format, features, box: boxOf(features.map((f) => f.shape)), notes };
 }
 
