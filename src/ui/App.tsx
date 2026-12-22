@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
-import { confirmFile, layoutChoices, pickFile, undoExample } from '../actions';
+import { confirmFile, layoutChoices, studyPart, undoExample } from '../actions';
 import { undoOutline } from '../outlining';
 import { capital } from '../sources/local';
+import { SAY_FORMATS } from '../sources/vectors';
 import { BAND_NAMES } from '../core/measures';
 import { PAPERS, reference, type Paper, type PaperId } from '../core/papers';
 import type { BandKey } from '../core/types';
@@ -10,6 +11,7 @@ import { splitToCheck } from '../layers';
 import { Layers } from './Layers';
 import { MapBar, sideName } from './MapBar';
 import { MapView, middleOfMap, zoomBy } from './MapView';
+import { openAndGo } from './OwnLayers';
 import { Button, Icon, Logo, More, Problem, TipLayer, Working } from './parts';
 import { SpotCard } from './SpotCard';
 import { AnalyseStep } from './steps/Analyse';
@@ -75,6 +77,8 @@ function Workspace() {
     <div
       class={`workspace ${dropping ? 'dropping' : ''}`}
       onDragOver={(e) => {
+        // Text and links can be dragged too, and mean nothing here.
+        if (!e.dataTransfer?.types.includes('Files')) return;
         e.preventDefault();
         setDropping(true);
       }}
@@ -84,8 +88,7 @@ function Workspace() {
       onDrop={(e) => {
         e.preventDefault();
         setDropping(false);
-        const f = e.dataTransfer?.files[0];
-        if (f) void pickFile(f);
+        void openAndGo([...(e.dataTransfer?.files ?? [])]);
       }}
     >
       <MapView />
@@ -119,7 +122,14 @@ function Workspace() {
       <MapButtons />
       <Layers />
       <Divider />
-      {dropping && <div class="drop-message">Drop your GeoTIFF to open it</div>}
+      {dropping && (
+        <div class="drop-message">
+          <div>
+            Drop your files to open them
+            <p>An image as GeoTIFF, or points, lines and areas as {SAY_FORMATS}</p>
+          </div>
+        </div>
+      )}
       <Help />
       <TipLayer />
     </div>
@@ -262,6 +272,7 @@ function ConfirmBands() {
       <p class="small muted">
         {image.name}, {r.width.toLocaleString('en-GB')} by {r.height.toLocaleString('en-GB')} pixels. It stays on your computer.
       </p>
+      {purpose === 'main' && studyPart(image) && <p class="small muted">Findspot will open the part around your study area, “{s.studyArea.value!.name}”. In Look you can go back to the whole image.</p>}
       <div class="run">
         <Button kind="main" id="confirm-bands" tip={purpose === 'main' ? 'Open the image on the map.' : 'Use this as the second date.'} disabled={s.busy.value !== null} onClick={() => void confirmFile()}>
           Yes, open it
@@ -432,6 +443,8 @@ function Help() {
         </dt>
         <dd>Stop drawing, tracing, pinning or clicking examples</dd>
       </dl>
+      <h2>Your own points, lines and areas</h2>
+      <p>Drop a file anywhere on the page, as {SAY_FORMATS}. It lies over the map at every step, and Layers lists it. Any outline in it can become your study area, and the methods then stay inside it.</p>
       <h2>Your images stay with you</h2>
       <p>Files you open are read and analysed on this computer. They are never uploaded. When you search for satellite pictures or place names, the services that answer can see which area you asked about. For a sensitive site, work from your own files and skip the search.</p>
       <h2>Results are leads, not proof</h2>

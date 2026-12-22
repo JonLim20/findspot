@@ -1,8 +1,8 @@
 import { batch, computed } from '@preact/signals';
-import { boxesOverlap, lngLatToPixel, pixelSizeM, pixelToLngLat, gridBox } from './core/geo';
+import { boxesOverlap, lngLatToPixel, sharedBox, pixelSizeM, pixelToLngLat, gridBox } from './core/geo';
 import { sayArea, sayDate, sayKm, sayShare, seasonGap, trim, sayWhen } from './core/describe';
 import { nameGroups } from './core/groups';
-import { readExamples, writeExamples } from './core/examples';
+import { examplesOf, writeExamples } from './core/examples';
 import { computeMeasure, measureById, measureProblem, MEASURES } from './core/measures';
 import { readPattern } from './core/patterns';
 import { paintComponent } from './core/pca';
@@ -19,6 +19,7 @@ import type { TrainingSet } from './core/forest';
 import { checkLocalCloud, loadCandidate, narrow, rankCandidates, searchImages, sensorById, type Candidate, type SensorId } from './sources/catalogue';
 import { LAYOUTS, type BandLayout } from './sources/bandNames';
 import { loadLocal, openLocal, type LocalImage } from './sources/local';
+import { readVectorFiles } from './sources/vectors';
 import { choosePictures, expectLooks, glanceAt, judge, likeliest, loadMosaic, megabytes, passOf, usualBlend, type Choosing, type Glance, type MosaicSettings } from './sources/mosaic';
 import { addLayer, nameOf, revealLayer } from './layers';
 import * as s from './state';
@@ -58,11 +59,13 @@ async function explain(doing: string, e: unknown, retry?: () => void): Promise<s
 
 // ---------- Place ----------
 
-export function setArea(box: LngLatBox, name = ''): void {
+/** Marks the area to look at. An outline goes with it only when the area was made from one. */
+export function setArea(box: LngLatBox, name = '', study: s.StudyArea | null = null): void {
   batch(() => {
     const changed = s.area.value?.join() !== box.join();
     s.area.value = box;
     s.placeName.value = name;
+    s.studyArea.value = study;
     s.mapMode.value = 'none';
     if (changed) {
       s.candidates.value = null;
@@ -215,13 +218,21 @@ export function confirmFile(): Promise<void> {
       });
       return;
     }
-    await showLocal(p.image, p.layout, null, reading);
+    const part = studyPart(p.image);
+    await showLocal(p.image, p.layout, part, reading);
     batch(() => {
+      if (part) {
+        s.placeName.value = s.studyArea.value!.name;
+        s.wholeBox.value = p.image.box;
+      }
       s.pendingFile.value = null;
       s.isPractice.value = false;
     });
   });
 }
+
+/** The part of a file that covers the study area. Null when there is no study area in it, and then all of it is read. */
+export const studyPart = (image: LocalImage): LngLatBox | null => s.studyArea.value && sharedBox(s.studyArea.value.box, image.box);
 
 async function showLocal(image: LocalImage, layout: BandLayout, area: LngLatBox | null, reading: { signal?: AbortSignal; onProgress?: (share: number) => void } = {}): Promise<void> {
   const scene = await loadLocal(image, layout, area, reading);
@@ -376,7 +387,9 @@ export function analysisBands(scene: Scene): Band[] {
   return kept.length ? kept : all;
 }
 
-export const hideMask = (scene: Scene): Uint8Array | null => (s.hideCloud.value ? scene.cloud : null);
+const cloudMask = (scene: Scene): Uint8Array | null => (s.hideCloud.value ? scene.cloud : null);
+/** What the methods leave out: cloud, and everything outside the study area. Both dates of a comparison share one grid. */
+const hideMask = (scene: Scene): Uint8Array | null => combine(cloudMask(scene), s.outside.value);
 
 function classTable(labels: Uint8Array, grid: Grid, names: { value: number; name: string; color: string; hint?: string }[]): ClassInfo[] {
   const counts = new Array<number>(256).fill(0);
@@ -387,8 +400,9 @@ function classTable(labels: Uint8Array, grid: Grid, names: { value: number; name
 }
 
 export function showResult(r: AnalysisResult): void {
+  const study = r.method !== 'outline' && s.outside.value ? s.studyArea.value : null;
   batch(() => {
-    addLayer(r);
+    addLayer(study ? { ...r, inside: { name: study.name, areas: study.areas } } : r);
     s.mapMode.value = 'none';
     s.methodFace.value = 'result';
     s.showing.value = 'result';
@@ -458,7 +472,7 @@ export function runHighlight(): Promise<void> {
 function componentOf(scene: Scene, r: AnalysisResult, shown: number | 'mix'): AnalysisResult {
   const p = r.pca!;
   const first = r.rgb![0];
-  const base = { method: r.method, title: r.title, technical: r.technical, grid: r.grid, rgb: r.rgb, figures: r.figures };
+  const base = { method: r.method, title: r.title, technical: r.technical, grid: r.grid, rgb: r.rgb, figures: r.figures, inside: r.inside };
   const checks = ['A pattern here is only a difference. Compare it with the natural colour view to see what causes it.', 'Bright and dark have no meaning of their own. The whole picture could be turned round and would say the same.'];
   if (shown === 'mix') {
     const three = Math.min(3, p.explained.length);
@@ -610,7 +624,7 @@ export function addExampleAt(at: LngLat): void {
   if (!scene || s.teachActive.value === null) return;
   const p = lngLatToPixel(scene.grid, at);
   if (!p) return sayOnMap('That is outside your image');
-  if (hideMask(scene)?.[p.row * scene.grid.width + p.col]) return sayOnMap('That spot is hidden by cloud');
+  if (cloudMask(scene)?.[p.row * scene.grid.width + p.col]) return sayOnMap('That spot is hidden by cloud');
   changeExamples([...s.examples.value, { id: s.newId(), classId: s.teachActive.value, at }]);
 }
 
@@ -624,10 +638,12 @@ export function examplesFile(): Blob {
   return new Blob([writeExamples(list)], { type: 'application/geo+json' });
 }
 
-/** Adds examples from a file to the ones already there. Classes with the same name are joined. */
-export async function openExamples(file: Blob): Promise<void> {
+/** Adds examples from the points in a file to the ones already there. Classes with the same name are joined. */
+export async function openExamples(files: File[]): Promise<void> {
   try {
-    const found = readExamples(await file.text());
+    const { layers, failed } = await readVectorFiles(files);
+    if (!layers.length) throw new PlainError(failed.join(' ') || 'This file holds no points.');
+    const found = examplesOf(layers.flatMap((l) => l.features.map((f) => ({ geometry: f.shape, properties: f.properties }))));
     const classes = [...s.teachClasses.value];
     const byName = new Map(classes.map((c) => [c.name.toLowerCase(), c]));
     const added: s.Example[] = [];
@@ -690,15 +706,17 @@ export function runTeach(): Promise<void> {
   const scene = s.scene.value!;
   return whileBusy('Learning from your examples', async (signal, report) => {
     const hide = hideMask(scene);
+    // Examples from outside the study area still teach what their kind of ground looks like.
+    const cloud = cloudMask(scene);
     const bands = analysisBands(scene);
     // Ready-made scores help the method learn from few examples.
     const usable = new Set(bands.map((b) => b.key));
     const extra = MEASURES.filter((m) => ['ndvi', 'ndwi', 'bsi', 'gli', 'rvi'].includes(m.id) && m.kinds.includes(scene.kind) && m.needs.every((k) => usable.has(k)) && !measureProblem(m, scene));
     const { width, height } = scene.grid;
-    const ground = s.teachTexture.value ? await runJob('texture', { bands: bands.map((b) => b.data), hide, width, height }, report, signal) : null;
+    const ground = s.teachTexture.value ? await runJob('texture', { bands: bands.map((b) => b.data), hide: cloud, width, height }, report, signal) : null;
     const features = [...bands.map((b) => b.data), ...extra.map((m) => computeMeasure(m, scene)), ...(ground ? [ground.rough, ground.even] : [])];
     const names = [...bands.map((b) => b.label), ...extra.map((m) => m.name), ...(ground ? ['How rough the ground looks', 'How even the ground looks'] : [])];
-    const { training, classes } = buildTraining(scene, features, hide);
+    const { training, classes } = buildTraining(scene, features, cloud);
     if (classes.length < 2) throw new PlainError(`Findspot needs at least two classes with ${MIN_EXAMPLES} examples each, inside the picture and away from cloud.`);
     const trees = s.teachTrees.value;
     const r = await runJob('teach', { bands: features, hide, training, trees, tidy: s.tidy.value, width, height }, report, signal);
@@ -759,7 +777,7 @@ export function runShapes(): Promise<void> {
   return whileBusy('Finding the shapes', async (signal, report) => {
     const { width, height } = scene.grid;
     const tree = await runJob('shapes', { bands: analysisBands(scene).map((b) => b.data), hide: hideMask(scene), width, height }, report, signal);
-    if (tree.count === 0) throw new PlainError('Cloud covers this whole picture, so there are no shapes to find. Try another date.');
+    if (tree.count === 0) throw new PlainError(`Cloud covers ${s.outside.value ? 'the whole of your study area' : 'this whole picture'}, so there are no shapes to find. Try another date.`);
     showResult(shapesResult(scene, tree));
   });
 }
@@ -768,7 +786,7 @@ export function runShapes(): Promise<void> {
 export function recutShapes(): void {
   const r = s.result.value;
   if (!r?.shapes) return;
-  const next = shapesResult(s.scene.value!, r.shapes.tree);
+  const next = { ...shapesResult(s.scene.value!, r.shapes.tree), inside: r.inside };
   batch(() => {
     s.result.value = next;
     s.spots.value = [];
@@ -789,7 +807,7 @@ function shapesResult(scene: Scene, tree: ShapeTree): AnalysisResult {
   const judged = list.filter((x) => x !== null).length;
   const lit = match.reduce((n, m) => n + (m > 0 ? 1 : 0), 0);
   const name = FORMS.find((f) => f.id === form)!.name.toLowerCase();
-  const each = `Shapes under ${SMALLEST_SHAPE} pixels (about ${sayArea(Number((SMALLEST_SHAPE * pixel.x * pixel.y).toPrecision(1)))}) are too small to judge, and so are shapes cut off by cloud or the edge of the picture.`;
+  const each = `Shapes under ${SMALLEST_SHAPE} pixels (about ${sayArea(Number((SMALLEST_SHAPE * pixel.x * pixel.y).toPrecision(1)))}) are too small to judge, and so are shapes cut off by cloud or by the edge of the picture or study area.`;
   return {
     method: 'shapes',
     title: form === 'any' ? 'Shapes in your image' : `${FORMS.find((f) => f.id === form)!.name} shapes`,

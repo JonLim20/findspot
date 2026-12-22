@@ -4,20 +4,23 @@ import { SPOTLIGHT } from '../core/render';
 import { madeByHand, moveLayer, nameOf, openLayer, removeLayer, toggleLayer } from '../layers';
 import * as s from '../state';
 import { METHODS } from './methods';
+import { AddFiles, OwnLayers } from './OwnLayers';
 import { Button, Hint, Icon, Options, Prompt, type Option } from './parts';
 
-/**
- * The results of all analyses, the topmost first. It opens by itself once there are two, because only then is there an
- * order to choose.
- */
+/** Whether the window with the layers is open. By itself it opens once there are two results, because only then is there an order to choose. */
+export const layersShown = (): boolean => s.layersOpen.value ?? (s.layers.value.length > 1 || s.ownLayers.value.length > 0);
+
+/** The user's own points, lines and areas, and under them the results of all analyses, the topmost first. */
 export function Layers() {
-  const list = s.layers.value;
+  const late = s.step.value === 'analyse' || s.step.value === 'save';
+  const list = late ? s.layers.value : [];
+  const own = s.ownLayers.value.length > 0;
   const box = useRef<HTMLOListElement>(null);
   const [held, setHeld] = useState<number | null>(null);
   const holding = useRef<(() => void) | null>(null);
   useEffect(() => () => holding.current?.(), []);
-  const late = s.step.value === 'analyse' || s.step.value === 'save';
-  if (!late || !list.length || !(s.layersOpen.value ?? list.length > 1)) return null;
+  // The Place step lists the user's own files in the panel, where there is more room for them.
+  if (!(list.length || (own && s.step.value !== 'place')) || !layersShown()) return null;
 
   /** The row follows the pointer from place to place. The page listens, because moving a row takes the pointer away from it. */
   const grab = (e: PointerEvent, id: number): void => {
@@ -49,21 +52,29 @@ export function Layers() {
     <section class="layers-window" aria-label="Layers">
       <header class="row between">
         <h2>
-          Layers <Hint tip="Every result you have made from this image. The one at the top lies over the others on the map. Click a name to go back to that result." />
+          Layers <Hint tip="What lies over the picture, from the top down: your own files, and then every result you have made from this image. Click the name of a result to go back to it." />
         </h2>
         <Button kind="quiet" id="close-layers" tip="Close this window. “Layers” above the map opens it again." onClick={() => (s.layersOpen.value = false)}>
           ×
         </Button>
       </header>
-      <ol ref={box} class={`stack ${held === null ? '' : 'moving'}`}>
+      {own && <OwnLayers />}
+      {own && (
+        <AddFiles id="more-files" kind="quiet">
+          <Icon name="plus" /> Add another file
+        </AddFiles>
+      )}
+      {list.length > 0 && <ol ref={box} class={`stack ${held === null ? '' : 'moving'}`}>
         {list.map((l, i) => (
           <Row key={l.id} l={l} i={i} last={i === list.length - 1} held={held === l.id} onGrab={(e) => grab(e, l.id)} />
         ))}
-      </ol>
-      <p class="layer-base small">
-        <i class="chip picture-chip" /> <span>Picture, {s.view.value?.name.toLowerCase()}</span>
-      </p>
-      {list.length > 1 ? <WhatOnTop /> : <p class="small muted">Run another method or another score, and its result is added here. You can then lay one over the other.</p>}
+      </ol>}
+      {s.view.value && (
+        <p class="layer-base small">
+          <i class="chip picture-chip" /> <span>Picture, {s.view.value.name.toLowerCase()}</span>
+        </p>
+      )}
+      {list.length > 1 ? <WhatOnTop /> : list.length === 1 && !own && <p class="small muted">Run another method or another score, and its result is added here. You can then lay one over the other.</p>}
     </section>
   );
 }

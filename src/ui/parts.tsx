@@ -273,7 +273,7 @@ export function TipLayer() {
   );
 }
 
-export function Icon({ name }: { name: 'search' | 'box' | 'view' | 'file' | 'plus' | 'minus' | 'back' | 'forward' | 'layers' | 'help' | 'download' | 'pin' | 'check' | 'down' | 'up' | 'swap' | 'split' | 'grip' | 'eye' | 'closed' }) {
+export function Icon({ name }: { name: 'search' | 'box' | 'view' | 'file' | 'plus' | 'minus' | 'back' | 'forward' | 'layers' | 'help' | 'download' | 'pin' | 'check' | 'down' | 'up' | 'swap' | 'split' | 'grip' | 'eye' | 'closed' | 'outline' }) {
   const paths: Record<string, string> = {
     search: 'M11 4a7 7 0 1 0 0 14a7 7 0 0 0 0-14M16.2 16.2L21 21',
     box: 'M4 8V5a1 1 0 0 1 1-1h3M16 4h3a1 1 0 0 1 1 1v3M20 16v3a1 1 0 0 1-1 1h-3M8 20H5a1 1 0 0 1-1-1v-3',
@@ -289,6 +289,7 @@ export function Icon({ name }: { name: 'search' | 'box' | 'view' | 'file' | 'plu
     grip: 'M9 6v.01M15 6v.01M9 12v.01M15 12v.01M9 18v.01M15 18v.01',
     eye: 'M2.5 12s3.500-6.500 9.500-6.500s9.500 6.500 9.500 6.500s-3.500 6.500-9.500 6.500s-9.500-6.500-9.500-6.500M12 9.200a2.800 2.800 0 1 0 0 5.600a2.800 2.800 0 0 0 0-5.600',
     closed: 'M3 10s3.500 5 9 5s9-5 9-5M5.500 13l-2 2.500M12 15v3.200M18.500 13l2 2.500',
+    outline: 'M5 6l9-1.500l5 6.500l-4 8l-9-1zM5 6v.01M14 4.500v.01M19 11v.01M15 19v.01M6 18v.01',
     swap: 'M4 9h15M15 5l4 4l-4 4M20 16H5M9 12l-4 4l4 4',
     layers: 'M12 3l9 5l-9 5l-9-5zM3 13l9 5l9-5',
     help: 'M9.2 9a2.9 2.9 0 1 1 4.2 2.6c-.9.5-1.4 1-1.4 2.1M12 17.2v.1M12 3a9 9 0 1 0 0 18a9 9 0 0 0 0-18',

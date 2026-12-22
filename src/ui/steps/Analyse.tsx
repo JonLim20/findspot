@@ -12,6 +12,7 @@ import { bestMeasure, pcaFirst, suggestMethods } from '../../core/suggest';
 import type { MethodId } from '../../core/types';
 import type { Candidate } from '../../sources/catalogue';
 import { capital } from '../../sources/local';
+import { VECTOR_FILES } from '../../sources/vectors';
 import { layerOf } from '../../layers';
 import * as s from '../../state';
 import { MethodPicture } from '../diagrams';
@@ -19,6 +20,7 @@ import { fileStem, saveFile } from '../export';
 import { LayerControls, unitOf } from '../LayerControls';
 import { runOutline } from '../../outlining';
 import { flyToPoint, visibleBox } from '../MapView';
+import { StayInside } from '../OwnLayers';
 import { Menu } from '../Menu';
 import { METHODS, PATTERNS } from '../methods';
 import { Papers } from '../Papers';
@@ -119,6 +121,7 @@ function ExplainCard({ id }: { id: MethodId }) {
         {id === 'compare' && <CompareSettings />}
         {id === 'outline' && <p class="small muted">The first time, your browser fetches the model, about 25 MB, and keeps it. The model runs on this computer, and your image never leaves it.</p>}
         {id === 'alike' && <AlikeSettings />}
+        {id !== 'outline' && <StayInside />}
         <MethodPrompts id={id} />
       </section>
       {hasFineSettings(id) && (
@@ -446,19 +449,20 @@ function KeepExamples() {
           Save these examples
         </button>
       )}
-      <button type="button" class="link" data-tip="Opens points from a GeoJSON file, saved here or exported from QGIS. Each point needs a column called “class”." onClick={() => file.current?.click()}>
+      <button type="button" class="link" data-tip="Opens points with a class: a file saved here, or any GeoJSON, KML, GPX, GeoPackage or shapefile. The class is read from a column called “class”, or else from the name of each point." onClick={() => file.current?.click()}>
         Open examples from a file
       </button>
       <input
         ref={file}
         id="open-examples"
         type="file"
-        accept=".geojson,.json,application/geo+json,application/json"
+        accept={VECTOR_FILES}
+        multiple
         hidden
         onChange={(e) => {
-          const f = e.currentTarget.files?.[0];
+          const files = [...(e.currentTarget.files ?? [])];
           e.currentTarget.value = '';
-          if (f) void openExamples(f);
+          if (files.length) void openExamples(files);
         }}
       />
     </p>
@@ -602,6 +606,7 @@ function ResultCard() {
       <div>
         <h1>{r.outlines || alike ? m.name : r.title}</h1>
         <p class="technical muted">{r.technical}</p>
+        {r.inside && <p class="small muted">Only inside “{r.inside.name}”, your study area.</p>}
       </div>
       {!r.pca && <TryAnother />}
       {r.pca && <Components p={r.pca} />}

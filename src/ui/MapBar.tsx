@@ -1,6 +1,7 @@
 import { sayDate, sayWhen } from '../core/describe';
 import type { Scene } from '../core/types';
 import { chooseSide, nameOf, showResults, splitScreen } from '../layers';
+import { layersShown } from './Layers';
 import * as s from '../state';
 import { middleOfMap } from './MapView';
 import { Button, Icon } from './parts';
@@ -18,14 +19,15 @@ export function shortWhen(scene: Scene): string {
  */
 export function MapBar() {
   const scene = s.scene.value;
-  if (!scene) return null;
   const late = s.step.value === 'analyse' || s.step.value === 'save';
+  const own = s.step.value === 'place' ? 0 : s.ownLayers.value.length;
+  if (!scene && !own) return null;
   const split = s.split.value;
-  const n = s.layers.value.length;
-  const open = s.layersOpen.value ?? n > 1;
+  const n = (late ? s.layers.value.length : 0) + own;
+  const open = layersShown();
   return (
     <div class="map-bar">
-      {split ? (
+      {!scene ? null : split ? (
         <>
           <SideChoice side="left" />
           <SideChoice side="right" />
@@ -44,11 +46,11 @@ export function MapBar() {
           </>
         )
       )}
-      <Button kind="quiet" id="split" pressed={split} tip={split ? 'Shows one picture over the whole map again.' : 'Puts two things side by side with a line that you can drag: two views, two dates, or the picture and a result.'} onClick={() => splitScreen(split ? null : middleOfMap())}>
+      {scene && <Button kind="quiet" id="split" pressed={split} tip={split ? 'Shows one picture over the whole map again.' : 'Puts two things side by side with a line that you can drag: two views, two dates, or the picture and a result.'} onClick={() => splitScreen(split ? null : middleOfMap())}>
         <Icon name="split" /> Split screen
-      </Button>
-      {late && n > 0 && (
-        <Button kind="quiet" id="layers" pressed={open} tip={open ? 'Hides the list of your results.' : 'Lists all your results on this image. Put them in another order, lay them over each other, or go back to an earlier one.'} onClick={() => (s.layersOpen.value = !open)}>
+      </Button>}
+      {n > 0 && (
+        <Button kind="quiet" id="layers" pressed={open} tip={open ? 'Hides the list of layers.' : 'Lists your own files and all your results on this image. Switch them on and off, put results in another order, or go back to an earlier one.'} onClick={() => (s.layersOpen.value = !open)}>
           <Icon name="layers" /> Layers <span class="count">{n}</span>
         </Button>
       )}

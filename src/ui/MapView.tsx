@@ -189,6 +189,57 @@ const boxFeature = (b: LngLatBox): GeoJSON.Feature => ({
   geometry: { type: 'Polygon', coordinates: [[[b[0], b[1]], [b[2], b[1]], [b[2], b[3]], [b[0], b[3]], [b[0], b[1]]]] },
 });
 
+/** The parts that draw one of the user's own layers, from the lowest to the topmost. */
+const OWN_PARTS = ['fill', 'halo', 'line', 'point'] as const;
+const ownPart = (id: number, part: (typeof OWN_PARTS)[number]): string => `own ${id} ${part}`;
+
+/** Lays the user's own points, lines and areas over the pictures and results. */
+function ownLayers(m: MapLibre): () => void {
+  const drawn = new Map<number, s.OwnLayer>();
+  const remove = (id: number): void => {
+    for (const p of OWN_PARTS) m.removeLayer(ownPart(id, p));
+    m.removeSource(`own ${id}`);
+    drawn.delete(id);
+  };
+  return effect(() => {
+    const all = s.ownLayers.value;
+    for (const id of [...drawn.keys()]) if (!all.some((l) => l.id === id)) remove(id);
+    for (const l of all) {
+      const old = drawn.get(l.id);
+      if (old === l) continue;
+      const data = (): GeoJSON.FeatureCollection => ({ type: 'FeatureCollection', features: l.features.map((f) => ({ type: 'Feature', properties: { name: f.name }, geometry: f.shape })) });
+      const visibility = l.shown ? 'visible' : 'none';
+      if (!old) {
+        const source = `own ${l.id}`;
+        m.addSource(source, { type: 'geojson', data: data(), tolerance: 0.2 });
+        const flat: maplibregl.FilterSpecification = ['!=', ['geometry-type'], 'Point'];
+        // The fill can hardly be seen. It lets the pointer find an area anywhere inside it.
+        m.addLayer({ id: ownPart(l.id, 'fill'), type: 'fill', source, filter: ['==', ['geometry-type'], 'Polygon'], layout: { visibility }, paint: { 'fill-color': l.color, 'fill-opacity': 0.06 } }, 'area-halo');
+        m.addLayer({ id: ownPart(l.id, 'halo'), type: 'line', source, filter: flat, layout: { visibility, 'line-join': 'round', 'line-cap': 'round' }, paint: { 'line-color': '#12282d', 'line-width': 4.5, 'line-opacity': 0.5 } }, 'area-halo');
+        m.addLayer({ id: ownPart(l.id, 'line'), type: 'line', source, filter: flat, layout: { visibility, 'line-join': 'round', 'line-cap': 'round' }, paint: { 'line-color': l.color, 'line-width': 2.2 } }, 'area-halo');
+        m.addLayer({ id: ownPart(l.id, 'point'), type: 'circle', source, filter: ['==', ['geometry-type'], 'Point'], layout: { visibility }, paint: { 'circle-radius': ['interpolate', ['linear'], ['zoom'], 6, 3, 13, 5.5], 'circle-color': l.color, 'circle-stroke-color': '#12282d', 'circle-stroke-width': 1.5 } }, 'area-halo');
+      } else {
+        if (old.features !== l.features) (m.getSource(`own ${l.id}`) as GeoJSONSource).setData(data());
+        if (old.shown !== l.shown) for (const p of OWN_PARTS) m.setLayoutProperty(ownPart(l.id, p), 'visibility', visibility);
+        if (old.color !== l.color) {
+          m.setPaintProperty(ownPart(l.id, 'fill'), 'fill-color', l.color);
+          m.setPaintProperty(ownPart(l.id, 'line'), 'line-color', l.color);
+          m.setPaintProperty(ownPart(l.id, 'point'), 'circle-color', l.color);
+        }
+      }
+      drawn.set(l.id, l);
+    }
+  });
+}
+
+/** Names of the user's own features under the pointer, the topmost first. */
+function ownNamesAt(m: MapLibre, { x, y }: { x: number; y: number }): string[] {
+  const layers = s.ownLayers.value.filter((l) => l.shown).flatMap((l) => OWN_PARTS.filter((p) => p !== 'halo').map((p) => ownPart(l.id, p))).filter((id) => m.getLayer(id));
+  if (!layers.length) return [];
+  const found = m.queryRenderedFeatures([[x - 4, y - 4], [x + 4, y + 4]], { layers }).map((f) => String(f.properties.name ?? ''));
+  return [...new Set(found.filter(Boolean))].slice(0, 4);
+}
+
 function start(container: HTMLElement): () => void {
   map = new maplibregl.Map({
     container,
@@ -228,12 +279,17 @@ function start(container: HTMLElement): () => void {
   const cleanups: (() => void)[] = [];
   const pictures = new Paintings();
   const results = new Paintings();
-  const image = new Overlay('image', ['result', 'area-line']);
-  const found = new Overlay('result', ['area-line']);
+  const image = new Overlay('image', ['result', 'own']);
+  const found = new Overlay('result', ['own']);
 
   m.on('load', () => {
     m.addSource('area', { type: 'geojson', data: EMPTY });
-    m.addLayer({ id: 'area-line', type: 'line', source: 'area', paint: { 'line-color': '#0b6f76', 'line-width': 2 } });
+    // Draws nothing. It marks the place between the pictures below and the user's own layers above.
+    m.addLayer({ id: 'own', type: 'line', source: 'area', layout: { visibility: 'none' } });
+    // The outline of the study area lies over dark forest as often as over bright fields.
+    m.addLayer({ id: 'area-halo', type: 'line', source: 'area', filter: ['has', 'outline'], layout: { 'line-join': 'round' }, paint: { 'line-color': '#fff', 'line-width': 6, 'line-opacity': 0.75 } });
+    // Beside an outline, the box around it matters less.
+    m.addLayer({ id: 'area-line', type: 'line', source: 'area', paint: { 'line-color': '#0b6f76', 'line-width': ['case', ['has', 'outline'], 3, 2], 'line-opacity': ['case', ['has', 'aside'], 0.45, 1] } });
     m.addSource('drawing', { type: 'geojson', data: EMPTY });
     m.addLayer({ id: 'drawing-fill', type: 'fill', source: 'drawing', paint: { 'fill-color': '#0d7f86', 'fill-opacity': 0.16 } });
     m.addLayer({ id: 'drawing-line', type: 'line', source: 'drawing', paint: { 'line-color': '#0b6f76', 'line-width': 2 } });
@@ -246,7 +302,10 @@ function start(container: HTMLElement): () => void {
     cleanups.push(
       effect(() => {
         const b = s.area.value;
-        (m.getSource('area') as GeoJSONSource).setData(b ? { type: 'FeatureCollection', features: [boxFeature(b)] } : EMPTY);
+        const areas = s.studyArea.value?.areas ?? [];
+        const box = b && { ...boxFeature(b), properties: areas.length ? { aside: true } : {} };
+        const outline: GeoJSON.Feature = { type: 'Feature', properties: { outline: true }, geometry: { type: 'MultiPolygon', coordinates: areas } };
+        (m.getSource('area') as GeoJSONSource).setData({ type: 'FeatureCollection', features: [...(box ? [box] : []), ...(areas.length ? [outline] : [])] });
       }),
       effect(() => {
         m.setLayoutProperty('streets', 'visibility', s.background.value === 'map' ? 'visible' : 'none');
@@ -306,6 +365,7 @@ function start(container: HTMLElement): () => void {
         const show = s.step.value === 'analyse' ? s.openMethod.value === 'alike' : s.step.value === 'save' && s.result.value?.method === 'alike';
         (m.getSource('wanted') as GeoJSONSource).setData({ type: 'FeatureCollection', features: show ? s.wanted.value.map((w) => boxFeature(w.box)) : [] });
       }),
+      ownLayers(m),
       markers(),
       drawing(m),
       effect(() => {
@@ -529,7 +589,7 @@ export function MapView() {
     const look = (e: MapMouseEvent): void => {
       const f = s.faces.value;
       const side = f && s.mapMode.value === 'none' ? (e.point.x < (lineX() ?? 0) ? f.left : f.right) : null;
-      const text = side?.layers.length ? describeAt([e.lngLat.lng, e.lngLat.lat], side.layers) : [];
+      const text = [...(s.mapMode.value === 'none' ? ownNamesAt(m, e.point) : []), ...(side?.layers.length ? describeAt([e.lngLat.lng, e.lngLat.lat], side.layers) : [])];
       setUnder(text.length ? { x: e.point.x, y: e.point.y, text } : null);
     };
     m.on('mousemove', look);

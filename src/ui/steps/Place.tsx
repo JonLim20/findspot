@@ -1,5 +1,7 @@
 import { useRef, useState } from 'preact/hooks';
 import { openPractice, pickFile, setArea } from '../../actions';
+import { dropStudy } from '../../ownLayers';
+import { AddFiles, OwnLayers } from '../OwnLayers';
 import { sayDetail, sayKm } from '../../core/describe';
 import { boxAround, boxSizeKm } from '../../core/geo';
 import { findPlaces, placeFromCoordinates, type Place } from '../../sources/places';
@@ -42,7 +44,12 @@ export function PlaceStep() {
             if (f) void pickFile(f);
           }}
         />
+        <AddFiles id="own-files">
+          <Icon name="outline" /> Add points, lines or areas (KML)
+        </AddFiles>
+        <p class="small muted">You can also drop files anywhere on this page.</p>
       </div>
+      {s.ownLayers.value.length > 0 && <OwnLayers />}
       <AreaSummary />
       <button type="button" class="practice" data-tip="Opens a small, cloud-free satellite image of Angkor so you can try every step without searching. About 5 MB." onClick={() => void openPractice()}>
         <img src={`${import.meta.env.BASE_URL}practice/angkor.jpg`} alt="" width="84" height="76" />
@@ -145,6 +152,14 @@ export function AreaSummary() {
         </span>{' '}
         <Hint tip="The outline on the map shows the area Findspot will read. Draw another box to change it." />
       </div>
+      {s.studyArea.value && s.studyArea.value.areas.length > 0 && (
+        <p class="small">
+          The methods will stay inside its outline.{' '}
+          <button type="button" class="link" data-tip="Drops the outline, so that the methods use everything in the box around it." onClick={dropStudy}>
+            Use the whole box
+          </button>
+        </p>
+      )}
       {huge ? (
         <p class="small">This is a very large area. Pick something under 400 km across, or a single picture will not cover it.</p>
       ) : (

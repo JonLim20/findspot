@@ -174,6 +174,8 @@ export interface AnalysisResult {
   /** What to check before relying on it. */
   checks: string[];
   settings: Record<string, string | number | boolean | string[]>;
+  /** The study area that the method was kept inside, if any. */
+  inside?: { name: string; areas: LngLat[][][] };
   /** Extra numbers for the recipe file. */
   figures?: Record<string, unknown>;
 }

@@ -7,6 +7,8 @@ import type { Reading } from './core/separate';
 import type { GoalId } from './core/suggest';
 import { formulaOf, ownIndex } from './core/indices';
 import type { LayerStyle } from './core/ramps';
+import { gridBox, sharedBox } from './core/geo';
+import { outsideMask, type Rings, type VectorLayer } from './core/vectors';
 import { isLayer, layerKey, viewsFor, type Mix, type View } from './core/views';
 import type { BandLayout } from './sources/bandNames';
 import type { Candidate, SensorId, SortBy } from './sources/catalogue';
@@ -99,6 +101,29 @@ export const background = signal<'map' | 'satellite'>('map');
 export const area = signal<LngLatBox | null>(null);
 export const placeName = signal('');
 
+/** Points, lines and areas from one of the user's own files, laid over everything else. */
+export interface OwnLayer extends VectorLayer {
+  id: number;
+  color: string;
+  shown: boolean;
+}
+export const ownLayers = signal<OwnLayer[]>([]);
+
+/** A study area that follows an outline from the user's own file, rather than a box. */
+export interface StudyArea {
+  name: string;
+  /** Where it came from: a layer, and one feature of it or null for all. */
+  layer: number;
+  feature: number | null;
+  /** The part of the world to read, with a little room around the outline. */
+  box: LngLatBox;
+  /** The outline itself. Empty when it was made from points or lines, which only say where to look. */
+  areas: Rings[];
+}
+export const studyArea = signal<StudyArea | null>(null);
+/** Whether the methods look only inside the outline of the study area. */
+export const stayInside = signal(true);
+
 export const sensorId = signal<SensorId>('sentinel2');
 /** False while the whole catalogue of sources is showing, true once the user has picked one. */
 export const sourceChosen = signal(false);
@@ -117,6 +142,19 @@ export const source = signal<Source | null>(null);
 /** Everything the open image covers, kept so the user can return after focusing on a part. */
 export const wholeBox = signal<LngLatBox | null>(null);
 export const scene = signal<Scene | null>(null);
+/** Too few pixels to analyse on their own. */
+const FEWEST_INSIDE = 60;
+/** How the outline of the study area falls on the open image. Null when no part of it does. */
+export const studyFit = computed((): { outside: Uint8Array; inside: number; enough: boolean } | null => {
+  const grid = scene.value?.grid;
+  const study = studyArea.value;
+  if (!grid || !study?.areas.length || !sharedBox(study.box, gridBox(grid))) return null;
+  const fit = outsideMask(grid, study.areas);
+  return fit.inside ? { ...fit, enough: fit.inside >= FEWEST_INSIDE } : null;
+});
+/** The pixels that the methods leave out because they lie outside the study area. */
+export const outside = computed(() => (stayInside.value && studyFit.value?.enough ? studyFit.value.outside : null));
+
 export const pendingFile = signal<{ image: LocalImage; layout: BandLayout; purpose: 'main' | 'second' } | null>(null);
 export const isPractice = signal(false);
 

@@ -123,6 +123,20 @@ async function cloudyArchive(page) {
   });
 }
 
+/** A survey as Google Earth would keep it, over the practice image: the moat of Angkor Wat, a city, a walk and a hill. */
+const KML = `<?xml version="1.0" encoding="UTF-8"?>
+<kml xmlns="http://www.opengis.net/kml/2.2"><Document><name>Survey</name>
+  <Placemark><name>Moat</name><Polygon>
+    <outerBoundaryIs><LinearRing><coordinates>103.859,13.4055,0 103.875,13.4055,0 103.875,13.4195,0 103.859,13.4195,0 103.859,13.4055,0</coordinates></LinearRing></outerBoundaryIs>
+    <innerBoundaryIs><LinearRing><coordinates>103.8615,13.4075,0 103.8725,13.4075,0 103.8725,13.417,0 103.8615,13.417,0 103.8615,13.4075,0</coordinates></LinearRing></innerBoundaryIs>
+  </Polygon></Placemark>
+  <Placemark><name>City</name><Polygon><outerBoundaryIs><LinearRing><coordinates>103.8435,13.427 103.874,13.427 103.874,13.456 103.8435,13.456 103.8435,13.427</coordinates></LinearRing></outerBoundaryIs></Polygon></Placemark>
+  <Placemark><name>Walk</name><LineString><coordinates>103.83,13.40 103.84,13.41 103.85,13.405</coordinates></LineString></Placemark>
+  <Placemark><name>Phnom Bakheng</name><Point><coordinates>103.8562,13.4238,65</coordinates></Point></Placemark>
+</Document></kml>`;
+const pinned = (name, spots) => spots.map((p) => `<Placemark><name>${name}</name><Point><coordinates>${p}</coordinates></Point></Placemark>`).join('');
+const EXAMPLES = `<kml xmlns="http://www.opengis.net/kml/2.2"><Document>${pinned('Water', ['103.860,13.410', '103.860,13.415'])}${pinned('Trees', ['103.866,13.410', '103.868,13.415'])}</Document></kml>`;
+
 const scenarios = {
   async highlight(t) {
     await t.practice();
@@ -826,6 +840,17 @@ const scenarios = {
     await t.shot('focus');
     await t.page.click('text=Show the whole image again');
     await t.idle();
+    // An outline from the user's own file is a quicker way to the right part.
+    await t.drop({ 'Survey.kml': KML });
+    await t.page.selectOption('.own-layers select', { label: 'Moat' });
+    await t.page.click('text=Use as study area');
+    await t.page.click('#focus-study');
+    await t.idle();
+    assert.match(await t.panel(), /Each pixel is 3 m/);
+    await t.page.click('.own-layers >> text=Your study area');
+    await t.page.click('.own-layers .gone');
+    await t.page.click('text=Show the whole image again');
+    await t.idle();
     assert.match(await t.panel(), /Each pixel is 9 m/);
     for (let i = 0; i < 2; i++) await t.page.click('.map-buttons button >> nth=0');
     await t.settle();
@@ -898,6 +923,105 @@ const scenarios = {
     await t.page.click('.found button');
     assert.match(await t.panel(), /13\.4100, 103\.8700/);
     await t.shot('typed');
+  },
+
+  /** The user's own points, lines and areas: dropped on the page, laid over everything, and used as the study area. */
+  async own(t) {
+    const names = () => t.page.locator('.own-layers strong').allInnerTexts();
+    await t.drop({ 'Survey.kml': KML }, async () => {
+      assert.match(await t.page.locator('.drop-message').innerText(), /Drop your files[\s\S]*KML/);
+      await t.shot('drop');
+    });
+    await t.page.waitForSelector('.own-layers');
+    assert.equal(await t.page.locator('.drop-message').count(), 0);
+    assert.deepEqual(await names(), ['Survey']);
+    assert.match(await t.panel(), /KML, 2 areas, 1 line, 1 point/);
+    await t.settle();
+    // The map went there, and the shapes on it say their names.
+    const at = await t.page.evaluate(() => window.findspotMap.project([103.8562, 13.4238]));
+    await t.page.mouse.move(at.x, at.y);
+    await t.page.waitForSelector('text=Phnom Bakheng');
+    await tipped(t, 'Place, with a file');
+    // One of its areas becomes the study area, and an image is looked for there.
+    await t.page.selectOption('.own-layers select', { label: 'Moat' });
+    await t.page.click('text=Use as study area');
+    assert.match(await t.page.locator('.summary').innerText(), /Moat[\s\S]*stay inside its outline/);
+    await t.shot('study-area');
+    // What cannot be read is said plainly, and nothing else is lost.
+    await t.drop({ 'notes.docx': 'nothing of use' });
+    await t.page.waitForSelector('.problem');
+    assert.match(await t.page.locator('.problem').innerText(), /notes\.docx/);
+    assert.deepEqual(await names(), ['Survey']);
+    // The file and the study area stay when an image opens.
+    await t.practice();
+    await t.page.waitForSelector('.layers-window .own-layers >> text=Your study area');
+    await t.method('Group');
+    assert.equal(await t.page.locator('#stay-inside').isChecked(), true);
+    await tipped(t, 'Group, with a study area');
+    await t.shot('group');
+    await t.run();
+    assert.match(await t.panel(), /Only inside “Moat”, your study area/);
+    // Nothing is coloured outside the moat, and everything is inside it.
+    const inside = await t.filled();
+    assert.ok(Math.abs(inside.share - 0.0249) < 0.0015, `${inside.share} of the image is grouped`);
+    inside.box.forEach((v, i) => assert.ok(Math.abs(v - [0.46, 0.567, 0.676, 0.782][i]) < 0.01, `${inside.box} is not the moat`));
+    await t.shot('inside');
+    // The whole picture is one click away.
+    await t.page.click('text=Change settings');
+    await t.page.click('#stay-inside');
+    await t.run();
+    assert.doesNotMatch(await t.panel(), /your study area/);
+    assert.ok((await t.filled()).share > 0.9);
+    // More files, in the formats that surveys come in.
+    await t.drop({ 'survey.gpkg': readFileSync(join(here, '../files/survey.gpkg')), 'moats.zip': readFileSync(join(here, '../files/moats-indian-1960.zip')) });
+    await t.page.waitForFunction(() => document.querySelectorAll('.layers-window .own-layers > li').length === 4);
+    await tipped(t, 'Layers, with files');
+    await t.shot('layers');
+    // An eye takes one off the map, and the cross off the list.
+    const before = await t.map();
+    await t.page.locator('.own-layers .eye').first().click();
+    assert.notEqual(await t.map(), before);
+    await t.page.locator('.own-layers .gone').first().click();
+    assert.equal((await names()).length, 3);
+    // The files that are saved hold them too, unless the place is a secret.
+    await t.page.click('.steps button:has-text("Save")');
+    const open = await t.download('#save-picture');
+    writeFileSync(join(shots, 'own-picture.png'), open.data);
+    const facts = JSON.parse((await t.download('#save-recipe')).data);
+    assert.equal(facts.own_layers.length, 3);
+    await t.page.selectOption('#which-result', { index: 1 });
+    assert.equal(JSON.parse((await t.download('#save-recipe')).data).result.only_inside.outline.coordinates[0].length, 2);
+    await t.page.click('#hide-location');
+    const hidden = (await t.download('#save-recipe')).data.toString();
+    assert.doesNotMatch(hidden, /103\.8|Moat|Survey/i);
+    writeFileSync(join(shots, 'own-picture-hidden.png'), (await t.download('#save-picture')).data);
+  },
+
+  /** A large image of the user's own opens at the study area, and the examples for Teach come from any file. */
+  async ownimage(t) {
+    await t.drop({ 'Survey.kml': KML });
+    await t.page.waitForSelector('.own-layers');
+    await t.page.selectOption('.own-layers select', { label: 'Moat' });
+    await t.page.click('text=Use as study area');
+    await t.drop({ 'my-image.tif': readFileSync(join(root, 'public/practice/angkor-2026-01-02.tif')) });
+    await t.page.waitForSelector('text=Is this right?');
+    assert.match(await t.panel(), /the part around your study area, “Moat”/);
+    await t.page.click('#confirm-bands');
+    await t.page.waitForSelector('text=Take a look around');
+    await t.idle();
+    await t.settle();
+    const width = () => t.page.evaluate(() => { const [nw, ne] = window.findspotMap.getSource('image').coordinates; return ne[0] - nw[0]; });
+    assert.ok((await width()) < 0.04, 'only a part is open');
+    await t.shot('part');
+    await t.page.click('text=Show the whole image again');
+    await t.idle();
+    await t.settle();
+    assert.ok((await width()) > 0.07);
+    await t.page.click('#next');
+    await t.method('Teach');
+    await t.page.setInputFiles('#open-examples', { name: 'examples.kml', mimeType: 'application/vnd.google-earth.kml+xml', buffer: Buffer.from(EXAMPLES) });
+    await t.page.waitForFunction(() => document.querySelectorAll('.classes li').length === 2);
+    await t.shot('examples');
   },
 
   /** Satellite archives and place search that do not answer. */
@@ -1516,6 +1640,36 @@ async function tools(browser, name, address) {
     async hectares(n) {
       const text = await page.locator('.outlined > li').nth(n).locator('.figure').innerText();
       return Number.parseFloat(text) * (/km/.test(text) ? 100 : 1);
+    },
+    /** Drops files on the page as the user would, by name and content. Whatever happens while they hang over it comes in between. */
+    async drop(files, meanwhile) {
+      const list = Object.entries(files).map(([name, data]) => ({ name, data: Buffer.from(data).toString('base64') }));
+      const held = await page.evaluateHandle((all) => {
+        const d = new DataTransfer();
+        for (const f of all) d.items.add(new File([Uint8Array.from(atob(f.data), (c) => c.charCodeAt(0))], f.name));
+        return d;
+      }, list);
+      await page.dispatchEvent('.maplibregl-canvas', 'dragover', { dataTransfer: held });
+      await meanwhile?.();
+      await page.dispatchEvent('.maplibregl-canvas', 'drop', { dataTransfer: held });
+      await t.idle();
+    },
+    /** How much of the image the map file of the result fills, and between which shares of its width and height. */
+    async filled() {
+      await page.click('.steps button:has-text("Save")');
+      const image = await (await fromArrayBuffer((await t.download('#save-tiff')).buffer)).getImage();
+      const [v] = await image.readRasters();
+      const [w, h] = [image.getWidth(), image.getHeight()];
+      const box = [1, 1, 0, 0];
+      let n = 0;
+      v.forEach((x, i) => {
+        if (!x || Number.isNaN(x)) return;
+        n++;
+        const [a, b] = [(i % w) / w, Math.floor(i / w) / h];
+        box.splice(0, 4, Math.min(box[0], a), Math.min(box[1], b), Math.max(box[2], a), Math.max(box[3], b));
+      });
+      await page.click('.steps button:has-text("Analyse")');
+      return { share: n / v.length, box };
     },
     async download(button) {
       const [d] = await Promise.all([page.waitForEvent('download'), page.click(button)]);

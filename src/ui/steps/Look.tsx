@@ -2,7 +2,7 @@ import { batch } from '@preact/signals';
 import { useMemo } from 'preact/hooks';
 import { focusOn, neighbours, openCandidate } from '../../actions';
 import { sayCloud, sayDate, sayDetail, sayShare, sayWhen, trim } from '../../core/describe';
-import { boxesOverlap, boxSizeKm, gridBox, pixelSizeM } from '../../core/geo';
+import { boxSizeKm, gridBox, pixelSizeM, sharedBox } from '../../core/geo';
 import { measureById } from '../../core/measures';
 import { invert, layerStops } from '../../core/render';
 import { isLayer, layerKey, layerValues, type View } from '../../core/views';
@@ -25,6 +25,9 @@ export function LookStep() {
   const here = boxSizeKm(gridBox(scene.grid));
   const all = s.wholeBox.value && boxSizeKm(s.wholeBox.value);
   const focused = all && here.width * here.height < all.width * all.height * 0.85;
+  const study = s.studyArea.value;
+  const part = study && sharedBox(study.box, gridBox(scene.grid));
+  const partSize = part && boxSizeKm(part);
   const single = s.view.value !== null && isLayer(s.view.value);
   const cloudy = scene.cloud ? scene.cloud.reduce((a, b) => a + b, 0) / scene.cloud.length : 0;
   return (
@@ -59,13 +62,17 @@ export function LookStep() {
             tip="Reads only the part of the image you can see now, in the finest detail available."
             onClick={() => {
               const b = visibleBox();
-              const whole = gridBox(scene.grid);
-              if (!b || !boxesOverlap(b, whole)) return;
-              void focusOn([Math.max(b[0], whole[0]), Math.max(b[1], whole[1]), Math.min(b[2], whole[2]), Math.min(b[3], whole[3])]);
+              const seen = b && sharedBox(b, gridBox(scene.grid));
+              if (seen) void focusOn(seen);
             }}
           >
             Focus on what I see
           </Button>
+          {partSize && partSize.width * partSize.height < here.width * here.height * 0.85 && (
+            <Button id="focus-study" tip="Reads only the part of the image around your study area, in the finest detail available." onClick={() => void focusOn(part)}>
+              Focus on “{study.name}”
+            </Button>
+          )}
         </div>
       )}
       {focused && (

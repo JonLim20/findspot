@@ -31,6 +31,11 @@ export function readExamples(text: string): NamedExample[] {
   }
   const features = (data as { features?: GeoJSON.Feature[] })?.features;
   if (!Array.isArray(features)) throw new PlainError('This file holds no points. Findspot needs a GeoJSON file of points, each with a class.');
+  return examplesOf(features);
+}
+
+/** Takes the examples out of points from any kind of file. */
+export function examplesOf(features: Pick<GeoJSON.Feature, 'geometry' | 'properties'>[]): NamedExample[] {
   const out: NamedExample[] = [];
   let points = 0;
   let far = 0;
