@@ -4,6 +4,7 @@ import { sayArea, sayDate, sayKm, sayShare, seasonGap, trim, sayWhen } from './c
 import { nameGroups } from './core/groups';
 import { readExamples, writeExamples } from './core/examples';
 import { computeMeasure, measureById, measureProblem, MEASURES } from './core/measures';
+import { covers } from './core/outline';
 import { PlainError } from './core/raster';
 import { largestPatches } from './core/spots';
 import { percentiles } from './core/stats';
@@ -22,7 +23,7 @@ import { runJob } from './worker/client';
 const isAbort = (e: unknown): boolean => e instanceof DOMException && e.name === 'AbortError';
 
 /** Runs something slow with a progress bar, a Stop button and plain error messages. */
-async function whileBusy(title: string, work: (signal: AbortSignal, report: (p: number | null, label: string) => void) => Promise<void>, retry?: () => void): Promise<void> {
+export async function whileBusy(title: string, work: (signal: AbortSignal, report: (p: number | null, label: string) => void) => Promise<void>, retry?: () => void): Promise<void> {
   const control = new AbortController();
   const cancel = (): void => control.abort();
   s.problem.value = null;
@@ -362,7 +363,7 @@ export function analysisBands(scene: Scene): Band[] {
   return kept.length ? kept : all;
 }
 
-const hideMask = (scene: Scene): Uint8Array | null => (s.hideCloud.value ? scene.cloud : null);
+export const hideMask = (scene: Scene): Uint8Array | null => (s.hideCloud.value ? scene.cloud : null);
 
 function classTable(labels: Uint8Array, grid: Grid, names: { value: number; name: string; color: string; hint?: string }[]): ClassInfo[] {
   const counts = new Array<number>(256).fill(0);
@@ -372,7 +373,7 @@ function classTable(labels: Uint8Array, grid: Grid, names: { value: number; name
   return names.map((n) => ({ ...n, share: counts[n.value] / total, areaM2: counts[n.value] * px.x * px.y }));
 }
 
-function showResult(r: AnalysisResult): void {
+export function showResult(r: AnalysisResult): void {
   batch(() => {
     s.result.value = r;
     s.onlyClass.value = null;
@@ -908,6 +909,11 @@ export function describeAt(at: LngLat): string | null {
     if (form === 'any') return size;
     const score = formScore(x, form);
     return `${size}. ${form === 'long' ? `${trim(score)} times as long as wide` : `Fills ${sayShare(score)} of a ${form === 'round' ? 'circle' : 'rectangle'}`}`;
+  }
+  if (r.outlines) {
+    // The smallest one, because a feature may lie inside another.
+    const hit = r.outlines.list.filter((o) => covers(o.piece, p.col, p.row)).sort((a, b) => a.size.pixels - b.size.pixels)[0];
+    return hit ? `${hit.name}, ${sayArea(hit.size.areaM2)}` : null;
   }
   if (r.kind === 'score') {
     const v = r.values![i];

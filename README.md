@@ -21,8 +21,9 @@ Every option is on the screen. Beside the choices sit small questions, such as â
 | Teach | Can I map land cover? | Random forest, with unreliable places marked |
 | Compare | What has changed? | Index difference |
 | Shapes | Is anything here a regular shape? | Superpixels and region merging, with form measures |
+| Outline | Where exactly is the edge of this feature? | Segment Anything, a deep learning model |
 
-You can save a picture for a report, the result or the image itself as a GeoTIFF for QGIS or ArcGIS, the outlines of shapes, a list of places to check, your training examples to open again later, and a recipe file that records how the result was made. A switch hides the exact location of sensitive sites.
+You can save a picture for a report, the result or the image itself as a GeoTIFF for QGIS or ArcGIS, the outlines of shapes and traced features, a list of places to check, your training examples to open again later, and a recipe file that records how the result was made. A switch hides the exact location of sensitive sites.
 
 Results are leads to check, not proof.
 
@@ -35,6 +36,24 @@ Clouds move and the ground stays. A mosaic reads the same area on many dates, ta
 - **Choose how to combine.** Average (mean), middle value (median), most typical date (medoid) or newest clear date.
 
 A mosaic works like any other picture in Look, Analyse and Save. The view **Clear dates** shows how many dates stand behind each pixel, and **Compare** can make the same mosaic for another year.
+
+## Outline, and how far to trust it
+
+Drag a box around something you can see, such as a moat, a mound or a field, and a vision model traces its edge. Click ground it missed to add it, and ground it should leave out to take it away. Each outline has a name, an area and measurements, and all of them can be saved for QGIS or ArcGIS.
+
+The model is [MobileSAM](https://github.com/ChaoningZhang/MobileSAM), a small version of Segment Anything. It runs in the browser on your own computer, so your image never leaves it. The first use downloads about 25 MB. It uses the graphics card where the browser allows it. Without one, on the ordinary processor we tested, it took about 5 seconds to look at a new part of the picture and under half a second for each correction.
+
+We scored it on 12 features whose outlines are in OpenStreetMap, 10 of them archaeological, on Sentinel-2 and NAIP images. The score is the ground shared by the traced and the mapped outline, as a share of all the ground that either covers. The boxes and clicks were simulated: each box was up to a fifth too wide on every side, and each correction was placed in the middle of the largest mistake.
+
+| Input | Average score |
+| --- | --- |
+| One click, and the middle one of three sizes | 0.52 |
+| A loose box | 0.76 |
+| A loose box and one correction | 0.79 |
+| A loose box and two corrections | 0.85 |
+| A loose box and four corrections | 0.87 |
+
+Two more sites are not in these averages. Serpent Mound, a long and thin earthwork, failed with scores of 0.33 at most. West Baray filled its picture, so no loose box fitted around it. None of the measures of certainty that we tried could tell good outlines from bad ones, so Findspot does not show one. Go round each edge by eye.
 
 ## Your images stay with you
 
@@ -83,6 +102,7 @@ Every push to `main` is tested, built and published to GitHub Pages by `.github/
 | `src/worker` | Runs the slow methods in the background |
 | `src/ui` | The five steps, the map and the downloads |
 | `public/practice` | The practice images |
+| `public/models` | The model behind Outline, with its licence and where it came from |
 
 ## Credits
 
@@ -90,10 +110,11 @@ Every push to `main` is tested, built and published to GitHub Pages by `.github/
 - Map: Â© [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors.
 - Satellite background: [EOxCloudless](https://cloudless.eox.at) by EOX IT Services GmbH (contains modified Copernicus Sentinel data 2020). It is free for **non-commercial** use under CC BY-NC-SA 4.0. Replace it before any commercial use.
 - Place search: [Nominatim](https://nominatim.org), with [Photon](https://photon.komoot.io) in reserve. Both use OpenStreetMap data.
-- Built with [MapLibre GL JS](https://maplibre.org), [geotiff.js](https://geotiffjs.github.io), [Proj4js](http://proj4js.org), [Preact](https://preactjs.com) and the [Figtree](https://github.com/erikdkennedy/figtree) typeface.
+- Built with [MapLibre GL JS](https://maplibre.org), [geotiff.js](https://geotiffjs.github.io), [Proj4js](http://proj4js.org), [Preact](https://preactjs.com), [ONNX Runtime Web](https://onnxruntime.ai) and the [Figtree](https://github.com/erikdkennedy/figtree) typeface.
+- Outline uses [MobileSAM](https://github.com/ChaoningZhang/MobileSAM) by Zhang and others (2023), which builds on [Segment Anything](https://github.com/facebookresearch/segment-anything) by Meta AI. Both are under the Apache 2.0 licence. The converted files come from [Acly/MobileSAM](https://huggingface.co/Acly/MobileSAM).
 
 The published research behind each method is linked inside the app, under **Formula and papers**.
 
 ## Licence
 
-The code is under the [MIT licence](LICENSE). The images and services above keep their own terms.
+The code is under the [MIT licence](LICENSE). The images, services and model above keep their own terms.

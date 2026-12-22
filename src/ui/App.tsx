@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { confirmFile, layoutChoices, pickFile, undoExample } from '../actions';
+import { undoOutline } from '../outlining';
 import { capital } from '../sources/local';
 import { BAND_NAMES } from '../core/measures';
 import type { BandKey } from '../core/types';
@@ -61,9 +62,9 @@ function Workspace() {
     else if (s.result.value) s.divider.value = 0.62;
   }, [step]);
   useEffect(() => {
-    // Examples and pins are made by hand, and nothing can bring them back once the page is gone.
+    // Examples, outlines and pins are made by hand, and nothing can bring them back once the page is gone.
     const leaving = (e: BeforeUnloadEvent): void => {
-      if ((s.unsavedExamples.value && s.examples.value.length > 0) || (s.unsavedPins.value && s.pins.value.length > 0)) e.preventDefault();
+      if ((s.unsavedExamples.value && s.examples.value.length > 0) || (s.unsavedPins.value && s.pins.value.length > 0) || (s.unsavedOutlines.value && s.outlines.value.length + s.outlinesAway.value.length > 0)) e.preventDefault();
     };
     window.addEventListener('beforeunload', leaving);
     return () => window.removeEventListener('beforeunload', leaving);
@@ -88,7 +89,7 @@ function Workspace() {
       <MapView />
       <aside class="panel" aria-label="Findspot steps">
         <header>
-          <a class="brand" href="./" data-tip="Start again from the beginning." onClick={(e) => { if (s.scene.value && !window.confirm('Start again? Anything you have not saved will be lost.')) e.preventDefault(); else s.unsavedExamples.value = s.unsavedPins.value = false; }}>
+          <a class="brand" href="./" data-tip="Start again from the beginning." onClick={(e) => { if (s.scene.value && !window.confirm('Start again? Anything you have not saved will be lost.')) e.preventDefault(); else s.unsavedExamples.value = s.unsavedPins.value = s.unsavedOutlines.value = false; }}>
             <Logo /> <span>Jtec Findspot</span>
           </a>
           <div class="row">
@@ -291,6 +292,7 @@ function ModeBanner() {
   const mode = s.mapMode.value;
   const c = s.teachClasses.value.find((x) => x.id === s.teachActive.value);
   const note = s.mapNote.value;
+  if (mode === 'outline') return <OutlineBanner note={note} />;
   const text = mode === 'draw' ? 'Press and drag across the area you want' : mode === 'pin' ? 'Click where you want the pin' : mode === 'teach' && c ? `Click places that are ${c.name.toLowerCase()}` : null;
   if (!text) return note ? <div class="banner plain" role="status">{note}</div> : null;
   const done = mode === 'teach' && c ? s.examples.value.filter((e) => e.classId === c.id).length : 0;
@@ -306,6 +308,29 @@ function ModeBanner() {
       )}
       <Button kind="quiet" tip="Stop this and use the map normally. The Escape key does the same." onClick={() => (s.mapMode.value = 'none')}>
         {mode === 'teach' ? 'Done' : 'Cancel'}
+      </Button>
+    </div>
+  );
+}
+
+function OutlineBanner({ note }: { note: string | null }) {
+  const doing = s.outlineDoing.value;
+  const active = s.outlines.value.find((o) => o.id === s.outlineActive.value);
+  const text = doing === 'reading' ? 'Reading this part of the picture' : doing === 'tracing' ? 'Tracing' : s.outlineMoving.value ? 'Drag to move the map' : active?.frame ? 'Click what it missed, or what it should leave out' : 'Drag a box around one feature';
+  return (
+    <div class="banner" role="status">
+      {doing && <i class="spin" />}
+      {note ?? text}
+      {s.outlineHistory.value.length > 0 && (
+        <Button kind="quiet" tip="Take back the last box or click. Ctrl+Z does the same." onClick={undoOutline}>
+          Undo
+        </Button>
+      )}
+      <Button kind="quiet" pressed={s.outlineMoving.value} tip="While this is on, dragging moves the map instead of drawing a box. Holding the space bar does the same." onClick={() => (s.outlineMoving.value = !s.outlineMoving.value)}>
+        Move
+      </Button>
+      <Button kind="quiet" tip="Stop tracing and use the map normally. The Escape key does the same." onClick={() => (s.mapMode.value = 'none')}>
+        Done
       </Button>
     </div>
   );
@@ -370,11 +395,15 @@ function Help() {
         <dt>
           <kbd>Ctrl</kbd> <kbd>Z</kbd>
         </dt>
-        <dd>Take back the last example you clicked for Teach</dd>
+        <dd>Take back the last example you clicked for Teach, or the last step in Outline</dd>
+        <dt>
+          <kbd>Space</kbd>
+        </dt>
+        <dd>Hold it down while tracing to move the map by dragging</dd>
         <dt>
           <kbd>Esc</kbd>
         </dt>
-        <dd>Stop drawing, pinning or clicking examples</dd>
+        <dd>Stop drawing, tracing, pinning or clicking examples</dd>
       </dl>
       <h2>Your images stay with you</h2>
       <p>Files you open are read and analysed on this computer. They are never uploaded. When you search for satellite pictures or place names, the services that answer can see which area you asked about. For a sensitive site, work from your own files and skip the search.</p>

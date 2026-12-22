@@ -243,7 +243,7 @@ export function cutShapes(tree: ShapeTree, shapes: number): { labels: Int32Array
   return { labels, count };
 }
 
-type Point = [number, number];
+export type Point = [number, number];
 
 /**
  * Walks around a shape and returns the corners of its outline, in pixels from the top left of the image. start is the
@@ -371,6 +371,9 @@ function stretch(points: Point[]): Point[] {
   };
   return [...half(sorted), ...half(sorted.reverse())];
 }
+
+/** The smallest rectangle around some points, at any angle, and the longest distance across them. */
+export const smallestRectangle = (points: Point[]): { length: number; width: number; across: number } => smallestBox(stretch(points));
 
 /** One side of the smallest rectangle always lies along a side of the outline, so trying each of them is enough. */
 function smallestBox(outline: Point[]): { length: number; width: number; across: number } {

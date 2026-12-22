@@ -9,6 +9,7 @@ import { converter, gridBox, gridCorners } from '../core/geo';
 import { renderResult, renderView } from '../core/render';
 import type { Grid, LngLat, LngLatBox } from '../core/types';
 import { viewOn } from '../core/views';
+import { lookAhead, stopOutliner, traceAt, traceBox, undoOutline } from '../outlining';
 import * as s from '../state';
 
 maplibregl.setWorkerUrl(workerUrl);
@@ -215,7 +216,7 @@ function start(container: HTMLElement): () => void {
         const r = s.result.value;
         const over = s.over.value;
         if (!r || over === 'none') return found.remove();
-        found.set(r.grid, renderResult(r, { only: s.onlyClass.value, topShare: s.topShare.value, showUnreliable: s.showUnreliable.value, onlyUnreliable: over === 'unsure' }), dividerX());
+        found.set(r.grid, renderResult(r, { only: s.onlyClass.value, topShare: s.topShare.value, showUnreliable: s.showUnreliable.value, onlyUnreliable: over === 'unsure', working: s.step.value === 'analyse' }), dividerX());
         found.opacity(s.resultOpacity.peek());
       }),
       effect(() => found.opacity(s.resultOpacity.value)),
@@ -233,7 +234,17 @@ function start(container: HTMLElement): () => void {
       }),
       markers(),
       drawing(m),
+      effect(() => {
+        // The model needs a lot of memory, so it runs only while Outline is open.
+        if (s.openMethod.value !== 'outline') stopOutliner();
+      }),
+      effect(() => {
+        // Another view is another picture to the model.
+        void [s.view.value, s.brightness.value, s.clip.value, s.hideCloud.value, s.mapMode.value];
+        lookSoon();
+      }),
     );
+    m.on('moveend', lookSoon);
     // Fly only when the place changes. Another date of the same place keeps the view, so that the two can be compared.
     let last: LngLatBox | null = null;
     cleanups.push(
@@ -247,6 +258,11 @@ function start(container: HTMLElement): () => void {
       }),
     );
   });
+  let soon = 0;
+  const lookSoon = (): void => {
+    window.clearTimeout(soon);
+    if (s.mapMode.peek() === 'outline') soon = window.setTimeout(() => lookAhead(visibleBox()), 500);
+  };
   m.on('move', () => {
     if (s.divider.peek() !== null) found.cut(dividerX());
   });
@@ -274,6 +290,7 @@ function start(container: HTMLElement): () => void {
   const resize = new ResizeObserver(() => m.resize());
   resize.observe(container);
   return () => {
+    window.clearTimeout(soon);
     cleanups.forEach((c) => c());
     resize.disconnect();
     m.remove();
@@ -293,20 +310,28 @@ export const SPOT_COLOURS = ['#1668c7', '#c2570c', '#0a8463', '#a02a7a'];
 /** Numbered places from the result, the person's own pins, and the places being read. */
 function markers(): () => void {
   const shown: maplibregl.Marker[] = [];
-  const add = (at: LngLat, className: string, text: string, label: string, colour = ''): void => {
+  const add = (at: LngLat, className: string, text: string, label: string, colour = '', anchor?: maplibregl.PositionAnchor): void => {
     const el = document.createElement('div');
     el.className = className;
     el.textContent = text;
     if (colour) el.style.background = colour;
     el.setAttribute('role', 'img');
     el.setAttribute('aria-label', label);
-    shown.push(new maplibregl.Marker({ element: el, anchor: className.includes('pin') ? 'bottom' : 'center' }).setLngLat(at).addTo(map!));
+    shown.push(new maplibregl.Marker({ element: el, anchor: anchor ?? (className.includes('pin') ? 'bottom' : 'center') }).setLngLat(at).addTo(map!));
   };
   return effect(() => {
     shown.splice(0).forEach((x) => x.remove());
     const late = s.step.value === 'analyse' || s.step.value === 'save';
     if (late) for (const p of s.spots.value) add(p.lngLat, 'spot-mark', String(p.id), `Place ${p.id}`);
     if (late) s.pins.value.forEach((p, i) => add(p.at, 'pin-mark', String.fromCharCode(65 + (i % 26)), `Your pin ${String.fromCharCode(65 + (i % 26))}`));
+    if (late && s.over.value === 'result' && s.result.value?.outlines) {
+      s.outlines.value.forEach((o, i) => {
+        const { left, top, width } = o.piece;
+        const place = (x: number, y: number): LngLat => converter(o.grid.proj).toLngLat(o.grid.left + x * o.grid.resX, o.grid.top - y * o.grid.resY);
+        add(place(left + width / 2, top), 'outline-mark', String(i + 1), `${o.name}, number ${i + 1}`, '', 'bottom');
+        if (o.id === s.outlineActive.value && s.mapMode.value === 'outline') for (const c of o.clicks) add(place(c.x, c.y), `click-mark ${c.add ? 'more' : 'less'}`, c.add ? '+' : '−', c.add ? 'Added here' : 'Taken away here');
+      });
+    }
     if (s.step.value === 'look') s.spotReadings.value.forEach((r, i) => add(r.at, 'spot-mark', LETTERS[i], `Spot ${LETTERS[i]}`, SPOT_COLOURS[i]));
   });
 }
@@ -314,22 +339,33 @@ function markers(): () => void {
 /** Drag to draw a box. */
 function drawing(m: MapLibre): () => void {
   let from: LngLat | null = null;
+  let start: { x: number; y: number } | null = null;
+  /** Dragging draws a box, unless the user asked to move the map. */
+  const boxing = (): boolean => s.mapMode.value === 'draw' || (s.mapMode.value === 'outline' && !s.outlineMoving.value);
   const src = (): GeoJSONSource => m.getSource('drawing') as GeoJSONSource;
   const box = (a: LngLat, b: LngLat): LngLatBox => [Math.min(a[0], b[0]), Math.min(a[1], b[1]), Math.max(a[0], b[0]), Math.max(a[1], b[1])];
   const down = (e: MapMouseEvent | MapTouchEvent): void => {
-    if (s.mapMode.value !== 'draw') return;
+    if (!boxing() || ('button' in e.originalEvent && e.originalEvent.button !== 0)) return;
     if ('points' in e && e.points.length > 1) return;
     e.preventDefault();
     from = [e.lngLat.lng, e.lngLat.lat];
+    start = e.point;
   };
+  /** A hand that shakes a little while it clicks has not drawn a box. */
+  const isClick = (e: MapMouseEvent | MapTouchEvent): boolean => s.mapMode.value === 'outline' && Math.hypot(e.point.x - start!.x, e.point.y - start!.y) < 6;
   const move = (e: MapMouseEvent | MapTouchEvent): void => {
-    if (from) src().setData({ type: 'FeatureCollection', features: [boxFeature(box(from, [e.lngLat.lng, e.lngLat.lat]))] });
+    if (from && !isClick(e)) src().setData({ type: 'FeatureCollection', features: [boxFeature(box(from, [e.lngLat.lng, e.lngLat.lat]))] });
   };
   const up = (e: MapMouseEvent | MapTouchEvent): void => {
     if (!from) return;
     const b = box(from, [e.lngLat.lng, e.lngLat.lat]);
+    const click = isClick(e);
     from = null;
     src().setData(EMPTY);
+    if (s.mapMode.value === 'outline') {
+      const { shiftKey, altKey } = e.originalEvent;
+      return void (click ? traceAt([e.lngLat.lng, e.lngLat.lat], shiftKey ? 'add' : altKey ? 'less' : 'judge') : traceBox(b));
+    }
     const a = m.project([b[0], b[3]]);
     const z = m.project([b[2], b[1]]);
     if (Math.abs(z.x - a.x) < 12 || Math.abs(z.y - a.y) < 12) return;
@@ -337,8 +373,9 @@ function drawing(m: MapLibre): () => void {
     flyTo(b);
   };
   const stop = effect(() => {
-    const on = s.mapMode.value === 'draw';
-    m.getCanvas().style.cursor = s.mapMode.value !== 'none' ? 'crosshair' : s.step.value === 'look' ? 'help' : '';
+    if (s.mapMode.value !== 'outline') s.outlineMoving.value = false;
+    const on = boxing();
+    m.getCanvas().style.cursor = s.mapMode.value === 'outline' && s.outlineMoving.value ? 'grab' : s.mapMode.value !== 'none' ? 'crosshair' : s.step.value === 'look' ? 'help' : '';
     if (on) m.dragPan.disable();
     else m.dragPan.enable();
     if (!on) {
@@ -346,16 +383,29 @@ function drawing(m: MapLibre): () => void {
       src().setData(EMPTY);
     }
   });
+  /** True while the space bar is down. */
+  let held = false;
   const key = (e: KeyboardEvent): void => {
     if (e.key === 'Escape' && s.mapMode.value !== 'none') s.mapMode.value = 'none';
     if ((e.target as Element).closest?.('input:not([type=range], [type=checkbox]), select, textarea')) return;
-    if (e.key.toLowerCase() === 'z' && (e.ctrlKey || e.metaKey) && s.step.value === 'analyse' && s.openMethod.value === 'teach' && s.methodFace.value === 'explain' && !s.busy.value) {
+    if (e.key.toLowerCase() === 'z' && (e.ctrlKey || e.metaKey) && s.step.value === 'analyse' && !s.busy.value) {
+      const undo = s.openMethod.value === 'teach' && s.methodFace.value === 'explain' ? undoExample : s.openMethod.value === 'outline' && s.methodFace.value === 'result' ? undoOutline : null;
+      if (undo) {
+        e.preventDefault();
+        undo();
+      }
+    }
+    // On a button, the space bar still presses the button.
+    if (e.key === ' ' && s.mapMode.value === 'outline' && !(e.target as Element).closest?.('button, a, summary')) {
       e.preventDefault();
-      undoExample();
+      if (!e.repeat) s.outlineMoving.value = held = true;
     }
     if (e.key.toLowerCase() === 'p' && !e.ctrlKey && !e.metaKey && !e.altKey) s.peeking.value = true;
   };
-  const rest = (): void => void (s.peeking.value = false);
+  const rest = (e: Event): void => {
+    s.peeking.value = false;
+    if (held && (!(e instanceof KeyboardEvent) || e.key === ' ')) s.outlineMoving.value = held = false;
+  };
   m.on('mousedown', down);
   m.on('mousemove', move);
   m.on('mouseup', up);

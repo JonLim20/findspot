@@ -1,6 +1,7 @@
 import { batch, computed, effect, signal, type Signal } from '@preact/signals';
 import type { BlendId } from './core/composite';
-import type { AnalysisResult, BandKey, LngLat, LngLatBox, MethodId, Scene, Spot } from './core/types';
+import type { Correction, Frame, PixelBox } from './core/outline';
+import type { AnalysisResult, BandKey, Grid, LngLat, LngLatBox, MethodId, OutlinedFeature, Scene, Spot } from './core/types';
 import type { Form } from './core/shapes';
 import type { Reading } from './core/separate';
 import type { GoalId } from './core/suggest';
@@ -25,7 +26,7 @@ export type Source =
   | { type: 'file'; image: LocalImage; layout: BandLayout }
   | { type: 'mosaic'; chosen: Candidate[]; settings: MosaicSettings; choosing: Choosing; from: string; to: string };
 
-export type MapMode = 'none' | 'draw' | 'spot' | 'teach' | 'pin';
+export type MapMode = 'none' | 'draw' | 'spot' | 'teach' | 'pin' | 'outline';
 
 export interface TeachClass {
   id: number;
@@ -163,7 +164,39 @@ export const teachActive = signal<number | null>(null);
 export const examples = signal<Example[]>([]);
 /** The examples and classes as they were before each change, so that a change can be undone. */
 export const exampleHistory = signal<{ examples: Example[]; classes: TeachClass[] }[]>([]);
+/** A feature traced by the user, with everything needed to correct it further. */
+export interface Outline extends OutlinedFeature {
+  grid: Grid;
+  /** The part of the picture the model looked at. Null while the outline is laid over another image, and then it cannot be corrected. */
+  frame: Frame | null;
+  /** The picture it was traced on, such as natural colour. */
+  view: string;
+  /** The satellite and date it was traced on. */
+  image: string;
+  /** Tells apart what the model has been shown. */
+  picture: string;
+  box: PixelBox | null;
+  clicks: Correction[];
+  /** The model's rough answer, which the next correction starts from. */
+  scores: Float32Array | null;
+  /** Small, middle and large answers to a single click, until one of them is corrected. */
+  sizes: { piece: OutlinedFeature['piece']; scores: Float32Array }[] | null;
+  /** The outline as it was traced, while it is laid over another image that may show only a part of it. */
+  home: Outline | null;
+}
+export const outlines = signal<Outline[]>([]);
+/** Outlines that lie wholly outside the open image. They come back with an image that holds them. */
+export const outlinesAway = signal<Outline[]>([]);
+export const outlineActive = signal<number | null>(null);
+/** The outlines as they were before each change. */
+export const outlineHistory = signal<{ outlines: Outline[]; active: number | null }[]>([]);
+/** What the model is doing right now, while the map stays free to use. */
+export const outlineDoing = signal<'reading' | 'tracing' | null>(null);
+/** True while dragging moves the map instead of drawing a box. */
+export const outlineMoving = signal(false);
+
 /** Work done by hand that no file holds yet. */
+export const unsavedOutlines = signal(false);
 export const unsavedExamples = signal(false);
 export const unsavedPins = signal(false);
 

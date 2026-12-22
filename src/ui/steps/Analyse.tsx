@@ -13,13 +13,15 @@ import { capital } from '../../sources/local';
 import * as s from '../../state';
 import { MethodPicture } from '../diagrams';
 import { fileStem, saveFile } from '../export';
-import { flyToPoint } from '../MapView';
+import { runOutline } from '../../outlining';
+import { flyToPoint, visibleBox } from '../MapView';
 import { METHODS } from '../methods';
 import { Button, Choice, Hint, Icon, More, Slider, Toggle } from '../parts';
 import { CandidateList } from './Image';
 import { ChoosingAMethod, MethodPrompts, Noticed, openMethod, ResultPrompts } from './MethodHelp';
 import { Numbers } from './Numbers';
 import { SecondMosaic } from './Mosaic';
+import { OutlineControls } from './Outline';
 
 export function AnalyseStep() {
   const open = s.openMethod.value;
@@ -50,7 +52,6 @@ function MethodList() {
           );
         })}
       </ul>
-      <p class="small muted">Coming later: Outline, which traces the edge of a feature from one click.</p>
     </>
   );
 }
@@ -71,7 +72,7 @@ function BackToMethods() {
   );
 }
 
-const RUN: Record<MethodId, () => Promise<void>> = { highlight: runHighlight, group: runGroup, teach: runTeach, compare: runCompare, shapes: runShapes };
+const RUN: Record<MethodId, () => Promise<void>> = { highlight: runHighlight, group: runGroup, teach: runTeach, compare: runCompare, shapes: runShapes, outline: () => runOutline(visibleBox()) };
 
 function ExplainCard({ id }: { id: MethodId }) {
   const m = METHODS[id];
@@ -100,6 +101,7 @@ function ExplainCard({ id }: { id: MethodId }) {
         {id === 'group' && <GroupSettings />}
         {id === 'teach' && <TeachSettings />}
         {id === 'compare' && <CompareSettings />}
+        {id === 'outline' && <p class="small muted">The first time, your browser fetches the model, about 25 MB, and keeps it. The model runs on this computer, and your image never leaves it.</p>}
         <MethodPrompts id={id} />
       </section>
       {hasFineSettings(id) && (
@@ -126,7 +128,7 @@ function ExplainCard({ id }: { id: MethodId }) {
   );
 }
 
-const hasFineSettings = (id: MethodId): boolean => id !== 'highlight' || highlightChoice(s.scene.value!) === 'pca';
+const hasFineSettings = (id: MethodId): boolean => id !== 'outline' && (id !== 'highlight' || highlightChoice(s.scene.value!) === 'pca');
 
 function FineSettings({ id }: { id: MethodId }) {
   const tidy = s.tidy.value;
@@ -202,6 +204,14 @@ function Detail({ id }: { id: MethodId }) {
         <p>
           Bands are put on a common scale and the image is cut into small pieces about 5 pixels wide. Then the two most alike neighbours join, over and over. Alike means that little detail is lost for each step of border that goes. A rectangular shape is scored by how much of the smallest rectangle around it lies inside its outer edge, a round one by how much of a circle, and a long one by length over width. Holes count as part of the shape, so a moat scores as the enclosure it surrounds.
         </p>
+      )}
+      {id === 'outline' && (
+        <>
+          <p>The part of the picture around your box is enlarged to 1,024 pixels, with the colours it has on the map. The model reads it once, and then answers each box or click in under a second. It learned from the SA-1B collection of 11 million photos, and was not trained on satellite images.</p>
+          <p>
+            We tried it on 12 known features from 170 m to 5 km across, such as Angkor Wat, Maiden Castle and Monks Mound, in Sentinel-2 and NAIP images. With a box drawn loosely by up to a fifth, the traced and mapped outlines overlapped by 76% on average. Two clicks on the largest mistakes raised that to 85%, and four to 87%. It failed on Serpent Mound, which is long and thin, and that is not in the averages. A single click without a box reached 52%. No score the model gives said reliably which outlines were good, so none is shown.
+          </p>
+        </>
       )}
       {id === 'compare' && <p>Later minus earlier. A change counts when it is larger than the ordinary scatter between the dates, measured by the median absolute deviation.</p>}
       <p class="small">
@@ -529,33 +539,35 @@ function ResultCard() {
     <>
       <BackToMethods />
       <div>
-        <h1>{r.title}</h1>
+        <h1>{r.outlines ? m.name : r.title}</h1>
         <p class="technical muted">{r.technical}</p>
       </div>
       <TryAnother />
       {r.shapes && <ShapeControls />}
+      {r.outlines && <OutlineControls />}
       <Legend />
       {r.warning && <p class="note">{r.warning}</p>}
-      <section>
+      {!r.outlines && <section>
         <h2>What it shows</h2>
         <ul class="plain">{r.meaning.map((t) => <li key={t}>{t}</li>)}</ul>
-      </section>
+      </section>}
       <ResultPrompts r={r} />
       {(r.kind === 'score' || r.method === 'compare' || (r.shapes?.form !== 'any' && r.shapes?.match.some((m) => m > 0))) && <SpotList />}
       <Slider id="result-fade" label="Fade the result" tip="Fades the result so you can see the picture underneath." value={s.resultOpacity.value} min={0} max={1} step={0.05} low="Picture" high="Result" onInput={(v) => (s.resultOpacity.value = v)} />
       <Numbers r={r} />
       <div class="run">
-        <Button kind="main" tip="Check it against the picture, then download it." onClick={() => (s.step.value = 'save')}>
+        <Button kind="main" tip={r.outlines?.list.length === 0 ? 'Trace a feature first.' : 'Check it against the picture, then download it.'} disabled={r.outlines?.list.length === 0} onClick={() => (s.step.value = 'save')}>
           Check and save
         </Button>
         <Button
-          tip={r.shapes ? 'Read again how Shapes works. This result stays until you run it again.' : r.method === 'teach' ? 'Go back to your examples. The map shows the picture with stripes where it is unsure, which is where new ones help most.' : `Go back to ${m.name}’s settings. This result stays until you run it again.`}
+          tip={r.outlines ? 'Read again how Outline works. Your outlines are kept.' : r.shapes ? 'Read again how Shapes works. This result stays until you run it again.' : r.method === 'teach' ? 'Go back to your examples. The map shows the picture with stripes where it is unsure, which is where new ones help most.' : `Go back to ${m.name}’s settings. This result stays until you run it again.`}
           onClick={() => {
             s.methodFace.value = 'explain';
+            s.mapMode.value = 'none';
             if (r.method === 'teach') s.showing.value = 'unsure';
           }}
         >
-          {r.shapes ? 'How it works' : r.method === 'teach' ? 'Add examples' : 'Change settings'}
+          {r.shapes || r.outlines ? 'How it works' : r.method === 'teach' ? 'Add examples' : 'Change settings'}
         </Button>
       </div>
     </>
@@ -674,6 +686,15 @@ export function Legend() {
     return (
       <p class="lit">
         <i style={{ background: SPOTLIGHT }} /> {r.highLabel}
+      </p>
+    );
+  }
+  if (r.outlines) {
+    // While features are being traced, their list is the key.
+    if (s.step.value === 'analyse') return null;
+    return (
+      <p class="lit">
+        <i style={{ background: SPOTLIGHT }} /> {r.outlines.list.length === 1 ? `${r.outlines.list[0].name}, ${sayArea(r.outlines.list[0].size.areaM2)}` : `${r.outlines.list.length} traced features`}
       </p>
     );
   }

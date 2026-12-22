@@ -40,6 +40,7 @@ export function suggestMethods(goal: GoalId, scene: SceneFacts): Suggestion[] {
     teach: 'Takes a few minutes of clicking examples, and gives you classes you named yourself.',
     compare: 'Worth trying once you have a second date in mind.',
     shapes: 'Picks out whole features by their form, with nothing to prepare.',
+    outline: 'For something you can already see. It traces the edge so that you can measure it and take it to QGIS.',
   };
   switch (goal) {
     case 'faint':
@@ -47,10 +48,12 @@ export function suggestMethods(goal: GoalId, scene: SceneFacts): Suggestion[] {
       also.compare = 'Marks can appear in one season and vanish in another, so a second date may help.';
       also.group = 'Can separate slightly different ground, but faint traces may get lost inside a bigger group.';
       also.shapes = 'Works best on features with a clear edge, so very faint ones may be missed.';
+      also.outline = 'Useful once you have found a trace. The model needs an edge that you can see too.';
       break;
     case 'form':
       start.shapes = 'It cuts the image into whole pieces and lights up the rectangular, round, or long and thin ones.';
       also.highlight = 'Can make an outline easier to see by eye.';
+      also.outline = 'Traces one enclosure or pond that you point at, where Shapes searches the whole image.';
       also.group = 'Sorts by colour alone, so it does not know one form from another.';
       break;
     case 'kinds':
@@ -70,6 +73,7 @@ export function suggestMethods(goal: GoalId, scene: SceneFacts): Suggestion[] {
       also.compare = 'Shows where water has come or gone between two dates.';
       also.group = 'Usually puts open water in a group of its own.';
       also.shapes = 'Outlines ponds, moats and channels as whole pieces.';
+      also.outline = 'Water has a clear edge, so a single pond or moat is quick to trace and measure.';
       break;
     case 'ground':
       start.highlight = `${bestMeasure('ground', scene)?.name ?? 'A single score'} picks out open ground directly.`;
@@ -86,7 +90,7 @@ export function suggestMethods(goal: GoalId, scene: SceneFacts): Suggestion[] {
     also.group = 'Works, though this image has few bands, so groups may be coarse.';
     also.teach = 'Works, though more bands would help it tell classes apart.';
   }
-  return (['highlight', 'group', 'teach', 'compare', 'shapes'] as const).map((method) => ({
+  return (['highlight', 'group', 'teach', 'compare', 'shapes', 'outline'] as const).map((method) => ({
     method,
     start: method in start,
     reason: start[method] ?? also[method],

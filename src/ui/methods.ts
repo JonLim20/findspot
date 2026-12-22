@@ -90,4 +90,20 @@ export const METHODS: Record<MethodId, MethodText> = {
       { label: 'Koepfler and others 1994, which neighbours to join first', url: 'https://doi.org/10.1137/0731015' },
     ],
   },
+  outline: {
+    name: 'Outline',
+    technical: 'Segment Anything, a deep learning model',
+    question: 'Where exactly is the edge of this feature?',
+    steps: ['You draw a box', 'A vision model finds the edge', 'You click to correct it'],
+    what: 'You drag a box around something you can see, such as a moat, a mound or a field. A vision model that has learned from 11 million photos traces its edge. Where the edge is wrong you click, and it tries again.',
+    goodFor: ['Measuring a feature you have already found', 'Moats, ponds, enclosures and fields with an edge you can see', 'Outlines to open in QGIS'],
+    misleads: ['It learned from everyday photos and not from archaeology, so it may follow a crop edge or a shadow instead of the feature.', 'It always draws something, even where there is nothing.', 'Thin, winding banks defeat it. In our tests it could not trace Serpent Mound in Ohio.'],
+    needs: 'A box from you for each feature, and usually two or three clicks to correct it. It does not search the image for you.',
+    run: 'Start outlining',
+    sources: [
+      { label: 'Zhang and others 2023, MobileSAM, the model used here', url: 'https://arxiv.org/abs/2306.14289' },
+      { label: 'Kirillov and others 2023, Segment Anything', url: 'https://arxiv.org/abs/2304.02643' },
+      { label: 'Osco and others 2023, Segment Anything in remote sensing', url: 'https://arxiv.org/abs/2306.16623' },
+    ],
+  },
 };

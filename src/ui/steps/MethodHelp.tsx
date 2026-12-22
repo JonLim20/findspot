@@ -73,6 +73,8 @@ export function MethodPrompts({ id }: { id: MethodId }) {
       {id === 'compare' && <WhichDate />}
       {id === 'compare' && <HowStrict />}
       {(id === 'group' || id === 'teach' || id === 'shapes') && <WhichBands />}
+      {id === 'outline' && <WhatIsTheEdge />}
+      {id === 'outline' && <WhichView />}
       <WhenToUse id={id} />
     </div>
   );
@@ -225,6 +227,47 @@ function WhichBands() {
   );
 }
 
+function WhatIsTheEdge() {
+  return (
+    <Prompt id="what-edge" ask="What should count as the edge?">
+      <p>Decide before you trace. The same moated site can be measured to the water’s inner side, its outer side, or the bank beyond, and the areas will differ a lot.</p>
+      <ul class="plain">
+        <li>
+          <strong>Choose one rule</strong> and keep to it for every feature you want to compare, such as the outer lip of the ditch.
+        </li>
+        <li>
+          <strong>Write it down.</strong> Put it in the name or in your notes, because no one can tell it from the outline afterwards.
+        </li>
+        <li>
+          <strong>Do not outline what you only suspect.</strong> Where the edge fades out, say so in your report instead of letting the line look certain.
+        </li>
+      </ul>
+    </Prompt>
+  );
+}
+
+function WhichView() {
+  const now = s.view.value;
+  const why: Record<string, string> = {
+    natural: 'The model learned from ordinary photos, so this is the usual start.',
+    plants: 'Often better for moats and for marks in crops, because water turns dark and plants turn bright.',
+    soil: 'For bare ground, where natural colour looks the same all over.',
+    farm: 'For damp ground and field edges.',
+    shade: 'For banks, mounds and terraces.',
+    radar: 'Where cloud or trees hide the ground. Radar speckle makes ragged edges.',
+    ndvi: 'For marks that are only a difference in plant health.',
+    ndwi: 'For open water, which stands out from everything else.',
+  };
+  const items: Option[] = s.views.value.filter((v) => why[v.id]).map((v) => ({ label: v.name, why: why[v.id], pick: () => void (s.viewId.value = v.id), on: now?.id === v.id }));
+  if (!items.length) return null;
+  return (
+    <Prompt id="which-view" ask="Which view should I trace on?">
+      <p>The model sees the picture just as the map shows it. If you can hardly see the edge, neither can the model, so choose the view in which it is clearest to you. You can switch at the top of the map at any time.</p>
+      <Options items={items} />
+    </Prompt>
+  );
+}
+
 // ---------- Things noticed in the user's own work ----------
 
 const directionOf = (src: s.Source | null | undefined): string | null => (src?.type === 'archive' ? passOf(src.candidate) : null);
@@ -268,7 +311,7 @@ function explain(n: Notice, id: MethodId): { ask: string; say: string; options: 
   switch (n.id) {
     case 'cloud':
       return n.hidden
-        ? { ask: `${sayShare(n.share)} of this image is under cloud. Does that matter?`, say: `Findspot leaves those places blank. Thin edges often slip past, though, and can turn into ${id === 'shapes' ? 'shapes' : id === 'highlight' ? 'high or low scores' : 'classes'} of their own. If your site lies near a gap, a clearer date is safer.`, options: otherPicture }
+        ? { ask: `${sayShare(n.share)} of this image is under cloud. Does that matter?`, say: `Findspot leaves those places blank. Thin edges often slip past, though, and can turn into ${id === 'shapes' ? 'shapes' : id === 'outline' ? 'edges' : id === 'highlight' ? 'high or low scores' : 'classes'} of their own. If your site lies near a gap, a clearer date is safer.`, options: otherPicture }
         : { ask: `Cloud is included right now (${sayShare(n.share)}). Is that what you want?`, say: 'The method will treat cloud and its shadow as if they were ground. That is only useful when the cloud map is wrong, for example when it has taken a bright roof for cloud.', options: [{ label: 'Leave cloud out', why: 'Uses the satellite’s own cloud map.', pick: () => void (s.hideCloud.value = true) }] };
     case 'season':
       return { ask: `These dates are about ${Math.round(n.days / 30.4)} months apart in the year. Does that matter?`, say: 'Usually yes. Plants, damp ground and shadows all change with the season, so much of the change you find may only be the time of year. Specialists keep the season the same, unless the season is the point, as with marks in crops.', options: otherSecond };
@@ -297,6 +340,26 @@ export function ResultPrompts({ r }: { r: AnalysisResult }) {
         <Prompt id="right-size" ask="How do I know the size is right?">
           <p>Find something on the map whose outline you know, such as a pond or a field, and move the slider until one shape fits it. If it is cut into pieces, go bigger. If it has swallowed its neighbours, go smaller.</p>
           <p>There is no single right size for a whole landscape. Specialists run through several, and note which size each feature shows at.</p>
+        </Prompt>
+      )}
+      {r.outlines && <WhatIsTheEdge />}
+      {r.outlines && <WhichView />}
+      {r.outlines && (
+        <Prompt id="better-outline" ask="How do I get a better outline?">
+          <ul class="plain">
+            <li>
+              <strong>Draw the box just outside the edge</strong> on all four sides. A loose box lets the neighbours in.
+            </li>
+            <li>
+              <strong>Correct the biggest mistake first.</strong> Click in the middle of the ground that is wrong and not on its edge. Two or three clicks usually do it.
+            </li>
+            <li>
+              <strong>Zoom in on small features.</strong> The model then looks at that part more closely.
+            </li>
+            <li>
+              <strong>Try to break it.</strong> Draw the box again a little differently. If the outline jumps, the picture does not settle where the edge is, and that is worth writing down.
+            </li>
+          </ul>
         </Prompt>
       )}
       <Prompt id="how-far-trust" ask="How far can I trust this?">
@@ -338,6 +401,12 @@ function NextStep({ r }: { r: AnalysisResult }) {
     shapes: [
       { label: 'Check the matches one by one', why: 'Start with the largest. Fields and roofs are regular too, so rule those out first.', pick: () => void (s.step.value = 'save') },
       { label: 'See whether another score shows them', why: 'Highlight. A shape that is also damp, or greener, is a stronger lead than a shape alone.', pick: goTo('highlight') },
+      { label: 'Trace one of them exactly', why: 'Outline. Its edge follows the picture more closely, and you can correct it by hand.', pick: goTo('outline') },
+    ],
+    outline: [
+      { label: 'See whether it is there on another date', why: 'Open another date of this place in Look, then come back to Outline. Your outlines are laid over it, so you can see whether the edge still fits.', pick: () => void (s.step.value = 'look') },
+      { label: 'Look for others by their form', why: 'Shapes. You now know how large the feature is and how round or rectangular, so set the size and form to match.', pick: goTo('shapes') },
+      save,
     ],
   };
   return <Options items={items[r.method]} />;
