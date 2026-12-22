@@ -533,7 +533,7 @@ function shapesResult(scene: Scene, tree: ShapeTree): AnalysisResult {
         : [`${lit.toLocaleString('en-GB')} of the ${judged.toLocaleString('en-GB')} shapes that can be judged ${lit === 1 ? 'is' : 'are'} ${name}.`, each],
     checks:
       form === 'any'
-        ? ['An outline marks a change in colour, which is not always a real edge on the ground.']
+        ? ['An outline marks a change in what the sensor saw, which is not always a real edge on the ground.']
         : ['Fields, roads and buildings have regular forms too. A match is a lead to check, not proof.', 'A feature lights up only when the shapes are about its own size, so try a few sizes before you decide that nothing is there.'],
     settings: { shapes: count, form, closeness },
     figures: form === 'any' ? undefined : { matches: lit, judged, lowestScore: formLimit(form, closeness) },
