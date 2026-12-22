@@ -145,6 +145,47 @@ const LAND = {
   Water: [[0.48, 0.62], [0.48, 0.7], [0.55, 0.745], [0.64, 0.7], [0.64, 0.62], [0.55, 0.6], [0.44, 0.648], [0.5, 0.745]],
 };
 
+/** Opens them as a file of examples. */
+async function openLand(t) {
+  const points = Object.entries(LAND).flatMap(([name, spots]) => spots.map((at) => ({ name, at })));
+  const features = await t.page.evaluate((list) => {
+    const [nw, , se] = window.findspotMap.getSource('image').coordinates;
+    return list.map(({ name, at: [x, y] }) => ({ type: 'Feature', properties: { class: name }, geometry: { type: 'Point', coordinates: [nw[0] + (se[0] - nw[0]) * x, nw[1] + (se[1] - nw[1]) * y] } }));
+  }, points);
+  await t.page.setInputFiles('#open-examples', { name: 'examples.geojson', mimeType: 'application/geo+json', buffer: Buffer.from(JSON.stringify({ type: 'FeatureCollection', features })) });
+  await t.page.waitForFunction(() => document.querySelectorAll('.classes li').length === 3);
+}
+
+/** Works the confusion matrix and the overall accuracy out once more, from nothing but the files that the page saves. Returns the number of check points. */
+async function recount(t) {
+  await t.page.click('#part-report');
+  const samples = JSON.parse((await t.download('#report-geojson')).data).features;
+  const csv = (await t.download('#save-matrix')).data.toString().replace('\uFEFF', '').split('\r\n').map((l) => l.split(/,(?=(?:[^"]*"[^"]*")*[^"]*$)/).map((c) => c.replace(/^"|"$/g, '')));
+  await t.page.click('.steps button:has-text("Save")');
+  const image = await (await fromArrayBuffer((await t.download('#save-tiff')).buffer)).getImage();
+  const [labels] = await image.readRasters();
+  const recipe = JSON.parse((await t.download('#save-recipe')).data);
+  const { classes } = recipe.result;
+  const names = csv[1].slice(1, 1 + classes.length);
+  const [left, top] = image.getOrigin();
+  const pixel = image.getResolution()[0];
+  const utm = proj4(`+proj=utm +zone=${recipe.image.projection.slice(-2)} +datum=WGS84`);
+  const counts = names.map(() => names.map(() => 0));
+  const share = names.map((n) => classes.find((c) => c.name.replace(/\?$/, '') === n).share);
+  for (const f of samples) {
+    const [x, y] = utm.forward(f.geometry.coordinates);
+    const label = labels[Math.floor((top - y) / pixel) * image.getWidth() + Math.floor((x - left) / pixel)];
+    assert.ok(label > 0, 'every check point lies on the map');
+    counts[names.indexOf(classes.find((c) => c.value === label).name.replace(/\?$/, ''))][names.indexOf(f.properties.class)]++;
+  }
+  assert.deepEqual(csv.slice(2, 2 + names.length).map((r) => r.slice(1, 1 + names.length).map(Number)), counts);
+  const sum = (row) => row.reduce((a, b) => a + b, 0);
+  const overall = counts.reduce((all, row, i) => all + (share[i] * row[i]) / sum(row), 0) / sum(share);
+  assert.ok(Math.abs(Number(csv.find((r) => r[0] === 'Overall accuracy')[1]) - overall) < 0.0002, 'each class counts by its share of the map');
+  assert.ok(Math.abs(recipe.accuracy_assessment.overall.value - overall) < 0.0002);
+  return samples.length;
+}
+
 const scenarios = {
   async highlight(t) {
     await t.practice();
@@ -855,13 +896,7 @@ const scenarios = {
     assert.match(await t.page.locator('.methods li:has(strong:text-is("Teach"))').innerText(), /Random forest or support vector machine/);
     await t.method('Teach');
     assert.equal(await t.page.locator('.choice[aria-checked=true]').innerText(), 'Random forest\nMany small trees vote');
-    const points = Object.entries(LAND).flatMap(([name, spots]) => spots.map((at) => ({ name, at })));
-    const features = await t.page.evaluate((list) => {
-      const [nw, , se] = window.findspotMap.getSource('image').coordinates;
-      return list.map(({ name, at: [x, y] }) => ({ type: 'Feature', properties: { class: name }, geometry: { type: 'Point', coordinates: [nw[0] + (se[0] - nw[0]) * x, nw[1] + (se[1] - nw[1]) * y] } }));
-    }, points);
-    await t.page.setInputFiles('#open-examples', { name: 'examples.geojson', mimeType: 'application/geo+json', buffer: Buffer.from(JSON.stringify({ type: 'FeatureCollection', features })) });
-    await t.page.waitForFunction(() => document.querySelectorAll('.classes li').length === 3);
+    await openLand(t);
     await t.run();
     assert.match(await t.panel(), /Random forest classification/);
 
@@ -1861,29 +1896,8 @@ const scenarios = {
     await t.shot('matrix');
     await t.page.click('#part-report');
     await tipped(t, 'accuracy, report');
-    const samples = JSON.parse((await t.download('#report-geojson')).data).features;
-    const csv = (await t.download('#save-matrix')).data.toString().replace('\uFEFF', '').split('\r\n').map((l) => l.split(/,(?=(?:[^"]*"[^"]*")*[^"]*$)/).map((c) => c.replace(/^"|"$/g, '')));
     assert.match(await t.page.locator('#report-text').innerText(), /34 check points drawn at random within each class.*6 points could not be judged.*Overall accuracy is/);
-    await t.page.click('.steps button:has-text("Save")');
-    const image = await (await fromArrayBuffer((await t.download('#save-tiff')).buffer)).getImage();
-    const [labels] = await image.readRasters();
-    const recipe = JSON.parse((await t.download('#save-recipe')).data);
-    const names = csv[1].slice(1, 4);
-    const [left, top] = image.getOrigin();
-    const utm = proj4(`+proj=utm +zone=${recipe.image.projection.slice(-2)} +datum=WGS84`);
-    const counts = names.map(() => [0, 0, 0]);
-    for (const f of samples) {
-      const [x, y] = utm.forward(f.geometry.coordinates);
-      const label = labels[Math.floor((top - y) / 10) * image.getWidth() + Math.floor((x - left) / 10)];
-      const says = recipe.result.classes.find((c) => c.value === label).name.replace(/\?$/, '');
-      counts[names.indexOf(says)][names.indexOf(f.properties.class)]++;
-    }
-    assert.equal(samples.length, 34);
-    assert.deepEqual(csv.slice(2, 5).map((r) => r.slice(1, 4).map(Number)), counts);
-    const share = recipe.result.classes.map((c) => c.share);
-    const overall = counts.reduce((sum, row, i) => sum + (share[i] * row[i]) / (row[0] + row[1] + row[2]), 0);
-    assert.ok(Math.abs(Number(csv.find((r) => r[0] === 'Overall accuracy')[1]) - overall) < 0.0002, 'each class counts by its share of the map');
-    assert.equal(recipe.accuracy_assessment.overall.value, Number(overall.toFixed(4)));
+    assert.equal(await recount(t), 34);
 
     // A cell leads to its places. The rings go when the user is done.
     await t.page.click('.steps button:has-text("Analyse")');
@@ -1901,6 +1915,70 @@ const scenarios = {
     assert.equal(await w.count(), 0);
     await t.page.click('#open-accuracy');
     assert.match(await t.page.locator('#overall').innerText(), /%/);
+  },
+
+  /** What was made apart, used together: a study area, larger pixels, a support vector machine, a colour of one's own and the check of accuracy. */
+  async together(t) {
+    await t.drop({ 'Survey.kml': KML });
+    await t.page.waitForSelector('.own-layers');
+    await t.page.selectOption('.own-layers select', { label: 'City' });
+    await t.page.click('text=Use as study area');
+    await t.practice(false);
+    const resample = async (metres) => {
+      await t.page.locator('.more:not([open]) summary:has-text("Resample to another pixel size")').click({ timeout: 2000 }).catch(() => {});
+      await t.page.fill('#pixel-size', String(metres));
+      await t.page.click('#resample');
+      await t.page.waitForSelector(`text=Resampled to ${metres} m pixels`);
+      await t.idle();
+    };
+    await resample(20);
+    await t.page.click('#next');
+    await t.method('Teach');
+    await openLand(t);
+    await t.page.click('.choice:has-text("Support vector machine")');
+    assert.equal(await t.page.locator('#stay-inside').isChecked(), true);
+    await t.run();
+    assert.match(await t.panel(), /Support vector machine classification[\s\S]*Only inside “City”, your study area/);
+    assert.ok((await t.filled()).share < 0.3, 'nothing outside the city is mapped');
+
+    // The questions beside the result lead to the accuracy window, at the part that they speak of.
+    for (const [ask, link] of [['What would a specialist do next?', '.options button:has-text("Test it at random places")'], ['How far can I trust this?', '.to-accuracy']]) {
+      await t.page.click(`.ask:has-text("${ask}")`);
+      if (link !== '.to-accuracy') await t.shot('what-next');
+      await t.page.locator('.prompts').locator(link).click();
+      assert.match(await t.page.locator('.accuracy').innerText(), /Which map do you want to test\?[\s\S]*support vector machine/);
+      await t.page.click('#close-accuracy');
+      await t.page.click(`.ask:has-text("${ask}")`);
+    }
+    // The check points stay inside the study area, and the matrix has the colours of the map.
+    await t.page.click('#open-accuracy');
+    await t.page.locator('.keys li:has-text("Forest") input[type=color]').fill('#ff8000');
+    await t.page.click('#accuracy-next');
+    await t.page.locator('#points').fill('60');
+    await t.page.click('#place-points');
+    await t.settle();
+    await t.shot('asking');
+    for (let i = 0; i < 60; i++) await t.page.keyboard.press(['1', '1', '2', '3'][i % 4]);
+    await t.page.click('#part-matrix');
+    await t.page.locator('.keys li:has-text("Water") input[type=color]').fill('#ff00ff');
+    const colours = await t.page.locator('#matrix tbody th .dot').evaluateAll((l) => l.map((e) => getComputedStyle(e).backgroundColor));
+    assert.ok(colours.includes('rgb(255, 128, 0)') && colours.includes('rgb(255, 0, 255)'), `${colours}`);
+    await tipped(t, 'the matrix of a map in a study area');
+    await t.shot('matrix');
+    assert.equal(await recount(t), 60);
+
+    // Another pixel size clears the maps and keeps the answers, which then test the next map.
+    await t.page.click('.steps button:has-text("Look")');
+    await resample(40);
+    await t.page.click('#part-matrix');
+    assert.match(await t.page.locator('.accuracy').innerText(), /There is no map to test yet/);
+    await t.page.click('.steps button:has-text("Analyse")');
+    if (await t.page.locator('.back').count()) await t.page.click('.back');
+    await t.method('Teach');
+    await t.page.click('.choice:has-text("Random forest")');
+    await t.run();
+    assert.match(await t.page.locator('.accuracy').innerText(), /judged by (5[5-9]|60) points/, 'a larger pixel at the edge may lie outside');
+    await t.shot('another-map');
   },
 
   /** Points, areas and files as ground truth, the split, a map taught with one half and tested with the other. */

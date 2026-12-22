@@ -487,7 +487,7 @@ function Help() {
       <h2>Your images stay with you</h2>
       <p>Files you open are read and analysed on this computer. They are never uploaded. When you search for satellite pictures or place names, the services that answer can see which area you asked about. For a sensitive site, work from your own files and skip the search.</p>
       <h2>Results are leads, not proof</h2>
-      <p>Every method shows where ground looks similar, different or changed. Only a visit or other evidence can say what is there.</p>
+      <p>Every method shows where ground looks similar, different or changed. Only a visit or other evidence can say what is there. “Check accuracy”, at the bottom right once an image is open, counts how often a map is right.</p>
       <h2>What to read</h2>
       <p>The published work behind a technique stands under its description. This is the whole list.</p>
       <More title={`All ${Object.keys(PAPERS).length} references`} tip="Every paper and guide that Findspot points to, in order of name.">

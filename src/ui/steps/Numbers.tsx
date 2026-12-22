@@ -2,6 +2,7 @@ import type { AnalysisResult, Units } from '../../core/types';
 import { sayShare } from '../../core/describe';
 import * as s from '../../state';
 import type { MachineFacts } from '../../worker/jobs';
+import { ToAccuracy } from '../accuracy/ToAccuracy';
 import { shortBand } from '../bandNames';
 import { Hint, More } from '../parts';
 
@@ -102,6 +103,9 @@ function Accuracy({ names, table, importance, machine }: { names: string[]; tabl
           </tbody>
         </table>
       </div>
+      <p class="small">
+        You chose these places yourself, so the map may do worse elsewhere. <ToAccuracy /> tests it at places drawn at random, and gives each figure its margin.
+      </p>
       <p>
         What it relied on <Hint tip="How much each band or score helped to tell your classes apart. Bands that carry the same information share the credit." />
       </p>

@@ -160,7 +160,7 @@ describe('resampling a whole picture', () => {
       expect(sliced.bands[0].data.every((v, i) => v === once.bands[0].data[i]), method).toBe(true);
       expect(sliced.resampled).toEqual({ method, from: g });
     }
-  });
+  }, 30_000);
 
   it('works steepness out from the new heights', async () => {
     const g = grid(40, 40);

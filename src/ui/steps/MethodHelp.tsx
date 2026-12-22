@@ -13,6 +13,7 @@ import { leaning } from '../../core/patterns';
 import { layerOf, openLayer } from '../../layers';
 import * as s from '../../state';
 import { passOf } from '../../sources/mosaic';
+import { canTest, testIt, ToAccuracy } from '../accuracy/ToAccuracy';
 import { METHODS } from '../methods';
 import { Papers } from '../Papers';
 import { Options, Prompt, type Option } from '../parts';
@@ -80,7 +81,10 @@ export function ChoosingAMethod() {
             <strong>Then see what can be told apart.</strong> Group shows which kinds of ground the image can separate, before you name any.
           </li>
           <li>
-            <strong>Then map it.</strong> Teach takes the longest, and gives a map with a tested score that you can report.
+            <strong>Then map it.</strong> Teach takes the longest, and gives a map with exactly the classes you need.
+          </li>
+          <li>
+            <strong>Then test the map.</strong> <ToAccuracy /> asks you what is really there at places drawn at random, and counts how often the map is right. That is the figure to report.
           </li>
           <li>
             <strong>Then try to prove yourself wrong.</strong> Run Compare on another date. A real feature in the ground usually comes back, and a chance pattern does not.
@@ -206,6 +210,9 @@ function GoodExamples() {
         <li>
           <strong>Stay off the edges.</strong> Each click teaches a patch of 3 by 3 pixels, so aim for the middle of a field or pond.
         </li>
+        <li>
+          <strong>Keep some for the test.</strong> A map cannot be tested fairly at the places that taught it. <ToAccuracy part="split" /> can hold some of your examples back.
+        </li>
       </ul>
     </Prompt>
   );
@@ -238,6 +245,9 @@ function HowStrict() {
           { label: '5, for reporting', why: 'Only changes that are hard to dispute. Use it when a false alarm is the worse mistake.', ...pick(5) },
         ]}
       />
+      <p>
+        Once you have a result, <ToAccuracy /> can tell you how many of its changes are real and how many it missed.
+      </p>
     </Prompt>
   );
 }
@@ -468,6 +478,12 @@ export function ResultPrompts({ r }: { r: AnalysisResult }) {
       )}
       <Prompt id="how-far-trust" ask="How far can I trust this?">
         <ul class="plain">{r.checks.map((t) => <li key={t}>{t}</li>)}</ul>
+        {canTest() && (
+          <p>
+            {r.method === 'teach' ? 'The score above comes from places that you chose, and people choose clear ones. For a figure that holds for the whole map, test it at places drawn at random with ' : 'To put a figure on it, test it at places drawn at random with '}
+            <ToAccuracy />.
+          </p>
+        )}
         {r.method === 'teach' && <Papers list={[{ id: 'olofsson', on: 'testing a map before you report it' }]} />}
       </Prompt>
       <Prompt id="what-next" ask="What would a specialist do next?">
@@ -487,16 +503,21 @@ function NextStep({ r }: { r: AnalysisResult }) {
       { label: 'Try a second score', why: 'Pick one at the top of this result. If the feature shows in two scores that use different bands, it is less likely to be chance.', pick: () => void document.getElementById('again')?.focus() },
       { label: 'Look for it on another date', why: 'Compare. Something buried tends to come back in the same place, while a wet patch or a mown strip does not.', pick: goTo('compare') },
       { label: 'Look for its form', why: 'Shapes. Straight sides and right angles say more about people than any score.', pick: goTo('shapes') },
+      ...(canTest()
+        ? testIt('Test its strongest places', 'It asks you about places drawn at random, inside and outside the marked part, and counts how often the score is right.')
+        : [{ label: 'Show only its strongest places', why: 'Move the slider above to the left. What is left can be tested with Check accuracy, which counts how often it is right.', pick: () => void document.getElementById('top-share')?.focus() }]),
       save,
     ],
     group: [
       { label: 'Join groups that are the same thing', why: 'Click the eye beside a group to see it alone. Give two groups the same name to join them.', pick: () => void (s.openPrompt.value = null) },
       { label: 'Ask for more groups', why: 'If one group mixes things you need apart.', pick: again },
       { label: 'Turn it into a proper map', why: 'Teach. You now know which kinds of ground the image can tell apart, so use those as your classes.', pick: goTo('teach') },
+      ...testIt('Test how well the groups fit', 'Name them first. It then asks you what is really there at places drawn at random, and counts how often the names are right.'),
       save,
     ],
     teach: [
       { label: 'Add examples where it is unsure', why: 'Click a few places inside the stripes, then run it again. A handful there helps more than many in easy places.', pick: () => (again(), void (s.showing.value = 'unsure')) },
+      ...testIt('Test it at random places', 'It hides the map, asks you what is really there, and counts how often the map was right. This is the figure to report.'),
       { label: `Try a ${otherWay(r).name.toLowerCase()}`, why: 'It learns from the same examples in another way. Then split the screen, or stack the two maps in Layers. Where they disagree is where to look closer.', pick: () => void document.getElementById('again')?.focus() },
       { label: 'See which classes it mixes up', why: 'Open “The numbers behind it” below. Two classes that often swap may need more examples, or may be one class.', pick: () => ((s.sections.value = { ...s.sections.value, numbers: true }), void (s.openPrompt.value = null)) },
       save,
@@ -504,16 +525,19 @@ function NextStep({ r }: { r: AnalysisResult }) {
     compare: [
       { label: 'Try a third date', why: 'A change that lasts shows again against another year. One bad picture does not.', pick: again },
       { label: 'Check a few changes by eye', why: 'Switch between the two dates at the top of the map and watch one place. Cloud edges, shadows and harvests are the usual false alarms.', pick: () => void (s.showing.value = 'second') },
+      ...testIt('Count how many changes are real', 'Look at places drawn at random on both dates. You learn how many of the changes are false, and how many were missed.'),
     ],
     shapes: [
       { label: 'Check the matches one by one', why: 'Start with the largest. Fields and roofs are regular too, so rule those out first.', pick: () => void (s.step.value = 'save') },
       { label: 'See whether another score shows them', why: 'Highlight. A shape that is also damp, or greener, is a stronger lead than a shape alone.', pick: goTo('highlight') },
       { label: 'Trace one of them exactly', why: 'Outline. Its edge follows the picture more closely, and you can correct it by hand.', pick: goTo('outline') },
+      ...testIt('Count how many matches are right', 'It asks you about places drawn at random, inside and outside the matches, so you also learn how much was missed.'),
     ],
     outline: [
       { label: 'See whether it is there on another date', why: 'Open another date of this place in Look, then come back to Outline. Your outlines are laid over it, so you can see whether the edge still fits.', pick: () => void (s.step.value = 'look') },
       { label: 'Look for others like it', why: 'Find alike. Mark this one as the example, and it lists the places that look most like it.', pick: goTo('alike') },
       { label: 'Look for others by their form', why: 'Shapes. You now know how large the feature is and how round or rectangular, so set the size and form to match.', pick: goTo('shapes') },
+      ...testIt('Test the outlines against a survey', 'Open areas from a survey as ground truth, or draw them, and see how far the two agree.'),
       save,
     ],
     alike: [

@@ -2,6 +2,7 @@ import { runTeach } from '../../actions';
 import { COSTS, GAMMAS } from '../../core/svm';
 import type { AnalysisResult, Learner } from '../../core/types';
 import * as s from '../../state';
+import { ToAccuracy } from '../accuracy/ToAccuracy';
 import { Papers } from '../Papers';
 import { Choice, Options, Prompt, Slider, Toggle } from '../parts';
 
@@ -42,7 +43,9 @@ export function WhichLearner() {
       <p>
         We tried both on six Sentinel-2 images, with 8 and with 20 examples in each class, and checked them against the ESA WorldCover map. The support vector machine agreed with that map in about 2 more places out of 100 on average. On two of the images the trees did as well with few examples. Going from 8 to 20 examples helped more than either choice.
       </p>
-      <p>Where the two maps disagree, look closer or add examples.</p>
+      <p>
+        Where the two maps disagree, look closer or add examples. To see which one is better here, test both with the same check points in <ToAccuracy />.
+      </p>
       <Papers list={[{ id: 'sheykhmousa', on: 'a review of studies that compared the two' }]} />
     </Prompt>
   );
