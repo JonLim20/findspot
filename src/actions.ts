@@ -1,6 +1,6 @@
 import { batch } from '@preact/signals';
 import { boxesOverlap, lngLatToPixel, pixelSizeM, pixelToLngLat, gridBox } from './core/geo';
-import { sayDate, sayShare, seasonGap, trim } from './core/describe';
+import { sayArea, sayDate, sayKm, sayShare, seasonGap, trim } from './core/describe';
 import { nameGroups } from './core/groups';
 import { computeMeasure, measureById, measureProblem, MEASURES } from './core/measures';
 import { PlainError } from './core/raster';
@@ -9,6 +9,7 @@ import { percentiles } from './core/stats';
 import { bestMeasure } from './core/suggest';
 import type { AnalysisResult, Band, ClassInfo, Grid, LngLat, LngLatBox, Scene } from './core/types';
 import { topThreshold } from './core/render';
+import { cutShapes, FEWEST_SHAPES, formLimit, formMatch, formScore, measureShapes, middles, SMALLEST_SHAPE, type Form, type Shape, type ShapeTree } from './core/shapes';
 import type { TrainingSet } from './core/forest';
 import { checkLocalCloud, loadCandidate, rankCandidates, searchImages, sensorById, type Candidate } from './sources/catalogue';
 import { LAYOUTS, type BandLayout } from './sources/bandNames';
@@ -423,11 +424,12 @@ export function runTeach(): Promise<void> {
     const bands = analysisBands(scene);
     // Ready-made scores help the method learn from few examples.
     const extra = MEASURES.filter((m) => ['ndvi', 'ndwi', 'bsi', 'gli', 'rvi'].includes(m.id) && m.kinds.includes(scene.kind) && !measureProblem(m, scene));
-    const features = [...bands.map((b) => b.data), ...extra.map((m) => computeMeasure(m, scene))];
-    const names = [...bands.map((b) => b.label), ...extra.map((m) => m.name)];
+    const { width, height } = scene.grid;
+    const ground = await runJob('texture', { bands: bands.map((b) => b.data), hide, width, height }, report, signal);
+    const features = [...bands.map((b) => b.data), ...extra.map((m) => computeMeasure(m, scene)), ground.rough, ground.even];
+    const names = [...bands.map((b) => b.label), ...extra.map((m) => m.name), 'How rough the ground looks', 'How even the ground looks'];
     const { training, classes } = buildTraining(scene, features, hide);
     if (classes.length < 2) throw new PlainError(`Findspot needs at least two classes with ${MIN_EXAMPLES} examples each, inside the picture and away from cloud.`);
-    const { width, height } = scene.grid;
     const r = await runJob('teach', { bands: features, hide, training, tidy: s.tidy.value, width, height }, report, signal);
 
     const right = r.confusion.reduce((a, row, i) => a + row[i], 0);
@@ -472,6 +474,70 @@ export function runTeach(): Promise<void> {
       figures: { classes: classes.map((c) => c.name), confusion: r.confusion, importance: Object.fromEntries(names.map((n, i) => [n, r.importance[i]])) },
     });
   });
+}
+
+export const FORMS: { id: Form; name: string; tip: string }[] = [
+  { id: 'any', name: 'Every shape', tip: 'Outlines every shape. A good way to check that the edges follow what you see.' },
+  { id: 'rectangle', name: 'Rectangular', tip: 'Lights up shapes that nearly fill a rectangle, such as moated enclosures, ponds and fields. The rectangle can point in any direction.' },
+  { id: 'round', name: 'Round', tip: 'Lights up shapes that nearly fill a circle, such as ring ditches, mounds and round ponds.' },
+  { id: 'long', name: 'Long and thin', tip: 'Lights up shapes much longer than they are wide, such as canals, banks and straight roads.' },
+];
+
+export function runShapes(): Promise<void> {
+  const scene = s.scene.value!;
+  return whileBusy('Finding the shapes', async (signal, report) => {
+    const { width, height } = scene.grid;
+    const tree = await runJob('shapes', { bands: analysisBands(scene).map((b) => b.data), hide: hideMask(scene), width, height }, report, signal);
+    if (tree.count === 0) throw new PlainError('Cloud covers this whole picture, so there are no shapes to find. Try another date.');
+    showResult(shapesResult(scene, tree));
+  });
+}
+
+/** Follows the size, form and closeness controls without a new run. */
+export function recutShapes(): void {
+  const r = s.result.value;
+  if (!r?.shapes) return;
+  const next = shapesResult(s.scene.value!, r.shapes.tree);
+  batch(() => {
+    s.result.value = next;
+    s.spots.value = [];
+  });
+}
+
+function shapesResult(scene: Scene, tree: ShapeTree): AnalysisResult {
+  const { grid } = scene;
+  const form = s.shapeForm.value;
+  // Each step of the slider multiplies the number of shapes, so that it feels even from end to end.
+  const most = Math.max(FEWEST_SHAPES, tree.count / 4);
+  const { labels: ids, count } = cutShapes(tree, Math.round(most * (FEWEST_SHAPES / most) ** s.shapeSize.value));
+  const pixel = pixelSizeM(grid);
+  const list = measureShapes(ids, count, grid.width, pixel);
+  const match = new Float32Array(count + 1);
+  const closeness = s.shapeCloseness.value;
+  if (form !== 'any') list.forEach((x, i) => x && (match[i + 1] = formMatch(x, form, closeness)));
+  const judged = list.filter((x) => x !== null).length;
+  const lit = match.reduce((n, m) => n + (m > 0 ? 1 : 0), 0);
+  const name = FORMS.find((f) => f.id === form)!.name.toLowerCase();
+  const each = `Shapes under ${SMALLEST_SHAPE} pixels (about ${sayArea(Number((SMALLEST_SHAPE * pixel.x * pixel.y).toPrecision(1)))}) are too small to judge, and so are shapes cut off by cloud or the edge of the picture.`;
+  return {
+    method: 'shapes',
+    title: form === 'any' ? 'Shapes in your image' : `${FORMS.find((f) => f.id === form)!.name} shapes`,
+    technical: 'Superpixels and region merging',
+    grid,
+    kind: 'shapes',
+    shapes: { tree, ids, list, form, match },
+    highLabel: form === 'any' ? `Edges of ${count.toLocaleString('en-GB')} shapes` : lit === 1 ? `1 ${name} shape` : `${lit.toLocaleString('en-GB')} ${name} shapes`,
+    meaning:
+      form === 'any'
+        ? ['Each outline holds ground that looks much the same all the way across.', 'Pick a form above to light up only the shapes that match it.']
+        : [`${lit.toLocaleString('en-GB')} of the ${judged.toLocaleString('en-GB')} shapes that can be judged ${lit === 1 ? 'is' : 'are'} ${name}.`, each],
+    checks:
+      form === 'any'
+        ? ['An outline marks a change in what the sensor saw, which is not always a real edge on the ground.']
+        : ['Fields, roads and buildings have regular forms too. A match is a lead to check, not proof.', 'A feature lights up only when the shapes are about its own size, so try a few sizes before you decide that nothing is there.'],
+    settings: { shapes: count, form, closeness },
+    figures: form === 'any' ? undefined : { matches: lit, judged, lowestScore: formLimit(form, closeness) },
+  };
 }
 
 const CHANGE_COLOURS = { strongLoss: '#8f3b1b', loss: '#dc9a6a', same: '#eceeea', gain: '#7db9c2', strongGain: '#14606e' };
@@ -573,6 +639,17 @@ export function findSpots(): void {
   const r = s.result.value;
   if (!r) return;
   const { width, height } = r.grid;
+  if (r.shapes) {
+    const { ids, list, match } = r.shapes;
+    const best = list
+      .map((x, i) => ({ x, n: i + 1 }))
+      .filter((t): t is { x: Shape; n: number } => match[t.n] > 0)
+      .sort((a, b) => b.x.enclosedM2 - a.x.enclosedM2)
+      .slice(0, 10);
+    const at = middles(ids, width, best.map((t) => t.n));
+    s.spots.value = best.map(({ x, n }, i) => ({ id: i + 1, lngLat: pixelToLngLat(r.grid, at.get(n)!.col, at.get(n)!.row), areaM2: x.enclosedM2, score: match[n] }));
+    return;
+  }
   let marked: Uint8Array;
   let score: Float32Array;
   if (r.method === 'compare') {
@@ -605,6 +682,16 @@ export function describeAt(at: LngLat): string | null {
     const c = r.classes!.find((x) => x.value === r.labels![i]);
     if (!c) return 'No data here';
     return r.unreliable?.[i] ? `${c.name}, but not reliable here` : c.name;
+  }
+  if (r.shapes) {
+    const { ids, list, form } = r.shapes;
+    if (!ids[i]) return 'No data here';
+    const x = list[ids[i] - 1];
+    if (!x) return 'Too small or cut off to judge';
+    const size = `${sayArea(x.areaM2)}, ${sayKm(x.length / 1000)} by ${sayKm(x.width / 1000)}`;
+    if (form === 'any') return size;
+    const score = formScore(x, form);
+    return `${size}. ${form === 'long' ? `${trim(score)} times as long as wide` : `Fills ${sayShare(score)} of a ${form === 'round' ? 'circle' : 'rectangle'}`}`;
   }
   if (r.kind === 'score') {
     const v = r.values![i];

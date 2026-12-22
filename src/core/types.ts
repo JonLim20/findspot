@@ -1,3 +1,5 @@
+import type { Form, Shape, ShapeTree } from './shapes';
+
 /** Names Findspot uses for bands, whichever satellite or file they came from. */
 export type BandKey =
   | 'coastal' | 'blue' | 'greenI' | 'green' | 'yellow' | 'red'
@@ -67,7 +69,7 @@ export interface Scene {
 export type LngLatBox = [number, number, number, number];
 export type LngLat = [number, number];
 
-export type MethodId = 'highlight' | 'group' | 'teach' | 'compare';
+export type MethodId = 'highlight' | 'group' | 'teach' | 'compare' | 'shapes';
 
 export interface ClassInfo {
   /** Value in the label raster, from 1. */
@@ -89,13 +91,26 @@ export interface Spot {
   score: number;
 }
 
+/** The image cut into shapes at the size the user chose. */
+export interface ShapeCut {
+  /** Kept so that another size needs no new run. */
+  tree: ShapeTree;
+  /** Number of the shape each pixel belongs to, from 1. 0 marks no data. */
+  ids: Int32Array;
+  /** Shape n is at n - 1. Null when its form cannot be judged. */
+  list: (Shape | null)[];
+  form: Form;
+  /** How well shape n matches the form, at n. 0 when it does not match closely enough, or when no form was chosen. */
+  match: Float32Array;
+}
+
 export interface AnalysisResult {
   method: MethodId;
   title: string;
   technical: string;
   grid: Grid;
-  /** 'classes' uses labels, 'score' uses values, 'colour' uses rgb. */
-  kind: 'classes' | 'score' | 'colour';
+  /** 'classes' uses labels, 'score' uses values, 'colour' uses rgb, 'shapes' uses shapes. */
+  kind: 'classes' | 'score' | 'colour' | 'shapes';
   labels?: Uint8Array;
   classes?: ClassInfo[];
   values?: Float32Array;
@@ -105,6 +120,7 @@ export interface AnalysisResult {
   highLabel?: string;
   /** Three stretched components for a colour picture. */
   rgb?: [Float32Array, Float32Array, Float32Array];
+  shapes?: ShapeCut;
   /** 1 where the method itself says not to trust the map. */
   unreliable?: Uint8Array;
   unreliableShare?: number;

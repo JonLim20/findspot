@@ -1,4 +1,4 @@
-import type { AnalysisResult, Scene } from './types';
+import type { AnalysisResult, Scene, ShapeCut } from './types';
 import { computeMeasure, measureById } from './measures';
 import { percentiles } from './stats';
 import type { View } from './views';
@@ -117,6 +117,8 @@ export function renderResult(r: AnalysisResult, style: ResultStyle): Uint8Clampe
     const share = style.topShare ?? 1;
     if (share < 1) spotlight(out, r.values, topThreshold(r.values, share));
     else paintScore(out, r.values, r.range!, r.ramp!);
+  } else if (r.shapes) {
+    drawShapes(out, r.shapes, r.grid.width);
   } else if (r.rgb) {
     const t = r.rgb.map((d) => percentiles(d, [0.02, 0.98]));
     for (let i = 0; i < n; i++) {
@@ -151,6 +153,22 @@ function spotlight(out: Uint8ClampedArray, v: Float32Array, from: number): void 
     if (v[i] !== v[i]) continue;
     const lit = v[i] >= from;
     out.set(lit ? [c[0], c[1], c[2], 255] : [10, 24, 28, 105], i * 4);
+  }
+}
+
+/** Outlines every shape or, when a form was chosen, lights up the matches and dims the rest. */
+function drawShapes(out: Uint8ClampedArray, { ids, form, match }: ShapeCut, width: number): void {
+  const [r, g, b] = hexToRgb(SPOTLIGHT);
+  for (let i = 0; i < ids.length; i++) {
+    const l = ids[i];
+    if (!l) continue;
+    const x = i % width;
+    // Lines between shapes are one pixel wide. The line around a match lies wholly inside it.
+    const start = (x > 0 && ids[i - 1] !== l) || ids[i - width] !== l;
+    if (form === 'any') {
+      if (start && i >= width) out.set([r, g, b, 255], i * 4);
+    } else if (!match[l]) out.set([10, 24, 28, 105], i * 4);
+    else out.set([r, g, b, start || ids[i + 1] !== l || ids[i + width] !== l ? 255 : 90], i * 4);
   }
 }
 

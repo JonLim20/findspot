@@ -1,7 +1,8 @@
-import { gridBox, pixelSizeM } from '../core/geo';
+import { converter, gridBox, pixelSizeM } from '../core/geo';
 import { sayArea, sayDate, sayKm, sayShare } from '../core/describe';
 import { writeGeoTiff } from '../core/geotiffWrite';
 import { renderResult, renderView, SPOTLIGHT } from '../core/render';
+import { outlines } from '../core/shapes';
 import type { LngLat, Scene } from '../core/types';
 import * as s from '../state';
 
@@ -113,6 +114,12 @@ export async function makePicture(): Promise<Blob> {
         font(u * 1.05, 550);
         c.fillText('Unreliable', x + u * 2, y);
       }
+    } else if (r.shapes) {
+      c.fillStyle = SPOTLIGHT;
+      c.fillRect(x, y - u, u * 1.3, u * 1.2);
+      c.fillStyle = '#12282d';
+      font(u * 1.05, 550);
+      wrap(c, r.highLabel!, x, y + u * 1.8, room, u * 1.35);
     } else {
       const lit = s.topShare.value < 1;
       const grad = c.createLinearGradient(x, 0, x + room, 0);
@@ -168,7 +175,8 @@ function wrap(c: CanvasRenderingContext2D, text: string, x: number, y: number, r
 
 export async function makeGeoTiff(): Promise<Blob> {
   const r = s.result.value!;
-  const data = r.kind === 'classes' ? r.labels! : r.kind === 'score' ? r.values! : r.rgb![0];
+  // Shapes are saved as their numbers, which match the numbers in the outlines file.
+  const data = r.shapes ? Float32Array.from(r.shapes.ids, (l) => (r.shapes!.match[l] > 0 || (r.shapes!.form === 'any' && l > 0) ? l : NaN)) : r.kind === 'classes' ? r.labels! : r.kind === 'score' ? r.values! : r.rgb![0];
   const key = r.classes?.map((c) => `${c.value} = ${c.name}`).join('; ');
   const bytes = await writeGeoTiff({
     grid: r.grid,
@@ -198,6 +206,27 @@ export function placesFile(): Blob {
     })),
   ];
   return new Blob([JSON.stringify({ type: 'FeatureCollection', features }, null, 2)], { type: 'application/geo+json' });
+}
+
+/** The shapes on the map as outlines with their measurements. */
+export function shapesFile(): Blob {
+  const { grid, shapes } = s.result.value!;
+  const { ids, list, form, match } = shapes!;
+  const { toLngLat } = converter(grid.proj);
+  const metres = (v: number | undefined): number | null => (v === undefined ? null : Math.round(v * 10) / 10);
+  const features = [...outlines(ids, grid.width, (n) => form === 'any' || match[n] > 0)].map(([n, rings]) => {
+    const x = list[n - 1];
+    return {
+      type: 'Feature',
+      properties: { shape: n, area_m2: metres(x?.areaM2), area_with_holes_m2: metres(x?.enclosedM2), length_m: metres(x?.length), width_m: metres(x?.width), ...(form === 'any' ? {} : { form, match: Number(match[n].toFixed(3)) }) },
+      geometry: {
+        type: 'Polygon',
+        // GeoJSON wants the outside to run anticlockwise and every ring to end where it began.
+        coordinates: rings.map((ring) => [...ring, ring[0]].reverse().map(([col, row]) => toLngLat(grid.left + col * grid.resX, grid.top - row * grid.resY).map((v) => Number(v.toFixed(7))))),
+      },
+    };
+  });
+  return new Blob([JSON.stringify({ type: 'FeatureCollection', features })], { type: 'application/geo+json' });
 }
 
 /** Everything needed to repeat the work or cite it. */

@@ -1,6 +1,6 @@
 import { useState } from 'preact/hooks';
 import * as s from '../../state';
-import { fileStem, makeGeoTiff, makePicture, placesFile, recipe, saveFile } from '../export';
+import { fileStem, makeGeoTiff, makePicture, placesFile, recipe, saveFile, shapesFile } from '../export';
 import { flyToPoint } from '../MapView';
 import { Button, Hint, Icon, Toggle } from '../parts';
 import { Legend } from './Analyse';
@@ -37,7 +37,7 @@ export function SaveStep() {
       <Pins />
       <section>
         <h2>Download</h2>
-        <Toggle id="hide-location" label="Hide the exact location" tip="For sensitive sites. Leaves out the place name and rounds coordinates to about 10 km. The map file for QGIS is switched off, because it always holds the exact position. The picture itself may still be recognisable." on={hide} onChange={(v) => (s.hideLocation.value = v)} />
+        <Toggle id="hide-location" label="Hide the exact location" tip="For sensitive sites. Leaves out the place name and rounds coordinates to about 10 km. Files for QGIS are switched off, because they always hold the exact position. The picture itself may still be recognisable." on={hide} onChange={(v) => (s.hideLocation.value = v)} />
         <ul class="downloads">
           <li>
             <Button kind="main" id="save-picture" tip="A PNG image with title, key, scale bar and credit, ready for a report or slide." onClick={() => void save('.png', 'The picture', makePicture)}>
@@ -46,11 +46,19 @@ export function SaveStep() {
             <span class="small muted">For reports and slides</span>
           </li>
           <li>
-            <Button id="save-tiff" disabled={!r || hide} tip={!r ? 'Run a method first.' : hide ? 'Switched off while the exact location is hidden.' : 'A GeoTIFF that opens in the right place, with its colours, in QGIS or ArcGIS.'} onClick={() => void save('.tif', 'The map file', makeGeoTiff)}>
+            <Button id="save-tiff" disabled={!r || hide} tip={!r ? 'Run a method first.' : hide ? 'Switched off while the exact location is hidden.' : r.shapes ? 'A GeoTIFF that opens in the right place in QGIS or ArcGIS. Each pixel holds the number of its shape.' : 'A GeoTIFF that opens in the right place, with its colours, in QGIS or ArcGIS.'} onClick={() => void save('.tif', 'The map file', makeGeoTiff)}>
               <Icon name="download" /> Map file
             </Button>
             <span class="small muted">For QGIS and ArcGIS (GeoTIFF)</span>
           </li>
+          {r?.shapes && (
+            <li>
+              <Button id="save-shapes" disabled={hide} tip={hide ? 'Switched off while the exact location is hidden.' : 'The shapes shown on the map as outlines, each with its area, length and width, as GeoJSON.'} onClick={() => void save('-shapes.geojson', 'The outlines', shapesFile)}>
+                <Icon name="download" /> Outlines
+              </Button>
+              <span class="small muted">For QGIS and ArcGIS (GeoJSON)</span>
+            </li>
+          )}
           <li>
             <Button id="save-places" disabled={places === 0} tip={places ? 'Your pins and any suggested places, as GeoJSON.' : 'Drop a pin first, or ask “Where should I look first?” on a result.'} onClick={() => void save('-places.geojson', 'The places', placesFile)}>
               <Icon name="download" /> Places to check
