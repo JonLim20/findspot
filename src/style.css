@@ -253,7 +253,7 @@ input[type='color']::-webkit-color-swatch { border: 0; border-radius: 8px; }
 .scores { display: flex; flex-direction: column; gap: 8px; }
 .score-shelf { display: grid; grid-template-columns: 50px 1fr; gap: 6px; }
 .score-shelf > span { padding-top: 6px; }
-.score-shelf > div { display: flex; flex-wrap: wrap; gap: 6px; }
+.score-shelf > div { display: flex; flex-wrap: wrap; align-items: start; gap: 6px; }
 .scores .choice { flex-direction: row; align-items: center; gap: 6px; padding: 5px 9px; border-radius: 10px; font-size: 15px; }
 .scores .choice .tag { margin: 0; padding: 0 8px; }
 .again { justify-content: space-between; font-weight: 560; }

@@ -513,10 +513,10 @@ export function examplesInside(scene: Scene): Map<number, { col: number; row: nu
   return out;
 }
 
-/** Adds an example, or takes one away when it is clicked again. */
+/** Replaces the examples, and remembers the ones before so that this can be undone. */
 export function changeExamples(next: s.Example[]): void {
   batch(() => {
-    s.exampleHistory.value = [...s.exampleHistory.value.slice(-99), s.examples.value];
+    s.exampleHistory.value = [...s.exampleHistory.value.slice(-99), { examples: s.examples.value, classes: s.teachClasses.value }];
     s.examples.value = next;
     s.unsavedExamples.value = true;
   });
@@ -525,9 +525,25 @@ export function changeExamples(next: s.Example[]): void {
 export function undoExample(): void {
   const past = s.exampleHistory.value;
   if (!past.length) return;
+  const before = past.at(-1)!;
+  const now = s.teachClasses.value;
+  // A removed class comes back in its place. Names and colours changed since then stay as they are.
+  const back = before.classes.map((c) => now.find((x) => x.id === c.id) ?? c);
+  // A newer class stays if it is still empty. If it has examples, it came with the file whose opening is being undone.
+  const newer = now.filter((x) => !before.classes.some((c) => c.id === x.id) && !s.examples.value.some((e) => e.classId === x.id));
   batch(() => {
-    s.examples.value = past.at(-1)!;
+    s.examples.value = before.examples;
+    s.teachClasses.value = [...back, ...newer].slice(0, MOST_CLASSES);
     s.exampleHistory.value = past.slice(0, -1);
+    s.unsavedExamples.value = true;
+  });
+}
+
+export function removeClass(id: number): void {
+  batch(() => {
+    changeExamples(s.examples.value.filter((e) => e.classId !== id));
+    s.teachClasses.value = s.teachClasses.value.filter((c) => c.id !== id);
+    if (s.teachActive.value === id) s.mapMode.value = 'none';
   });
 }
 
@@ -571,8 +587,8 @@ export async function openExamples(file: Blob): Promise<void> {
     const outside = added.filter((e) => !lngLatToPixel(scene.grid, e.at)).length;
     batch(() => {
       s.problem.value = outside ? { message: outside === added.length ? 'None of these examples lie inside this image, so they cannot teach it anything. They are kept in case you open another image.' : `${outside} of the ${added.length} examples lie outside this image and will not be used.` } : null;
-      s.teachClasses.value = classes;
       changeExamples([...s.examples.value, ...added]);
+      s.teachClasses.value = classes;
       s.mapMode.value = 'none';
     });
   } catch (e) {

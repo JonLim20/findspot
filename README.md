@@ -10,8 +10,8 @@ Every option is on the screen. Beside the choices sit small questions, such as â
 
 1. **Place.** Search for a place, type coordinates, draw a box, or open your own image. A practice image of Angkor is one click away.
 2. **Image.** Choose from the full catalogue of sources, each with who made it and where it is read from. Then filter every scene by date, month and cloud, with small previews of your own area. Open one date, or combine a period into one cloud-free mosaic.
-3. **Look.** See the picture in natural colour, infrared and other views, or mix any three bands. Click a spot to see what it reflects.
-4. **Analyse.** Pick a method. A diagram shows how it works, and you choose its bands and settings. Each result comes with the figures behind it, such as accuracy tables and band weights.
+3. **Look.** See the picture in natural colour, infrared and other views, or mix any three bands. Step to the next or previous date with one click. Click up to four spots to compare what they reflect, and Findspot names the score that tells them apart best.
+4. **Analyse.** Pick a method. A diagram shows how it works, and you choose its bands and settings. Each result comes with the figures behind it, such as accuracy tables and band weights. Before a run, Findspot points out what a specialist would stop at in your own work, such as two dates from different seasons or examples that all lie in one corner. You decide what to do about it. A switch on the map shows the picture, the result, or the places where the map is unsure.
 5. **Save.** Compare the result with the picture, then download it.
 
 | Method | The question it answers | Technical name |
@@ -22,7 +22,7 @@ Every option is on the screen. Beside the choices sit small questions, such as â
 | Compare | What has changed? | Index difference |
 | Shapes | Is anything here a regular shape? | Superpixels and region merging, with form measures |
 
-You can save a picture for a report, the result or the image itself as a GeoTIFF for QGIS or ArcGIS, the outlines of shapes, a list of places to check, and a recipe file that records how the result was made. A switch hides the exact location of sensitive sites.
+You can save a picture for a report, the result or the image itself as a GeoTIFF for QGIS or ArcGIS, the outlines of shapes, a list of places to check, your training examples to open again later, and a recipe file that records how the result was made. A switch hides the exact location of sensitive sites.
 
 Results are leads to check, not proof.
 

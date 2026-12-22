@@ -161,8 +161,8 @@ export const teachTexture = signal(true);
 export const teachClasses = signal<TeachClass[]>([]);
 export const teachActive = signal<number | null>(null);
 export const examples = signal<Example[]>([]);
-/** The examples as they were before each click, so that a click can be undone. */
-export const exampleHistory = signal<Example[][]>([]);
+/** The examples and classes as they were before each change, so that a change can be undone. */
+export const exampleHistory = signal<{ examples: Example[]; classes: TeachClass[] }[]>([]);
 /** Work done by hand that no file holds yet. */
 export const unsavedExamples = signal(false);
 export const unsavedPins = signal(false);

@@ -300,6 +300,15 @@ const scenarios = {
     assert.equal(await t.page.locator('.classes li').count(), 0);
     await t.page.setInputFiles('#open-examples', { name: kept.name, mimeType: 'application/geo+json', buffer: kept.data });
     await t.page.waitForFunction(() => document.querySelectorAll('.classes li').length === 3);
+    // Undo takes the whole file back, and then the last class that was removed.
+    await t.page.click('#undo-examples');
+    assert.equal(await t.page.locator('.classes li').count(), 0);
+    await t.page.click('#undo-examples');
+    assert.equal(await t.page.locator('.classes li').count(), 1);
+    assert.match(await t.panel(), /7 of 20/);
+    await t.page.keyboard.press('Control+z');
+    await t.page.keyboard.press('Control+z');
+    assert.match(await t.panel(), /8 of 20[\s\S]*8 of 20[\s\S]*7 of 20/);
     assert.match(await t.panel(), /8 of 20[\s\S]*8 of 20[\s\S]*7 of 20/);
     // All the water was clicked around one moat, and that is the only thing a specialist would stop at.
     assert.deepEqual(await t.page.locator('.noticed .ask').allInnerTexts(), ['?\nYour water examples are all in one part of the image. Does that matter?']);
@@ -316,7 +325,8 @@ const scenarios = {
     assert.match(await t.page.locator('.segments .on').innerText(), /Unsure places/);
     await t.shot('unsure');
     // Without its water the map would call the moats something else, and the app asks about that.
-    await t.page.click('.classes li:has(input[value="Water"]) button:text-is("×")');
+    const water = await t.page.locator('.classes input[type=text]').evaluateAll((all) => all.findIndex((e) => e.value === 'Water'));
+    await t.page.locator('.classes li').nth(water).locator('button:text-is("×")').click();
     await t.page.click('.noticed .ask:has-text("open water")');
     await t.page.click('.options button:has-text("Add a class for water")');
     assert.match(await t.page.locator('.banner').innerText(), /places that are water/);

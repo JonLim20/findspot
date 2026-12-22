@@ -349,7 +349,7 @@ function drawing(m: MapLibre): () => void {
   const key = (e: KeyboardEvent): void => {
     if (e.key === 'Escape' && s.mapMode.value !== 'none') s.mapMode.value = 'none';
     if ((e.target as Element).closest?.('input:not([type=range], [type=checkbox]), select, textarea')) return;
-    if (e.key.toLowerCase() === 'z' && (e.ctrlKey || e.metaKey) && s.mapMode.value === 'teach') {
+    if (e.key.toLowerCase() === 'z' && (e.ctrlKey || e.metaKey) && s.step.value === 'analyse' && s.openMethod.value === 'teach' && s.methodFace.value === 'explain' && !s.busy.value) {
       e.preventDefault();
       undoExample();
     }

@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import {
   addClass, compareChoice, examplesFile, examplesInside, findSpots, FORMS, highlightChoice, MIN_EXAMPLES, openExamples, openPracticeSecond, openSecond, pickFile,
-  recutShapes, renameGroup, runCompare, runGroup, runHighlight, runShapes, runTeach, searchSecond, CLASS_IDEAS, MOST_CLASSES,
+  recutShapes, removeClass, renameGroup, runCompare, runGroup, runHighlight, runShapes, runTeach, searchSecond, undoExample, CLASS_IDEAS, MOST_CLASSES,
 } from '../../actions';
 import { sayArea, sayShare, sayWhen } from '../../core/describe';
 import { MEASURES, measureById, measureProblem, type Measure } from '../../core/measures';
@@ -279,7 +279,7 @@ function HighlightSettings() {
     <>
       <Scores label="What to highlight" value={chosen} withPca suggested={suggested} onChange={(id) => (s.highlightMeasure.value = id)} />
       <p class="explain">
-        {m ? `${m.what} ${m.high} gives a high score.` : 'Mixes all the bands to bring out the biggest differences in the image, whatever they are. The colours have no fixed meaning.'}
+        {m ? `${m.what} High scores mean ${m.high[0].toLowerCase()}${m.high.slice(1)}.` : 'Mixes all the bands to bring out the biggest differences in the image, whatever they are. The colours have no fixed meaning.'}
       </p>
     </>
   );
@@ -331,12 +331,8 @@ function TeachSettings() {
               </Button>
               <Button
                 kind="quiet"
-                tip={`Remove ${c.name} and its examples.`}
-                onClick={() => {
-                  s.teachClasses.value = classes.filter((x) => x.id !== c.id);
-                  s.examples.value = s.examples.value.filter((e) => e.classId !== c.id);
-                  if (active?.id === c.id) s.mapMode.value = 'none';
-                }}
+                tip={`Remove ${c.name} and its examples. Undo brings them back.`}
+                onClick={() => removeClass(c.id)}
               >
                 ×
               </Button>
@@ -366,6 +362,11 @@ function KeepExamples() {
   const file = useRef<HTMLInputElement>(null);
   return (
     <p class="row small links">
+      {s.exampleHistory.value.length > 0 && s.mapMode.value !== 'teach' && (
+        <button type="button" id="undo-examples" class="link" data-tip="Takes back your last change to the examples, such as a click or a class you removed. Ctrl+Z does the same." onClick={undoExample}>
+          Undo
+        </button>
+      )}
       {s.examples.value.length > 0 && (
         <button
           type="button"

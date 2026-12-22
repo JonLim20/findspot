@@ -36,14 +36,14 @@ function HighlightPicture() {
     <Frame label="A faint shape in the image becomes clear once every pixel is given a score and the scores are coloured.">
       <Pixels x={4} y={10} fill={(c, r) => (wall(c, r) ? `hsl(92 26% ${50 + wobble(c, r) * 5}%)` : `hsl(88 27% ${55 + wobble(c, r) * 5}%)`)} />
       <Arrow x={106} />
-      <g transform="translate(136 14)">
+      <g transform="translate(130 14)">
         <rect x="8" y="58" width="20" height="26" rx="3" fill="#c2543f" />
         <rect x="40" y="14" width="20" height="70" rx="3" fill="#6d4e9c" />
         <path d="M0 84.500h70" stroke="#7d9296" stroke-width="1.500" />
         <text x="18" y="97">red</text>
         <text x="50" y="97">infrared</text>
         <path d="M66 14h6v44h-6" fill="none" stroke="#12282d" stroke-width="1.500" />
-        <text x="82" y="40" class="strong">0.6</text>
+        <text x="88" y="40" class="strong">0.6</text>
       </g>
       <Arrow x={236} />
       <Pixels x={258} y={10} fill={(c, r) => (wall(c, r) ? '#0c5a35' : wobble(c, r) > 0.5 ? '#dbe3ae' : '#c6d998')} />
