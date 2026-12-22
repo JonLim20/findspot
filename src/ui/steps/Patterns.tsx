@@ -73,7 +73,7 @@ function advice({ shown, explained }: PcaTable, strong: number): string {
   const share = (c: number): string => finely(explained[c - 1]);
   if (shown === 'mix') return `The first ones are on the map together. If you have not done so yet, look at the strongest by itself. It holds ${share(1)} of all the differences in this image.`;
   if (shown === 1) {
-    const others = strong > 1 ? ` Then do the same with ${strong === 2 ? 'component 2' : `components 2 to ${strong}`}.` : explained.length > 1 ? ' The others are weak, but a faint feature can still sit in one of them.' : '';
+    const others = strong > 1 ? ` Then do the same with ${strong === 2 ? 'component 2' : `components 2 to ${strong}`}.` : explained.length > 2 ? ' The others are weak, but a faint feature can still sit in one of them.' : explained.length > 1 ? ' The other one is weak, but a faint feature can still sit in it.' : '';
     return `Component 1 holds ${share(1)} of all the differences in this image, and it is on the map now. Look for shapes and edges that you had not seen before.${others}`;
   }
   if (shown <= strong) return `Component ${shown} is on the map now. It holds ${share(shown)}, more than a single band would by itself. Look for what was not in the one before.`;
