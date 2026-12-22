@@ -287,6 +287,32 @@ function neighbours(list: Splittable[], near: number): Splittable[][] {
   return [...groups.values()];
 }
 
+// ---------- Names of classes ----------
+
+/** Words that people use for the same kind of ground, so that a map and a file can be matched without asking. */
+const SAME = [
+  ['forest', 'forests', 'tree cover', 'trees', 'tree', 'woodland', 'wood', 'woods', 'dense vegetation'],
+  ['fields', 'field', 'cropland', 'crops', 'crop', 'farmland', 'agriculture', 'agricultural land', 'cultivated'],
+  ['water', 'open water', 'water bodies', 'permanent water bodies', 'waterbody', 'river', 'lake'],
+  ['bare ground', 'bare', 'bare soil', 'soil', 'bare earth', 'bare / sparse vegetation', 'barren'],
+  ['grass', 'grassland', 'grasses', 'pasture'],
+  ['buildings', 'building', 'built-up', 'built up', 'built', 'urban', 'settlement'],
+];
+
+/** The name without the question mark that marks a guess. */
+export const plainName = (name: string): string => name.replace(/\s*\?+$/, '').trim();
+
+const key = (name: string): string => {
+  const n = plainName(name).toLowerCase().replace(/[_\s]+/g, ' ');
+  return SAME.find((g) => g.includes(n))?.[0] ?? n;
+};
+
+/** The class of this name, or else one whose name means the same. */
+export function sameClass<T extends { name: string }>(list: T[], name: string): T | undefined {
+  const exact = plainName(name).toLowerCase();
+  return list.find((c) => plainName(c.name).toLowerCase() === exact) ?? list.find((c) => key(c.name) === key(name));
+}
+
 // ---------- Ground truth from a map of classes ----------
 
 /** The commonest value in each block of a map that was read this many times finer, or NaN where most of it is empty. */

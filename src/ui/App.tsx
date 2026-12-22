@@ -6,8 +6,10 @@ import { SAY_FORMATS } from '../sources/vectors';
 import { BAND_NAMES } from '../core/measures';
 import { PAPERS, reference, type Paper, type PaperId } from '../core/papers';
 import type { BandKey } from '../core/types';
+import * as a from '../accuracy';
 import * as s from '../state';
 import { splitToCheck } from '../layers';
+import { AccuracyButton, AccuracyWindow } from './accuracy/Accuracy';
 import { Layers } from './Layers';
 import { MapBar, sideName } from './MapBar';
 import { MapView, middleOfMap, zoomBy } from './MapView';
@@ -68,14 +70,14 @@ function Workspace() {
   useEffect(() => {
     // Examples, outlines, pins and answers are made by hand, and nothing can bring them back once the page is gone.
     const leaving = (e: BeforeUnloadEvent): void => {
-      if ((s.unsavedExamples.value && s.examples.value.length > 0) || (s.unsavedPins.value && s.pins.value.length > 0) || (s.unsavedVerdicts.value && s.layers.value.some((l) => l.spots.some((p) => p.verdict))) || (s.unsavedOutlines.value && s.outlines.value.length + s.outlinesAway.value.length > 0)) e.preventDefault();
+      if ((s.unsavedExamples.value && s.examples.value.length > 0) || (s.unsavedPins.value && s.pins.value.length > 0) || (s.unsavedVerdicts.value && s.layers.value.some((l) => l.spots.some((p) => p.verdict))) || (s.unsavedOutlines.value && s.outlines.value.length + s.outlinesAway.value.length > 0) || (s.unsavedTruth.value && a.places.value.length + a.answered.value > 0)) e.preventDefault();
     };
     window.addEventListener('beforeunload', leaving);
     return () => window.removeEventListener('beforeunload', leaving);
   }, []);
   return (
     <div
-      class={`workspace ${dropping ? 'dropping' : ''}`}
+      class={`workspace ${dropping ? 'dropping' : ''} ${a.open.value && s.scene.value ? 'checking' : ''}`}
       onDragOver={(e) => {
         // Text and links can be dragged too, and mean nothing here.
         if (!e.dataTransfer?.types.includes('Files')) return;
@@ -94,7 +96,7 @@ function Workspace() {
       <MapView />
       <aside class="panel" aria-label="Findspot steps">
         <header>
-          <a class="brand" href="./" data-tip="Start again from the beginning." onClick={(e) => { if (s.scene.value && !window.confirm('Start again? Anything you have not saved will be lost.')) e.preventDefault(); else s.unsavedExamples.value = s.unsavedPins.value = s.unsavedOutlines.value = s.unsavedVerdicts.value = false; }}>
+          <a class="brand" href="./" data-tip="Start again from the beginning." onClick={(e) => { if (s.scene.value && !window.confirm('Start again? Anything you have not saved will be lost.')) e.preventDefault(); else s.unsavedExamples.value = s.unsavedPins.value = s.unsavedOutlines.value = s.unsavedVerdicts.value = s.unsavedTruth.value = false; }}>
             <Logo /> <span>Findspot</span>
           </a>
           <div class="row">
@@ -121,6 +123,8 @@ function Workspace() {
       <SpotCard />
       <MapButtons />
       <Layers />
+      <AccuracyButton />
+      <AccuracyWindow />
       <Divider />
       {dropping && (
         <div class="drop-message">
@@ -308,6 +312,7 @@ function ModeBanner() {
   const note = s.mapNote.value;
   if (mode === 'outline') return <OutlineBanner note={note} />;
   if (mode === 'alike') return <AlikeBanner note={note} />;
+  if (mode === 'known' || mode === 'digitise') return <TruthBanner note={note} />;
   const text = mode === 'draw' ? 'Press and drag across the area you want' : mode === 'pin' ? 'Click where you want the pin' : mode === 'teach' && c ? `Click places that are ${c.name.toLowerCase()}` : null;
   if (!text) return note ? <div class="banner plain" role="status">{note}</div> : null;
   const done = mode === 'teach' && c ? s.examples.value.filter((e) => e.classId === c.id).length : 0;
@@ -323,6 +328,32 @@ function ModeBanner() {
       )}
       <Button kind="quiet" tip="Stop this and use the map normally. The Escape key does the same." onClick={() => (s.mapMode.value = 'none')}>
         {mode === 'teach' ? 'Done' : 'Cancel'}
+      </Button>
+    </div>
+  );
+}
+
+function TruthBanner({ note }: { note: string | null }) {
+  const c = a.classesNow.value.find((x) => x.id === a.active.value);
+  const corners = a.draft.value.length;
+  if (!c) return null;
+  const text = s.mapMode.value === 'known' ? `Click places that are ${c.name.toLowerCase()}` : corners > 2 ? 'Double-click to finish the area' : corners ? 'Click the next corner' : `Click around an area of ${c.name.toLowerCase()}`;
+  return (
+    <div class="banner" role="status">
+      <i style={{ background: c.color }} />
+      {note ?? text}
+      {(corners > 0 || a.placeHistory.value.length > 0) && (
+        <Button kind="quiet" tip="Take back the last corner or place. Ctrl+Z does the same." onClick={a.undoPlace}>
+          Undo
+        </Button>
+      )}
+      {corners > 2 && (
+        <Button kind="quiet" tip="Close this area. A double click or the Enter key does the same." onClick={a.closeDraft}>
+          Finish
+        </Button>
+      )}
+      <Button kind="quiet" tip="Stop marking and use the map normally. The Escape key does the same." onClick={a.stopMarking}>
+        Done
       </Button>
     </div>
   );

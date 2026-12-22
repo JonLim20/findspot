@@ -12,6 +12,7 @@ import { viewOn, type View } from '../core/views';
 import { addWanted } from '../alike';
 import { lookAhead, stopOutliner, traceAt, traceBox, undoOutline } from '../outlining';
 import * as s from '../state';
+import { truthClick, truthOnMap } from './accuracy/onMap';
 
 maplibregl.setWorkerUrl(workerUrl);
 
@@ -30,7 +31,10 @@ function panelPadding(): { left: number; right: number; top: number; bottom: num
   const p = document.querySelector('.panel')?.getBoundingClientRect();
   if (!p) return { left: 24, right: 24, top: 24, bottom: 24 };
   const narrow = p.width > window.innerWidth * 0.8;
-  return narrow ? { left: 16, right: 16, top: 64, bottom: Math.min(window.innerHeight - p.top + 12, window.innerHeight * 0.7) } : { left: p.right + 24, right: 64, top: 76, bottom: 40 };
+  // The window that checks accuracy covers the right side, unless it was moved elsewhere or leaves too little of the map.
+  const w = document.querySelector('.accuracy')?.getBoundingClientRect();
+  const taken = w && w.left - p.right > 240 && window.innerWidth - w.right < 60 ? window.innerWidth - w.left + 24 : 0;
+  return narrow ? { left: 16, right: 16, top: 64, bottom: Math.min(window.innerHeight - p.top + 12, window.innerHeight * 0.7) } : { left: p.right + 24, right: Math.max(64, taken), top: 76, bottom: 40 };
 }
 
 export function flyTo(box: LngLatBox, animate = true): void {
@@ -38,10 +42,19 @@ export function flyTo(box: LngLatBox, animate = true): void {
   map?.fitBounds(box, { padding: panelPadding(), duration: animate && !calm ? 900 : 0, maxZoom: 19 });
 }
 
-export function flyToPoint(at: LngLat): void {
+export function flyToPoint(at: LngLat, zoom = 15): void {
   if (!map) return;
-  map.easeTo({ center: at, zoom: Math.max(map.getZoom(), 15), padding: panelPadding(), duration: 700 });
+  map.easeTo({ center: at, zoom: Math.max(map.getZoom(), zoom), padding: panelPadding(), duration: 700 });
   map.once('moveend', () => map?.setPadding({ left: 0, right: 0, top: 0, bottom: 0 }));
+}
+
+/** Remembers what the map shows now. Calling the answer goes back to it. */
+export function rememberView(): () => void {
+  const m = map;
+  const was = m && { center: m.getCenter(), zoom: m.getZoom() };
+  return () => {
+    if (map === m && was) m!.easeTo({ ...was, duration: 500 });
+  };
 }
 
 let zoomGoal: number | null = null;
@@ -366,6 +379,7 @@ function start(container: HTMLElement): () => void {
         (m.getSource('wanted') as GeoJSONSource).setData({ type: 'FeatureCollection', features: show ? s.wanted.value.map((w) => boxFeature(w.box)) : [] });
       }),
       ownLayers(m),
+      truthOnMap(m),
       markers(),
       drawing(m),
       effect(() => {
@@ -406,6 +420,7 @@ function start(container: HTMLElement): () => void {
     found.cut(lineX());
   });
   m.on('click', (e) => {
+    if (truthClick(m, e)) return;
     const at: LngLat = [e.lngLat.lng, e.lngLat.lat];
     if (s.mapMode.value === 'teach' && s.teachActive.value !== null) {
       const near = nearestExample(e);

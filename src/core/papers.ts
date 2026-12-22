@@ -77,6 +77,15 @@ export const PAPERS = {
   meyer: { authors: 'Meyer, H. and Pebesma, E.', year: 2021, title: 'Predicting into unknown space? Estimating the area of applicability of spatial prediction models', where: 'Methods in Ecology and Evolution 12(9), 1620–1633', url: doi('10.1111/2041-210X.13650'), free: true },
   olofsson: { authors: 'Olofsson, P., Foody, G. M., Herold, M., Stehman, S. V., Woodcock, C. E. and Wulder, M. A.', year: 2014, title: 'Good practices for estimating area and assessing accuracy of land change', where: 'Remote Sensing of Environment 148, 42–57', url: doi('10.1016/j.rse.2014.02.015') },
 
+  // Testing a map
+  stehmanFoody: { authors: 'Stehman, S. V. and Foody, G. M.', year: 2019, title: 'Key issues in rigorous accuracy assessment of land cover products', where: 'Remote Sensing of Environment 231, 111199', url: doi('10.1016/j.rse.2019.05.018') },
+  stehmanWickham: { authors: 'Stehman, S. V. and Wickham, J.', year: 2020, title: 'A guide for evaluating and reporting map data quality', where: 'Landscape Ecology 35, 1263–1267', url: doi('10.1007/s10980-020-01029-1'), free: true },
+  congalton: { authors: 'Congalton, R. G.', year: 1991, title: 'A review of assessing the accuracy of classifications of remotely sensed data', where: 'Remote Sensing of Environment 37(1), 35–46', url: doi('10.1016/0034-4257(91)90048-B') },
+  foodyKappa: { authors: 'Foody, G. M.', year: 2020, title: 'Explaining the unsuitability of the kappa coefficient in the assessment and comparison of the accuracy of thematic maps obtained by image classification', where: 'Remote Sensing of Environment 239, 111630', url: doi('10.1016/j.rse.2019.111630') },
+  foodyHarsh: { authors: 'Foody, G. M.', year: 2008, title: 'Harshness in image classification accuracy assessment', where: 'International Journal of Remote Sensing 29(11)', url: doi('10.1080/01431160701442120') },
+  pontius: { authors: 'Pontius, R. G. and Millones, M.', year: 2011, title: 'Death to Kappa: birth of quantity disagreement and allocation disagreement for accuracy assessment', where: 'International Journal of Remote Sensing 32(15), 4407–4429', url: doi('10.1080/01431161.2011.552923') },
+  karasiak: { authors: 'Karasiak, N., Dejoux, J.-F., Monteil, C. and Sheeren, D.', year: 2022, title: 'Spatial dependence between training and test sets: another pitfall of classification accuracy assessment in remote sensing', where: 'Machine Learning 111, 2715–2740', url: doi('10.1007/s10994-021-05972-1') },
+
   // Compare
   singh: { authors: 'Singh, A.', year: 1989, title: 'Digital change detection techniques using remotely-sensed data', where: 'International Journal of Remote Sensing 10(6), 989–1003', url: doi('10.1080/01431168908903939') },
   casana: { authors: 'Casana, J. and Laugier, E. J.', year: 2017, title: 'Satellite imagery-based monitoring of archaeological site damage in the Syrian civil war', where: 'PLOS ONE 12(11), e0188589', url: doi('10.1371/journal.pone.0188589'), free: true },

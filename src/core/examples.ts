@@ -19,7 +19,7 @@ export function writeExamples(list: NamedExample[]): string {
 }
 
 /** Names people give the column that holds the class, best first. */
-const COLUMNS = ['class', 'classname', 'class_name', 'landcover', 'land_cover', 'label', 'name', 'type', 'category'];
+export const COLUMNS = ['class', 'classname', 'class_name', 'landcover', 'land_cover', 'label', 'name', 'type', 'category'];
 
 /** Reads points from GeoJSON. Files made elsewhere work too, as long as one column names the class. */
 export function readExamples(text: string): NamedExample[] {

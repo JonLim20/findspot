@@ -12,6 +12,7 @@ import type { AnalysisResult, Grid, LngLat, Scene } from '../core/types';
 import { sayContents, type Shape } from '../core/vectors';
 import { isLayer, layerKey, PAIRS, type View } from '../core/views';
 import { nameOf } from '../layers';
+import { accuracyFacts, outcome } from '../matrix';
 import * as s from '../state';
 import { sayValue, unitOf } from './LayerControls';
 
@@ -577,6 +578,7 @@ export function recipe(): Blob {
     result: r && resultFacts(r, hide),
     // The order on the map, for a picture that shows several.
     all_results_from_top: s.layers.value.length > 1 ? s.layers.value.map((l) => ({ ...resultFacts(l.result, hide), on_the_map: s.onMap.value.includes(l.id), opacity: l.opacity, only_highest_share: l.topShare < 1 ? l.topShare : undefined })) : undefined,
+    accuracy_assessment: outcome.value ? accuracyFacts(outcome.value) : undefined,
     examples:
       r?.method === 'teach' && !hide
         ? s.examples.value.map((e) => ({ class: classes.find((c) => c.id === e.classId)?.name, lng: Number(e.at[0].toFixed(6)), lat: Number(e.at[1].toFixed(6)) }))

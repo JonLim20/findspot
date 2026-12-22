@@ -760,6 +760,7 @@ export function runTeach(): Promise<void> {
       meaning,
       checks,
       settings: { trees, texture: ground !== null, tidy: s.tidy.value, bands: bands.map((b) => b.key) },
+      taught: s.examples.value.filter((e) => classes.some((c) => c.id === e.classId)).map((e) => e.at),
       figures: { classes: classes.map((c) => c.name), confusion: r.confusion, importance: Object.fromEntries(names.map((n, i) => [n, r.importance[i]])) },
     });
   });
@@ -1016,7 +1017,7 @@ const OWN_COLOURS = ['#581a9b', '#6fd1f5', ...CLASS_IDEAS.map((i) => i.color).re
 export const MOST_CLASSES = OWN_COLOURS.length;
 
 /** The colour people expect for a class, or the one from its file, or else the next that is free. */
-function freeColour(list: s.TeachClass[], name: string, wanted?: string): string {
+export function freeColour(list: s.TeachClass[], name: string, wanted?: string): string {
   const used = new Set(list.map((c) => c.color));
   const usual = wanted ?? CLASS_IDEAS.find((i) => i.name === name)?.color;
   return usual && !used.has(usual) ? usual : (OWN_COLOURS.find((c) => !used.has(c)) ?? OWN_COLOURS[0]);

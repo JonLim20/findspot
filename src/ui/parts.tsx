@@ -204,7 +204,9 @@ export function TipLayer() {
       // Beside the panel, so that a tip never covers the choices it is about.
       const panel = el.closest('.panel')?.getBoundingClientRect();
       if (panel) return setTip({ text, x: panel.right + 10, y: middle, side: 'right' });
-      if (el.closest('.map-buttons')) return setTip({ text, x: r.left - 10, y: middle, side: 'left' });
+      const aside = el.closest('.accuracy')?.getBoundingClientRect() ?? (el.closest('.map-buttons, .accuracy-button') ? r : null);
+      // Unless the window was moved to where nothing fits beside it.
+      if (aside && aside.left > 300) return setTip({ text, x: aside.left - 10, y: middle, side: 'left' });
       const below = r.top < 90;
       setTip({ text, x: Math.min(window.innerWidth - 150, Math.max(150, r.left + r.width / 2)), y: below ? r.bottom + 8 : r.top - 8, side: below ? 'below' : 'above' });
     };
@@ -273,7 +275,7 @@ export function TipLayer() {
   );
 }
 
-export function Icon({ name }: { name: 'search' | 'box' | 'view' | 'file' | 'plus' | 'minus' | 'back' | 'forward' | 'layers' | 'help' | 'download' | 'pin' | 'check' | 'down' | 'up' | 'swap' | 'split' | 'grip' | 'eye' | 'closed' | 'outline' }) {
+export function Icon({ name }: { name: 'search' | 'box' | 'view' | 'file' | 'plus' | 'minus' | 'back' | 'forward' | 'layers' | 'help' | 'download' | 'pin' | 'check' | 'down' | 'up' | 'swap' | 'split' | 'grip' | 'eye' | 'closed' | 'outline' | 'target' }) {
   const paths: Record<string, string> = {
     search: 'M11 4a7 7 0 1 0 0 14a7 7 0 0 0 0-14M16.2 16.2L21 21',
     box: 'M4 8V5a1 1 0 0 1 1-1h3M16 4h3a1 1 0 0 1 1 1v3M20 16v3a1 1 0 0 1-1 1h-3M8 20H5a1 1 0 0 1-1-1v-3',
@@ -290,6 +292,7 @@ export function Icon({ name }: { name: 'search' | 'box' | 'view' | 'file' | 'plu
     eye: 'M2.5 12s3.500-6.500 9.500-6.500s9.500 6.500 9.500 6.500s-3.500 6.500-9.500 6.500s-9.500-6.500-9.500-6.500M12 9.200a2.800 2.800 0 1 0 0 5.600a2.800 2.800 0 0 0 0-5.600',
     closed: 'M3 10s3.500 5 9 5s9-5 9-5M5.500 13l-2 2.500M12 15v3.200M18.500 13l2 2.500',
     outline: 'M5 6l9-1.500l5 6.500l-4 8l-9-1zM5 6v.01M14 4.500v.01M19 11v.01M15 19v.01M6 18v.01',
+    target: 'M12 4.500a7.500 7.500 0 1 0 0 15a7.500 7.500 0 0 0 0-15M12 2v5M12 17v5M2 12h5M17 12h5',
     swap: 'M4 9h15M15 5l4 4l-4 4M20 16H5M9 12l-4 4l4 4',
     layers: 'M12 3l9 5l-9 5l-9-5zM3 13l9 5l9-5',
     help: 'M9.2 9a2.9 2.9 0 1 1 4.2 2.6c-.9.5-1.4 1-1.4 2.1M12 17.2v.1M12 3a9 9 0 1 0 0 18a9 9 0 0 0 0-18',

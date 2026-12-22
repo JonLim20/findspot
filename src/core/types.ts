@@ -176,6 +176,8 @@ export interface AnalysisResult {
   settings: Record<string, string | number | boolean | string[]>;
   /** The study area that the method was kept inside, if any. */
   inside?: { name: string; areas: LngLat[][][] };
+  /** Where the examples lay that taught it. A test at the same spots would flatter the map. */
+  taught?: LngLat[];
   /** Extra numbers for the recipe file. */
   figures?: Record<string, unknown>;
 }

@@ -30,7 +30,7 @@ export type Source =
   | { type: 'file'; image: LocalImage; layout: BandLayout }
   | { type: 'mosaic'; chosen: Candidate[]; settings: MosaicSettings; choosing: Choosing; from: string; to: string };
 
-export type MapMode = 'none' | 'draw' | 'spot' | 'teach' | 'pin' | 'outline' | 'alike';
+export type MapMode = 'none' | 'draw' | 'spot' | 'teach' | 'pin' | 'outline' | 'alike' | 'known' | 'digitise';
 
 export interface TeachClass {
   id: number;
@@ -286,6 +286,7 @@ export const unsavedOutlines = signal(false);
 export const unsavedVerdicts = signal(false);
 export const unsavedExamples = signal(false);
 export const unsavedPins = signal(false);
+export const unsavedTruth = signal(false);
 
 /** One result and the way it is shown. */
 export interface Layer {

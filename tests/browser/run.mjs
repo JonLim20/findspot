@@ -11,6 +11,7 @@ import { fileURLToPath } from 'node:url';
 import { crc32, deflateSync } from 'node:zlib';
 import { fromArrayBuffer } from 'geotiff';
 import { chromium } from 'playwright-core';
+import proj4 from 'proj4';
 import { build, preview } from 'vite';
 import { makePlanetFile, tiff } from './planetFile.mjs';
 
@@ -1515,6 +1516,150 @@ const scenarios = {
     await t.page.waitForSelector('text=Findspot needs a bigger screen');
     assert.equal(await t.page.locator('.workspace').isVisible(), false);
     await t.shot('phone');
+  },
+
+  /** The whole of an accuracy assessment with random check points, from an empty window to the saved table. */
+  async accuracy(t) {
+    const w = t.page.locator('.accuracy');
+    await t.practice();
+    await t.page.click('#open-accuracy');
+    assert.match(await w.innerText(), /There is no map to test yet/);
+    await t.method('Group');
+    await t.page.locator('#groups').fill('3');
+    await t.run();
+    await tipped(t, 'accuracy, map');
+    await answered(t, 'accuracy, map');
+    await t.shot('map');
+
+    // The points come from every class, and the map hides while the user says what is there.
+    await t.page.click('#accuracy-next');
+    await t.page.locator('#points').fill('60');
+    await tipped(t, 'accuracy, ground truth');
+    await t.shot('plan');
+    const covered = () => t.page.evaluate(() => Boolean(window.findspotMap.getLayer('result')));
+    const zoom = () => t.page.evaluate(() => window.findspotMap.getZoom());
+    const [before] = [await zoom()];
+    await t.page.click('#place-points');
+    assert.equal(await covered(), false, 'the answer of the map is hidden');
+    await t.settle();
+    assert.ok((await zoom()) > before + 2, 'close enough to see a pixel');
+    await tipped(t, 'accuracy, asking');
+    await t.shot('asking');
+    const at = () => t.page.locator('#asking-at').innerText();
+    for (let i = 0; i < 40; i++) await t.page.keyboard.press(['1', '2', '3', '2', '1', '0'][i % 6]);
+    assert.equal(await at(), 'Point 41 of 60');
+    // A slip can be mended, and the questions then go on where they stopped.
+    await t.page.keyboard.press('Backspace');
+    assert.equal(await at(), 'Point 40 of 60');
+    await t.page.locator('.answers button').nth(2).click();
+    assert.equal(await at(), 'Point 41 of 60');
+    await t.page.click('#stop-asking');
+    await t.settle();
+    assert.equal(await covered(), true, 'the map is back');
+    assert.ok(Math.abs((await zoom()) - before) < 0.01, 'and so is the view');
+    assert.match(await w.innerText(), /40 of 60 points answered/);
+    await t.shot('stopped');
+    await t.page.click('#more-points');
+    assert.match(await w.innerText(), /40 of 110 points answered/);
+
+    // Everything in the table is worked out here once more, from the files that the page saves.
+    await t.page.click('#accuracy-next');
+    await tipped(t, 'accuracy, matrix');
+    await answered(t, 'accuracy, matrix');
+    await t.shot('matrix');
+    await t.page.click('#part-report');
+    await tipped(t, 'accuracy, report');
+    const samples = JSON.parse((await t.download('#report-geojson')).data).features;
+    const csv = (await t.download('#save-matrix')).data.toString().replace('\uFEFF', '').split('\r\n').map((l) => l.split(/,(?=(?:[^"]*"[^"]*")*[^"]*$)/).map((c) => c.replace(/^"|"$/g, '')));
+    assert.match(await t.page.locator('#report-text').innerText(), /34 check points drawn at random within each class.*6 points could not be judged.*Overall accuracy is/);
+    await t.page.click('.steps button:has-text("Save")');
+    const image = await (await fromArrayBuffer((await t.download('#save-tiff')).buffer)).getImage();
+    const [labels] = await image.readRasters();
+    const recipe = JSON.parse((await t.download('#save-recipe')).data);
+    const names = csv[1].slice(1, 4);
+    const [left, top] = image.getOrigin();
+    const utm = proj4(`+proj=utm +zone=${recipe.image.projection.slice(-2)} +datum=WGS84`);
+    const counts = names.map(() => [0, 0, 0]);
+    for (const f of samples) {
+      const [x, y] = utm.forward(f.geometry.coordinates);
+      const label = labels[Math.floor((top - y) / 10) * image.getWidth() + Math.floor((x - left) / 10)];
+      const says = recipe.result.classes.find((c) => c.value === label).name.replace(/\?$/, '');
+      counts[names.indexOf(says)][names.indexOf(f.properties.class)]++;
+    }
+    assert.equal(samples.length, 34);
+    assert.deepEqual(csv.slice(2, 5).map((r) => r.slice(1, 4).map(Number)), counts);
+    const share = recipe.result.classes.map((c) => c.share);
+    const overall = counts.reduce((sum, row, i) => sum + (share[i] * row[i]) / (row[0] + row[1] + row[2]), 0);
+    assert.ok(Math.abs(Number(csv.find((r) => r[0] === 'Overall accuracy')[1]) - overall) < 0.0002, 'each class counts by its share of the map');
+    assert.equal(recipe.accuracy_assessment.overall.value, Number(overall.toFixed(4)));
+
+    // A cell leads to its places. The rings go when the user is done.
+    await t.page.click('.steps button:has-text("Analyse")');
+    await t.page.click('#part-matrix');
+    await t.page.locator('#matrix .miss button').first().click();
+    await t.page.click('#look-first');
+    await t.shot('cell');
+    const rings = () => t.page.evaluate(() => window.findspotMap.querySourceFeatures('truth-ring').length);
+    assert.ok((await rings()) > 0);
+    await t.page.click('#look-done');
+    await t.settle();
+    assert.equal(await rings(), 0);
+    // Closing the window keeps the work.
+    await t.page.click('#close-accuracy');
+    assert.equal(await w.count(), 0);
+    await t.page.click('#open-accuracy');
+    assert.match(await t.page.locator('#overall').innerText(), /%/);
+  },
+
+  /** Points, areas and files as ground truth, the split, a map taught with one half and tested with the other. */
+  async truth(t) {
+    const w = t.page.locator('.accuracy');
+    await t.practice();
+    await t.page.click('#open-accuracy');
+    await t.page.click('#part-truth');
+    await t.page.click('.choice:has-text("Points you know")');
+    for (const name of ['Forest', 'Water', 'Bare ground']) {
+      await t.page.fill('#new-truth-class', name);
+      await t.page.keyboard.press('Enter');
+    }
+    await t.shot('classes');
+    // Clicks add points, a click on a point removes it, and undo brings it back.
+    const count = async (n) => assert.equal(await t.page.locator('.places li').count(), n, `${n} places`);
+    const mark = async (name, spots) => {
+      await t.page.click(`.answers button:has-text("${name}")`);
+      for (const p of spots) await t.clickImage(...p);
+    };
+    await t.page.evaluate(() => document.querySelectorAll('details').forEach((d) => (d.open = true)));
+    await mark('Forest', [[0.3, 0.1], [0.36, 0.14], [0.42, 0.1], [0.3, 0.24], [0.36, 0.3], [0.43, 0.35], [0.5, 0.2], [0.48, 0.3]]);
+    await t.page.click('details:has-text("Your 8 points") summary');
+    await count(8);
+    await t.clickImage(0.3, 0.1);
+    await count(7);
+    await t.page.keyboard.press('Control+z');
+    await count(8);
+    await mark('Bare ground', [[0.23, 0.45], [0.2, 0.62], [0.3, 0.5], [0.27, 0.7], [0.1, 0.72], [0.34, 0.6], [0.15, 0.8], [0.2, 0.9]]);
+    await tipped(t, 'accuracy, points');
+    await t.shot('points');
+    await t.page.click('.choice:has-text("Areas you draw")');
+    await t.page.click('.answers button:has-text("Water")');
+    for (const p of [[0.04, 0.38], [0.13, 0.38], [0.13, 0.42]]) await t.clickImage(...p);
+    await t.page.mouse.move(...(await t.onScreen(0.04, 0.46)));
+    await t.shot('drawing');
+    await t.page.mouse.dblclick(...(await t.onScreen(0.04, 0.46)));
+    await count(17);
+    // Escape first drops the corners, and then stops.
+    await t.clickImage(0.3, 0.44);
+    await t.page.keyboard.press('Escape');
+    assert.equal(await t.page.locator('.banner').count(), 1);
+    await count(17);
+    for (const p of [[0.03, 0.47], [0.1, 0.47], [0.1, 0.475], [0.03, 0.475]]) await t.clickImage(...p);
+    await t.page.keyboard.press('Enter');
+    await count(18);
+    await t.page.keyboard.press('Escape');
+    assert.equal(await t.page.locator('.banner').count(), 0);
+    await tipped(t, 'accuracy, areas');
+    await answered(t, 'accuracy, areas');
+    await t.shot('areas');
   },
 };
 

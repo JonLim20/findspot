@@ -1,0 +1,110 @@
+/* The window that checks a map against the ground */
+.accuracy-button { position: absolute; right: 20px; bottom: 62px; min-height: 44px; border: 0; border-radius: 30px; padding: 8px 18px 8px 14px; box-shadow: 0 1px 2px rgb(18 40 45 / 0.1), 0 4px 14px rgb(18 40 45 / 0.18); }
+.accuracy-button .icon { color: var(--accent); }
+.accuracy { position: absolute; z-index: 4; right: 20px; bottom: 20px; width: 440px; max-height: calc(100% - 220px); gap: 0; border-radius: 20px; background: var(--paper); box-shadow: var(--shadow); font-size: 15px; overflow: hidden; }
+.accuracy.wide { width: min(660px, calc(100vw - 480px)); min-width: 440px; }
+.accuracy > * { flex: none; }
+.accuracy > header { padding: 10px 10px 4px 20px; cursor: grab; touch-action: none; user-select: none; }
+.accuracy > header:active { cursor: grabbing; }
+.accuracy > header h1 { font-size: 18px; }
+.accuracy > header .btn { min-height: 32px; padding: 0 10px; font-size: 19px; }
+.accuracy .parts { display: flex; gap: 2px; padding: 2px 12px 8px; border-bottom: 1px solid var(--line); }
+.accuracy .parts button { flex: 1 1 auto; display: flex; align-items: center; justify-content: center; gap: 5px; padding: 5px 5px; border: 0; border-radius: 9px; background: none; color: var(--muted); font-size: 13.5px; white-space: nowrap; }
+.accuracy .parts button:hover { background: var(--wash); }
+.accuracy .parts i { display: grid; place-items: center; width: 18px; height: 18px; border-radius: 50%; background: #e4ecec; font-size: 11px; font-style: normal; font-weight: 700; }
+.accuracy .parts .now { color: var(--ink); font-weight: 620; }
+.accuracy .parts .now i { background: var(--accent); color: #fff; }
+.accuracy > .body { flex: 0 1 auto; min-height: 0; padding: 14px 20px 0; gap: 13px; }
+.accuracy > .body::after { content: ''; flex: none; height: 1px; margin-top: 4px; }
+.accuracy .body > h2 { font-size: 19px; }
+.accuracy .picture { padding: 10px 14px; }
+.accuracy .btn { min-height: 38px; padding: 6px 13px; }
+.accuracy .btn.quiet { min-height: 34px; padding: 4px 9px; }
+.accuracy .note { padding: 10px 13px; }
+.accuracy .wrap { flex-wrap: wrap; }
+.accuracy .choices.one { grid-template-columns: 1fr; gap: 6px; }
+.accuracy .choices.three { grid-template-columns: repeat(3, 1fr); gap: 6px; }
+.accuracy .three .choice { padding: 7px 10px; }
+.accuracy .stage { gap: 11px; }
+.accuracy .stage .line { padding-top: 11px; border-top: 1px solid var(--line); }
+.accuracy .next { position: sticky; bottom: 0; margin: 0 -20px; padding: 12px 20px 14px; background: linear-gradient(transparent, var(--paper) 12px); }
+.accuracy .next .btn { width: 100%; justify-content: center; }
+.accuracy .next .btn.main { min-height: 42px; }
+.accuracy .next .btn.quiet { margin: 4px 0 -8px; }
+.accuracy .bar { height: 6px; }
+.accuracy .dot { flex: none; cursor: inherit; }
+.accuracy .dot.hollow { border-width: 3px; background: #fff; }
+.accuracy .dot.none { background: #fff; border-style: dashed; }
+.meanings { display: flex; flex-direction: column; gap: 5px; }
+.meanings li { display: grid; grid-template-columns: 1fr auto 170px; align-items: center; gap: 8px; }
+.meanings li > span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.meanings li > span:nth-child(2) { color: var(--muted); font-size: 13px; }
+.meanings select { width: 100%; min-height: 34px; padding: 3px 8px; font-size: 14px; }
+.truth-classes { display: grid; grid-template-columns: 1fr 1fr; gap: 2px 14px; }
+.truth-classes li { display: flex; align-items: center; gap: 6px; }
+.truth-classes input { min-height: 32px; padding: 2px 6px; border-color: transparent; font-weight: 560; }
+.truth-classes input:hover, .truth-classes input:focus { border-color: #c5d5d3; }
+.truth-classes .muted { flex: none; font-size: 12px; }
+.accuracy .gone { flex: none; width: 26px; padding: 0; border: 0; border-radius: 7px; background: none; color: var(--muted); }
+.accuracy .gone:hover { background: var(--accent-soft); color: var(--accent-deep); }
+.answers { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+.answers button { display: flex; align-items: center; gap: 9px; min-height: 40px; padding: 6px 11px; border: 1px solid var(--line); border-radius: 11px; background: var(--paper); font-weight: 560; line-height: 1.25; text-align: left; transition: background 0.15s, border-color 0.15s; }
+.answers button:hover { background: var(--wash); border-color: #c5d5d3; }
+.answers .on, .answers .on:hover { border-color: var(--accent); background: var(--accent-soft); }
+.asking { gap: 11px; padding-bottom: 10px; }
+.asking h2 { font-size: 19px; }
+.plan { font-size: 14px; }
+.plan th:first-child { white-space: nowrap; }
+.places { display: flex; flex-direction: column; gap: 2px; max-height: 210px; overflow-y: auto; scrollbar-width: thin; }
+.places li { display: grid; grid-template-columns: 16px 60px 1fr 28px; align-items: center; gap: 8px; }
+.places .link { justify-self: start; }
+.places select.slim { min-height: 30px; }
+.save-samples { display: flex; flex-direction: column; gap: 9px; padding: 12px 14px; border-radius: 14px; background: var(--wash); }
+.files { display: flex; flex-direction: column; gap: 6px; }
+.files > li > .choice { width: 100%; }
+.columns { display: flex; flex-direction: column; gap: 9px; padding: 10px 12px 12px; margin-top: 4px; border-radius: 12px; background: var(--wash); }
+.columns label select { flex: 0 1 220px; }
+.score { display: flex; align-items: baseline; gap: 10px; }
+.score strong { flex: none; font-size: 31px; font-weight: 660; line-height: 1.1; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
+.score:has(strong:not(:empty)) span { color: var(--muted); }
+.matrix { gap: 6px; }
+.matrix .segments { flex: none; }
+.matrix .segments button { padding: 3px 10px; font-size: 13px; }
+#matrix { width: auto; min-width: 100%; font-size: 14px; }
+#matrix th, #matrix td { padding: 2px; border: 0; }
+#matrix thead th { padding: 0 4px 5px; text-align: center; font-size: 13px; line-height: 1.2; }
+#matrix thead th:not(.slant) .dot { display: block; margin: 0 auto 3px; }
+#matrix tbody th { vertical-align: middle; }
+#matrix thead th:last-child, #matrix .figure { padding-left: 8px; text-align: right; }
+#matrix tbody th { max-width: 118px; padding-right: 8px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#matrix td button { display: block; width: 100%; min-width: 42px; min-height: 36px; padding: 2px 4px; border: 1px solid transparent; border-radius: 8px; background: #f0f5f4; font-variant-numeric: tabular-nums; text-align: center; }
+#matrix .hit { background: none; }
+#matrix .hit button { background: #cfe9e8; font-weight: 640; }
+#matrix .miss button { background: #fbe7cf; font-weight: 600; }
+#matrix .none button { background: #f4f8f7; cursor: default; }
+#matrix td button:not([aria-disabled]):hover { border-color: var(--accent); }
+#matrix td button[aria-pressed='true'] { border-color: var(--ink); box-shadow: inset 0 0 0 1px var(--ink); }
+#matrix .foot > * { padding-top: 6px; text-align: center; }
+#matrix .foot th { text-align: left; font-weight: 560; }
+#matrix .foot td:last-child { text-align: right; font-weight: 640; }
+#matrix .figure { font-weight: 560; }
+#matrix .foot .figure { padding-left: 2px; text-align: center; }
+#matrix .slant { height: 84px; vertical-align: bottom; }
+#matrix .slant span { display: block; width: 26px; margin: 0 auto; writing-mode: vertical-rl; rotate: 180deg; max-height: 100px; overflow: hidden; text-align: left; text-overflow: ellipsis; white-space: nowrap; }
+.looking { display: flex; flex-direction: column; gap: 9px; padding: 11px 14px; border-radius: 14px; background: var(--accent-soft); }
+.notices { padding: 12px 14px; border-radius: 14px; background: var(--warn-soft); }
+.notices h2 { margin-bottom: 5px; font-size: 15px; }
+.notices ul { display: flex; flex-direction: column; gap: 6px; font-size: 14px; line-height: 1.42; }
+.measures { grid-template-columns: 1fr auto; font-size: 15px; }
+.measures dt { color: inherit; }
+.measures dd { font-weight: 600; font-variant-numeric: tabular-nums; }
+.report { max-height: 230px; overflow-y: auto; padding: 11px 14px; border: 1px solid var(--line); border-radius: 12px; font-size: 14px; line-height: 1.5; user-select: text; scrollbar-width: thin; }
+
+/* What else stands at the right of the map makes room */
+.workspace.checking .maplibregl-ctrl-bottom-right { right: 460px; }
+.workspace.checking .layers-window { right: 476px; }
+@media (max-height: 780px) {
+  .accuracy { right: 12px; bottom: 12px; max-height: calc(100% - 190px); }
+  .accuracy > .body { gap: 11px; }
+}
+@media (max-width: 1180px) { .accuracy { width: 400px; } .accuracy .parts button { font-size: 12.5px; gap: 3px; } }
