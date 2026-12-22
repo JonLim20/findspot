@@ -82,7 +82,7 @@ export function MatrixPart() {
       <ByClass o={o} />
       <Others o={o} />
       <Questions o={o} />
-      <Next to="report" label="Next: save it" tip="Download the matrix, your samples and a text for your report." />
+      <Next to="report" label="Next: the report" tip="Download the matrix, your samples and a text for your report." />
     </>
   );
 }

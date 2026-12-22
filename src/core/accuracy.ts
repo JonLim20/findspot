@@ -248,15 +248,20 @@ export function splitPlaces(list: Splittable[], share: number, seed: number, nea
   for (const p of list) missing.set(p.classId, (missing.get(p.classId) ?? 0) + 1);
   for (const [c, n] of missing) missing.set(c, n > 1 ? Math.min(n - 1, Math.max(share > 0 ? 1 : 0, Math.round(n * share))) : Math.round(share));
   const train = new Set<number>();
+  const taught = new Set<number>();
   // The large groups first, while there is still room for them.
   for (const g of groups.sort((a, b) => b.length - a.length)) {
     const take = new Map<number, number>();
     for (const p of g) take.set(p.classId, (take.get(p.classId) ?? 0) + 1);
     // How much closer to the wanted number this group would bring every class.
     const gain = total([...take].map(([c, n]) => Math.abs(missing.get(c)!) - Math.abs(missing.get(c)! - n)));
-    if (gain <= 0) continue;
+    // A class that lies in a single clump cannot be split. A map that never saw it could not be tested on it either.
+    if (gain < 0 || (gain === 0 && [...take.keys()].every((c) => taught.has(c) || !missing.get(c)))) continue;
     for (const p of g) train.add(p.id);
-    for (const [c, n] of take) missing.set(c, missing.get(c)! - n);
+    for (const [c, n] of take) {
+      taught.add(c);
+      missing.set(c, missing.get(c)! - n);
+    }
   }
   return train;
 }

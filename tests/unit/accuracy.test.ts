@@ -168,6 +168,12 @@ describe('training and testing', () => {
     for (const p of list) expect(train.has(p.id)).toBe(train.has(p.id + 1000));
   });
 
+  it('lets a class that lies in one clump teach', () => {
+    const clump = Array.from({ length: 20 }, (_, id) => ({ id, classId: 1, x: id * 4, y: 0 }));
+    expect(splitPlaces(clump, 0.5, 1).size).toBe(20);
+    expect(splitPlaces(clump, 0, 1).size).toBe(0);
+  });
+
   it('leaves something to test with', () => {
     const few = [0, 1, 2].map((id) => ({ id, classId: 1, x: id * 100, y: 0 }));
     expect(splitPlaces(few, 0.9, 1).size).toBe(2);

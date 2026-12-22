@@ -15,7 +15,7 @@
 .accuracy .parts .now { color: var(--ink); font-weight: 620; }
 .accuracy .parts .now i { background: var(--accent); color: #fff; }
 .accuracy > .body { flex: 0 1 auto; min-height: 0; padding: 14px 20px 0; gap: 13px; }
-.accuracy > .body::after { content: ''; flex: none; height: 1px; margin-top: 4px; }
+.accuracy > .body:not(:has(> .next)) { padding-bottom: 16px; }
 .accuracy .body > h2 { font-size: 19px; }
 .accuracy .picture { padding: 10px 14px; }
 .accuracy .btn { min-height: 38px; padding: 6px 13px; }
@@ -45,13 +45,14 @@
 .truth-classes input { min-height: 32px; padding: 2px 6px; border-color: transparent; font-weight: 560; }
 .truth-classes input:hover, .truth-classes input:focus { border-color: #c5d5d3; }
 .truth-classes .muted { flex: none; font-size: 12px; }
+.ideas button { flex: 0 1 auto; }
 .accuracy .gone { flex: none; width: 26px; padding: 0; border: 0; border-radius: 7px; background: none; color: var(--muted); }
 .accuracy .gone:hover { background: var(--accent-soft); color: var(--accent-deep); }
 .answers { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
 .answers button { display: flex; align-items: center; gap: 9px; min-height: 40px; padding: 6px 11px; border: 1px solid var(--line); border-radius: 11px; background: var(--paper); font-weight: 560; line-height: 1.25; text-align: left; transition: background 0.15s, border-color 0.15s; }
 .answers button:hover { background: var(--wash); border-color: #c5d5d3; }
 .answers .on, .answers .on:hover { border-color: var(--accent); background: var(--accent-soft); }
-.asking { gap: 11px; padding-bottom: 10px; }
+.asking { gap: 11px; }
 .asking h2 { font-size: 19px; }
 .plan { font-size: 14px; }
 .plan th:first-child { white-space: nowrap; }
@@ -76,7 +77,7 @@
 #matrix thead th:not(.slant) .dot { display: block; margin: 0 auto 3px; }
 #matrix tbody th { vertical-align: middle; }
 #matrix thead th:last-child, #matrix .figure { padding-left: 8px; text-align: right; }
-#matrix tbody th { max-width: 118px; padding-right: 8px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#matrix tbody th { max-width: 150px; padding-right: 8px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #matrix td button { display: block; width: 100%; min-width: 42px; min-height: 36px; padding: 2px 4px; border: 1px solid transparent; border-radius: 8px; background: #f0f5f4; font-variant-numeric: tabular-nums; text-align: center; }
 #matrix .hit { background: none; }
 #matrix .hit button { background: #cfe9e8; font-weight: 640; }

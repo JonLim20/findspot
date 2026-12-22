@@ -1,5 +1,5 @@
 import { batch, computed, effect, signal, untracked } from '@preact/signals';
-import { changeExamples, freeColour, MOST_CLASSES, sayOnMap, whileBusy } from './actions';
+import { changeExamples, CLASS_IDEAS, freeColour, MOST_CLASSES, sayOnMap, whileBusy } from './actions';
 import { allocate, commonest, drawSample, nameCodes, plainName, sameClass, splitPlaces, type Allocation } from './core/accuracy';
 import { COLUMNS } from './core/examples';
 import { converter, lngLatToPixel, pixelSizeM, pixelToLngLat } from './core/geo';
@@ -141,7 +141,9 @@ const COLOURS = ['#d1495b', '#00798c', '#edae49', '#30638e', '#7b4ea3', '#66a182
 const nextColour = (): string => COLOURS.find((c) => !classes.peek().some((x) => x.color === c)) ?? COLOURS[classes.peek().length % COLOURS.length];
 
 export function addTruthClass(name: string, color = ''): TruthClass {
-  const c = { id: s.newId(), name, color: color && !classes.peek().some((x) => x.color === color) ? color : nextColour() };
+  // The colour it has on the map, or else the one that people expect, such as blue for water.
+  const wanted = color || sameClass(CLASS_IDEAS, name)?.color;
+  const c = { id: s.newId(), name, color: wanted && !classes.peek().some((x) => x.color === wanted) ? wanted : nextColour() };
   classes.value = [...classes.peek(), c];
   return c;
 }

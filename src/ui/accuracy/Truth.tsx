@@ -1,6 +1,7 @@
 import { signal } from '@preact/signals';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import * as a from '../../accuracy';
+import { CLASS_IDEAS } from '../../actions';
 import { expectedMargin, sameClass, type Allocation } from '../../core/accuracy';
 import { sayShare } from '../../core/describe';
 import { pixelSizeM } from '../../core/geo';
@@ -109,8 +110,7 @@ function WayOn() {
 function Classes() {
   const [name, setName] = useState('');
   const list = a.classesNow.value;
-  const add = (): void => {
-    const n = name.trim();
+  const add = (n = name.trim()): void => {
     if (!n || list.length >= a.MOST_TRUTH) return;
     // One that was hidden because nothing used it comes back.
     const old = sameClass(a.classes.value, n);
@@ -150,10 +150,19 @@ function Classes() {
         }}
       >
         <input type="text" id="new-truth-class" aria-label="Name of a new class" data-tip="Such as a kind of ground that the map has no class for. Press Enter to add it." placeholder="Another class" value={name} onInput={(e) => setName(e.currentTarget.value)} />
-        <Button id="add-truth-class" tip="Adds this class." disabled={!name.trim()} onClick={add}>
+        <Button id="add-truth-class" tip="Adds this class." disabled={!name.trim()} onClick={() => add()}>
           Add
         </Button>
       </form>
+      {!a.tested.value && (
+        <div class="chips ideas">
+          {CLASS_IDEAS.filter((c) => !sameClass(list, c.name)).map((c) => (
+            <button type="button" key={c.name} data-tip={`Adds a class called ${c.name}.`} onClick={() => add(c.name)}>
+              + {c.name}
+            </button>
+          ))}
+        </div>
+      )}
     </More>
   );
 }
@@ -658,7 +667,7 @@ export function SplitPart() {
       {all.length > 0 && (
         <section class="stage">
           <Slider id="train-share" label={`${Math.round(share * 100)}% teach, ${100 - Math.round(share * 100)}% test`} tip="The split is made separately for each class. Neighbours always go to the same side." min={0} max={0.9} step={0.05} value={share} onInput={(v) => (a.trainShare.value = v)} low="All test" high="Most teach" />
-          <Button id="split" tip="Splits your places at random. Press again for another split." onClick={a.split}>
+          <Button id="split-places" tip="Splits your places at random. Press again for another split." onClick={a.split}>
             {train.length ? 'Split them again' : 'Split them'}
           </Button>
           <table class="plan">

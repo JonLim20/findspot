@@ -1659,7 +1659,86 @@ const scenarios = {
     assert.equal(await t.page.locator('.banner').count(), 0);
     await tipped(t, 'accuracy, areas');
     await answered(t, 'accuracy, areas');
-    await t.shot('areas');
+
+    // Half of them teach. The samples go to a file and come back from it with their classes and their part in the test.
+    await t.page.click('#accuracy-next');
+    await t.page.locator('#train-share').fill('0.7');
+    await t.page.click('#split-places');
+    await tipped(t, 'accuracy, split');
+    await answered(t, 'accuracy, split');
+    await t.shot('split');
+    const rows = () => t.page.locator('.accuracy .plan tbody tr').allInnerTexts();
+    const before = await rows();
+    assert.deepEqual(before.map((r) => r.trim().split(/\s*\t\s*/)), [['Forest', '6', '2'], ['Water', '1', '1'], ['Bare ground', '6', '2']]);
+    await t.page.click('#part-report');
+    const json = await t.download('#report-geojson');
+    const kml = await t.download('#report-kml');
+    assert.match(json.name, /samples.*\.geojson$/);
+    const features = JSON.parse(json.data).features;
+    assert.deepEqual([features.length, features.filter((f) => f.geometry.type === 'Polygon').length, features.filter((f) => f.properties.use === 'training').length], [18, 2, 13]);
+    for (const [name, file] of [['Back.geojson', json], ['Again.kml', kml]]) {
+      await t.page.click('#part-truth');
+      await t.page.click('.choice:has-text("Areas you draw")');
+      await t.page.click('#clear-places');
+      await t.page.click('.choice:has-text("A file")');
+      await t.drop({ [name]: file.data });
+      assert.equal(await t.page.locator('#class-column').inputValue(), 'class');
+      await tipped(t, `accuracy, ${name}`);
+      if (name === 'Again.kml') await t.shot('file');
+      await t.page.click('#take-file');
+      await t.page.click('#part-split');
+      assert.deepEqual(await rows(), before, name);
+    }
+
+    // The training places become Teach's examples, and the others test its map.
+    await t.page.click('#to-teach');
+    await t.page.waitForSelector('h1:has-text("Teach")');
+    await t.shot('teach');
+    await t.run();
+    await t.page.click('#part-matrix');
+    const total = async () => (await t.page.locator('#matrix tbody td button').allInnerTexts()).reduce((sum, n) => sum + Number(n.replace(/\D/g, '')), 0);
+    assert.match(await w.innerText(), /These places were chosen, not drawn at random/);
+    assert.ok((await total()) > 5, 'every pixel of an area counts');
+    await t.page.click('.chips button:has-text("Count each area once")');
+    assert.equal(await total(), 5);
+    await tipped(t, 'accuracy, places');
+    await t.shot('places');
+
+    // Another map as ground truth: the same one with other numbers, and its upper part all forest.
+    await t.page.click('.steps button:has-text("Save")');
+    const image = await (await fromArrayBuffer((await t.download('#save-tiff')).buffer)).getImage();
+    const [labels] = await image.readRasters();
+    const [width, height] = [image.getWidth(), image.getHeight()];
+    const [left, top] = image.getOrigin();
+    const facts = JSON.parse((await t.download('#save-recipe')).data);
+    const code = [0];
+    for (const c of facts.result.classes) code[c.value] = { Forest: 10, Water: 80, 'Bare ground': 60 }[c.name];
+    const pixels = Uint16Array.from(labels, (v, i) => (i < width * 200 ? 10 : code[v]));
+    const agree = labels.reduce((n, v, i) => n + (v && pixels[i] === code[v] ? 1 : 0), 0) / labels.filter((v) => v).length;
+    await t.page.click('#part-truth');
+    await t.page.setInputFiles('#truth-map', { name: 'official.tif', mimeType: 'image/tiff', buffer: tiff({ width, height, pixels, left, top, size: 10, epsg: Number(facts.image.projection.slice(5)) }) });
+    await t.page.waitForSelector('text=official.tif');
+    await t.idle();
+    // Its numbers are those of WorldCover, and tree cover is another word for forest.
+    assert.equal(await t.page.locator('[aria-label="Class of Tree cover"] option:checked').innerText(), 'Forest');
+    await tipped(t, 'accuracy, another map');
+    await t.shot('raster');
+    await t.page.click('#part-matrix');
+    await t.page.click('.chips button:has-text("Another map")');
+    await t.page.click('label[for=leave-taught]');
+    assert.equal(await t.page.locator('#overall').innerText(), `${Math.round(agree * 100)}%`);
+    assert.equal(await total(), labels.filter((v) => v).length);
+    await t.shot('raster-matrix');
+
+    // It can teach as well, and Teach can give up some of its own examples for the test.
+    await t.page.click('#part-split');
+    await t.page.click('#raster-points');
+    assert.deepEqual((await rows()).map((r) => r.trim().split(/\s*\t\s*/).slice(0, 2)), [['Forest', '56'], ['Bare ground', '56'], ['Water', '51']]);
+    const kept = async () => Number((await w.innerText()).match(/Teach has (\d+) examples/)[1]);
+    const had = await kept();
+    await t.page.click('#hold-back');
+    assert.ok((await kept()) < had, 'some of its examples now test');
+    await t.shot('held-back');
   },
 };
 
