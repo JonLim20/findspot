@@ -172,11 +172,11 @@ function Verdict() {
   return (
     <div class="verdict">
       <p class="small">
-        {pair} differ most in {lowerFirst(d.band.label)}.{' '}
+        {pair} differ most in {lowerFirst(d.band.label)}, for how much each band varies here.{' '}
+        <Hint tip="The widest gap on the chart is not always the most telling. A band that varies a lot all over the image needs a wider gap to mean something. So each gap is measured against the range of its band over the whole image, and scores are judged the same way." />{' '}
         {m && d.score!.gap >= d.band.gap * 0.6 && (
           <>
-            The score that sets them furthest apart is <strong>{m.name.toLowerCase()}</strong> ({m.technical}), {signed(d.score!.a)} against {signed(d.score!.b)}.{' '}
-            <Hint tip="Each difference is measured against the range of that band or score over the whole image, so that they can be compared fairly." />
+            The score that sets them furthest apart is <strong>{m.name.toLowerCase()}</strong> ({m.technical}), {signed(d.score!.a)} against {signed(d.score!.b)}.
           </>
         )}
       </p>
