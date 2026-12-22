@@ -126,9 +126,11 @@ export interface AnalysisResult {
   unreliableShare?: number;
   /** Sentences explaining the result. */
   meaning: string[];
+  /** Something about this very result that the user must not miss. */
+  warning?: string;
   /** What to check before relying on it. */
   checks: string[];
-  settings: Record<string, string | number | boolean>;
+  settings: Record<string, string | number | boolean | string[]>;
   /** Extra numbers for the recipe file. */
   figures?: Record<string, unknown>;
 }

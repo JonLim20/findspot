@@ -23,8 +23,8 @@ const COLOUR_VIEWS: (View & { kinds: Scene['kind'][] })[] = [
   { id: 'height', name: 'Height', technical: 'elevation in metres', tip: 'Dark is low and light is high.', bands: ['height'], kinds: ['elevation'] },
 ];
 
-/** Every view this image can show. Falls back to its first bands when none are recognised. */
-export function viewsFor(scene: Scene): View[] {
+/** Every view this image can show, with the user's own mix last. Falls back to its first bands when none are recognised. */
+export function viewsFor(scene: Scene, mix: [BandKey, BandKey, BandKey] | null = null): View[] {
   const has = (k: BandKey): boolean => scene.bands.some((b) => b.key === k);
   const views: View[] = COLOUR_VIEWS.filter((v) => v.kinds.includes(scene.kind) && v.bands.every(has));
   for (const id of ['ndvi', 'ndwi']) {
@@ -37,6 +37,10 @@ export function viewsFor(scene: Scene): View[] {
     const keys = scene.bands.map((b) => b.key);
     if (keys.length >= 3) views.push({ id: 'first3', name: 'First three bands', technical: 'bands 1, 2, 3', tip: 'Shows the first three bands as red, green and blue. Colours may look odd until the bands are named.', bands: keys.slice(0, 3) });
     views.push({ id: 'grey', name: 'Single band', technical: keys[0], tip: 'Shows one band in shades of grey.', bands: [keys[0]] });
+  }
+  if (mix?.every(has)) {
+    const label = (k: BandKey): string => scene.bands.find((b) => b.key === k)!.label;
+    views.push({ id: 'mix', name: 'My own mix', technical: mix.map(label).join(', '), tip: `${label(mix[0])} shown as red, ${label(mix[1]).toLowerCase()} as green and ${label(mix[2]).toLowerCase()} as blue.`, bands: mix });
   }
   return views;
 }

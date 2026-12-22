@@ -1,17 +1,17 @@
-import { batch, computed, signal } from '@preact/signals';
-import type { AnalysisResult, LngLat, LngLatBox, MethodId, Scene, Spot } from './core/types';
+import { batch, computed, effect, signal, type Signal } from '@preact/signals';
+import type { AnalysisResult, BandKey, LngLat, LngLatBox, MethodId, Scene, Spot } from './core/types';
 import type { Form } from './core/shapes';
 import type { GoalId } from './core/suggest';
 import { viewsFor } from './core/views';
 import type { BandLayout } from './sources/bandNames';
-import type { Candidate, SensorId } from './sources/catalogue';
+import type { Candidate, SensorId, SortBy } from './sources/catalogue';
 import type { LocalImage } from './sources/local';
 
 export const STEPS = [
   { id: 'place', name: 'Place', tip: 'Choose where to look, or open your own image.' },
-  { id: 'image', name: 'Image', tip: 'Choose which picture of that place to use.' },
-  { id: 'look', name: 'Look', tip: 'See the picture in different ways before analysing it.' },
-  { id: 'analyse', name: 'Analyse', tip: 'Pick a method, read what it does, then run it.' },
+  { id: 'image', name: 'Image', tip: 'Choose a source, then a picture from it.' },
+  { id: 'look', name: 'Look', tip: 'See the picture in different band combinations and check that it is good enough.' },
+  { id: 'analyse', name: 'Analyse', tip: 'Pick a method, set it up and run it.' },
   { id: 'save', name: 'Save', tip: 'Check the result against the picture, then download it.' },
 ] as const;
 export type StepId = (typeof STEPS)[number]['id'];
@@ -44,6 +44,35 @@ export interface Busy {
   cancel?: () => void;
 }
 
+/** A preference that is still there on the next visit. It stays on this computer. */
+function kept<T>(name: string, initial: T): Signal<T> {
+  const key = `findspot:${name}`;
+  let first = initial;
+  try {
+    const old = localStorage.getItem(key);
+    if (old !== null) first = JSON.parse(old) as T;
+  } catch {
+    // Storage can be switched off, and then the preference lasts for this visit only.
+  }
+  const value = signal(first);
+  effect(() => {
+    const now = JSON.stringify(value.value);
+    try {
+      localStorage.setItem(key, now);
+    } catch {
+      // As above.
+    }
+  });
+  return value;
+}
+
+/** Whether the small questions that open an answer are shown at all. */
+export const prompts = kept('prompts', true);
+/** Sections the user opened or closed by hand, by name. */
+export const sections = kept<Record<string, boolean>>('sections', {});
+/** The one question whose answer is open. */
+export const openPrompt = signal<string | null>(null);
+
 export const step = signal<StepId>('place');
 export const mapMode = signal<MapMode>('none');
 export const background = signal<'map' | 'satellite'>('map');
@@ -52,9 +81,18 @@ export const area = signal<LngLatBox | null>(null);
 export const placeName = signal('');
 
 export const sensorId = signal<SensorId>('sentinel2');
-export const dateRange = signal<{ preset: 'recent' | 'year' | 'three' | 'custom'; from: string; to: string }>({ preset: 'year', from: '', to: '' });
+/** False while the whole catalogue of sources is showing, true once the user has picked one. */
+export const sourceChosen = signal(false);
+export const dateRange = signal<{ preset: 'recent' | 'year' | 'three' | 'all' | 'custom'; from: string; to: string }>({ preset: 'year', from: '', to: '' });
+/** Months to list, from 1. Empty means every month. */
+export const months = signal<number[]>([]);
+/** Most cloud to list, in percent. 100 lists everything. */
+export const maxCloud = signal(100);
+export const sortBy = signal<SortBy>('best');
 export const candidates = signal<Candidate[] | null>(null);
-export const searchState = signal<{ state: 'idle' | 'searching' | 'failed'; message?: string }>({ state: 'idle' });
+export const searchState = signal<{ state: 'idle' | 'searching' | 'failed'; message?: string; found?: number }>({ state: 'idle' });
+/** Goes up by one with every finished search. */
+export const searchCount = signal(0);
 
 export const source = signal<Source | null>(null);
 /** Everything the open image covers, kept so the user can return after focusing on a part. */
@@ -64,6 +102,10 @@ export const pendingFile = signal<{ image: LocalImage; layout: BandLayout; purpo
 export const isPractice = signal(false);
 
 export const viewId = signal('natural');
+/** Bands behind red, green and blue in the user's own mix. */
+export const mix = signal<[BandKey, BandKey, BandKey] | null>(null);
+/** Share of the darkest and of the brightest pixels that go fully dark or bright, to stretch the contrast. */
+export const clip = signal(0.02);
 export const brightness = signal(0);
 export const imageOpacity = signal(1);
 export const hideCloud = signal(true);
@@ -74,6 +116,8 @@ export const openMethod = signal<MethodId | null>(null);
 /** Which face of the method card is showing. */
 export const methodFace = signal<'explain' | 'result'>('explain');
 
+/** Bands the user has left out of the analysis. */
+export const bandsLeftOut = signal<BandKey[]>([]);
 export const highlightMeasure = signal<string | null>(null);
 export const groupCount = signal(6);
 export const tidy = signal(1);
@@ -88,6 +132,8 @@ export const shapeForm = signal<Form>('any');
 /** 0 accepts shapes loosely like the form and 1 only nearly perfect ones. */
 export const shapeCloseness = signal(0.4);
 
+export const teachTrees = signal(100);
+export const teachTexture = signal(true);
 export const teachClasses = signal<TeachClass[]>([]);
 export const teachActive = signal<number | null>(null);
 export const examples = signal<Example[]>([]);
@@ -107,7 +153,7 @@ export const busy = signal<Busy | null>(null);
 export const problem = signal<{ message: string; retry?: () => void } | null>(null);
 export const helpOpen = signal(false);
 
-export const views = computed(() => (scene.value ? viewsFor(scene.value) : []));
+export const views = computed(() => (scene.value ? viewsFor(scene.value, mix.value) : []));
 export const view = computed(() => views.value.find((v) => v.id === viewId.value) ?? views.value[0] ?? null);
 
 export const reachable = computed<Record<StepId, boolean>>(() => ({
@@ -133,6 +179,8 @@ export function showScene(next: Scene, from: Source | null): void {
     methodFace.value = 'explain';
     if (!sameSensor) {
       viewId.value = viewsFor(next)[0].id;
+      mix.value = null;
+      bandsLeftOut.value = [];
       highlightMeasure.value = null;
       compareMeasure.value = null;
     }

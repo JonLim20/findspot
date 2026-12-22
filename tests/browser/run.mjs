@@ -1,4 +1,4 @@
-// Drives the built site in Chrome and checks every path a beginner would take.
+// Drives the built site in Chrome and checks the paths a beginner and an expert would take.
 //   npm run build && npm run test:browser              all offline scenarios
 //   npm run test:browser -- teach compare              only some
 //   npm run test:browser -- live                       real satellite archives (needs the internet)
@@ -130,6 +130,8 @@ const scenarios = {
 
   async compare(t) {
     await t.practice();
+    assert.equal(await t.page.locator('.methods .tag').count(), 0, 'nothing is suggested until someone asks');
+    await t.page.click('text=Which method suits my question?');
     await t.page.click('.goal:has-text("Changes over time")');
     assert.match(await t.page.locator('.methods li:has(strong:text-is("Compare"))').innerText(), /Good place to start/);
     assert.equal(await t.page.locator('.methods li').count(), 5, 'every method stays open');
@@ -155,6 +157,7 @@ const scenarios = {
 
   async shapes(t) {
     await t.practice();
+    await t.page.click('text=Which method suits my question?');
     await t.page.click('.goal:has-text("Enclosures and regular shapes")');
     assert.match(await t.page.locator('.methods li:has(strong:text-is("Shapes"))').innerText(), /Good place to start/);
     await t.method('Shapes');
@@ -279,8 +282,107 @@ const scenarios = {
     await t.page.fill('#place', '13.41, 103.87');
     await t.page.click('.found button');
     await t.page.click('#next');
+    await t.page.click('[data-source=sentinel2]');
     await t.page.waitForSelector('text=The image archive is not answering');
     await t.shot('no-archive');
+  },
+
+  /** A stand-in archive that answers in pages, to check the list of pictures and its filters. */
+  async scenes(t) {
+    const day = (n) => new Date(Date.UTC(2026, 11, 20) - n * 5 * 86_400_000);
+    const scene = (n) => ({
+      id: `S2B_48PUV_${n}`,
+      geometry: { type: 'Polygon', coordinates: [[[103, 13], [105, 13], [105, 14], [103, 14], [103, 13]]] },
+      assets: Object.fromEntries(['blue', 'green', 'red', 'rededge1', 'nir', 'swir16', 'swir22', 'scl', 'visual'].map((k) => [k, { href: `https://files.test/${n}/${k}.tif` }])),
+      // Clear in the first four months of the year and cloudy otherwise.
+      properties: { datetime: day(n).toISOString(), platform: 'sentinel-2b', 'grid:code': 'MGRS-48PUV', 'proj:epsg': 32648, 'eo:cloud_cover': day(n).getUTCMonth() < 4 ? 3 : 75 },
+    });
+    await t.page.route('**/earth-search.aws.element84.com/**', (r) => {
+      const { next, datetime } = JSON.parse(r.request().postData());
+      const [from, to] = datetime.split('/').map((d) => Date.parse(d));
+      const all = Array.from({ length: 260 }, (_, n) => scene(n)).filter((x) => Date.parse(x.properties.datetime) >= from && Date.parse(x.properties.datetime) <= to);
+      const start = Number(next ?? 0);
+      const features = all.slice(start, start + 200);
+      return r.fulfill({ json: { features, links: start + 200 < all.length ? [{ rel: 'next', body: { next: String(start + 200) } }] : [] }, headers: { 'access-control-allow-origin': '*' } });
+    });
+    await t.page.route('**/earth-search.aws.element84.com/**', (r) => (r.request().method() === 'OPTIONS' ? r.fulfill({ status: 204, headers: { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*' } }) : r.fallback()));
+    await t.page.fill('#place', '13.41, 103.87');
+    await t.page.click('.found button');
+    await t.page.click('#next');
+    // The whole catalogue comes first, and each source says who made it and where it is read from.
+    assert.equal(await t.page.locator('[data-source]').count(), 7);
+    assert.match(await t.page.locator('[data-source=sentinel2]').innerText(), /ESA Copernicus[\s\S]*Earth Search[\s\S]*2015 to now/);
+    assert.equal(await t.page.getAttribute('[data-source=naip]', 'aria-disabled'), 'true', 'no United States photos in Cambodia');
+    await t.shot('sources');
+    await t.page.click('text=Which source suits my question?');
+    await t.page.click('.options button:has-text("land cover")');
+    await t.page.waitForSelector('.pictures li');
+    const count = async () => (await t.page.locator('.body section h2').last().innerText()).match(/^[\d,]+( of [\d,]+)?/)[0];
+    await t.page.click('.chips >> text=All years');
+    await t.page.waitForFunction(() => /^260/.test([...document.querySelectorAll('.body section h2')].at(-1)?.innerText ?? ''));
+    assert.match(await t.page.locator('.pictures li').first().innerText(), /3%[\s\S]*Sentinel-2B, tile 48PUV/, 'a clear one is first');
+    await t.page.click('.months button >> nth=6');
+    const july = await count();
+    assert.match(july, /^\d\d of 260$/);
+    await t.page.fill('#max-cloud', '10');
+    await t.page.waitForSelector('text=None match these months');
+    await t.shot('none');
+    await t.page.click('text=Show them all');
+    assert.equal(await count(), '260');
+    await t.page.selectOption('#sort', 'oldest');
+    assert.match(await t.page.locator('.pictures li').first().innerText(), /2023/);
+    await t.page.click('text=Which season?');
+    await t.page.click('.answer .options button');
+    assert.match(await count(), /^\d+ of 260$/);
+    await t.shot('season');
+    await t.page.fill('#date-from', '2026-01-01');
+    await t.page.waitForFunction(() => !/260/.test([...document.querySelectorAll('.body section h2')].at(-1)?.innerText ?? '260'));
+    assert.equal(await t.page.inputValue('#date-from'), '2026-01-01');
+    await t.page.click('.back');
+    assert.equal(await t.page.locator('[data-source]').count(), 7);
+  },
+
+  /** Someone who knows the field: prompts off, own bands, own settings, and the figures behind the map. */
+  async expert(t) {
+    await t.practice(false);
+    assert.ok((await t.page.locator('.ask').count()) > 0);
+    await t.page.click('#prompts');
+    assert.equal(await t.page.locator('.ask').count(), 0);
+    await t.page.click('text=Mix your own bands');
+    await t.page.selectOption('#mix-0', 'swir2');
+    await t.page.selectOption('#mix-1', 'nir');
+    assert.match(await t.page.locator('.choice.on').innerText(), /My own mix/);
+    await t.page.fill('#contrast', '0.3');
+    await t.shot('mix');
+    await t.page.click('#next');
+    await t.method('Group');
+    assert.equal(await t.page.locator('.diagram').isVisible(), false, 'explanations start closed when prompts are off');
+    await t.page.fill('#groups', '8');
+    await t.page.click('text=Fine settings');
+    await t.page.click('.chips >> text=Blue');
+    await t.run();
+    await t.page.click('text=The numbers behind it');
+    assert.equal(await t.page.locator('table tbody tr').count(), 8);
+    assert.equal(await t.page.locator('table thead th').count(), 7, 'six bands are left');
+    await t.shot('numbers');
+    // Two groups given one name become one.
+    const names = t.page.locator('.keys input');
+    const before = await t.page.locator('.keys li .small').allInnerTexts();
+    await names.nth(1).fill(await names.nth(0).inputValue());
+    await names.nth(1).press('Enter');
+    await t.page.waitForFunction(() => document.querySelectorAll('.keys li').length === 7);
+    const share = (x) => Number(x.replace('under 1%', '0').replace('%', ''));
+    const joined = share(await t.page.locator('.keys li .small').first().innerText());
+    assert.ok(Math.abs(joined - share(before[0]) - share(before[1])) <= 1, `${before[0]} and ${before[1]} make ${joined}%`);
+    await t.page.click('text=Check and save');
+    const recipe = JSON.parse((await t.download('#save-recipe')).data);
+    assert.equal(recipe.result.classes.length, 7);
+    assert.ok(!recipe.result.settings.bands.includes('blue'));
+    assert.match(recipe.result.settings.joined, / into /);
+    // The choice is remembered on the next visit.
+    t.page.on('dialog', (d) => d.accept());
+    await t.page.reload();
+    await t.page.waitForSelector('#prompts:has-text("Prompts off")');
   },
 
   /** Every control on every screen must explain itself. */
@@ -298,26 +400,50 @@ const scenarios = {
       });
       assert.ok(wide <= 0, `${screen} is ${wide} px too wide`);
     };
+    /** Opens every question in turn and checks what it says. */
+    const answers = async (screen) => {
+      const asks = await t.page.locator('.ask').allInnerTexts();
+      assert.ok(asks.length > 0, `no questions on ${screen}`);
+      for (let i = 0; i < asks.length; i++) {
+        await t.page.locator('.ask').nth(i).click();
+        assert.equal(await t.page.locator('.answer').count(), 1, 'one answer at a time');
+        await check(`${screen}, ${asks[i]}`);
+      }
+      await t.page.locator('.prompt.open .ask').click();
+    };
     await check('Place');
     await t.page.fill('#place', '13.41, 103.87');
     await t.page.click('.found button');
     await t.page.click('#next');
+    await check('Image, all sources');
+    await answers('Image, all sources');
+    await t.page.click('[data-source=sentinel2]');
     await t.page.waitForSelector('text=The image archive is not answering');
-    await check('Image');
+    await t.page.click('text=About this source');
+    await check('Image, one source');
+    await answers('Image, one source');
     await t.page.click('.steps button >> nth=0');
     await t.practice(false);
+    await t.page.click('text=Mix your own bands');
     await check('Look');
+    await answers('Look');
     await t.page.click('#next');
     await check('Analyse');
+    await answers('Analyse');
     for (const name of ['Highlight', 'Group', 'Teach', 'Compare', 'Shapes']) {
       await t.method(name);
-      await t.page.click('.more summary');
+      for (const title of ['Fine settings', 'Formula and papers']) {
+        const more = t.page.locator(`details:has(summary:text-is("${title}"))`);
+        if ((await more.count()) && !(await more.evaluate((d) => d.open))) await more.locator('summary').click();
+      }
       await check(name);
+      await answers(name);
       await t.shot(name.toLowerCase());
       await t.page.click('.back');
     }
     await t.page.click('.steps button >> nth=4');
     await check('Save');
+    await answers('Save');
     await t.page.click('header >> text=Help');
     await check('Help');
     await t.shot('help');
@@ -344,6 +470,7 @@ const online = {
     await t.shot('found');
     await t.page.click('.found button >> nth=0');
     await t.page.click('#next');
+    await t.page.click('[data-source=sentinel2]');
     await t.page.waitForSelector('.pictures li');
     await t.page.waitForSelector('.thumb.ready');
     await t.page.waitForTimeout(4000);

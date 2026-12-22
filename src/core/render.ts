@@ -23,26 +23,26 @@ export function rampTable(stops: string[]): Uint8Array {
 
 const GREY = ['#14181a', '#f7f8f7'];
 
-/** Paints a view of the image. brightness runs from -1 (darker) to 1 (brighter). */
-export function renderView(scene: Scene, view: View, brightness: number, hideCloud: boolean): Uint8ClampedArray<ArrayBuffer> {
+/** Paints a view of the image. brightness runs from -1 (darker) to 1 (brighter). clip is the share of pixels at each end that go fully dark or bright. */
+export function renderView(scene: Scene, view: View, brightness: number, hideCloud: boolean, clip = 0.02): Uint8ClampedArray<ArrayBuffer> {
   const n = scene.grid.width * scene.grid.height;
   const out = new Uint8ClampedArray(n * 4);
   const hide = hideCloud ? scene.cloud : null;
   if (view.measure) {
     const m = measureById(view.measure);
     const v = computeMeasure(m, scene);
-    const range = percentiles(v, [0.02, 0.98], hide ? invert(hide) : null);
+    const range = percentiles(v, [clip, 1 - clip], hide ? invert(hide) : null);
     paintScore(out, v, [range[0], range[1]], m.ramp, brightness);
   } else {
     const data = view.bands.map((k) => scene.bands.find((b) => b.key === k)!.data);
     const clear = hide ? invert(hide) : null;
     if (data.length === 1) {
-      const [lo, hi] = percentiles(data[0], [0.02, 0.98], clear);
+      const [lo, hi] = percentiles(data[0], [clip, 1 - clip], clear);
       paintScore(out, data[0], [lo, hi], GREY, brightness);
     } else {
       let gamma = 2 ** -brightness;
       const tables = data.map((d) => {
-        const [lo, hi] = percentiles(d, [0.02, 0.98], clear);
+        const [lo, hi] = percentiles(d, [clip, 1 - clip], clear);
         return { lo, span: hi > lo ? hi - lo : 1 };
       });
       // True colour needs one brightness scale for all three bands. Separate scales turn dry fields purple.

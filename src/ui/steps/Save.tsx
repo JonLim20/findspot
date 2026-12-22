@@ -2,7 +2,7 @@ import { useState } from 'preact/hooks';
 import * as s from '../../state';
 import { fileStem, makeGeoTiff, makePicture, placesFile, recipe, saveFile, shapesFile } from '../export';
 import { flyToPoint } from '../MapView';
-import { Button, Hint, Icon, Toggle } from '../parts';
+import { Button, Hint, Icon, Prompt, Toggle } from '../parts';
 import { Legend } from './Analyse';
 
 export function SaveStep() {
@@ -27,9 +27,9 @@ export function SaveStep() {
       <h1>Check it, then keep it</h1>
       {r ? (
         <>
-          <p class="lead">Compare the result with the picture before you save. Drag the line on the map from side to side.</p>
           <Toggle id="divider" label="Show the before and after line" tip="Puts a line across the map. The picture is on its left and your result is on its right." on={s.divider.value !== null} onChange={(v) => (s.divider.value = v ? 0.62 : null)} />
           <Legend />
+          <HowToCheck />
         </>
       ) : (
         <p class="note">You have not run a method yet. You can still save the picture as it looks now, or go back to Analyse.</p>
@@ -72,6 +72,10 @@ export function SaveStep() {
             <span class="small muted">How it was made, for your notes</span>
           </li>
         </ul>
+        <div class="prompts">
+          <WhichFile />
+          <HideOrNot />
+        </div>
         {saved && (
           <p class="small done" role="status">
             <Icon name="check" /> {saved} is in your downloads folder.
@@ -80,6 +84,55 @@ export function SaveStep() {
         {failed && <p class="small" role="alert">That file could not be made. Try again, or save one of the others.</p>}
       </section>
     </>
+  );
+}
+
+function HowToCheck() {
+  return (
+    <Prompt id="how-check" ask="How should I check a result?">
+      <ul class="plain">
+        <li>
+          <strong>Look where you do not expect trouble.</strong> Checking only the promising places makes any map look good. Pick some places at random too.
+        </li>
+        <li>
+          <strong>Look for what it missed.</strong> Find a feature you already know and see whether the result shows it. If it does not, you know how much weight an empty area deserves.
+        </li>
+        <li>
+          <strong>Explain it another way.</strong> For each find, name the dullest cause you can think of, such as a track, a field edge or a leaking pipe, and see whether the picture rules it out.
+        </li>
+        <li>
+          <strong>Write it down.</strong> Drop a pin on each place you are sure or unsure about. The pins are saved with your notes.
+        </li>
+      </ul>
+      <p>Drag the line on the map to put the picture and the result side by side.</p>
+    </Prompt>
+  );
+}
+
+function WhichFile() {
+  return (
+    <Prompt id="which-file" ask="Which files do I need?">
+      <ul class="plain">
+        <li>
+          <strong>To carry on in QGIS or ArcGIS:</strong> the map file. It holds the values themselves, so you can measure and combine them there.
+        </li>
+        <li>
+          <strong>To go and look:</strong> places to check. Phones and GPS apps that read GeoJSON can open it.
+        </li>
+        <li>
+          <strong>To publish or repeat:</strong> always the recipe as well. It lists the scenes, bands, settings and figures, which is what a reviewer will ask for.
+        </li>
+      </ul>
+    </Prompt>
+  );
+}
+
+function HideOrNot() {
+  return (
+    <Prompt id="hide-or-not" ask="Should I hide the location?">
+      <p>Hide it before sharing anything about a site that is not yet public or protected. Looters read reports too, and a coordinate cannot be taken back. Keep an exact copy for yourself, and for the authority that looks after the site.</p>
+      <p>A picture can give a place away without any coordinates, through a river bend or a road junction. Look at it as a stranger would before you post it.</p>
+    </Prompt>
   );
 }
 

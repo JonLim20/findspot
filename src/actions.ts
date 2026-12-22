@@ -11,7 +11,7 @@ import type { AnalysisResult, Band, ClassInfo, Grid, LngLat, LngLatBox, Scene } 
 import { topThreshold } from './core/render';
 import { cutShapes, FEWEST_SHAPES, formLimit, formMatch, formScore, measureShapes, middles, SMALLEST_SHAPE, type Form, type Shape, type ShapeTree } from './core/shapes';
 import type { TrainingSet } from './core/forest';
-import { checkLocalCloud, loadCandidate, rankCandidates, searchImages, sensorById, type Candidate } from './sources/catalogue';
+import { checkLocalCloud, loadCandidate, rankCandidates, searchImages, sensorById, type Candidate, type SensorId } from './sources/catalogue';
 import { LAYOUTS, type BandLayout } from './sources/bandNames';
 import { loadLocal, openLocal, type LocalImage } from './sources/local';
 import * as s from './state';
@@ -72,8 +72,38 @@ export function currentRange(): { from: string; to: string } {
   const r = s.dateRange.value;
   const sensor = sensorById(s.sensorId.value);
   if (r.preset === 'custom') return { from: r.from || monthsAgo(12), to: r.to || today() };
-  const months = r.preset === 'recent' ? 3 : r.preset === 'three' ? 36 : sensor.lookBackMonths || 12;
-  return { from: monthsAgo(months), to: today() };
+  if (r.preset === 'all') return { from: sensor.since || '1970-01-01', to: today() };
+  return { from: monthsAgo({ recent: 3, year: 12, three: 36 }[r.preset]), to: today() };
+}
+
+/** Clears the list so that the next look at the Image step searches again. */
+export function forgetSearch(): void {
+  searchControl?.abort();
+  batch(() => {
+    s.candidates.value = null;
+    s.searchState.value = { state: 'idle' };
+  });
+}
+
+export function chooseSource(id: SensorId): void {
+  batch(() => {
+    if (s.sensorId.value !== id || !s.candidates.value) {
+      forgetSearch();
+      s.sensorId.value = id;
+      // A stretch of time that suits one satellite can be empty for another, unless the user set the dates by hand.
+      if (s.dateRange.value.preset !== 'custom') s.dateRange.value = { ...s.dateRange.value, preset: sensorById(id).usual };
+    }
+    s.sourceChosen.value = true;
+  });
+}
+
+/** Changes one end of the dates by hand and keeps the other as it was. */
+export function setDate(end: 'from' | 'to', value: string): void {
+  if (!value) return;
+  const now = { ...currentRange(), [end]: value };
+  if (now.from > now.to) now[end === 'from' ? 'to' : 'from'] = value;
+  s.dateRange.value = { preset: 'custom', ...now };
+  forgetSearch();
 }
 
 let searchControl: AbortController | null = null;
@@ -90,15 +120,35 @@ export async function search(): Promise<void> {
   s.candidates.value = null;
   try {
     const { from, to } = currentRange();
-    const { found } = await searchImages(sensorById(s.sensorId.value), area, from, to, control.signal);
+    const { found } = await searchImages(sensorById(s.sensorId.value), area, from, to, control.signal, (n) => {
+      if (!control.signal.aborted) s.searchState.value = { state: 'searching', found: n };
+    });
     const checked = await checkLocalCloud(found.slice(0, CHECKED), area, control.signal);
     if (control.signal.aborted) return;
-    s.candidates.value = rankCandidates([...checked, ...found.slice(CHECKED)], to);
-    s.searchState.value = { state: 'idle' };
+    cloudChecked.clear();
+    for (const c of checked) cloudChecked.add(c.id);
+    batch(() => {
+      s.candidates.value = rankCandidates([...checked, ...found.slice(CHECKED)], to);
+      s.searchState.value = { state: 'idle' };
+      s.searchCount.value++;
+    });
   } catch (e) {
     if (control.signal.aborted) return;
     s.searchState.value = { state: 'failed', message: e instanceof PlainError ? e.message : 'The search did not work. Check your connection and try again.' };
   }
+}
+
+const cloudChecked = new Set<string>();
+
+/** Checks cloud over the user's own area for pictures that have come into view, and fills it in where they stand. */
+export async function checkInView(shown: Candidate[]): Promise<void> {
+  const area = s.area.value;
+  const fresh = shown.filter((c) => c.archive.cloudAsset && c.localCloud === undefined && !cloudChecked.has(c.id));
+  if (!area || !fresh.length) return;
+  for (const c of fresh) cloudChecked.add(c.id);
+  const search = s.searchCount.value;
+  const checked = new Map((await checkLocalCloud(fresh, area)).map((c) => [c.id, c]));
+  if (s.searchCount.value === search && s.candidates.value) s.candidates.value = s.candidates.value.map((c) => checked.get(c.id) ?? c);
 }
 
 export function openCandidate(c: Candidate): Promise<void> {
@@ -256,7 +306,9 @@ export function readSpot(at: LngLat): void {
 
 /** Bands that carry information for the pattern methods. */
 export function analysisBands(scene: Scene): Band[] {
-  return scene.bands.filter((b) => b.key !== 'shade');
+  const all = scene.bands.filter((b) => b.key !== 'shade');
+  const kept = all.filter((b) => !s.bandsLeftOut.value.includes(b.key));
+  return kept.length ? kept : all;
 }
 
 const hideMask = (scene: Scene): Uint8Array | null => (s.hideCloud.value ? scene.cloud : null);
@@ -311,7 +363,7 @@ export function runHighlight(): Promise<void> {
           'The colours have no fixed meaning. Look for shapes and edges that you could not see before.',
         ],
         checks: ['A pattern here is only a difference. Compare it with the natural colour view to see what causes it.'],
-        settings: { score: 'pca' },
+        settings: { score: 'pca', bands: bands.map((b) => b.key) },
         figures: { explained: r.explained, loadings: r.loadings, bands: bands.map((b) => b.key) },
       });
       return;
@@ -337,6 +389,29 @@ export function runHighlight(): Promise<void> {
       settings: { score: id },
       figures: { range: [lo, hi] },
     });
+  });
+}
+
+/** Renames a group. Giving it the name of another group joins the two, as specialists do after asking for too many. */
+export function renameGroup(value: number, name: string): void {
+  const r = s.result.value;
+  const to = name.trim();
+  if (!r?.classes || !r.labels || !to) return;
+  const twin = r.classes.find((c) => c.value !== value && c.name.toLowerCase() === to.toLowerCase());
+  if (!twin) {
+    s.result.value = { ...r, classes: r.classes.map((c) => (c.value === value ? { ...c, name: to } : c)) };
+    return;
+  }
+  const gone = r.classes.find((c) => c.value === value)!;
+  const joined = r.settings.joined ? `${r.settings.joined}, ` : '';
+  batch(() => {
+    s.onlyClass.value = null;
+    s.result.value = {
+      ...r,
+      labels: r.labels!.map((l) => (l === value ? twin.value : l)),
+      classes: r.classes!.filter((c) => c.value !== value).map((c) => (c.value === twin.value ? { ...c, share: c.share + gone.share, areaM2: c.areaM2 + gone.areaM2 } : c)),
+      settings: { ...r.settings, joined: `${joined}${gone.name} into ${twin.name}` },
+    };
   });
 }
 
@@ -367,7 +442,7 @@ export function runGroup(): Promise<void> {
           : 'Findspot cannot guess what these groups are, so you can name them yourself.',
       ],
       checks: ['One group can mix different things that reflect light in the same way, such as pale soil and rooftops.', 'Check a few places in each group against the picture before you trust its name.'],
-      settings: { groups: k, tidy: s.tidy.value },
+      settings: { groups: k, tidy: s.tidy.value, bands: bands.map((b) => b.key) },
       figures: { centres: r.centres, bands: bands.map((b) => b.key) },
     });
   });
@@ -423,14 +498,16 @@ export function runTeach(): Promise<void> {
     const hide = hideMask(scene);
     const bands = analysisBands(scene);
     // Ready-made scores help the method learn from few examples.
-    const extra = MEASURES.filter((m) => ['ndvi', 'ndwi', 'bsi', 'gli', 'rvi'].includes(m.id) && m.kinds.includes(scene.kind) && !measureProblem(m, scene));
+    const usable = new Set(bands.map((b) => b.key));
+    const extra = MEASURES.filter((m) => ['ndvi', 'ndwi', 'bsi', 'gli', 'rvi'].includes(m.id) && m.kinds.includes(scene.kind) && m.needs.every((k) => usable.has(k)) && !measureProblem(m, scene));
     const { width, height } = scene.grid;
-    const ground = await runJob('texture', { bands: bands.map((b) => b.data), hide, width, height }, report, signal);
-    const features = [...bands.map((b) => b.data), ...extra.map((m) => computeMeasure(m, scene)), ground.rough, ground.even];
-    const names = [...bands.map((b) => b.label), ...extra.map((m) => m.name), 'How rough the ground looks', 'How even the ground looks'];
+    const ground = s.teachTexture.value ? await runJob('texture', { bands: bands.map((b) => b.data), hide, width, height }, report, signal) : null;
+    const features = [...bands.map((b) => b.data), ...extra.map((m) => computeMeasure(m, scene)), ...(ground ? [ground.rough, ground.even] : [])];
+    const names = [...bands.map((b) => b.label), ...extra.map((m) => m.name), ...(ground ? ['How rough the ground looks', 'How even the ground looks'] : [])];
     const { training, classes } = buildTraining(scene, features, hide);
     if (classes.length < 2) throw new PlainError(`Findspot needs at least two classes with ${MIN_EXAMPLES} examples each, inside the picture and away from cloud.`);
-    const r = await runJob('teach', { bands: features, hide, training, tidy: s.tidy.value, width, height }, report, signal);
+    const trees = s.teachTrees.value;
+    const r = await runJob('teach', { bands: features, hide, training, trees, tidy: s.tidy.value, width, height }, report, signal);
 
     const right = r.confusion.reduce((a, row, i) => a + row[i], 0);
     const tested = r.confusion.flat().reduce((a, b) => a + b, 0);
@@ -470,7 +547,7 @@ export function runTeach(): Promise<void> {
       unreliableShare: share,
       meaning,
       checks,
-      settings: { trees: 100, tidy: s.tidy.value },
+      settings: { trees, texture: ground !== null, tidy: s.tidy.value, bands: bands.map((b) => b.key) },
       figures: { classes: classes.map((c) => c.name), confusion: r.confusion, importance: Object.fromEntries(names.map((n, i) => [n, r.importance[i]])) },
     });
   });
@@ -584,7 +661,7 @@ export function runCompare(): Promise<void> {
       meaning.push(`The whole area went ${r.shift > 0 ? 'up' : 'down'} a little, perhaps because of the season. Findspot took that off, so what you see is local change.`);
     }
     const checks = ['A change in the score is not always a change on the ground. Harvests, rain, shadows and haze can all cause it.'];
-    if (early.date && late.date && seasonGap(early.date, late.date) > 45) checks.unshift('These dates are from different seasons, so many differences may simply be seasonal.');
+    const warning = early.date && late.date && seasonGap(early.date, late.date) > 45 ? 'These dates are from different seasons, so many differences may simply be seasonal.' : undefined;
     showResult({
       method: 'compare',
       title: `Change in ${word}`,
@@ -595,6 +672,7 @@ export function runCompare(): Promise<void> {
       classes,
       values: r.difference,
       meaning,
+      warning,
       checks,
       settings: { score: id, strictness: s.compareStrict.value, removeSharedShift: s.compareRemoveShift.value, from: early.date ?? '', to: late.date ?? '' },
       figures: { threshold: r.threshold, sharedShift: r.shift, earlier: early.sources, later: late.sources },
@@ -607,18 +685,20 @@ function combine(a: Uint8Array | null, b: Uint8Array | null): Uint8Array | null 
   return a.map((v, i) => v | b[i]);
 }
 
-/** Finds pictures from the same satellite, near the same time of year, in another year. */
-export async function searchSecond(year: number, signal: AbortSignal): Promise<Candidate[]> {
+/** Finds pictures from the same satellite in another year, near the same time of year unless asked for all of it. */
+export async function searchSecond(year: number, wholeYear: boolean, signal: AbortSignal): Promise<Candidate[]> {
   const scene = s.scene.value!;
   const src = s.source.value;
   if (src?.type !== 'archive' || !scene.date) return [];
   const mid = Date.parse(`${year}${scene.date.slice(4)}`.replace('02-29', '02-28'));
   const day = 86_400_000;
   const iso = (t: number): string => new Date(t).toISOString().slice(0, 10);
-  const { found } = await searchImages(src.candidate.sensor, gridBox(scene.grid), iso(mid - 60 * day), iso(Math.min(Date.now(), mid + 60 * day)), signal);
+  const [from, to] = wholeYear ? [`${year}-01-01`, `${year}-12-31`] : [iso(mid - 60 * day), iso(Math.min(Date.now(), mid + 60 * day))];
+  const { found } = await searchImages(src.candidate.sensor, gridBox(scene.grid), from, to, signal);
   const cost = (c: Candidate): number => (c.localCloud ?? c.cloud ?? 0) + (c.date ? seasonGap(c.date, scene.date!) * 0.25 : 0) + (1 - c.coverage) * 120;
-  const best = found.filter((c) => c.date !== scene.date).sort((a, b) => cost(a) - cost(b)).slice(0, CHECKED);
-  return (await checkLocalCloud(best, gridBox(scene.grid), signal)).sort((a, b) => cost(a) - cost(b));
+  const others = found.filter((c) => c.date !== scene.date).sort((a, b) => cost(a) - cost(b));
+  const checked = (await checkLocalCloud(others.slice(0, CHECKED), gridBox(scene.grid), signal)).sort((a, b) => cost(a) - cost(b));
+  return [...checked, ...others.slice(CHECKED)];
 }
 
 export function openSecond(c: Candidate): Promise<void> {

@@ -69,7 +69,7 @@ export async function makePicture(): Promise<Blob> {
   c.imageSmoothingEnabled = false;
   c.fillStyle = '#eef2f1';
   c.fillRect(pad, top, W, H);
-  c.drawImage(layer(g.width, g.height, renderView(scene, s.view.value!, s.brightness.value, s.hideCloud.value)), pad, top, W, H);
+  c.drawImage(layer(g.width, g.height, renderView(scene, s.view.value!, s.brightness.value, s.hideCloud.value, s.clip.value)), pad, top, W, H);
   if (r) {
     c.globalAlpha = s.resultOpacity.value;
     c.drawImage(layer(g.width, g.height, renderResult(r, { only: s.onlyClass.value, topShare: s.topShare.value, showUnreliable: s.showUnreliable.value })), pad, top, W, H);
@@ -253,7 +253,7 @@ export function recipe(): Blob {
           classes: r.classes?.map((c) => ({ value: c.value, name: c.name, color: c.color, share: Number(c.share.toFixed(4)), area_m2: Math.round(c.areaM2) })),
           unreliable_share: r.unreliableShare,
           figures: hide && r.method === 'compare' ? { ...r.figures, earlier: undefined, later: undefined } : r.figures,
-          notes: [...r.meaning, ...r.checks],
+          notes: [...r.meaning, ...(r.warning ? [r.warning] : []), ...r.checks],
         }
       : null,
     examples:

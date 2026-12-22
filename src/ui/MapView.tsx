@@ -205,7 +205,7 @@ function start(container: HTMLElement): () => void {
         const scene = s.scene.value;
         const view = s.view.value;
         if (!scene || !view) return image.remove();
-        image.set(scene.grid, renderView(scene, view, s.brightness.value, s.hideCloud.value), null);
+        image.set(scene.grid, renderView(scene, view, s.brightness.value, s.hideCloud.value, s.clip.value), null);
         image.opacity(s.imageOpacity.peek());
       }),
       effect(() => image.opacity(s.imageOpacity.value)),
