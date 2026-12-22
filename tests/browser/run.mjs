@@ -211,6 +211,7 @@ const scenarios = {
   /** Satellite archives and place search that do not answer. */
   async offline(t) {
     await t.page.fill('#place', 'Angkor Wat');
+    await t.page.press('#place', 'Enter');
     await t.page.waitForSelector('text=Place search is not answering');
     await t.page.fill('#place', '13.41, 103.87');
     await t.page.click('.found button');
@@ -273,8 +274,12 @@ const scenarios = {
 /** Needs the internet, so it runs only when asked for. */
 const online = {
   async live(t) {
-    await t.page.fill('#place', '13.41, 103.87');
-    await t.page.click('.found button');
+    await t.page.fill('#place', 'Angkor Wat');
+    await t.page.click('.search button');
+    await t.page.waitForSelector('.found button');
+    assert.match(await t.page.locator('.found button').first().innerText(), /Angkor Wat[\s\S]*Cambodia/);
+    await t.shot('found');
+    await t.page.click('.found button >> nth=0');
     await t.page.click('#next');
     await t.page.waitForSelector('.pictures li');
     await t.page.waitForSelector('.thumb.ready');

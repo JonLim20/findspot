@@ -337,7 +337,7 @@ function Help() {
       <p>
         Satellite pictures come from <a href="https://github.com/Element84/earth-search" target="_blank" rel="noreferrer" data-tip="About the Earth Search archive.">Earth Search</a> and{' '}
         <a href="https://planetarycomputer.microsoft.com" target="_blank" rel="noreferrer" data-tip="About Microsoft Planetary Computer.">Microsoft Planetary Computer</a>, which need no account. The map is by{' '}
-        <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer" data-tip="About OpenStreetMap.">OpenStreetMap</a> contributors, and place search is by <a href="https://photon.komoot.io" target="_blank" rel="noreferrer" data-tip="About the Photon place search.">Photon</a>. Findspot itself is{' '}
+        <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer" data-tip="About OpenStreetMap.">OpenStreetMap</a> contributors, and place search is by <a href="https://nominatim.org" target="_blank" rel="noreferrer" data-tip="About the Nominatim place search.">Nominatim</a>. Findspot itself is{' '}
         <a href="https://github.com/JonLim20/jtec-findspot" target="_blank" rel="noreferrer" data-tip="See the code on GitHub.">open source</a>.
       </p>
       <Button kind="main" tip="Close this and carry on." onClick={() => (s.helpOpen.value = false)}>

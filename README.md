@@ -73,7 +73,7 @@ Every push to `main` is tested, built and published to GitHub Pages by `.github/
 - Practice images: contains modified Copernicus Sentinel data 2020 and 2026, read from the [Sentinel-2 Cloud-Optimized GeoTIFFs](https://registry.opendata.aws/sentinel-2-l2a-cogs/) on AWS.
 - Map: © [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors.
 - Satellite background: [EOxCloudless](https://cloudless.eox.at) by EOX IT Services GmbH (contains modified Copernicus Sentinel data 2020). It is free for **non-commercial** use under CC BY-NC-SA 4.0. Replace it before any commercial use.
-- Place search: [Photon](https://photon.komoot.io) and [Nominatim](https://nominatim.org), using OpenStreetMap data.
+- Place search: [Nominatim](https://nominatim.org), with [Photon](https://photon.komoot.io) in reserve. Both use OpenStreetMap data.
 - Built with [MapLibre GL JS](https://maplibre.org), [geotiff.js](https://geotiffjs.github.io), [Proj4js](http://proj4js.org), [Preact](https://preactjs.com) and the [Figtree](https://github.com/erikdkennedy/figtree) typeface.
 
 The published research behind each method is linked inside the app, under **Show me the detail**.

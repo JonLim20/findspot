@@ -1,8 +1,8 @@
-import { useEffect, useRef, useState } from 'preact/hooks';
+import { useRef, useState } from 'preact/hooks';
 import { openPractice, pickFile, setArea } from '../../actions';
 import { sayDetail, sayKm } from '../../core/describe';
 import { boxAround, boxSizeKm } from '../../core/geo';
-import { findPlaces, type Place } from '../../sources/places';
+import { findPlaces, placeFromCoordinates, type Place } from '../../sources/places';
 import { MAX_PIXELS } from '../../sources/local';
 import * as s from '../../state';
 import { flyTo, visibleBox } from '../MapView';
@@ -58,36 +58,33 @@ export function PlaceStep() {
 function PlaceSearch() {
   const [text, setText] = useState('');
   const [places, setPlaces] = useState<Place[] | null>(null);
-  const [state, setState] = useState<'idle' | 'busy' | 'failed'>('idle');
+  const [state, setState] = useState<'idle' | 'busy' | 'failed' | 'chosen'>('idle');
   const control = useRef<AbortController | null>(null);
-  const chosen = useRef('');
 
-  const look = async (q: string, typing: boolean): Promise<void> => {
+  const look = async (): Promise<void> => {
     control.current?.abort();
-    if (q.trim().length < 3) {
-      setPlaces(null);
-      return;
-    }
+    if (text.trim().length < 2) return;
     const c = (control.current = new AbortController());
     setState('busy');
     try {
-      const found = await findPlaces(q.trim(), typing, c.signal);
-      setPlaces(found);
+      setPlaces(await findPlaces(text.trim(), c.signal));
       setState('idle');
     } catch {
       if (!c.signal.aborted) setState('failed');
     }
   };
-  useEffect(() => {
-    if (text === chosen.current) return;
-    const t = window.setTimeout(() => void look(text, true), 450);
-    return () => window.clearTimeout(t);
-  }, [text]);
+  const type = (value: string): void => {
+    control.current?.abort();
+    setText(value);
+    setState('idle');
+    const typed = placeFromCoordinates(value);
+    setPlaces(typed && [typed]);
+  };
 
   const choose = (p: Place): void => {
-    chosen.current = p.name;
     setText(p.name);
     setPlaces(null);
+    setState('chosen');
     const size = boxSizeKm(p.box);
     // A whole country is too much to analyse at once, and a single house too little.
     const box = size.width > 25 || size.height > 25 ? boxAround(p.centre, 12) : size.width < 2 && size.height < 2 ? boxAround(p.centre, 5) : p.box;
@@ -101,15 +98,19 @@ function PlaceSearch() {
       onSubmit={(e) => {
         e.preventDefault();
         if (places?.length) choose(places[0]);
-        else void look(text, false);
+        else void look();
       }}
     >
       <label for="place" class="visually-hidden">
         Place name or coordinates
       </label>
       <Icon name="search" />
-      <input id="place" type="search" autocomplete="off" placeholder="A place, or 13.41, 103.87" value={text} data-tip="Type a town, site or landmark. You can also type latitude and longitude." onInput={(e) => setText(e.currentTarget.value)} />
-      {state === 'busy' && <span class="small muted">Looking</span>}
+      <input id="place" type="search" autocomplete="off" placeholder="A place, or 13.41, 103.87" value={text} data-tip="Type a town, site or landmark, then press Enter. You can also type latitude and longitude." onInput={(e) => type(e.currentTarget.value)} />
+      {text.trim().length > 1 && !places && state !== 'chosen' && (
+        <button type="submit" class="btn quiet" data-tip="Look this name up on OpenStreetMap. The service sees the name you typed.">
+          {state === 'busy' ? 'Looking' : 'Search'}
+        </button>
+      )}
       {places && (
         <ul class="found">
           {places.length === 0 && <li class="muted pad">No place by that name. Try a nearby town, or type coordinates.</li>}
@@ -123,7 +124,7 @@ function PlaceSearch() {
           ))}
         </ul>
       )}
-      {state === 'failed' && <p class="small muted pad">Place search is not answering. Press Enter to try once more, or move the map by hand and draw a box.</p>}
+      {state === 'failed' && <p class="small muted pad">Place search is not answering. Try again in a minute, or move the map by hand and draw a box.</p>}
     </form>
   );
 }
