@@ -22,7 +22,9 @@ export interface LocalImage {
 
 export async function openLocal(file: Blob, name: string, credit = ''): Promise<LocalImage> {
   const raster = await openRaster(file);
-  return { name, file, raster, guess: guessBands(name, raster), box: rasterBox(raster), credit };
+  const guess = guessBands(name, raster);
+  if (raster.about) guess.notes = [raster.about, ...guess.notes];
+  return { name, file, raster, guess, box: rasterBox(raster), credit };
 }
 
 export interface ReadOptions {

@@ -1363,6 +1363,34 @@ const scenarios = {
     await t.shot('examples');
   },
 
+  /** An image in the British National Grid, which lies about 90 m from where satellites see the same ground, and one in a system that nobody knows. */
+  async national(t) {
+    const size = 120;
+    const pixels = Uint16Array.from({ length: size * size * 4 }, (_, i) => 500 + ((i >> 2) % size) * 10 + (i % 4) * 300);
+    const at = { width: size, height: size, pixels, left: 412200 - size * 5, top: 142200 + size * 5, size: 10 };
+    await t.drop({ 'lost.tif': tiff({ ...at, epsg: 27701 }) });
+    await t.page.waitForSelector('.problem');
+    assert.match(await t.page.locator('.problem').innerText(), /does not recognise this file’s map projection/);
+    t.errors.length = 0;
+    await t.drop({ 'stones.tif': tiff({ ...at, epsg: 27700 }) });
+    await t.page.waitForSelector('text=Is this right?');
+    assert.match(await t.panel(), /older or national map system, EPSG:27700\. Findspot has moved it/);
+    await tipped(t, 'Is this right, with an old map system');
+    await t.shot('confirm');
+    await t.page.click('#confirm-bands');
+    await t.page.waitForSelector('text=Take a look around');
+    await t.idle();
+    await t.settle();
+    const middle = await t.page.evaluate(() => {
+      const c = window.findspotMap.getSource('image').coordinates;
+      return [0, 1].map((k) => c.reduce((sum, p) => sum + p[k], 0) / 4);
+    });
+    // Where PROJ puts the middle of it, to within 10 m.
+    assert.ok(Math.abs(middle[0] + 1.826849) < 0.00014 && Math.abs(middle[1] - 51.178906) < 0.00009, `the image is at ${middle}`);
+    assert.match(await t.panel(), /EPSG:27700/);
+    await t.shot('look');
+  },
+
   /** Satellite archives and place search that do not answer. */
   async offline(t) {
     await t.page.fill('#place', 'Angkor Wat');

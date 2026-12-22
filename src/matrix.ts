@@ -230,7 +230,7 @@ export function notices(o: Outcome): Notice[] {
   if (lone.length) out.push({ id: 'lone', title: `The map has no class for ${listed(lone.map((c) => c.name))}`, text: 'Every such place therefore counts as a mistake. If one of the map’s classes includes it, say so in the first step, under what each class stands for.' });
   if (left.clash) out.push({ id: 'clash', title: `${say(left.clash, 'pixel')} with two answers left out`, text: 'Places of different classes overlap there.' });
   if (left.unsure) out.push({ id: 'unsure', title: `${say(left.unsure, 'point')} left out because you could not tell`, text: 'If these are mostly in one kind of ground, the figures look better than they should. Say in your report how many there were.' });
-  if (o.kind === 'raster') for (const [i, n] of a.raster.value!.notes.entries()) out.push({ id: `raster-${i}`, title: i || !n.startsWith('Its numbers') ? 'The two maps differ in detail' : 'This ground truth is itself a map', text: n });
+  if (o.kind === 'raster') for (const [i, n] of a.raster.value!.notes.entries()) out.push({ id: `raster-${i}`, title: n.startsWith('Its numbers') ? 'This ground truth is itself a map' : n.startsWith('Its pixels') ? 'The two maps differ in detail' : 'The ground truth uses another map system', text: n });
   return out;
 }
 

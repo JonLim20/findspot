@@ -572,6 +572,7 @@ async function readRaster(image: LocalImage, signal: AbortSignal, known: TruthRa
   const notes: string[] = [];
   if (worldcover) notes.push('Its numbers are those of ESA WorldCover, so Findspot has named them. WorldCover is itself a map made by a computer, and about one pixel in four is wrong. It can show where two maps differ, but not which is right.');
   if (pixel.x > here.x * 1.5) notes.push(`Its pixels are ${Math.round(pixel.x)} m wide and those of your image ${Math.round(here.x)} m, so your map will seem wrong along edges where it only shows more detail.`);
+  if (r.about) notes.push(r.about);
   batch(() => {
     const classOf: TruthRaster['classOf'] = {};
     for (const c of codes) classOf[c] = c in known ? known[c] : names.has(c) ? (sameClass(classes.value, names.get(c)!)?.id ?? null) : null;

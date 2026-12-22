@@ -1,6 +1,7 @@
 import { fromBlob, fromUrl, Pool, type GeoTIFF, type GeoTIFFImage } from 'geotiff';
 import { readWindow, type BlockCache } from './blocks';
-import { converter, isGeographic, projForEpsg } from './geo';
+import { converter, isGeographic, isModernLngLat, projForEpsg } from './geo';
+import { aboutSystem, fromGeoKeys } from './projection';
 import type { Grid, LngLatBox, RawGeoKeys } from './types';
 
 let pool: Pool | null | undefined;
@@ -29,6 +30,8 @@ export interface OpenRaster {
   proj: string;
   epsg?: number;
   geoKeys?: RawGeoKeys;
+  /** What to tell people about its map system, when that is an old one. */
+  about: string | null;
   nodata: number | null;
   bits: number;
   float: boolean;
@@ -105,7 +108,7 @@ function toList(v: unknown): number[] {
   return typeof v === 'number' ? [v] : Array.from(v as ArrayLike<number>, Number);
 }
 
-async function readGeoreference(image: GeoTIFFImage): Promise<Pick<OpenRaster, 'affine' | 'proj' | 'epsg' | 'geoKeys'>> {
+async function readGeoreference(image: GeoTIFFImage): Promise<Pick<OpenRaster, 'affine' | 'proj' | 'epsg' | 'geoKeys' | 'about'>> {
   const dir = image.fileDirectory;
   const m = toList(await dir.loadValue('ModelTransformation').catch(() => undefined));
   const scale = toList(await dir.loadValue('ModelPixelScale').catch(() => undefined));
@@ -128,18 +131,21 @@ async function readGeoreference(image: GeoTIFFImage): Promise<Pick<OpenRaster, '
   const code = Number(keys.ProjectedCSTypeGeoKey ?? keys.GeographicTypeGeoKey ?? 0);
   const epsg = code > 0 && code < 32767 ? code : undefined;
   let proj = epsg ? projForEpsg(epsg) : null;
+  let about: string | null = null;
   if (!proj) {
-    const { toProj4 } = await import('geotiff-geokeys-to-proj4');
-    const conv = toProj4(keys as Parameters<typeof toProj4>[0]);
-    if (!conv.proj4) throw new PlainError('Findspot does not recognise this file’s map projection. Saving it as WGS 84 / UTM in QGIS will fix that.');
-    proj = conv.proj4;
+    const system = await fromGeoKeys(keys as Record<string, unknown>, affine[5]);
+    proj = system.definition;
+    about = aboutSystem(system, 'image');
+  }
+  if (isGeographic(proj) && !(Math.abs(affine[2]) <= 540 && Math.abs(affine[5]) <= 91)) {
+    throw new PlainError('This image says that it is in longitude and latitude, but its numbers are not. Its map projection was probably lost on the way. In QGIS, set the right one with Assign Projection and open the new file.');
   }
   const geoKeys: RawGeoKeys = {
     directory: toList(dir.getValue('GeoKeyDirectory')),
     doubles: toList(await dir.loadValue('GeoDoubleParams').catch(() => undefined)),
     ascii: (await dir.loadValue('GeoAsciiParams').catch(() => undefined)) as string | undefined,
   };
-  return { affine, proj, epsg, geoKeys };
+  return { affine, proj, epsg, geoKeys, about };
 }
 
 /** Outline of the file in its own map units. */
@@ -264,8 +270,10 @@ export async function readOntoGrid(
 }
 
 function sameProjection(g: Grid, r: OpenRaster): boolean {
-  if (g.epsg && r.epsg) return g.epsg === r.epsg;
-  return g.proj === r.proj || (isGeographic(g.proj) && isGeographic(r.proj));
+  // Two files in one system can still count in opposite directions.
+  const turned = (proj: string): boolean => /\+axis=/.test(proj);
+  if (g.epsg && r.epsg) return g.epsg === r.epsg && turned(g.proj) === turned(r.proj);
+  return g.proj === r.proj || (isModernLngLat(g.proj) && isModernLngLat(r.proj));
 }
 
 function windowFor(

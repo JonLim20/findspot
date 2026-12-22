@@ -1,7 +1,7 @@
 import proj4 from 'proj4';
 import type { Grid, LngLat, LngLatBox } from './types';
 
-const LNGLAT = '+proj=longlat +datum=WGS84 +no_defs';
+export const LNGLAT = '+proj=longlat +datum=WGS84 +no_defs';
 
 /** Definitions for the projections that public archives use. Other files bring their own. */
 export function projForEpsg(epsg: number): string | null {
@@ -21,17 +21,24 @@ export function utmEpsg([lng, lat]: LngLat): number {
 }
 
 export function isGeographic(proj: string): boolean {
-  return /\+proj=(longlat|latlong|lonlat)/.test(proj);
+  return /\+proj=(longlat|latlong|lonlat)|^GEOG/.test(proj);
+}
+
+/** Longitude and latitude as satellites use them, and not of an older system, which lies up to a kilometre away. */
+export function isModernLngLat(proj: string): boolean {
+  return isGeographic(proj) && /\+(datum|ellps)=WGS84/.test(proj) && !/\+(towgs84|datum=EPSG)|\+pm=(?!0 )/.test(proj);
 }
 
 export function converter(proj: string): { toLngLat: (x: number, y: number) => LngLat; fromLngLat: (lng: number, lat: number) => [number, number] } {
-  if (isGeographic(proj) && /WGS84/.test(proj)) {
+  if (isModernLngLat(proj)) {
     return { toLngLat: (x, y) => [x, y], fromLngLat: (lng, lat) => [lng, lat] };
   }
   const c = proj4(proj, LNGLAT);
+  // Some grids count towards the west and the south.
+  const turned = /\+axis=/.test(proj);
   return {
-    toLngLat: (x, y) => c.forward([x, y]) as LngLat,
-    fromLngLat: (lng, lat) => c.inverse([lng, lat]) as [number, number],
+    toLngLat: (x, y) => c.forward([x, y], turned) as LngLat,
+    fromLngLat: (lng, lat) => c.inverse([lng, lat], turned) as [number, number],
   };
 }
 
