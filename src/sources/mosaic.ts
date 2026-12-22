@@ -1,7 +1,7 @@
 import { BAND_NAMES } from '../core/measures';
 import { COVER, coverBits, EMPTY, type BlendId, type Cover } from '../core/composite';
 import { sayShare } from '../core/describe';
-import { boxSizeKm, gridBox, pixelSizeM } from '../core/geo';
+import { boxCentre, boxSizeKm, gridBox, pixelSizeM, utmEpsg } from '../core/geo';
 import { openRaster, PlainError, rasterPixelSize, readOntoGrid, type OpenRaster } from '../core/raster';
 import type { Band, BandKey, Grid, LngLatBox, Scene } from '../core/types';
 import type { BlendInput, BlendOutput } from '../worker/blend';
@@ -52,8 +52,8 @@ const GLANCE_WIDTH = 64;
 
 /** Reads the cloud map of every picture coarsely, a few at a time, and hands each over as it arrives. */
 export async function glanceAt(list: Candidate[], area: LngLatBox, each: (g: Glance) => void, signal?: AbortSignal): Promise<void> {
-  const first = list[0];
-  const grid = first && quickGrid(first.items[0], area, GLANCE_WIDTH);
+  // One grid for the area, whichever pictures come first, so that all the maps line up.
+  const grid = quickGrid({ properties: { 'proj:epsg': utmEpsg(boxCentre(area)) } }, area, GLANCE_WIDTH);
   await inTurn(12, list, async (candidate) => {
     const asset = candidate.archive.cloudAsset;
     if (!asset || !grid || grid.height > 512) return each({ candidate, cover: null });
@@ -107,8 +107,8 @@ export type PickId = 'spread' | 'clearest' | 'newest';
 export interface Choosing {
   /** Skip a picture when more than this share of the area is covered, 0 to 100. */
   maxCloud: number;
-  /** Months to use, 1 to 12. */
-  months: ReadonlySet<number>;
+  /** Months to use, 1 to 12, or null for every month. */
+  months: ReadonlySet<number> | null;
   most: number;
   pick: PickId;
   /** Radar pictures taken from the east and from the west do not match, so one direction is used. */
@@ -125,13 +125,23 @@ export function choosePictures(list: Judged[], o: Choosing): { chosen: Judged[];
   const passed = list.filter((g) => {
     const c = g.candidate;
     const month = Number(c.date?.slice(5, 7));
-    return g.clear > 0.01 && g.cloudy <= o.maxCloud && (!month || o.months.has(month)) && (!o.pass || passOf(c) === o.pass);
+    return g.clear > 0.01 && g.cloudy <= o.maxCloud && (!month || !o.months || o.months.has(month)) && (!o.pass || passOf(c) === o.pass);
   });
   const forced = list.filter((g) => o.byHand.get(g.candidate.id) === true);
   const open = passed.filter((g) => !o.byHand.has(g.candidate.id));
   const room = Math.max(0, o.most - forced.length);
   const chosen = [...forced, ...pickFrom(open, room, o.pick)];
   return { chosen: chosen.sort(byDate), passed };
+}
+
+/** Each cloud map is two small downloads, so this many take a few seconds. */
+const MOST_GLANCES = 200;
+
+/** Thins a very long list to the pictures most likely to be clear in each part of the period, going by the archive's own cloud figures. */
+export function likeliest(found: Candidate[], months: ReadonlySet<number> | null): Candidate[] {
+  if (found.length <= MOST_GLANCES) return found;
+  const judged = found.map((candidate) => judge({ candidate, cover: null }, { cloud: true, thin: true, shadow: true, snow: true }));
+  return choosePictures(judged, { maxCloud: 100, months, most: MOST_GLANCES, pick: 'spread', byHand: new Map() }).chosen.map((g) => g.candidate);
 }
 
 const time = (g: Glance): number => Date.parse(g.candidate.date ?? '') || 0;

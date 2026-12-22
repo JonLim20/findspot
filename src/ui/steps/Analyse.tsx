@@ -1,20 +1,23 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import {
   addClass, compareChoice, examplesInside, findSpots, FORMS, highlightChoice, MIN_EXAMPLES, openPracticeSecond, openSecond, pickFile,
-  recutShapes, runCompare, runGroup, runHighlight, runShapes, runTeach, searchSecond, CLASS_IDEAS, MOST_CLASSES,
+  recutShapes, renameGroup, runCompare, runGroup, runHighlight, runShapes, runTeach, searchSecond, CLASS_IDEAS, MOST_CLASSES,
 } from '../../actions';
 import { sayArea, sayShare, sayWhen } from '../../core/describe';
 import { MEASURES, measureById, measureProblem } from '../../core/measures';
-import { SPOTLIGHT } from '../../core/render';
-import { bestMeasure, GOALS, suggestMethods } from '../../core/suggest';
+import { SPOTLIGHT, topThreshold } from '../../core/render';
+import { bestMeasure, suggestMethods } from '../../core/suggest';
 import type { MethodId } from '../../core/types';
 import type { Candidate } from '../../sources/catalogue';
+import { capital } from '../../sources/local';
 import * as s from '../../state';
 import { MethodPicture } from '../diagrams';
 import { flyToPoint } from '../MapView';
 import { METHODS } from '../methods';
 import { Button, Choice, Hint, Icon, More, Slider, Toggle } from '../parts';
 import { CandidateList } from './Image';
+import { ChoosingAMethod, MethodPrompts, openMethod, ResultPrompts } from './MethodHelp';
+import { Numbers } from './Numbers';
 import { SecondMosaic } from './Mosaic';
 
 export function AnalyseStep() {
@@ -24,38 +27,23 @@ export function AnalyseStep() {
 }
 
 function MethodList() {
-  const scene = s.scene.value!;
   const goal = s.goal.value;
   return (
     <>
-      <h1>What would you like to find out?</h1>
-      <p class="muted">Pick one if you like, and Findspot will point out a good place to start. Every method stays open to you.</p>
-      <div class="goals" role="group" aria-label="What you are curious about">
-        {GOALS.map((g) => (
-          <button type="button" key={g.id} class={`goal ${goal === g.id ? 'on' : ''}`} aria-pressed={goal === g.id} data-tip={g.tip} onClick={() => (s.goal.value = goal === g.id ? 'unsure' : g.id)}>
-            {g.label}
-          </button>
-        ))}
-      </div>
+      <h1>Choose a method</h1>
+      <ChoosingAMethod />
       <ul class="methods">
-        {suggestMethods(goal, scene).map((x) => {
+        {suggestMethods(goal, s.scene.value!).map((x) => {
           const m = METHODS[x.method];
           return (
             <li key={x.method}>
-              <button
-                type="button"
-                data-tip={`Read how ${m.name} works. Nothing runs until you say so.`}
-                onClick={() => {
-                  s.openMethod.value = x.method;
-                  s.methodFace.value = s.result.value?.method === x.method ? 'result' : 'explain';
-                }}
-              >
+              <button type="button" data-tip={`${m.what} Nothing runs until you say so.`} onClick={() => openMethod(x.method)}>
                 <span class="row between">
                   <strong>{m.name}</strong>
-                  {x.start && <span class="tag">Good place to start</span>}
+                  {goal !== 'unsure' && x.start && <span class="tag">Good place to start</span>}
                 </span>
-                <span>{m.question}</span>
-                <span class="small muted">{x.reason}</span>
+                <span class="technical">{capital(m.technical)}</span>
+                <span class="small muted">{goal === 'unsure' ? m.question : x.reason}</span>
               </button>
             </li>
           );
@@ -90,38 +78,35 @@ function ExplainCard({ id }: { id: MethodId }) {
   return (
     <>
       <BackToMethods />
-      <h1>{m.name}</h1>
-      <p class="technical">
-        {m.question} <span class="muted">The technical name is {m.technical}.</span>
-      </p>
-      <figure class="picture">
-        <MethodPicture id={id} />
-        <figcaption>
-          {m.steps.map((t) => (
-            <span key={t}>{t}</span>
-          ))}
-        </figcaption>
-      </figure>
-      <p class="lead">{m.what}</p>
-      <div class="two">
-        <section>
-          <h2>Good for</h2>
-          <ul>{m.goodFor.map((t) => <li key={t}>{t}</li>)}</ul>
-        </section>
-        <section>
-          <h2>Can mislead</h2>
-          <ul>{m.misleads.map((t) => <li key={t}>{t}</li>)}</ul>
-        </section>
+      <div>
+        <h1>{m.name}</h1>
+        <p class="technical muted">{capital(m.technical)}</p>
       </div>
+      {/* Open until the user closes it, and then closed for every method. */}
+      <More name="how" open={s.prompts.value} title="How it works" tip="What the method does, in a picture and a few words. If you close it, it stays closed for every method.">
+        <figure class="picture">
+          <MethodPicture id={id} />
+          <figcaption>
+            {m.steps.map((t) => (
+              <span key={t}>{t}</span>
+            ))}
+          </figcaption>
+        </figure>
+        <p>{m.what}</p>
+      </More>
       <section class="settings">
-        <h2>What it needs</h2>
-        <p class="small muted">{m.needs}</p>
         {id === 'highlight' && <HighlightSettings />}
         {id === 'group' && <GroupSettings />}
         {id === 'teach' && <TeachSettings />}
         {id === 'compare' && <CompareSettings />}
+        <MethodPrompts id={id} />
       </section>
-      <More title="Show me the detail" tip="The formula, extra settings and the published research behind this method.">
+      {hasFineSettings(id) && (
+        <More name="fine" title="Fine settings" tip="Bands and other choices that have a sensible value already.">
+          <FineSettings id={id} />
+        </More>
+      )}
+      <More name="papers" title="Formula and papers" tip="Exactly what is calculated, and the published research behind it.">
         <Detail id={id} />
       </More>
       <div class="run">
@@ -136,6 +121,50 @@ function ExplainCard({ id }: { id: MethodId }) {
         )}
       </div>
     </>
+  );
+}
+
+const hasFineSettings = (id: MethodId): boolean => id !== 'highlight' || highlightChoice(s.scene.value!) === 'pca';
+
+function FineSettings({ id }: { id: MethodId }) {
+  const tidy = s.tidy.value;
+  return (
+    <>
+      {id !== 'compare' && <BandPicker />}
+      {id === 'teach' && (
+        <>
+          <Toggle id="texture" label="Look at texture too" tip="Adds how rough and how even the ground looks around each pixel. It helps tell forest from fields, and blurs edges a little." on={s.teachTexture.value} onChange={(v) => (s.teachTexture.value = v)} />
+          <Slider id="trees" label={`Number of trees: ${s.teachTrees.value}`} tip="More trees give a steadier map and take longer. Beyond a few hundred the map hardly changes." min={50} max={500} step={50} value={s.teachTrees.value} low="Faster" high="Steadier" onInput={(v) => (s.teachTrees.value = v)} />
+        </>
+      )}
+      {(id === 'group' || id === 'teach' || id === 'compare') && (
+        <Slider id="tidy" label={`Tidy up single specks: ${['off', 'once', 'twice', 'three times'][tidy]}`} tip="Gives a lone pixel the class of at least five of the nine pixels around it. Thin lines are mostly kept. Off shows the raw result." min={0} max={3} step={1} value={tidy} low="Raw" high="Smooth" onInput={(v) => (s.tidy.value = v)} />
+      )}
+    </>
+  );
+}
+
+function BandPicker() {
+  const bands = s.scene.value!.bands.filter((b) => b.key !== 'shade');
+  const out = s.bandsLeftOut.value;
+  const used = bands.filter((b) => !out.includes(b.key));
+  return (
+    <div class="field">
+      <span class="label">
+        Bands to use: {used.length} of {bands.length} <Hint tip="Click a band to leave it out or put it back. At least two are always used. The choice holds for Group, Teach, Shapes and Strongest patterns." />
+      </span>
+      <div class="chips" role="group" aria-label="Bands to use">
+        {bands.map((b) => {
+          const on = !out.includes(b.key);
+          const last = on && used.length <= 2;
+          return (
+            <button type="button" key={b.key} class={on ? 'on' : ''} aria-pressed={on} aria-disabled={last || undefined} data-tip={last ? 'At least two bands are needed.' : on ? `Leave out ${b.label.toLowerCase()}.` : `Use ${b.label.toLowerCase()} again.`} onClick={() => !last && (s.bandsLeftOut.value = on ? [...out, b.key] : out.filter((k) => k !== b.key))}>
+              {b.label}
+            </button>
+          );
+        })}
+      </div>
+    </div>
   );
 }
 
@@ -166,22 +195,13 @@ function Detail({ id }: { id: MethodId }) {
       )}
       {id === 'highlight' && score === 'pca' && <p>Bands are put on a common scale, then combined into three new pictures that hold as much of the variation as possible. They are shown as red, green and blue.</p>}
       {id === 'group' && <p>Bands are put on a common scale. Centres are learned from up to 20,000 pixels spread over the image, with four careful starts, and then every pixel joins its nearest centre.</p>}
-      {id === 'teach' && <p>100 trees. Each click teaches a 3 by 3 pixel patch, and the trees also see how rough and how even the ground looks around it. Whole clicks are held back from each tree, so the score is an honest test on examples it has not seen. Stripes mark pixels further from your examples than those examples are from one another, or where under half of the vote agrees.</p>}
+      {id === 'teach' && <p>{s.teachTrees.value} trees. Each click teaches a 3 by 3 pixel patch{s.teachTexture.value && ', and the trees also see how rough and how even the ground looks around it'}. Whole clicks are held back from each tree, so the score is an honest test on examples it has not seen. Stripes mark pixels further from your examples than those examples are from one another, or where under half of the vote agrees.</p>}
       {id === 'shapes' && (
         <p>
           Bands are put on a common scale and the image is cut into small pieces about 5 pixels wide. Then the two most alike neighbours join, over and over. Alike means that little detail is lost for each step of border that goes. A rectangular shape is scored by how much of the smallest rectangle around it lies inside its outer edge, a round one by how much of a circle, and a long one by length over width. Holes count as part of the shape, so a moat scores as the enclosure it surrounds.
         </p>
       )}
-      {id === 'compare' && (
-        <>
-          <p>Later minus earlier. A change counts when it is larger than the ordinary scatter between the dates, measured by the median absolute deviation.</p>
-          <Slider id="strict" label="How big a change counts" tip="Lower shows small changes and more false alarms. Higher shows only the clearest ones." min={1} max={6} step={0.5} value={s.compareStrict.value} low="Small ones too" high="Only clear ones" onInput={(v) => (s.compareStrict.value = v)} />
-          <Toggle id="shift" label="Ignore change shared by the whole area" tip="Takes off any overall shift, such as a greener season, so that local change stands out." on={s.compareRemoveShift.value} onChange={(v) => (s.compareRemoveShift.value = v)} />
-        </>
-      )}
-      {id !== 'highlight' && id !== 'shapes' && (
-        <Toggle id="tidy" label="Tidy up single specks" tip="Replaces lone pixels with the class around them. Thin lines are kept. Turn it off to see the raw result." on={s.tidy.value > 0} onChange={(v) => (s.tidy.value = v ? 1 : 0)} />
-      )}
+      {id === 'compare' && <p>Later minus earlier. A change counts when it is larger than the ordinary scatter between the dates, measured by the median absolute deviation.</p>}
       <p class="small">
         Read more:{' '}
         {[...METHODS[id].sources, ...(measure ? [measure.source] : [])]
@@ -203,9 +223,9 @@ function measureOptions(withPca: boolean, suggested: string | null) {
   const scene = s.scene.value!;
   const options = MEASURES.filter((m) => m.kinds.includes(scene.kind)).map((m) => {
     const problem = measureProblem(m, scene);
-    return { id: m.id, name: m.name, note: m.technical, tip: problem ?? `${m.what} Good for: ${m.goodFor}`, off: problem !== null, badge: m.id === suggested ? 'Try first' : undefined };
+    return { id: m.id, name: m.name, note: m.technical, tip: problem ?? `${m.what} Good for: ${m.goodFor}`, off: problem !== null, badge: m.id === suggested && s.goal.value !== 'unsure' ? 'Try first' : undefined };
   });
-  if (withPca) options.push({ id: 'pca', name: 'Strongest patterns', note: 'PCA', tip: 'Mixes all the bands to bring out the biggest differences in the image, whatever they are. Good when you do not know what to look for.', off: false, badge: suggested === 'pca' ? 'Try first' : undefined });
+  if (withPca) options.push({ id: 'pca', name: 'Strongest patterns', note: 'PCA', tip: 'Mixes all the bands to bring out the biggest differences in the image, whatever they are. Good when you do not know what to look for.', off: false, badge: undefined });
   // Scores the image cannot support go last, still visible so that the user learns they exist.
   return options.sort((a, b) => Number(a.off) - Number(b.off));
 }
@@ -219,7 +239,7 @@ function HighlightSettings() {
     <>
       <Choice label="What to highlight" value={chosen} options={measureOptions(true, suggested)} onChange={(id) => (s.highlightMeasure.value = id)} />
       <p class="explain">
-        {m ? `${m.what} ${m.misleads}` : 'Mixes all the bands to bring out the biggest differences in the image, whatever they are. The colours have no fixed meaning.'}
+        {m ? `${m.what} ${m.high} gives a high score.` : 'Mixes all the bands to bring out the biggest differences in the image, whatever they are. The colours have no fixed meaning.'}
       </p>
     </>
   );
@@ -227,7 +247,7 @@ function HighlightSettings() {
 
 function GroupSettings() {
   return (
-    <Slider id="groups" label={`Number of groups: ${s.groupCount.value}`} tip="Start with six. Use fewer for a simple picture and more to split similar ground apart." min={2} max={10} step={1} value={s.groupCount.value} low="Simpler" high="Finer" onInput={(v) => (s.groupCount.value = v)} />
+    <Slider id="groups" label={`Number of groups: ${s.groupCount.value}`} tip="Fewer give a simple picture. More split similar ground apart." min={2} max={10} step={1} value={s.groupCount.value} low="Simpler" high="Finer" onInput={(v) => (s.groupCount.value = v)} />
   );
 }
 
@@ -296,7 +316,6 @@ function TeachSettings() {
           </button>
         </div>
       )}
-      {classes.length > 0 && <p class="small muted">Tip: spread your clicks over the whole area, and include the odd-looking places too.</p>}
     </>
   );
 }
@@ -357,6 +376,8 @@ function CompareSettings() {
             Compare by <Hint tip="The score worked out for both dates before one is taken from the other." />
           </p>
           <Choice label="Compare by" value={chosen} options={measureOptions(false, suggested)} onChange={(id) => (s.compareMeasure.value = id)} />
+          <Slider id="strict" label={`A change counts from ${s.compareStrict.value} times the usual scatter`} tip="Lower shows small changes and more false alarms. Higher shows only the clearest ones." min={1} max={6} step={0.5} value={s.compareStrict.value} low="Small ones too" high="Only clear ones" onInput={(v) => (s.compareStrict.value = v)} />
+          <Toggle id="shift" label="Ignore change shared by the whole area" tip="Takes off any overall shift, such as a greener season, so that local change stands out." on={s.compareRemoveShift.value} onChange={(v) => (s.compareRemoveShift.value = v)} />
         </>
       ) : (
         <p class="note">Findspot does not know what these bands are, so it cannot score them. Open the image again and name its bands to use Compare.</p>
@@ -367,18 +388,23 @@ function CompareSettings() {
 
 function SecondDate() {
   const scene = s.scene.value!;
+  const src = s.source.value;
+  const sensor = src?.type === 'archive' ? src.candidate.sensor : null;
   const year = Number((scene.date ?? '2020').slice(0, 4));
-  const now = new Date().getFullYear();
-  const firstYear = scene.sensorId === 'landsat' ? 1984 : scene.sensorId === 'naip' ? 2010 : 2016;
-  const years = Array.from({ length: now - firstYear + 1 }, (_, i) => now - i);
-  const [pick, setPick] = useState(Math.max(firstYear, year - 1));
+  const last = Number(sensor?.until?.slice(0, 4) ?? new Date().getFullYear());
+  const first = Number(sensor?.since.slice(0, 4) || 2016);
+  const years = Array.from({ length: last - first + 1 }, (_, i) => last - i);
+  const [pick, setPick] = useState(Math.max(first, year - 1));
+  const [wholeYear, setWholeYear] = useState(false);
   const [list, setList] = useState<Candidate[] | null>(null);
+  const [shown, setShown] = useState(4);
   const [state, setState] = useState<'busy' | 'idle' | 'failed'>('idle');
   useEffect(() => {
     const c = new AbortController();
     setState('busy');
     setList(null);
-    searchSecond(pick, c.signal).then(
+    setShown(4);
+    searchSecond(pick, wholeYear, c.signal).then(
       (r) => {
         if (c.signal.aborted) return;
         setList(r);
@@ -387,25 +413,31 @@ function SecondDate() {
       () => !c.signal.aborted && setState('failed'),
     );
     return () => c.abort();
-  }, [pick]);
+  }, [pick, wholeYear]);
   return (
     <>
-      <div class="field">
-        <label for="year">
-          Around the same time of year in <Hint tip="Matching the season avoids mistaking summer and winter for real change." />
-        </label>
-        <select id="year" value={pick} data-tip="Which year to compare with." onChange={(e) => setPick(Number(e.currentTarget.value))}>
+      <div class="row">
+        <select id="year" value={pick} aria-label="Year to compare with" data-tip="Which year to compare with." onChange={(e) => setPick(Number(e.currentTarget.value))}>
           {years.map((y) => (
             <option key={y} value={y}>
               {y}
             </option>
           ))}
         </select>
+        <select id="season" value={wholeYear ? 'all' : 'same'} aria-label="Time of year" data-tip="The same time of year avoids mistaking summer and winter for real change." onChange={(e) => setWholeYear(e.currentTarget.value === 'all')}>
+          <option value="same">Same time of year</option>
+          <option value="all">Any time of year</option>
+        </select>
       </div>
-      {state === 'busy' && <p class="small muted">Looking for matching pictures</p>}
+      {state === 'busy' && <p class="small muted">Looking for pictures</p>}
       {state === 'failed' && <p class="small">The archive is not answering. Pick another year, or try again in a minute.</p>}
-      {list && list.length === 0 && <p class="small">Nothing found near this time of year. Try another year.</p>}
-      {list && <CandidateList list={list.slice(0, 4)} suggestFirst suggestText="Closest match" onPick={(c) => void openSecond(c)} />}
+      {list && list.length === 0 && <p class="small">Nothing found. Try another year{wholeYear ? '' : ', or any time of year'}.</p>}
+      {list && <CandidateList list={list.slice(0, shown)} badge="Closest match" onPick={(c) => void openSecond(c)} />}
+      {list && list.length > shown && (
+        <Button kind="quiet" tip={`Lists the next ones. ${list.length - shown} are still to come.`} onClick={() => setShown(shown + 12)}>
+          Show more
+        </Button>
+      )}
     </>
   );
 }
@@ -416,19 +448,21 @@ function ResultCard() {
   return (
     <>
       <BackToMethods />
-      <h1>{r.title}</h1>
+      <div>
+        <h1>{r.title}</h1>
+        <p class="technical muted">{r.technical}</p>
+      </div>
       {r.shapes && <ShapeControls />}
       <Legend />
+      {r.warning && <p class="note">{r.warning}</p>}
       <section>
         <h2>What it shows</h2>
         <ul class="plain">{r.meaning.map((t) => <li key={t}>{t}</li>)}</ul>
       </section>
-      <section>
-        <h2>Before you trust it</h2>
-        <ul class="plain">{r.checks.map((t) => <li key={t}>{t}</li>)}</ul>
-      </section>
+      <ResultPrompts r={r} />
       {(r.kind === 'score' || r.method === 'compare' || (r.shapes?.form !== 'any' && r.shapes?.match.some((m) => m > 0))) && <SpotList />}
       <Slider id="result-fade" label="Fade the result" tip="Fades the result so you can see the picture underneath." value={s.resultOpacity.value} min={0} max={1} step={0.05} low="Picture" high="Result" onInput={(v) => (s.resultOpacity.value = v)} />
+      <Numbers r={r} />
       <div class="run">
         <Button kind="main" tip="Check it against the picture, then download it." onClick={() => (s.step.value = 'save')}>
           Check and save
@@ -437,15 +471,6 @@ function ResultCard() {
           {r.shapes ? 'How it works' : 'Change settings'}
         </Button>
       </div>
-      {r.method === 'group' && (
-        <p class="small muted">
-          Next, you could use{' '}
-          <button type="button" class="link" data-tip="Open Teach to make a map with your own classes." onClick={() => ((s.openMethod.value = 'teach'), (s.methodFace.value = 'explain'))}>
-            Teach
-          </button>{' '}
-          to turn what you learned here into your own classes.
-        </p>
-      )}
     </>
   );
 }
@@ -469,6 +494,8 @@ function ShapeControls() {
   );
 }
 
+const sayScore = (v: number): string => (Math.abs(v) >= 100 ? Math.round(v).toLocaleString('en-GB') : v.toFixed(2)).replace('-', '−');
+
 export function Legend() {
   const r = s.result.value!;
   if (r.kind === 'score') {
@@ -477,14 +504,21 @@ export function Legend() {
       <div class="legend">
         {share < 1 ? (
           <p class="lit">
-            <i style={{ background: SPOTLIGHT }} /> {r.highLabel}
+            <i style={{ background: SPOTLIGHT }} />
+            <span>
+              {r.highLabel}, from <b>{sayScore(topThreshold(r.values!, share))}</b> up
+            </span>
           </p>
         ) : (
           <>
             <div class="ramp" style={{ background: `linear-gradient(90deg, ${r.ramp!.join(', ')})` }} />
             <div class="row between small">
-              <span>{r.lowLabel}</span>
-              <span class="right">{r.highLabel}</span>
+              <span>
+                <b>{sayScore(r.range![0])}</b> {r.lowLabel}
+              </span>
+              <span class="right">
+                {r.highLabel} <b>{sayScore(r.range![1])}</b>
+              </span>
             </div>
           </>
         )}
@@ -523,8 +557,11 @@ export function Legend() {
                 type="text"
                 value={c.name}
                 aria-label="Group name"
-                data-tip="A question mark means Findspot is guessing. Type a better name."
-                onChange={(e) => (s.result.value = { ...r, classes: r.classes!.map((x) => (x.value === c.value ? { ...x, name: e.currentTarget.value || x.name } : x)) })}
+                data-tip="A question mark means Findspot is guessing. Type a better name, or the name of another group to join the two."
+                onChange={(e) => {
+                  renameGroup(c.value, e.currentTarget.value);
+                  if (!e.currentTarget.value.trim()) e.currentTarget.value = c.name;
+                }}
               />
             ) : (
               <span class="grow">{c.name}</span>

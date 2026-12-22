@@ -21,10 +21,10 @@ function period(scene: Scene | null): string {
   return scene?.mosaic ? `${scene.mosaic.from} to ${scene.mosaic.to}` : (scene?.date ?? '');
 }
 
-export function fileStem(): string {
-  const r = s.result.value;
+/** The start of every file name: the place, what the file shows, and when. */
+export function fileStem(what = s.result.value?.title ?? s.view.value?.name ?? 'image'): string {
   const place = s.hideLocation.value ? '' : s.placeName.value.split(',')[0];
-  return ['findspot', place, r?.title ?? s.view.value?.name ?? 'image', period(s.scene.value)]
+  return ['findspot', place, what, period(s.scene.value)]
     .join('-')
     .toLowerCase()
     .replace(/\.tiff?\b/g, '')
@@ -75,7 +75,7 @@ export async function makePicture(): Promise<Blob> {
   c.imageSmoothingEnabled = false;
   c.fillStyle = '#eef2f1';
   c.fillRect(pad, top, W, H);
-  c.drawImage(layer(g.width, g.height, renderView(scene, s.view.value!, s.brightness.value, s.hideCloud.value)), pad, top, W, H);
+  c.drawImage(layer(g.width, g.height, renderView(scene, s.view.value!, s.brightness.value, s.hideCloud.value, s.clip.value)), pad, top, W, H);
   if (r) {
     c.globalAlpha = s.resultOpacity.value;
     c.drawImage(layer(g.width, g.height, renderResult(r, { only: s.onlyClass.value, topShare: s.topShare.value, showUnreliable: s.showUnreliable.value })), pad, top, W, H);
@@ -275,7 +275,7 @@ export function recipe(): Blob {
           classes: r.classes?.map((c) => ({ value: c.value, name: c.name, color: c.color, share: Number(c.share.toFixed(4)), area_m2: Math.round(c.areaM2) })),
           unreliable_share: r.unreliableShare,
           figures: hide && r.method === 'compare' ? { ...r.figures, earlier: undefined, later: undefined } : r.figures,
-          notes: [...r.meaning, ...r.checks],
+          notes: [...r.meaning, ...(r.warning ? [r.warning] : []), ...r.checks],
         }
       : null,
     examples:

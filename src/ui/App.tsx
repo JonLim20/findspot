@@ -48,7 +48,10 @@ function Workspace() {
   const step = s.step.value;
   useEffect(() => {
     body.current?.scrollTo(0, 0);
-  }, [step, s.openMethod.value, s.methodFace.value, s.pendingFile.value]);
+  }, [step, s.sourceChosen.value, s.openMethod.value, s.methodFace.value, s.pendingFile.value]);
+  useEffect(() => {
+    s.openPrompt.value = null;
+  }, [step, s.sourceChosen.value, s.openMethod.value, s.methodFace.value]);
   useEffect(() => {
     // Modes belong to the step that started them.
     s.mapMode.value = 'none';
@@ -78,9 +81,14 @@ function Workspace() {
           <a class="brand" href="./" data-tip="Start again from the beginning." onClick={(e) => { if (s.scene.value && !window.confirm('Start again? Anything you have not saved will be lost.')) e.preventDefault(); }}>
             <Logo /> <span>Jtec Findspot</span>
           </a>
-          <Button kind="quiet" tip="How Findspot works, where its images come from, and what happens to yours." onClick={() => (s.helpOpen.value = true)}>
-            <Icon name="help" /> Help
-          </Button>
+          <div class="row">
+            <Button kind="quiet" id="prompts" pressed={s.prompts.value} tip={s.prompts.value ? 'Small questions sit beside the choices. Click one to see how a specialist would decide. Click here to hide them all.' : 'Show the small questions that explain how a specialist would decide.'} onClick={() => (s.prompts.value = !s.prompts.value)}>
+              Prompts {s.prompts.value ? 'on' : 'off'}
+            </Button>
+            <Button kind="quiet" tip="How Findspot works, where its images come from, and what happens to yours." onClick={() => (s.helpOpen.value = true)}>
+              Help
+            </Button>
+          </div>
         </header>
         <Steps />
         <div class="body" ref={body}>
@@ -133,9 +141,9 @@ function Steps() {
 }
 
 const NEXT: Record<s.StepId, { to: s.StepId; label: string; tip: string } | null> = {
-  place: { to: 'image', label: 'Next: choose a picture', tip: 'See which satellite pictures exist for this place.' },
+  place: { to: 'image', label: 'Next: choose an image', tip: 'See every source Findspot can read for this place.' },
   image: { to: 'look', label: 'Next: look around', tip: 'Look at the image you have open.' },
-  look: { to: 'analyse', label: 'Next: analyse it', tip: 'See what each method can tell you about this image.' },
+  look: { to: 'analyse', label: 'Next: analyse it', tip: 'See the methods you can run on this image.' },
   analyse: { to: 'save', label: 'Next: check and save', tip: 'Compare the result with the picture and download it.' },
   save: null,
 };
@@ -147,7 +155,8 @@ function Footer() {
   // Inside a method card, the card's own button is the one thing to press.
   if (step === 'analyse' && s.openMethod.value) return null;
   const ready = next && s.reachable.value[next.to] && !(step === 'analyse' && !s.result.value);
-  if (!ready && i === 0) return null;
+  // The rail above already leads back, so a bar with nothing new on it would only take room from the lists.
+  if (!ready && (step === 'place' || step === 'image')) return null;
   return (
     <footer class="row between">
       {i > 0 ? (
@@ -328,7 +337,8 @@ function Help() {
           </li>
         ))}
       </ol>
-      <p>Hover over anything to see what it does, or click a question mark. You can go back at any time without losing your work.</p>
+      <p>Every option is on the screen, and you can move between the steps in any order once an image is open. Hover over anything to see what it does.</p>
+      <p>The small questions beside the choices open an answer that says how a specialist would decide. If you know your way around, switch them off with “Prompts” at the top.</p>
       <h2>Your images stay with you</h2>
       <p>Files you open are read and analysed on this computer. They are never uploaded. When you search for satellite pictures or place names, the services that answer can see which area you asked about. For a sensitive site, work from your own files and skip the search.</p>
       <h2>Results are leads, not proof</h2>
@@ -336,7 +346,7 @@ function Help() {
       <h2>Where the images come from</h2>
       <p>
         Satellite pictures come from <a href="https://github.com/Element84/earth-search" target="_blank" rel="noreferrer" data-tip="About the Earth Search archive.">Earth Search</a> and{' '}
-        <a href="https://planetarycomputer.microsoft.com" target="_blank" rel="noreferrer" data-tip="About Microsoft Planetary Computer.">Microsoft Planetary Computer</a>, which need no account. The map is by{' '}
+        <a href="https://planetarycomputer.microsoft.com" target="_blank" rel="noreferrer" data-tip="About Microsoft Planetary Computer.">Microsoft Planetary Computer</a>, which need no account. The Image step lists every source with who made it and which archive it is read from. The map is by{' '}
         <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer" data-tip="About OpenStreetMap.">OpenStreetMap</a> contributors, and place search is by <a href="https://nominatim.org" target="_blank" rel="noreferrer" data-tip="About the Nominatim place search.">Nominatim</a>. Findspot itself is{' '}
         <a href="https://github.com/JonLim20/jtec-findspot" target="_blank" rel="noreferrer" data-tip="See the code on GitHub.">open source</a>.
       </p>

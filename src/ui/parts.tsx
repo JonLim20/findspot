@@ -32,9 +32,9 @@ export function Hint({ tip }: Tipped) {
   );
 }
 
-export function Slider({ label, tip, value, min, max, step, onInput, low, high, id }: Tipped & { label: string; value: number; min: number; max: number; step: number; onInput: (v: number) => void; low?: string; high?: string; id: string }) {
+export function Slider({ label, tip, value, min, max, step, onInput, low, high, id, inline }: Tipped & { inline?: boolean; label: string; value: number; min: number; max: number; step: number; onInput: (v: number) => void; low?: string; high?: string; id: string }) {
   return (
-    <div class="slider">
+    <div class={`slider ${inline ? 'inline' : ''}`}>
       <div class="row between">
         <label for={id}>
           {label} <Hint tip={tip} />
@@ -76,12 +76,55 @@ export function Choice<T extends string>({ options, value, onChange, label }: { 
   );
 }
 
-export function More({ title, tip, children }: Tipped & { title: string; children: ComponentChildren }) {
+/** A section that opens and closes. With a name, it stays the way the user left it, on every later visit too. */
+export function More({ title, tip, name, open = false, children }: Tipped & { title: string; name?: string; open?: boolean; children: ComponentChildren }) {
+  const now = name === undefined ? open : (s.sections.value[name] ?? open);
   return (
-    <details class="more">
+    <details class="more" open={now} onToggle={(e) => name !== undefined && e.currentTarget.open !== now && (s.sections.value = { ...s.sections.value, [name]: e.currentTarget.open })}>
       <summary data-tip={tip}>{title}</summary>
       <div class="more-body">{children}</div>
     </details>
+  );
+}
+
+/**
+ * A question the user may be asking at this point. Clicking it opens a short answer that explains how a specialist
+ * would decide. It never opens by itself, only one is open at a time, and all of them can be switched off.
+ */
+export function Prompt({ id, ask, children }: { id: string; ask: string; children: ComponentChildren }) {
+  if (!s.prompts.value) return null;
+  const open = s.openPrompt.value === id;
+  return (
+    <div class={`prompt ${open ? 'open' : ''}`}>
+      <button type="button" class="ask" aria-expanded={open} data-tip={open ? 'Close this answer.' : 'Opens a short answer here. Nothing changes until you choose something.'} onClick={() => (s.openPrompt.value = open ? null : id)}>
+        <span class="mark" aria-hidden="true">?</span> {ask}
+      </button>
+      {open && <div class="answer">{children}</div>}
+    </div>
+  );
+}
+
+export interface Option {
+  label: string;
+  /** Why a specialist would choose it. */
+  why: string;
+  pick: () => void;
+  on?: boolean;
+}
+
+/** Ready-made answers inside a prompt. Clicking one changes the setting, and the user can see which it was. */
+export function Options({ items }: { items: Option[] }) {
+  return (
+    <ul class="options">
+      {items.map((o) => (
+        <li key={o.label}>
+          <button type="button" class={o.on ? 'on' : ''} aria-pressed={o.on ?? false} data-tip="Use this. You can change it again at any time." onClick={o.pick}>
+            <strong>{o.label}</strong>
+            <span>{o.why}</span>
+          </button>
+        </li>
+      ))}
+    </ul>
   );
 }
 

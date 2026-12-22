@@ -1,4 +1,4 @@
-// Drives the built site in Chrome and checks every path a beginner would take.
+// Drives the built site in Chrome and checks the paths a beginner and an expert would take.
 //   npm run build && npm run test:browser              all offline scenarios
 //   npm run test:browser -- teach compare              only some
 //   npm run test:browser -- live                       real satellite archives (needs the internet)
@@ -11,7 +11,7 @@ import { crc32, deflateSync } from 'node:zlib';
 import { fromArrayBuffer } from 'geotiff';
 import { chromium } from 'playwright-core';
 import { preview } from 'vite';
-import { makePlanetFile } from './planetFile.mjs';
+import { makePlanetFile, tiff } from './planetFile.mjs';
 
 const here = fileURLToPath(new URL('.', import.meta.url));
 const root = join(here, '../..');
@@ -36,6 +36,90 @@ function plainPng(size, colour) {
   head.set([8, 2, 0, 0, 0], 8);
   const row = Buffer.from([0, ...Array(size).fill(colour).flat()]);
   return Buffer.concat([Buffer.from('89504e470d0a1a0a', 'hex'), chunk('IHDR', head), chunk('IDAT', deflateSync(Buffer.concat(Array(size).fill(row)))), chunk('IEND', Buffer.alloc(0))]);
+}
+
+/** Every control must explain itself, and nothing may be wider than the panel. */
+async function tipped(t, screen) {
+  const bare = await t.page.evaluate(() =>
+    [...document.querySelectorAll('button, input, select, summary, a')]
+      .filter((e) => e.checkVisibility() && !e.closest('.maplibregl-map') && !(e.getAttribute('data-tip') ?? '').trim())
+      .map((e) => e.outerHTML.slice(0, 120)),
+  );
+  assert.deepEqual(bare, [], `no tip on ${screen}`);
+  const wide = await t.page.evaluate(() => {
+    const p = document.querySelector('.panel .body');
+    return p.scrollWidth - p.clientWidth;
+  });
+  assert.ok(wide <= 0, `${screen} is ${wide} px too wide`);
+}
+
+/** Opens every question in turn and checks what it says. */
+async function answered(t, screen) {
+  const asks = await t.page.locator('.ask').allInnerTexts();
+  assert.ok(asks.length > 0, `no questions on ${screen}`);
+  for (let i = 0; i < asks.length; i++) {
+    await t.page.locator('.ask').nth(i).click();
+    assert.equal(await t.page.locator('.answer').count(), 1, 'one answer at a time');
+    await tipped(t, `${screen}, ${asks[i]}`);
+  }
+  await t.page.locator('.prompt.open .ask').click();
+}
+
+const CORS = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-expose-headers': '*' };
+
+/** The made-up land that the mosaic scenario photographs: fields in squares, and a clearing that appears in 2025. */
+const GROUND = { left: 370000, top: 1488000, size: 20, across: 600 };
+const SHADES = { blue: [500, 700], green: [800, 1000], red: [600, 1300], rededge1: [1500, 1700], nir: [3200, 2400], swir16: [1800, 2600], swir22: [900, 1700] };
+const isSoil = (x, y, year) => (Math.floor(x / 40) + Math.floor(y / 40)) % 2 === 1 || (year >= 2025 && x > 260 && x < 340 && y > 260 && y < 340);
+
+/**
+ * One band of one date, with a cloud that wanders. In the third month the archive's map misses the cloud, in the
+ * fifth the whole picture is cloudy, and one bright roof is called cloud every time.
+ */
+function photograph(year, month, asset) {
+  const { across, left, top, size } = GROUND;
+  const pixels = new Uint16Array(across * across);
+  const cx = 150 + ((month * 97) % 300);
+  const cy = 150 + ((month * 151) % 300);
+  for (let y = 0, i = 0; y < across; y++) {
+    for (let x = 0; x < across; x++, i++) {
+      const cloud = month === 5 || (Math.abs(x - cx) < 45 && Math.abs(y - cy) < 45);
+      const roof = x >= 310 && x < 312 && y >= 300 && y < 302;
+      if (asset === 'scl') pixels[i] = roof || (cloud && month !== 3) ? 9 : 4;
+      else pixels[i] = cloud ? 7000 : SHADES[asset][isSoil(x, y, year) ? 1 : 0] + (month % 2 ? 20 : -20);
+    }
+  }
+  return tiff({ width: across, height: across, pixels, left, top, size, epsg: 32648 });
+}
+
+/** A stand-in archive with one picture a month, which serves whole files in the pieces that are asked for. */
+async function cloudyArchive(page) {
+  const months = [2024, 2025].flatMap((year) => Array.from({ length: 12 }, (_, i) => ({ year, month: i + 1, day: `${year}-${String(i + 1).padStart(2, '0')}-10T03:44:00Z` })));
+  await page.route('**/earth-search.aws.element84.com/**', (r) => {
+    if (r.request().method() === 'OPTIONS') return r.fulfill({ status: 204, headers: CORS });
+    const [from, to] = JSON.parse(r.request().postData()).datetime.split('/').map((d) => Date.parse(d));
+    const features = months
+      .filter((m) => Date.parse(m.day) >= from && Date.parse(m.day) <= to)
+      .map(({ year, month, day }) => ({
+        id: `S2B_48PUV_${year}_${month}`,
+        geometry: { type: 'Polygon', coordinates: [[[103, 13], [105, 13], [105, 14], [103, 14], [103, 13]]] },
+        assets: Object.fromEntries([...Object.keys(SHADES), 'scl'].map((k) => [k, { href: `https://files.test/${year}/${month}/${k}.tif` }])),
+        properties: { datetime: day, platform: 'sentinel-2b', 'grid:code': 'MGRS-48PUV', 'proj:epsg': 32648, 'eo:cloud_cover': 20, 'earthsearch:boa_offset_applied': true },
+      }));
+    return r.fulfill({ json: { features, links: [] }, headers: CORS });
+  });
+  const made = new Map();
+  await page.route('https://files.test/**', (r) => {
+    if (r.request().method() === 'OPTIONS') return r.fulfill({ status: 204, headers: CORS });
+    const { pathname } = new URL(r.request().url());
+    const [, year, month, asset] = pathname.match(/^\/(\d+)\/(\d+)\/(\w+)\.tif$/);
+    if (!made.has(pathname)) made.set(pathname, photograph(Number(year), Number(month), asset));
+    const all = made.get(pathname);
+    const [, a, b] = (r.request().headers().range ?? '').match(/bytes=(\d+)-(\d*)/) ?? [];
+    if (a === undefined) return r.fulfill({ body: all, headers: CORS });
+    const end = Math.min(all.length - 1, b ? Number(b) : all.length - 1);
+    return r.fulfill({ status: 206, body: all.subarray(Number(a), end + 1), headers: { ...CORS, 'content-range': `bytes ${a}-${end}/${all.length}` } });
+  });
 }
 
 const scenarios = {
@@ -130,6 +214,8 @@ const scenarios = {
 
   async compare(t) {
     await t.practice();
+    assert.equal(await t.page.locator('.methods .tag').count(), 0, 'nothing is suggested until someone asks');
+    await t.page.click('text=Which method suits my question?');
     await t.page.click('.goal:has-text("Changes over time")');
     assert.match(await t.page.locator('.methods li:has(strong:text-is("Compare"))').innerText(), /Good place to start/);
     assert.equal(await t.page.locator('.methods li').count(), 5, 'every method stays open');
@@ -155,6 +241,7 @@ const scenarios = {
 
   async shapes(t) {
     await t.practice();
+    await t.page.click('text=Which method suits my question?');
     await t.page.click('.goal:has-text("Enclosures and regular shapes")');
     assert.match(await t.page.locator('.methods li:has(strong:text-is("Shapes"))').innerText(), /Good place to start/);
     await t.method('Shapes');
@@ -279,45 +366,234 @@ const scenarios = {
     await t.page.fill('#place', '13.41, 103.87');
     await t.page.click('.found button');
     await t.page.click('#next');
+    await t.page.click('[data-source=sentinel2]');
     await t.page.waitForSelector('text=The image archive is not answering');
     await t.shot('no-archive');
   },
 
+  /** A stand-in archive that answers in pages, to check the list of pictures and its filters. */
+  async scenes(t) {
+    const day = (n) => new Date(Date.UTC(2026, 11, 20) - n * 5 * 86_400_000);
+    const scene = (n) => ({
+      id: `S2B_48PUV_${n}`,
+      geometry: { type: 'Polygon', coordinates: [[[103, 13], [105, 13], [105, 14], [103, 14], [103, 13]]] },
+      assets: Object.fromEntries(['blue', 'green', 'red', 'rededge1', 'nir', 'swir16', 'swir22', 'scl', 'visual'].map((k) => [k, { href: `https://files.test/${n}/${k}.tif` }])),
+      // Clear in the first four months of the year and cloudy otherwise.
+      properties: { datetime: day(n).toISOString(), platform: 'sentinel-2b', 'grid:code': 'MGRS-48PUV', 'proj:epsg': 32648, 'eo:cloud_cover': day(n).getUTCMonth() < 4 ? 3 : 75 },
+    });
+    await t.page.route('**/earth-search.aws.element84.com/**', (r) => {
+      const { next, datetime } = JSON.parse(r.request().postData());
+      const [from, to] = datetime.split('/').map((d) => Date.parse(d));
+      const all = Array.from({ length: 260 }, (_, n) => scene(n)).filter((x) => Date.parse(x.properties.datetime) >= from && Date.parse(x.properties.datetime) <= to);
+      const start = Number(next ?? 0);
+      const features = all.slice(start, start + 200);
+      return r.fulfill({ json: { features, links: start + 200 < all.length ? [{ rel: 'next', body: { next: String(start + 200) } }] : [] }, headers: { 'access-control-allow-origin': '*' } });
+    });
+    await t.page.route('**/earth-search.aws.element84.com/**', (r) => (r.request().method() === 'OPTIONS' ? r.fulfill({ status: 204, headers: { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*' } }) : r.fallback()));
+    await t.page.fill('#place', '13.41, 103.87');
+    await t.page.click('.found button');
+    await t.page.click('#next');
+    // The whole catalogue comes first, and each source says who made it and where it is read from.
+    assert.equal(await t.page.locator('[data-source]').count(), 7);
+    assert.match(await t.page.locator('[data-source=sentinel2]').innerText(), /ESA Copernicus[\s\S]*Earth Search[\s\S]*2015 to now/);
+    assert.equal(await t.page.getAttribute('[data-source=naip]', 'aria-disabled'), 'true', 'no United States photos in Cambodia');
+    await t.shot('sources');
+    await t.page.click('text=Which source suits my question?');
+    await t.page.click('.options button:has-text("land cover")');
+    await t.page.waitForSelector('.pictures li');
+    const count = async () => (await t.page.locator('.body section h2').last().innerText()).match(/^[\d,]+( of [\d,]+)?/)[0];
+    await t.page.click('.chips >> text=All years');
+    await t.page.waitForFunction(() => /^260/.test([...document.querySelectorAll('.body section h2')].at(-1)?.innerText ?? ''));
+    assert.match(await t.page.locator('.pictures li').first().innerText(), /3%[\s\S]*Sentinel-2B, tile 48PUV/, 'a clear one is first');
+    await t.page.click('.months button >> nth=6');
+    const july = await count();
+    assert.match(july, /^\d\d of 260$/);
+    await t.page.fill('#max-cloud', '10');
+    await t.page.waitForSelector('text=None match these months');
+    await t.shot('none');
+    await t.page.click('text=Show them all');
+    assert.equal(await count(), '260');
+    await t.page.selectOption('#sort', 'oldest');
+    assert.match(await t.page.locator('.pictures li').first().innerText(), /2023/);
+    await t.page.click('text=Which season?');
+    await t.page.click('.answer .options button');
+    assert.match(await count(), /^\d+ of 260$/);
+    await t.shot('season');
+    await t.page.fill('#date-from', '2026-01-01');
+    await t.page.waitForFunction(() => !/260/.test([...document.querySelectorAll('.body section h2')].at(-1)?.innerText ?? '260'));
+    assert.equal(await t.page.inputValue('#date-from'), '2026-01-01');
+    await t.page.click('.back');
+    assert.equal(await t.page.locator('[data-source]').count(), 7);
+  },
+
+  /** Many cloudy dates become one clear picture, which must match the ground beneath them. */
+  async mosaic(t) {
+    await cloudyArchive(t.page);
+    await t.page.fill('#place', '13.41, 103.87');
+    await t.page.click('.found button');
+    await t.page.click('#next');
+    await t.page.click('[data-source=landsatMss]');
+    assert.equal(await t.page.getAttribute('.chips button:has-text("Mosaic")', 'aria-disabled'), 'true');
+    await t.page.click('.back');
+    await t.page.click('[data-source=sentinel2]');
+    await t.page.fill('#date-from', '2025-01-01');
+    await t.page.fill('#date-to', '2025-12-31');
+    await t.page.click('text=Mosaic of a period');
+    const make = t.page.locator('#make-mosaic:not([aria-disabled])');
+    await make.waitFor();
+    assert.equal(await make.innerText(), 'Combine 11 dates', 'the month that is all cloud is skipped');
+    assert.equal(await t.page.locator('.dot').count(), 12);
+    await t.shot('panel');
+
+    // Months, dots, the list and the limit all change the same choice, and none of them starts the cloud check again.
+    await t.page.click('.months button >> nth=0');
+    assert.equal(await make.innerText(), 'Open this date');
+    await t.page.click('.months button >> nth=0');
+    await t.page.locator('.dot.used').first().click();
+    assert.equal(await make.innerText(), 'Combine 10 dates');
+    await t.page.click('text=Choose dates by hand');
+    await t.page.click('text=Undo my change');
+    assert.equal(await make.innerText(), 'Combine 11 dates');
+    await t.page.click('text=Choose dates by hand');
+    await t.page.fill('#mosaic-cloud', '100');
+    assert.equal(await make.innerText(), 'Combine 11 dates', 'a picture with nothing clear in it is never read');
+    await t.page.fill('#mosaic-cloud', '0');
+    assert.match(await t.page.locator('#make-mosaic').innerText(), /^(Open this date|Combine [2-9] dates)$/, 'a strict limit leaves few');
+    await t.page.fill('#mosaic-cloud', '50');
+    await t.page.click('text=Finer cloud settings');
+    await tipped(t, 'Mosaic');
+    await answered(t, 'Mosaic');
+    await t.shot('settings');
+
+    await make.click();
+    await t.page.waitForSelector('text=Take a look around');
+    await t.idle();
+    await t.shot('look');
+    await t.page.click('.choice:has-text("Clear dates")');
+    await t.clickImage(0.5, 0.5);
+    assert.match(await t.panel(), /\d+ clear dates/);
+    await t.shot('looks');
+
+    await t.page.click('.steps button >> nth=4');
+    const file = await t.download('#save-bands');
+    assert.match(file.name, /-bands\.tif$/);
+    const image = await (await fromArrayBuffer(file.buffer)).getImage();
+    const [left, top] = image.getOrigin();
+    const [step] = image.getResolution();
+    const [, green, red] = await image.readRasters();
+    let worst = 0;
+    for (let y = 0; y < image.getHeight(); y++) {
+      for (let x = 0; x < image.getWidth(); x++) {
+        const gx = Math.floor((left + (x + 0.5) * step - GROUND.left) / GROUND.size);
+        const gy = Math.floor((GROUND.top - top + (y + 0.5) * step) / GROUND.size);
+        const i = y * image.getWidth() + x;
+        const soil = isSoil(gx, gy, 2025) ? 1 : 0;
+        for (const [band, shades] of [[green, SHADES.green], [red, SHADES.red]]) worst = Math.max(worst, Math.abs(band[i] - shades[soil] / 10_000));
+      }
+    }
+    assert.ok(worst < 0.0021, `off by up to ${worst}, so cloud got in`);
+    const recipe = JSON.parse((await t.download('#save-recipe')).data);
+    assert.equal(JSON.stringify(recipe).match(/2025-\d\d-10/g).length >= 11, true);
+
+    // The clearing of 2025 is what differs from the same months of 2024.
+    await t.page.click('.steps button >> nth=3');
+    await t.method('Compare');
+    await t.page.click('#second-mosaic');
+    await t.page.waitForSelector('#run:not([aria-disabled])');
+    await tipped(t, 'Compare with a mosaic');
+    await t.shot('second');
+    await t.run();
+    assert.match(await t.panel(), /2024[\s\S]*2025/);
+    await t.shot('change');
+
+    // The file opens again as a picture of one's own, with its bands known.
+    await t.page.click('.steps button >> nth=1');
+    if (await t.page.locator('.back').count()) await t.page.click('.back');
+    await t.page.setInputFiles('#own-image-2', { name: file.name, mimeType: 'image/tiff', buffer: file.data });
+    await t.page.waitForSelector('text=Is this right?');
+    await t.shot('again');
+  },
+
+  /** Someone who knows the field: prompts off, own bands, own settings, and the figures behind the map. */
+  async expert(t) {
+    await t.practice(false);
+    assert.ok((await t.page.locator('.ask').count()) > 0);
+    await t.page.click('#prompts');
+    assert.equal(await t.page.locator('.ask').count(), 0);
+    await t.page.click('text=Mix your own bands');
+    await t.page.selectOption('#mix-0', 'swir2');
+    await t.page.selectOption('#mix-1', 'nir');
+    assert.match(await t.page.locator('.choice.on').innerText(), /My own mix/);
+    await t.page.fill('#contrast', '0.3');
+    await t.shot('mix');
+    await t.page.click('#next');
+    await t.method('Group');
+    assert.equal(await t.page.locator('.diagram').isVisible(), false, 'explanations start closed when prompts are off');
+    await t.page.fill('#groups', '8');
+    await t.page.click('text=Fine settings');
+    await t.page.click('.chips >> text=Blue');
+    await t.run();
+    await t.page.click('text=The numbers behind it');
+    assert.equal(await t.page.locator('table tbody tr').count(), 8);
+    assert.equal(await t.page.locator('table thead th').count(), 7, 'six bands are left');
+    await t.shot('numbers');
+    // Two groups given one name become one.
+    const names = t.page.locator('.keys input');
+    const before = await t.page.locator('.keys li .small').allInnerTexts();
+    await names.nth(1).fill(await names.nth(0).inputValue());
+    await names.nth(1).press('Enter');
+    await t.page.waitForFunction(() => document.querySelectorAll('.keys li').length === 7);
+    const share = (x) => Number(x.replace('under 1%', '0').replace('%', ''));
+    const joined = share(await t.page.locator('.keys li .small').first().innerText());
+    assert.ok(Math.abs(joined - share(before[0]) - share(before[1])) <= 1, `${before[0]} and ${before[1]} make ${joined}%`);
+    await t.page.click('text=Check and save');
+    const recipe = JSON.parse((await t.download('#save-recipe')).data);
+    assert.equal(recipe.result.classes.length, 7);
+    assert.ok(!recipe.result.settings.bands.includes('blue'));
+    assert.match(recipe.result.settings.joined, / into /);
+    // The choice is remembered on the next visit.
+    t.page.on('dialog', (d) => d.accept());
+    await t.page.reload();
+    await t.page.waitForSelector('#prompts:has-text("Prompts off")');
+  },
+
   /** Every control on every screen must explain itself. */
   async tips(t) {
-    const check = async (screen) => {
-      const bare = await t.page.evaluate(() =>
-        [...document.querySelectorAll('button, input, select, summary, a')]
-          .filter((e) => e.checkVisibility() && !e.closest('.maplibregl-map') && !(e.getAttribute('data-tip') ?? '').trim())
-          .map((e) => e.outerHTML.slice(0, 120)),
-      );
-      assert.deepEqual(bare, [], `no tip on ${screen}`);
-      const wide = await t.page.evaluate(() => {
-        const p = document.querySelector('.panel .body');
-        return p.scrollWidth - p.clientWidth;
-      });
-      assert.ok(wide <= 0, `${screen} is ${wide} px too wide`);
-    };
+    const check = (screen) => tipped(t, screen);
+    const answers = (screen) => answered(t, screen);
     await check('Place');
     await t.page.fill('#place', '13.41, 103.87');
     await t.page.click('.found button');
     await t.page.click('#next');
+    await check('Image, all sources');
+    await answers('Image, all sources');
+    await t.page.click('[data-source=sentinel2]');
     await t.page.waitForSelector('text=The image archive is not answering');
-    await check('Image');
+    await t.page.click('text=About this source');
+    await check('Image, one source');
+    await answers('Image, one source');
     await t.page.click('.steps button >> nth=0');
     await t.practice(false);
+    await t.page.click('text=Mix your own bands');
     await check('Look');
+    await answers('Look');
     await t.page.click('#next');
     await check('Analyse');
+    await answers('Analyse');
     for (const name of ['Highlight', 'Group', 'Teach', 'Compare', 'Shapes']) {
       await t.method(name);
-      await t.page.click('.more summary');
+      for (const title of ['Fine settings', 'Formula and papers']) {
+        const more = t.page.locator(`details:has(summary:text-is("${title}"))`);
+        if ((await more.count()) && !(await more.evaluate((d) => d.open))) await more.locator('summary').click();
+      }
       await check(name);
+      await answers(name);
       await t.shot(name.toLowerCase());
       await t.page.click('.back');
     }
     await t.page.click('.steps button >> nth=4');
     await check('Save');
+    await answers('Save');
     await t.page.click('header >> text=Help');
     await check('Help');
     await t.shot('help');
@@ -344,6 +620,7 @@ const online = {
     await t.shot('found');
     await t.page.click('.found button >> nth=0');
     await t.page.click('#next');
+    await t.page.click('[data-source=sentinel2]');
     await t.page.waitForSelector('.pictures li');
     await t.page.waitForSelector('.thumb.ready');
     await t.page.waitForTimeout(4000);

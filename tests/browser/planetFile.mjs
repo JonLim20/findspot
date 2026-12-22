@@ -23,14 +23,15 @@ export async function makePlanetFile(from, to) {
     }
   }
   const [left, top] = image.getOrigin();
-  writeFileSync(to, tiff(width, height, pixels, left, top, image.getGeoKeys().ProjectedCSTypeGeoKey));
+  writeFileSync(to, tiff({ width, height, pixels, left, top, size: SIZE, epsg: image.getGeoKeys().ProjectedCSTypeGeoKey }));
 }
 
-/** The smallest valid GeoTIFF: one uncompressed strip per 64 rows, bands side by side. */
-function tiff(width, height, pixels, left, top, epsg) {
+/** The smallest valid GeoTIFF: one uncompressed strip per 64 rows, bands side by side. Pixels are 16-bit whole numbers. */
+export function tiff({ width, height, pixels, left, top, size, epsg }) {
+  const bands = pixels.length / (width * height);
   const rows = 64;
   const strips = Math.ceil(height / rows);
-  const stripBytes = width * rows * 16;
+  const stripBytes = width * rows * bands * 2;
   const total = pixels.byteLength;
   const extra = [];
   let at = 8 + total;
@@ -53,16 +54,16 @@ function tiff(width, height, pixels, left, top, epsg) {
   };
   put(256, 4, [width]);
   put(257, 4, [height]);
-  put(258, 3, Array(8).fill(16));
+  put(258, 3, Array(bands).fill(16));
   put(259, 3, [1]);
   put(262, 3, [1]);
   put(273, 4, Array.from({ length: strips }, (_, i) => 8 + i * stripBytes));
-  put(277, 3, [8]);
+  put(277, 3, [bands]);
   put(278, 4, [rows]);
   put(279, 4, Array.from({ length: strips }, (_, i) => Math.min(stripBytes, total - i * stripBytes)));
   put(284, 3, [1]);
-  put(338, 3, Array(7).fill(0));
-  put(33550, 12, [SIZE, SIZE, 0]);
+  if (bands > 1) put(338, 3, Array(bands - 1).fill(0));
+  put(33550, 12, [size, size, 0]);
   put(33922, 12, [0, 0, 0, left, top, 0]);
   put(34735, 3, [1, 1, 0, 3, 1024, 0, 1, 1, 1025, 0, 1, 1, 3072, 0, 1, epsg]);
   const head = Buffer.alloc(8);

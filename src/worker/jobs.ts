@@ -12,7 +12,7 @@ export interface Jobs {
   group: { in: { bands: Float32Array[]; hide: Uint8Array | null; k: number; tidy: number; width: number; height: number }; out: { labels: Uint8Array; centres: number[][] } };
   pca: { in: { bands: Float32Array[]; hide: Uint8Array | null }; out: { components: Float32Array[]; explained: number[]; loadings: number[][] } };
   teach: {
-    in: { bands: Float32Array[]; hide: Uint8Array | null; training: TrainingSet; tidy: number; width: number; height: number };
+    in: { bands: Float32Array[]; hide: Uint8Array | null; training: TrainingSet; trees: number; tidy: number; width: number; height: number };
     out: { labels: Uint8Array; unlike: Uint8Array; unsure: Uint8Array; importance: number[]; confusion: number[][] };
   };
   texture: { in: { bands: Float32Array[]; hide: Uint8Array | null; width: number; height: number }; out: { rough: Float32Array; even: Float32Array } };
@@ -36,9 +36,9 @@ export const runners: { [K in JobName]: (input: Jobs[K]['in'], report: Report) =
     report(0.2, 'Finding the strongest patterns');
     return pca(bands, validMask(bands, hide));
   },
-  teach({ bands, hide, training, tidy, width, height }, report) {
+  teach({ bands, hide, training, trees, tidy, width, height }, report) {
     const mask = validMask(bands, hide);
-    const forest = trainForest(training, { onProgress: (p) => report(p * 0.2, 'Learning from your examples') });
+    const forest = trainForest(training, { trees, onProgress: (p) => report(p * 0.2, 'Learning from your examples') });
     const { labels, agreement } = applyForest(forest, bands, mask, (p) => report(0.2 + p * 0.55, 'Labelling every pixel'));
     const { unlike } = unlikeExamples(training, forest.importance, bands, mask, (p) => report(0.75 + p * 0.25, 'Checking where it might be wrong'));
     const unsure = new Uint8Array(mask.length);

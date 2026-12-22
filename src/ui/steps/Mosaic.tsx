@@ -1,13 +1,12 @@
-import type { ComponentChildren } from 'preact';
 import { useEffect, useState } from 'preact/hooks';
-import { currentRange, mosaicPlan, openMosaic, openSecondMosaic, readGlances, stopGlances } from '../../actions';
+import { currentRange, mosaicPlan, mosaicPool, openMosaic, openSecondMosaic, readGlances, today } from '../../actions';
 import type { BlendId, Cover } from '../../core/composite';
 import { list, sayDate, sayDetail } from '../../core/describe';
-import { sensorById, type Sensor } from '../../sources/catalogue';
+import type { Sensor } from '../../sources/catalogue';
 import { usualBlend, type Judged, type PickId } from '../../sources/mosaic';
 import * as s from '../../state';
 import { MosaicPicture } from '../diagrams';
-import { Button, Choice, Hint, More, Slider, Toggle } from '../parts';
+import { Button, Choice, Hint, More, Options, Prompt, Slider, Toggle } from '../parts';
 
 type Plan = NonNullable<typeof mosaicPlan.value>;
 
@@ -15,7 +14,6 @@ const set = (part: Partial<typeof s.mosaicSettings.value>): void => void (s.mosa
 const choose = (part: Partial<typeof s.mosaicChoosing.value>): void => void (s.mosaicChoosing.value = { ...s.mosaicChoosing.value, ...part });
 
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
-const ALL_MONTHS = MONTHS.map((_, i) => i + 1);
 
 const BLENDS: { id: BlendId; name: string; note: string; tip: string; why: string }[] = [
   { id: 'mean', name: 'Average', note: 'mean', tip: 'Adds up the clear dates at each pixel and divides by how many there are.', why: 'The smoothest. It evens out the seasons and calms speckle. Best with plenty of clear dates.' },
@@ -31,19 +29,19 @@ const COVERS: { id: keyof Cover; name: string; tip: string }[] = [
   { id: 'snow', name: 'Snow and ice', tip: 'Leaves out snow and ice. Switch this off where snow lies all year, or those places stay blank.' },
 ];
 
-/** Everything needed to turn a period into one picture. Works from the chosen source, dates and pictures found. */
+/** Everything needed to turn a period into one picture. Works from the chosen source, dates, months and pictures found. */
 export function MosaicPanel() {
-  const sensor = sensorById(s.sensorId.value);
-  const found = s.candidates.value;
+  const pool = mosaicPool.value;
+  // Cloud figures arriving in the list make new objects of the same pictures, which is no reason to start again.
+  const which = pool.map((c) => c.id).join();
   useEffect(() => {
-    if (found?.length && sensor.hasDates) void readGlances();
-  }, [found]);
-  useEffect(() => stopGlances, []);
-  if (!sensor.hasDates) return <p class="muted">{sensor.name} is a single survey without dates, so there is nothing to average. Choose another source to make a mosaic.</p>;
-  if (!found) return null;
-  if (!found.length) return <p>No pictures found here for these dates. Try a longer period, or another source.</p>;
+    const control = new AbortController();
+    void readGlances(control.signal);
+    return () => control.abort();
+  }, [which]);
   const plan = mosaicPlan.value;
   if (!plan) return null;
+  const { sensor } = plan;
   return (
     <div class="mosaic">
       <p>
@@ -51,7 +49,7 @@ export function MosaicPanel() {
           ? 'Combines many dates into one picture. Radar sees through cloud, but every single picture is speckled. Averaging many calms the speckle and brings out faint shapes.'
           : 'Combines many dates into one clear picture. Clouds move and the ground stays, so each pixel is worked out from its clear dates only.'}
       </p>
-      <Ask id="how" ask="How does it work?">
+      <Prompt id="mosaic-how" ask="How does it work?">
         <figure class="picture">
           <MosaicPicture />
           <figcaption>
@@ -62,7 +60,7 @@ export function MosaicPanel() {
         </figure>
         <p>Findspot reads the same area from every date you use, takes out cloud and shadow pixel by pixel, and combines what is left. No single date has to be clear everywhere.</p>
         <p>The reading and the sums happen in your browser. Nothing is ordered or queued, and there is no quota.</p>
-      </Ask>
+      </Prompt>
       <Blend sensor={sensor} />
       <Dates plan={plan} />
       {plan.passes.size > 1 && <Direction plan={plan} />}
@@ -80,16 +78,17 @@ function Blend({ sensor }: { sensor: Sensor }) {
     <section>
       <h2>How to combine the dates</h2>
       <Choice label="How to combine the dates" value={now} options={BLENDS.map((b) => ({ id: b.id, name: b.name, note: b.note, tip: b.tip, badge: b.id === usual ? 'Good place to start' : undefined }))} onChange={(blend) => set({ blend })} />
-      <Ask id="blend" ask="Which should I pick?">
-        <Picks items={BLENDS.map((b) => ({ label: b.name, why: b.why, on: now === b.id, pick: () => set({ blend: b.id }) }))} />
+      <Prompt id="mosaic-blend" ask="Which should I pick?">
+        <Options items={BLENDS.map((b) => ({ label: b.name, why: b.why, on: now === b.id, pick: () => set({ blend: b.id }) }))} />
         {sensor.units === 'raw' && <p>These photos are not calibrated, and flights differ in light and colour. An average mixes those differences, so the newest clear date usually looks better.</p>}
-      </Ask>
+      </Prompt>
     </section>
   );
 }
 
 function Dates({ plan }: { plan: Plan }) {
   const c = s.mosaicChoosing.value;
+  const months = s.months.value;
   const clearest = clearestMonths(plan.judged);
   const cloudy = plan.sensor.hasCloud;
   return (
@@ -99,7 +98,6 @@ function Dates({ plan }: { plan: Plan }) {
       {cloudy && (
         <Slider id="mosaic-cloud" label={`Skip dates with more than ${c.maxCloud}% cloud`} tip="Measured over your own area, not the whole satellite scene. Skipped dates are not downloaded. On the dates that stay, cloud is still taken out pixel by pixel." value={c.maxCloud} min={0} max={100} step={5} low="Only clear dates" high="Any date" onInput={(maxCloud) => choose({ maxCloud })} />
       )}
-      <Months judged={plan.judged} hasCloud={cloudy} />
       <div class="row">
         <label class="grow small" for="mosaic-most">
           Most dates to use
@@ -120,29 +118,27 @@ function Dates({ plan }: { plan: Plan }) {
           </select>
         </label>
       </div>
-      <Ask id="period" ask="Which months, and how long a period?">
+      <Prompt id="mosaic-period" ask="Which months, and how long a period?">
         <p>A long period suits things that never move, such as walls, moats, mounds and roads. A single season suits things that come and go. Crop marks and damp ground may show for only a few weeks, and a whole year would average them away.</p>
-        <Picks
+        <Options
           items={[
-            { label: 'Every month', why: 'A typical view of the year. Fields blend several crops.', on: c.months.size === 12, pick: () => choose({ months: new Set(ALL_MONTHS) }) },
-            ...(clearest && cloudy ? [{ label: list(clearest.map((m) => MONTHS[m - 1])), why: 'The three months with the least cloud here, in the pictures found.', on: sameMonths(c.months, clearest), pick: () => choose({ months: new Set(clearest) }) }] : []),
+            { label: 'Every month', why: 'A typical view of the year. Fields blend several crops.', on: months.length === 0, pick: () => void (s.months.value = []) },
+            ...(clearest && cloudy ? [{ label: list(clearest.map((m) => MONTHS[m - 1])), why: 'The three months with the least cloud here, in the pictures found.', on: months.join() === clearest.join(), pick: () => void (s.months.value = clearest) }] : []),
           ]}
         />
-      </Ask>
-      <Ask id="number" ask="How many dates do I need?">
+      </Prompt>
+      <Prompt id="mosaic-number" ask="How many dates do I need?">
         <p>
           {plan.sensor.kind === 'radar'
             ? 'Speckle halves with every four times as many dates. Ten already look much calmer than one, and beyond thirty the gain is small.'
             : 'Aim for at least five clear dates at every place, so that Findspot can tell cloud from ground by comparing them. Beyond about twenty the picture changes little.'}
         </p>
-        <Picks items={[10, 20, 40].map((n, i) => ({ label: `Up to ${n}`, why: ['Quick to download.', 'Smooth, and still reasonably quick.', 'For very cloudy places and long periods.'][i], on: c.most === n, pick: () => choose({ most: n }) }))} />
-      </Ask>
+        <Options items={[10, 20, 40].map((n, i) => ({ label: `Up to ${n}`, why: ['Quick to download.', 'Smooth, and still reasonably quick.', 'For very cloudy places and long periods.'][i], on: c.most === n, pick: () => choose({ most: n }) }))} />
+      </Prompt>
       <ByHand plan={plan} />
     </section>
   );
 }
-
-const sameMonths = (a: ReadonlySet<number>, b: number[]): boolean => a.size === b.length && b.every((m) => a.has(m));
 
 function byMonth(judged: Judged[]): Map<number, number[]> {
   const out = new Map<number, number[]>();
@@ -164,44 +160,6 @@ function clearestMonths(judged: Judged[]): number[] | null {
     .slice(0, 3)
     .map((x) => x.m)
     .sort((a, b) => a - b);
-}
-
-function Months({ judged, hasCloud }: { judged: Judged[]; hasCloud: boolean }) {
-  const on = s.mosaicChoosing.value.months;
-  const found = byMonth(judged);
-  const click = (m: number): void => {
-    // From "every month", the first click narrows to one month. Taking eleven away one by one would be a chore.
-    if (on.size === 12) return choose({ months: new Set([m]) });
-    const next = new Set(on);
-    if (!next.delete(m)) next.add(m);
-    choose({ months: next.size ? next : new Set(ALL_MONTHS) });
-  };
-  return (
-    <div>
-      <div class="row between small">
-        <span>
-          Months <Hint tip="Click one month to use only that month, then click others to add them. The bar under each letter shows how clear that month usually is here." />
-        </span>
-        {on.size < 12 && (
-          <Button kind="quiet" tip="Go back to using all twelve months." onClick={() => choose({ months: new Set(ALL_MONTHS) })}>
-            Every month
-          </Button>
-        )}
-      </div>
-      <div class="months" role="group" aria-label="Months to use">
-        {MONTHS.map((name, i) => {
-          const clouds = found.get(i + 1) ?? [];
-          const clear = clouds.length ? 100 - mean(clouds) : 0;
-          return (
-            <button key={name} type="button" class="month" aria-pressed={on.has(i + 1)} aria-label={name} data-tip={clouds.length ? `${name}: ${clouds.length} picture${clouds.length === 1 ? '' : 's'}${hasCloud ? `, ${Math.round(100 - clear)}% cloud on average` : ''}.` : `${name}: no pictures found.`} onClick={() => click(i + 1)}>
-              {name[0]}
-              {hasCloud && <i style={{ width: `${clear}%` }} />}
-            </button>
-          );
-        })}
-      </div>
-    </div>
-  );
 }
 
 const W = 372;
@@ -290,7 +248,7 @@ function ticks(from: string, to: string): { day: string; label: string }[] {
 function ByHand({ plan }: { plan: Plan }) {
   const [open, setOpen] = useState(false);
   const used = new Set(plan.chosen.map((g) => g.candidate.id));
-  const changed = s.mosaicByHand.value.size;
+  const changed = plan.judged.filter((g) => s.mosaicByHand.value.has(g.candidate.id)).length;
   return (
     <details class="more" open={open} onToggle={(e) => setOpen(e.currentTarget.open)}>
       <summary data-tip="Shows every date found, so that you can tick the ones you want.">Choose dates by hand</summary>
@@ -331,11 +289,11 @@ function Direction({ plan }: { plan: Plan }) {
       </h2>
       <div class="chips" role="group" aria-label="Direction of flight">
         {[...plan.passes].map(([id, n]) => (
-          <button key={id} type="button" class="chip" aria-pressed={now === id} data-tip={`Use only the ${n} pictures taken in this direction.`} onClick={() => (s.mosaicPass.value = id)}>
+          <button key={id} type="button" class={now === id ? 'on' : ''} aria-pressed={now === id} data-tip={`Use only the ${n} pictures taken in this direction.`} onClick={() => (s.mosaicPass.value = id)}>
             {PASSES[id] ?? id}, {n}
           </button>
         ))}
-        <button type="button" class="chip" aria-pressed={now === 'both'} data-tip="Mix both directions. Fine on flat ground." onClick={() => (s.mosaicPass.value = 'both')}>
+        <button type="button" class={now === 'both' ? 'on' : ''} aria-pressed={now === 'both'} data-tip="Mix both directions. Fine on flat ground." onClick={() => (s.mosaicPass.value = 'both')}>
           Both
         </button>
       </div>
@@ -351,22 +309,22 @@ function CloudFilter() {
       <h2>What to take out of each date</h2>
       <div class="chips" role="group" aria-label="What to take out of each date">
         {COVERS.map((k) => (
-          <button key={k.id} type="button" class="chip" aria-pressed={m.remove[k.id]} data-tip={k.tip} onClick={() => set({ remove: { ...m.remove, [k.id]: !m.remove[k.id] } })}>
+          <button key={k.id} type="button" class={m.remove[k.id] ? 'on' : ''} aria-pressed={m.remove[k.id]} data-tip={k.tip} onClick={() => set({ remove: { ...m.remove, [k.id]: !m.remove[k.id] } })}>
             {k.name}
           </button>
         ))}
       </div>
-      <Ask id="strict" ask="How strict should I be with cloud?">
+      <Prompt id="mosaic-strict" ask="How strict should I be with cloud?">
         <p>Two filters work together. The limit above skips whole dates. The choices here take cloud out of the dates that stay. Being strict gives cleaner pixels but fewer of them.</p>
-        <Picks
+        <Options
           items={[
             { label: 'Strict', why: 'Skips dates above 20% cloud and leaves a wide margin. For places with many clear days.', on: c.maxCloud === 20 && m.margin === 120, pick: () => (choose({ maxCloud: 20 }), set({ margin: 120 })) },
             { label: 'Balanced', why: 'Skips dates above 50% and leaves a 60 m margin. Where most people start.', on: c.maxCloud === 50 && m.margin === 60, pick: () => (choose({ maxCloud: 50 }), set({ margin: 60 })) },
             { label: 'Relaxed', why: 'Skips only dates above 80%. For the wet tropics, where a clear day is rare. Middle value copes best with this.', on: c.maxCloud === 80 && m.margin === 60, pick: () => (choose({ maxCloud: 80 }), set({ margin: 60 })) },
           ]}
         />
-      </Ask>
-      <More title="Finer cloud settings" tip="Margin around clouds, missed cloud, bright roofs, and how many clear dates to insist on.">
+      </Prompt>
+      <More name="mosaic-cloud" title="Finer cloud settings" tip="Margin around clouds, missed cloud, bright roofs, and how many clear dates to insist on.">
         <Slider id="mosaic-margin" label={`Margin around cloud: ${m.margin} m`} tip="Also takes out this much ground around each cloud and shadow, because their thin edges are easily missed." value={m.margin} min={0} max={300} step={20} low="None" high="300 m" onInput={(margin) => set({ margin })} />
         <Toggle id="mosaic-missed" label="Find cloud the satellite missed" tip="Compares each date with what is usual for that pixel. Whitish brightening is taken for cloud, and strong darkening in both infrared bands for shadow. Needs at least four clear dates. It can also take out short floods." on={m.findMissed} onChange={(findMissed) => set({ findMissed })} />
         <Toggle id="mosaic-specks" label="Keep small bright spots" tip="The satellite often mistakes bright roofs and pale ground for cloud. This keeps anything called cloud that is less than about 80 m across." on={m.keepSpecks} onChange={(keepSpecks) => set({ keepSpecks })} />
@@ -385,7 +343,7 @@ function Detail({ sensor }: { sensor: Sensor }) {
       </h2>
       <div class="chips" role="group" aria-label="Detail">
         {([1, 2, 4] as const).map((by) => (
-          <button key={by} type="button" class="chip" aria-pressed={now === by} data-tip={`${sayDetail(sensor.res * by)}.`} onClick={() => set({ coarser: by })}>
+          <button key={by} type="button" class={now === by ? 'on' : ''} aria-pressed={now === by} data-tip={`${sayDetail(sensor.res * by)}.`} onClick={() => set({ coarser: by })}>
             {sensor.res * by} m{by === 1 ? ', full' : ''}
           </button>
         ))}
@@ -425,8 +383,10 @@ function Run({ plan }: { plan: Plan }) {
 export function SecondMosaic() {
   const src = s.source.value;
   const first = src?.type === 'mosaic' ? Number(src.from.slice(0, 4)) : new Date().getFullYear();
-  const oldest = src?.type === 'mosaic' && src.chosen[0].sensor.id === 'sentinel2' ? 2016 : 1984;
-  const years = Array.from({ length: new Date().getFullYear() - oldest + 1 }, (_, i) => new Date().getFullYear() - i).filter((y) => y !== first);
+  const sensor = src?.type === 'mosaic' ? src.chosen[0].sensor : null;
+  const oldest = Number(sensor?.since.slice(0, 4) ?? first);
+  const newest = Number((sensor?.until ?? today()).slice(0, 4));
+  const years = Array.from({ length: newest - oldest + 1 }, (_, i) => newest - i).filter((y) => y !== first);
   const [year, setYear] = useState(years.find((y) => y < first) ?? years[0]);
   if (src?.type !== 'mosaic') return null;
   const months = `${sayDate(src.from).replace(/ \d{4}$/, '')} to ${sayDate(src.to).replace(/ \d{4}$/, '')}`;
@@ -448,45 +408,5 @@ export function SecondMosaic() {
         Make the same mosaic for {year}
       </Button>
     </>
-  );
-}
-
-const openAsk = { current: null as (() => void) | null };
-
-/** A question the user can click for guidance. Closed until then, and only one is open at a time. */
-function Ask({ id, ask, children }: { id: string; ask: string; children: ComponentChildren }) {
-  const [open, setOpen] = useState(false);
-  const close = (): void => setOpen(false);
-  const click = (): void => {
-    if (!open && openAsk.current) openAsk.current();
-    openAsk.current = open ? null : close;
-    setOpen(!open);
-  };
-  return (
-    <div class="ask">
-      <button type="button" class="link small" aria-expanded={open} aria-controls={`ask-${id}`} data-tip={open ? 'Hide this explanation.' : 'Show a short explanation.'} onClick={click}>
-        {ask}
-      </button>
-      {open && (
-        <div id={`ask-${id}`} class="ask-body small">
-          {children}
-        </div>
-      )}
-    </div>
-  );
-}
-
-function Picks({ items }: { items: { label: string; why: string; on: boolean; pick: () => void }[] }) {
-  return (
-    <ul class="picks">
-      {items.map((o) => (
-        <li key={o.label}>
-          <button type="button" aria-pressed={o.on} data-tip={`Use “${o.label}”.`} onClick={o.pick}>
-            <strong>{o.label}</strong>
-            <span>{o.why}</span>
-          </button>
-        </li>
-      ))}
-    </ul>
   );
 }
