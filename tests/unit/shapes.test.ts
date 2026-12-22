@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { buildShapes, cutShapes, formMatch, formScore, measureShapes, middles, outlines, type Shape } from '../../src/core/shapes';
-import { seededRandom, validMask } from '../../src/core/stats';
+import { meanAndSd, seededRandom, validMask } from '../../src/core/stats';
 import { texture } from '../../src/core/texture';
 
 const W = 120;
@@ -49,6 +49,46 @@ describe('Shapes', () => {
     small.forEach((l, i) => {
       if (!parent.has(l)) parent.set(l, big[i]);
       expect(big[i]).toBe(parent.get(l));
+    });
+  });
+
+  it('always joins the two neighbours that lose least by it', () => {
+    const [width, height] = [90, 60];
+    const random = seededRandom(9);
+    // A grainy plain beside a brighter one, where the big shapes touch many small ones.
+    const bands = [0, 1].map(() => Float32Array.from({ length: width * height }, (_, i) => (i % width > 60 ? 0.2 : 0.1) + random() * 0.08));
+    const all = validMask(bands);
+    const { pieces, count, kept, gone } = buildShapes(bands, all, width, height);
+    const scaled = bands.map((b) => {
+      const { mean, sd } = meanAndSd(b, all);
+      return b.map((v) => (v - mean) / sd);
+    });
+    const now = Int32Array.from(pieces);
+    const losses = (): Map<string, number> => {
+      const size = new Float64Array(count);
+      const sums = scaled.map(() => new Float64Array(count));
+      const border = new Map<string, number>();
+      now.forEach((p, i) => {
+        size[p]++;
+        scaled.forEach((b, k) => (sums[k][p] += b[i]));
+        for (const q of [i % width < width - 1 ? now[i + 1] : p, i + width < now.length ? now[i + width] : p]) {
+          const key = `${Math.min(p, q)},${Math.max(p, q)}`;
+          if (q !== p) border.set(key, (border.get(key) ?? 0) + 1);
+        }
+      });
+      for (const [key, shared] of border) {
+        const [p, q] = key.split(',').map(Number);
+        const apart = sums.reduce((t, s) => t + (s[p] / size[p] - s[q] / size[q]) ** 2, 0);
+        border.set(key, (((size[p] * size[q]) / (size[p] + size[q])) * apart) / shared);
+      }
+      return border;
+    };
+    kept.forEach((a, i) => {
+      if (i % 7 === 0) {
+        const every = losses();
+        expect(every.get(`${Math.min(a, gone[i])},${Math.max(a, gone[i])}`)! / Math.min(...every.values())).toBeCloseTo(1, 4);
+      }
+      now.forEach((p, k) => p === gone[i] && (now[k] = a));
     });
   });
 

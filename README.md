@@ -48,6 +48,16 @@ A mosaic works like any other picture in Look, Analyse and Save. The view **Clea
 
 Files you open are read and analysed on your own computer. They are never uploaded. When you search for satellite pictures or places, the services that answer can see which area you asked about. For a sensitive site, open your own file and skip the search.
 
+## It uses your whole computer
+
+- **Teach** and **mosaics** share their work between all your processor cores but one, which keeps the map moving.
+- **Teach** also uses your graphics card, if your browser offers one through WebGPU. The card and the processor take pieces from the same pile until it is empty. If the card fails, the processor finishes the work.
+- The result does not depend on your computer. Votes are counted in whole numbers, so every processor and graphics card gives the same map from the same examples and settings.
+
+The other methods usually take a second or two, so sharing them would gain little.
+
+On a Windows laptop with two graphics cards, Chrome normally uses the one that saves power. To offer Findspot the faster one, open Windows **Settings > System > Display > Graphics**, add your browser, set it to **High performance**, and restart the browser.
+
 ## Images it can read
 
 **From your computer:** GeoTIFF files, including PlanetScope with 4 or 8 bands, Maxar WorldView, drone images and elevation models. Findspot works out which band is which and asks you to confirm. Large scenes open coarsely at first, and **Focus on what I see** reads a part in full detail.
@@ -88,7 +98,7 @@ Every push to `main` is tested, built and published to GitHub Pages by `.github/
 | --- | --- |
 | `src/core` | The methods and image reading, with no page code. This part is meant to be reused in other tools |
 | `src/sources` | Satellite archives, files from the computer, and place search |
-| `src/worker` | Runs the slow methods in the background |
+| `src/worker` | Runs the slow methods in the background, on all processor cores and the graphics card |
 | `src/ui` | The five steps, the map and the downloads |
 | `public/practice` | The practice images |
 

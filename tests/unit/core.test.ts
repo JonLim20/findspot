@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { findChange } from '../../src/core/change';
 import { sayArea, seasonGap } from '../../src/core/describe';
-import { applyForest, trainForest, unlikeExamples, type TrainingSet } from '../../src/core/forest';
+import { applyForest, countVotes, familiarGround, growTrees, joinLessons, packPixels, trainForest, unlikeExamples, type TrainingSet } from '../../src/core/forest';
 import { boxSizeKm, gridCorners, gridForArea, lngLatToPixel, parseCoordinates, pixelSizeM, pixelToLngLat, projForEpsg, utmEpsg } from '../../src/core/geo';
 import { writeGeoTiff } from '../../src/core/geotiffWrite';
 import { guessFamily, nameGroups } from '../../src/core/groups';
@@ -178,11 +178,39 @@ describe('methods', () => {
     expect(all).toBe(90);
     expect(right / all).toBeGreaterThan(0.95);
     expect(forest.importance.reduce((a, b) => a + b, 0)).toBeCloseTo(1, 6);
-    const { labels, agreement } = applyForest(forest, bands, validMask(bands));
+    const { labels, unsure } = applyForest(forest, bands, validMask(bands));
     let hits = 0;
     truth.forEach((c, i) => (hits += labels[i] === c + 1 ? 1 : 0));
     expect(hits / truth.length).toBeGreaterThan(0.95);
-    expect(Math.max(...agreement.slice(0, 1000))).toBeLessThanOrEqual(1.0001);
+    expect(unsure.reduce((a, b) => a + b, 0) / truth.length).toBeLessThan(0.05);
+  });
+
+  it('Teach grows the same trees however the work is shared, and walks them without a wrong turn', () => {
+    const { bands, truth } = blobs(400, [[0.1, 0.2, 0.3], [0.2, 0.2, 0.2], [0.15, 0.25, 0.25]]);
+    const rows = Array.from({ length: 120 }, (_, i) => i * 7);
+    const t: TrainingSet = { x: Float32Array.from(rows.flatMap((i) => bands.map((b) => b[i]))), y: Uint8Array.from(rows.map((i) => truth[i])), group: Int32Array.from(rows), features: 3, classes: 3 };
+    const whole = trainForest(t, { trees: 23 });
+    expect(joinLessons(t, [growTrees(t, 0, 4), growTrees(t, 4, 5), growTrees(t, 5, 23)])).toEqual(whole);
+
+    const { nodes, votes, roots } = whole.trees;
+    // Values exactly on a threshold go left, and so does -0 where the threshold is 0.
+    bands[0][5] = -0;
+    bands[1][6] = NaN;
+    const mask = validMask(bands);
+    const { x, at } = packPixels(bands, mask);
+    expect(at).toHaveLength(mask.length - 1);
+    for (let i = 0; i < 30; i++) x[i * 3 + nodes[0]] = nodes[1];
+    const counted = countVotes(whole.trees, x);
+    counted.forEach((v, p) => {
+      const sums = [0, 0, 0];
+      for (const root of roots) {
+        let k = root;
+        while (nodes[k * 4 + 2]) k += x[p * 3 + nodes[k * 4]] <= nodes[k * 4 + 1] ? 1 : 1 + nodes[k * 4 + 3];
+        for (let c = 0; c < 3; c++) sums[c] += votes[k * 3 + c];
+      }
+      const win = sums.indexOf(Math.max(...sums));
+      expect(v).toBe(win * 2 ** 24 + sums[win]);
+    });
   });
 
   it('Teach admits when ground looks like nothing it was shown', () => {
@@ -197,7 +225,7 @@ describe('methods', () => {
     };
     const forest = trainForest(t, { trees: 30 });
     bands.forEach((b) => (b[2999] = 0.95)); // snow-white roof, never taught
-    const { unlike } = unlikeExamples(t, forest.importance, bands, validMask(bands));
+    const unlike = unlikeExamples(familiarGround(t, forest.importance), bands, validMask(bands));
     expect(unlike[2999]).toBe(1);
     const share = unlike.reduce((a, b) => a + b, 0) / unlike.length;
     expect(share).toBeLessThan(0.12);
