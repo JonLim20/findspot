@@ -91,6 +91,12 @@ export interface ClassInfo {
   value: number;
   name: string;
   color: string;
+  /** The colour Findspot gave it, to go back to. */
+  usual: string;
+  /** What it stands for, if another run can find the same again. That run then takes the colour the user gave it. */
+  same?: string;
+  /** The class of the user's examples that it was learned from. */
+  taught?: number;
   /** Share of analysed pixels, 0 to 1. */
   share: number;
   areaM2: number;

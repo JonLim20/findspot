@@ -1,15 +1,16 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import {
   addClass, compareChoice, examplesFile, examplesInside, findSpots, FORMS, highlightChoice, MIN_EXAMPLES, openExamples, openPracticeSecond, openSecond, pickFile,
-  recutShapes, removeClass, renameGroup, runCompare, runGroup, runHighlight, runShapes, runTeach, searchSecond, undoExample, CLASS_IDEAS, MOST_CLASSES,
+  recolour, recolourTaught, recutShapes, removeClass, renameGroup, runCompare, runGroup, runHighlight, runShapes, runTeach, searchSecond, undoExample, MOST_CLASSES,
 } from '../../actions';
+import { CLASS_IDEAS, colourSets, isUsing, tooAlike } from '../../core/classColours';
 import { sayArea, sayShare, sayWhen } from '../../core/describe';
 import { formulaOf } from '../../core/indices';
 import { MEASURES, measureById, measureProblem, MORE_MEASURES, type Measure } from '../../core/measures';
 import { stopsFor } from '../../core/ramps';
 import { limits, SPOTLIGHT, topThreshold } from '../../core/render';
 import { bestMeasure, pcaFirst, suggestMethods } from '../../core/suggest';
-import type { MethodId } from '../../core/types';
+import type { AnalysisResult, MethodId } from '../../core/types';
 import type { Candidate } from '../../sources/catalogue';
 import { capital } from '../../sources/local';
 import { layerOf } from '../../layers';
@@ -22,7 +23,7 @@ import { flyToPoint, visibleBox } from '../MapView';
 import { Menu } from '../Menu';
 import { METHODS, PATTERNS } from '../methods';
 import { Papers } from '../Papers';
-import { Button, Choice, Hint, Icon, More, Slider, Toggle } from '../parts';
+import { Button, Choice, Hint, Icon, More, Options, Prompt, Slider, Toggle } from '../parts';
 import { CandidateList } from './Image';
 import { ChoosingAMethod, MethodPrompts, Noticed, openMethod, ResultPrompts } from './MethodHelp';
 import { Numbers } from './Numbers';
@@ -375,7 +376,7 @@ function TeachSettings() {
                 value={c.color}
                 aria-label={`Colour of ${c.name}`}
                 data-tip="Change this class’s colour on the map."
-                onInput={(e) => (s.teachClasses.value = classes.map((x) => (x.id === c.id ? { ...x, color: e.currentTarget.value } : x)))}
+                onInput={(e) => recolourTaught(c.id, e.currentTarget.value)}
               />
               <input type="text" value={c.name} aria-label="Class name" data-tip="Rename this class." onInput={(e) => (s.teachClasses.value = classes.map((x) => (x.id === c.id ? { ...x, name: e.currentTarget.value } : x)))} />
               <span class="small muted" data-tip={n < MIN_EXAMPLES ? `${MIN_EXAMPLES - n} more to reach the minimum.` : n < 20 ? 'Enough to run. Around 20 makes a better map.' : 'A good number of examples.'}>
@@ -772,14 +773,22 @@ export function Legend() {
     );
   }
   if (r.kind === 'colour') return <p class="explain">Similar colours mean similar ground. Look for edges, lines and shapes.</p>;
-  const rename = r.method === 'group';
+  return <ClassKeys r={r} />;
+}
+
+/** The classes of a map, each with its colour to change, its share and an eye to see it alone. */
+function ClassKeys({ r }: { r: AnalysisResult }) {
+  const id = s.layerId.value!;
+  const classes = r.classes!;
+  const only = s.onlyClass.value;
+  const alike = tooAlike(classes);
   return (
     <div class="legend">
       <ul class="keys">
-        {r.classes!.map((c) => (
-          <li key={c.value} class={s.onlyClass.value && s.onlyClass.value !== c.value ? 'dim' : ''}>
-            <button type="button" class="swatch" style={{ background: c.color }} aria-pressed={s.onlyClass.value === c.value} aria-label={`Show only ${c.name}`} data-tip={s.onlyClass.value === c.value ? 'Show everything again.' : 'Show only this one on the map.'} onClick={() => (s.onlyClass.value = s.onlyClass.value === c.value ? null : c.value)} />
-            {rename ? (
+        {classes.map((c) => (
+          <li key={c.value} class={only && only !== c.value ? 'dim' : ''}>
+            <input type="color" value={c.color} aria-label={`Colour of ${c.name}`} data-tip="Click to choose another colour. The map follows at once, and the files you save have it too." onInput={(e) => recolour(id, new Map([[c.value, e.currentTarget.value]]))} />
+            {r.method === 'group' ? (
               <input
                 type="text"
                 value={c.name}
@@ -796,13 +805,57 @@ export function Legend() {
             <span class="small muted" data-tip={`${sayArea(c.areaM2)} in total.`}>
               {sayShare(c.share)}
             </span>
+            <button type="button" class="alone" aria-pressed={only === c.value} aria-label={`Show only ${c.name}`} data-tip={only === c.value ? 'Show everything again.' : 'Show only this one on the map.'} onClick={() => (s.onlyClass.value = only === c.value ? null : c.value)}>
+              <Icon name="eye" />
+            </button>
           </li>
         ))}
       </ul>
+      {alike && (
+        <p class="note small" role="status">
+          “{alike[0].name}” and “{alike[1].name}” now look almost the same on the map.
+        </p>
+      )}
+      {classes.some((c) => c.color !== c.usual) && (
+        <button type="button" class="link small" id="usual-colours" data-tip="Gives every class the colour it had at first." onClick={() => recolour(id, new Map(classes.map((c) => [c.value, c.usual])))}>
+          Put the usual colours back
+        </button>
+      )}
+      {s.step.value === 'analyse' && <WhichColours r={r} />}
       {r.unreliable && (
         <Toggle id="unreliable" label={`Stripe the unreliable places (${sayShare(r.unreliableShare ?? 0)})`} tip="Stripes mark ground unlike your examples, or where the method was torn between classes. Do not rely on the map there." on={s.showUnreliable.value} onChange={(v) => (s.showUnreliable.value = v)} />
       )}
     </div>
+  );
+}
+
+function WhichColours({ r }: { r: AnalysisResult }) {
+  const classes = r.classes!;
+  const sets = colourSets(r.method, classes);
+  return (
+    <Prompt id="which-class-colours" ask="Which colours should I choose?">
+      {sets.length > 0 && <Options items={sets.map((x) => ({ label: x.name, why: x.why, on: isUsing(classes, x), pick: () => recolour(s.layerId.value!, x.colours) }))} />}
+      <ul class="plain">
+        {r.method === 'compare' ? (
+          <li>
+            <strong>Keep the two ends equally strong and the middle pale.</strong> Otherwise a drop looks more important than a rise, or the other way round.
+          </li>
+        ) : (
+          <>
+            <li>
+              <strong>Use the colours people expect.</strong> Blue for water and green for plants are read without looking at the key.
+            </li>
+            <li>
+              <strong>Give related classes shades of one colour.</strong> Two kinds of forest in two greens still read as forest.
+            </li>
+          </>
+        )}
+        <li>
+          <strong>To point out one class in a report,</strong> give it a strong colour and the others pale greys.
+        </li>
+      </ul>
+      <Papers list={[{ id: 'crameri', on: 'how colours mislead, and which do not' }]} />
+    </Prompt>
   );
 }
 

@@ -1,6 +1,7 @@
 import { batch, computed } from '@preact/signals';
 import { boxesOverlap, lngLatToPixel, pixelSizeM, pixelToLngLat, gridBox } from './core/geo';
 import { sayArea, sayDate, sayKm, sayShare, seasonGap, trim, sayWhen } from './core/describe';
+import { CHANGE_COLOURS, CLASS_IDEAS, OWN_COLOURS } from './core/classColours';
 import { nameGroups } from './core/groups';
 import { readExamples, writeExamples } from './core/examples';
 import { computeMeasure, measureById, measureProblem, MEASURES } from './core/measures';
@@ -378,12 +379,14 @@ export function analysisBands(scene: Scene): Band[] {
 
 export const hideMask = (scene: Scene): Uint8Array | null => (s.hideCloud.value ? scene.cloud : null);
 
-function classTable(labels: Uint8Array, grid: Grid, names: { value: number; name: string; color: string; hint?: string }[]): ClassInfo[] {
+/** Adds up how much ground each class holds. Classes that the user has coloured before get the same colour again. */
+function classTable(labels: Uint8Array, grid: Grid, names: (Omit<ClassInfo, 'usual' | 'share' | 'areaM2'> & { usual?: string })[]): ClassInfo[] {
   const counts = new Array<number>(256).fill(0);
   for (const l of labels) counts[l]++;
   const total = labels.length - counts[0] || 1;
   const px = pixelSizeM(grid);
-  return names.map((n) => ({ ...n, share: counts[n.value] / total, areaM2: counts[n.value] * px.x * px.y }));
+  const chosen = s.classColours.peek();
+  return names.map((n) => ({ ...n, color: (n.same && chosen[n.same]) || n.color, usual: n.usual ?? n.color, share: counts[n.value] / total, areaM2: counts[n.value] * px.x * px.y }));
 }
 
 export function showResult(r: AnalysisResult): void {
@@ -525,6 +528,36 @@ export function renameGroup(value: number, name: string): void {
   });
 }
 
+/** Gives classes of a result other colours, by the value of the class. */
+export function recolour(id: number, colours: ReadonlyMap<number, string>): void {
+  const l = s.layers.peek().find((x) => x.id === id);
+  if (!l?.result.classes) return;
+  const changed = l.result.classes.filter((c) => colours.has(c.value));
+  const kept = { ...s.classColours.peek() };
+  for (const c of changed) {
+    if (!c.same) continue;
+    const color = colours.get(c.value)!;
+    if (color === c.usual) delete kept[c.same];
+    else kept[c.same] = color;
+  }
+  batch(() => {
+    s.classColours.value = kept;
+    s.changeLayer(id, { result: { ...l.result, classes: l.result.classes!.map((c) => ({ ...c, color: colours.get(c.value) ?? c.color })) } });
+    // The examples on the map have the colours of their classes too.
+    for (const c of changed) if (c.taught !== undefined) recolourTaught(c.taught, colours.get(c.value)!);
+  });
+}
+
+/** Gives a class of the user's examples another colour, also in the map that was made from them. */
+export function recolourTaught(id: number, color: string): void {
+  batch(() => {
+    s.teachClasses.value = s.teachClasses.peek().map((c) => (c.id === id ? { ...c, color } : c));
+    for (const { id: layer, result } of s.layers.peek()) {
+      if (result.classes?.some((c) => c.taught === id && c.color !== color)) s.changeLayer(layer, { result: { ...result, classes: result.classes.map((c) => (c.taught === id ? { ...c, color } : c)) } });
+    }
+  });
+}
+
 const lower = (t: string): string => t.charAt(0).toLowerCase() + t.slice(1);
 
 export function runGroup(): Promise<void> {
@@ -544,7 +577,7 @@ export function runGroup(): Promise<void> {
       grid: scene.grid,
       kind: 'classes',
       labels: r.labels,
-      classes: classTable(r.labels, scene.grid, order.map((i) => ({ value: i + 1, name: names[i].name, color: names[i].color }))),
+      classes: classTable(r.labels, scene.grid, order.map((i) => ({ value: i + 1, name: names[i].name, color: names[i].color, same: names[i].guessed ? `group ${names[i].name}` : undefined }))),
       meaning: [
         'Pixels with the same colour look alike to the satellite.',
         guessed
@@ -635,7 +668,8 @@ export async function openExamples(file: Blob): Promise<void> {
       let c = byName.get(e.name.toLowerCase());
       if (!c) {
         if (classes.length >= MOST_CLASSES) throw new PlainError(`This file has more classes than Findspot can keep apart, which is ${MOST_CLASSES}. Join some of them first.`);
-        c = { id: s.newId(), name: e.name, color: freeColour(classes, e.name, e.color) };
+        const color = freeColour(classes, e.name, e.color);
+        c = { id: s.newId(), name: e.name, color, usual: color };
         classes.push(c);
         byName.set(e.name.toLowerCase(), c);
       }
@@ -736,7 +770,8 @@ export function runTeach(): Promise<void> {
       grid: scene.grid,
       kind: 'classes',
       labels: r.labels,
-      classes: classTable(r.labels, scene.grid, classes.map((c, i) => ({ value: i + 1, name: c.name, color: c.color }))),
+      // The colour can have changed while the method was learning.
+      classes: classTable(r.labels, scene.grid, classes.map((c, i) => ({ value: i + 1, name: c.name, color: s.teachClasses.value.find((x) => x.id === c.id)?.color ?? c.color, usual: c.usual, taught: c.id }))),
       unreliable,
       unreliableShare: share,
       meaning,
@@ -811,7 +846,7 @@ function shapesResult(scene: Scene, tree: ShapeTree): AnalysisResult {
   };
 }
 
-const CHANGE_COLOURS = { strongLoss: '#8f3b1b', loss: '#dc9a6a', same: '#eceeea', gain: '#7db9c2', strongGain: '#14606e' };
+const CHANGES = ['Dropped a lot', 'Dropped', 'No clear change', 'Rose', 'Rose a lot'];
 
 export function compareChoice(scene: Scene): string | null {
   const chosen = s.compareMeasure.value;
@@ -839,13 +874,7 @@ export function runCompare(): Promise<void> {
       signal,
     );
     const word = m.name.toLowerCase();
-    const classes = classTable(r.labels, main.grid, [
-      { value: 1, name: 'Dropped a lot', color: CHANGE_COLOURS.strongLoss },
-      { value: 2, name: 'Dropped', color: CHANGE_COLOURS.loss },
-      { value: 3, name: 'No clear change', color: CHANGE_COLOURS.same },
-      { value: 4, name: 'Rose', color: CHANGE_COLOURS.gain },
-      { value: 5, name: 'Rose a lot', color: CHANGE_COLOURS.strongGain },
-    ]);
+    const classes = classTable(r.labels, main.grid, CHANGES.map((name, i) => ({ value: i + 1, name, color: CHANGE_COLOURS[i], same: `compare ${name}` })));
     const changed = 1 - classes[2].share;
     const meaning = [
       `Shows where “${word}” (${m.technical}) went down or up ${early.mosaic || late.mosaic ? `when ${sayWhen(early)} is compared with ${sayWhen(late)}` : `from ${sayDate(early.date)} to ${sayDate(late.date)}`}.`,
@@ -985,16 +1014,6 @@ function describe(r: AnalysisResult, at: LngLat): string | null {
   return null;
 }
 
-/** Class ideas in colours people expect. Every pair stays apart for colour-blind readers too. */
-export const CLASS_IDEAS: { name: string; color: string }[] = [
-  { name: 'Forest', color: '#155a30' },
-  { name: 'Fields', color: '#fce078' },
-  { name: 'Water', color: '#2b7fe1' },
-  { name: 'Bare ground', color: '#b06d26' },
-  { name: 'Grass', color: '#58c341' },
-  { name: 'Buildings', color: '#e72898' },
-];
-const OWN_COLOURS = ['#581a9b', '#6fd1f5', ...CLASS_IDEAS.map((i) => i.color).reverse()];
 export const MOST_CLASSES = OWN_COLOURS.length;
 
 /** The colour people expect for a class, or the one from its file, or else the next that is free. */
@@ -1006,7 +1025,8 @@ function freeColour(list: s.TeachClass[], name: string, wanted?: string): string
 
 export function addClass(name = ''): void {
   const list = s.teachClasses.value;
-  const c = { id: s.newId(), name: name || `Class ${list.length + 1}`, color: freeColour(list, name) };
+  const color = freeColour(list, name);
+  const c = { id: s.newId(), name: name || `Class ${list.length + 1}`, color, usual: color };
   batch(() => {
     s.teachClasses.value = [...list, c];
     s.teachActive.value = c.id;

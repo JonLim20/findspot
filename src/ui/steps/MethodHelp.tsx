@@ -488,7 +488,7 @@ function NextStep({ r }: { r: AnalysisResult }) {
       save,
     ],
     group: [
-      { label: 'Join groups that are the same thing', why: 'Click a colour to see one group alone. Give two groups the same name to join them.', pick: () => void (s.openPrompt.value = null) },
+      { label: 'Join groups that are the same thing', why: 'Click the eye beside a group to see it alone. Give two groups the same name to join them.', pick: () => void (s.openPrompt.value = null) },
       { label: 'Ask for more groups', why: 'If one group mixes things you need apart.', pick: again },
       { label: 'Turn it into a proper map', why: 'Teach. You now know which kinds of ground the image can tell apart, so use those as your classes.', pick: goTo('teach') },
       save,
