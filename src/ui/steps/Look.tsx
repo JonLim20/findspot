@@ -2,13 +2,14 @@ import { batch } from '@preact/signals';
 import { useMemo } from 'preact/hooks';
 import { focusOn, neighbours, openCandidate } from '../../actions';
 import { sayCloud, sayDate, sayDetail, sayShare, sayWhen, trim } from '../../core/describe';
-import { boxesOverlap, boxSizeKm, gridBox, pixelSizeM } from '../../core/geo';
+import { boxSizeKm, gridBox, pixelSizeM } from '../../core/geo';
 import { measureById } from '../../core/measures';
 import { invert, layerStops } from '../../core/render';
+import { sayResampled } from '../../core/resample';
 import { isLayer, layerKey, layerValues, type View } from '../../core/views';
 import { cloudOf, type Candidate } from '../../sources/catalogue';
 import * as s from '../../state';
-import { visibleBox } from '../MapView';
+import { focusOnView } from '../MapView';
 import { LayerControls, unitOf } from '../LayerControls';
 import { Menu } from '../Menu';
 import { Papers } from '../Papers';
@@ -16,12 +17,13 @@ import { Button, Icon, More, Options, Prompt, Slider, Toggle, type Option } from
 import { UNITS } from './Image';
 import { startIndex, OwnIndex } from './OwnIndex';
 import { OwnMix, startMix } from './OwnMix';
+import { PixelSize } from './PixelSize';
 
 export function LookStep() {
   const scene = s.scene.value!;
   const px = pixelSizeM(scene.grid);
   const size = Math.max(px.x, px.y);
-  const coarse = size > scene.nativeRes * 1.3;
+  const coarse = size > scene.nativeRes * 1.3 && !scene.resampled;
   const here = boxSizeKm(gridBox(scene.grid));
   const all = s.wholeBox.value && boxSizeKm(s.wholeBox.value);
   const focused = all && here.width * here.height < all.width * all.height * 0.85;
@@ -57,12 +59,7 @@ export function LookStep() {
           </p>
           <Button
             tip="Reads only the part of the image you can see now, in the finest detail available."
-            onClick={() => {
-              const b = visibleBox();
-              const whole = gridBox(scene.grid);
-              if (!b || !boxesOverlap(b, whole)) return;
-              void focusOn([Math.max(b[0], whole[0]), Math.max(b[1], whole[1]), Math.min(b[2], whole[2]), Math.min(b[3], whole[3])]);
-            }}
+            onClick={() => void focusOnView()}
           >
             Focus on what I see
           </Button>
@@ -103,6 +100,7 @@ export function LookStep() {
           Put these back
         </button>
       )}
+      <PixelSize />
       <More title="About this image" tip="Where the image came from and what is in it.">
         <dl>
           <dt>Source</dt>
@@ -129,6 +127,12 @@ export function LookStep() {
           <dd>
             {boxSizeKm(gridBox(scene.grid)).width.toFixed(1)} by {boxSizeKm(gridBox(scene.grid)).height.toFixed(1)} km, {scene.grid.width} by {scene.grid.height} pixels{scene.grid.epsg ? `, EPSG:${scene.grid.epsg}` : ''}
           </dd>
+          {scene.resampled && (
+            <>
+              <dt>Resampled</dt>
+              <dd>{sayResampled(scene)}</dd>
+            </>
+          )}
           {scene.credit && (
             <>
               <dt>Credit</dt>

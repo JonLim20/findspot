@@ -3,9 +3,11 @@ import { findChange } from '../core/change';
 import { familiarGround, joinLessons, type Lesson, type TrainingSet } from '../core/forest';
 import { kmeans } from '../core/kmeans';
 import { pca, type PcaResult } from '../core/pca';
+import { resampleRows, type NewRows } from '../core/resample';
 import { buildShapes, type ShapeTree } from '../core/shapes';
 import { tidyLabels, validMask } from '../core/stats';
 import { texture } from '../core/texture';
+import type { ResampleJob } from '../sources/resampled';
 import { reachOf, type BlendInput, type BlendOutput } from './blend';
 import { Cores, piecesOf, type Piece } from './cores';
 import { graphicsHelper } from './graphics';
@@ -25,6 +27,7 @@ export interface Jobs {
     out: { difference: Float32Array; labels: Uint8Array; shift: number; threshold: number };
   };
   mosaic: { in: BlendInput; out: BlendOutput };
+  resample: { in: ResampleJob; out: NewRows };
   describe: { in: { all: Float32Array<ArrayBuffer>; seen: Uint8Array; cols: number; rows: number }; out: Float32Array<ArrayBuffer> };
 }
 
@@ -121,6 +124,9 @@ export const runners: { [K in JobName]: (input: Jobs[K]['in'], report: Report) =
       cores.close();
     }
     return { ...out, missed: dropped / (looked || 1) };
+  },
+  resample({ old, from, to, method, rows, decibels }, report) {
+    return resampleRows(old, from, to, method, rows, { decibels, onProgress: (p) => report(p, 'Working out the new pixels') });
   },
   describe({ all, seen, cols, rows }, report) {
     describePlaces(all, seen, cols, rows, (p) => report(p, 'Comparing every place with your example'));

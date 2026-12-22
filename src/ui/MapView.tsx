@@ -4,8 +4,8 @@ import { type CanvasSource, type GeoJSONSource, type Map as MapLibre, type MapMo
 import 'maplibre-gl/dist/maplibre-gl.css';
 import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url';
 import { useEffect, useRef, useState } from 'preact/hooks';
-import { addExampleAt, changeExamples, describeAt, readSpot, sayOnMap, setArea, undoExample } from '../actions';
-import { converter, gridBox, gridCorners } from '../core/geo';
+import { addExampleAt, changeExamples, describeAt, focusOn, readSpot, sayOnMap, setArea, undoExample } from '../actions';
+import { boxesOverlap, converter, gridBox, gridCorners } from '../core/geo';
 import { renderResult, renderView, SPOTLIGHT } from '../core/render';
 import type { Grid, LngLat, LngLatBox } from '../core/types';
 import { viewOn, type View } from '../core/views';
@@ -24,6 +24,14 @@ export function visibleBox(): LngLatBox | null {
   const { clientWidth: w, clientHeight: h } = map.getContainer();
   const pts = [map.unproject([pad.left, pad.top]), map.unproject([w - pad.right, h - pad.bottom])];
   return [Math.min(pts[0].lng, pts[1].lng), Math.min(pts[0].lat, pts[1].lat), Math.max(pts[0].lng, pts[1].lng), Math.max(pts[0].lat, pts[1].lat)];
+}
+
+/** Reads the part of the image on the screen again, in as much detail as there is. */
+export async function focusOnView(): Promise<void> {
+  const b = visibleBox();
+  const whole = gridBox(s.scene.value!.grid);
+  if (!b || !boxesOverlap(b, whole)) return;
+  await focusOn([Math.max(b[0], whole[0]), Math.max(b[1], whole[1]), Math.min(b[2], whole[2]), Math.min(b[3], whole[3])]);
 }
 
 function panelPadding(): { left: number; right: number; top: number; bottom: number } {

@@ -39,6 +39,11 @@ export function sayDetail(metres: number): string {
   return `Each pixel is ${size}, ${like}`;
 }
 
+/** A pixel size or another short length, to the centimetre. */
+export function sayPixel(metres: number): string {
+  return metres < 1 ? `${Number((metres * 100).toFixed(1))} cm` : `${Number(metres.toFixed(2)).toLocaleString('en-GB')} m`;
+}
+
 export function trim(x: number, digits = 1): string {
   return x.toFixed(digits).replace(/\.0+$/, '');
 }

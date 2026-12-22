@@ -1,4 +1,5 @@
 import { batch, computed } from '@preact/signals';
+import type { BlockCache } from './core/blocks';
 import { boxesOverlap, lngLatToPixel, pixelSizeM, pixelToLngLat, gridBox } from './core/geo';
 import { sayArea, sayDate, sayKm, sayShare, seasonGap, trim, sayWhen } from './core/describe';
 import { nameGroups } from './core/groups';
@@ -20,6 +21,7 @@ import { checkLocalCloud, loadCandidate, narrow, rankCandidates, searchImages, s
 import { LAYOUTS, type BandLayout } from './sources/bandNames';
 import { loadLocal, openLocal, type LocalImage } from './sources/local';
 import { choosePictures, expectLooks, glanceAt, judge, likeliest, loadMosaic, megabytes, passOf, usualBlend, type Choosing, type Glance, type MosaicSettings } from './sources/mosaic';
+import { readToMatch, type ReadPart, type RunResample } from './sources/resampled';
 import { addLayer, nameOf, revealLayer } from './layers';
 import * as s from './state';
 import { isOutOfDate } from './version';
@@ -208,11 +210,8 @@ export function confirmFile(): Promise<void> {
     if (p.purpose === 'second') {
       const main = s.scene.value!;
       if (!boxesOverlap(p.image.box, gridBox(main.grid))) throw new PlainError('This image shows a different place from the first one, so there is nothing to compare.');
-      const scene = await loadLocal(p.image, p.layout, null, { ...reading, onto: main.grid });
-      batch(() => {
-        s.second.value = { scene, source: { type: 'file', image: p.image, layout: p.layout } };
-        s.pendingFile.value = null;
-      });
+      await showSecond({ type: 'file', image: p.image, layout: p.layout }, signal, report);
+      s.pendingFile.value = null;
       return;
     }
     await showLocal(p.image, p.layout, null, reading);
@@ -276,8 +275,7 @@ export function openPractice(): Promise<void> {
 export function openPracticeSecond(): Promise<void> {
   return whileBusy('Fetching the earlier practice image', async (signal, report) => {
     const image = await fetchPractice(PRACTICE.earlier, signal, report);
-    const scene = await loadLocal(image, image.guess.layout, null, { onto: s.scene.value!.grid, signal });
-    s.second.value = { scene, source: { type: 'file', image, layout: image.guess.layout } };
+    await showSecond({ type: 'file', image, layout: image.guess.layout }, signal, report);
   }, () => void openPracticeSecond());
 }
 
@@ -349,8 +347,33 @@ function readSpotsAgain(scene: Scene): void {
   });
 }
 
+/** Runs the arithmetic of a new pixel size away from the page. */
+export const resampler = (signal: AbortSignal): RunResample => (job, give, onProgress) => runJob('resample', job, onProgress, signal, give);
+
+/** Reads any image that is or was open again, onto the pixels asked for. */
+export function readerOf(source: s.Source, signal: AbortSignal, report: (p: number | null, label: string) => void): ReadPart {
+  const cache: BlockCache = new Map();
+  return (onto, slice = false) => {
+    // The slices are counted by whoever asks for them.
+    const tell = slice ? () => {} : report;
+    if (source.type === 'mosaic') return blend(source.chosen, gridBox(onto), source.settings, signal, tell, onto);
+    if (source.type === 'archive') return loadCandidate(source.candidate, gridBox(onto), { onto, slice, signal, onProgress: (d, t, what) => tell(d / t, what) });
+    return loadLocal(source.image, source.layout, null, { onto, slice, cache: slice ? cache : undefined, signal, onProgress: (p) => tell(p, 'Reading the bands') });
+  };
+}
+
+/** Opens a picture to compare with the one on the map, with the same pixels. */
+async function showSecond(source: s.Source, signal: AbortSignal, report: (p: number | null, label: string) => void): Promise<void> {
+  const main = s.scene.value!;
+  const { scene, plain } = await readToMatch(main, s.opened.value?.scene ?? main, readerOf(source, signal, report), { run: resampler(signal), signal, onProgress: (p) => report(p, 'Giving it the same pixels as the first') });
+  batch(() => {
+    if (s.opened.value) s.opened.value = { ...s.opened.value, second: plain };
+    s.second.value = { scene, source };
+  });
+}
+
 /** Opens a picture in place of the one before it. */
-function show(scene: Scene, from: s.Source | null): void {
+export function show(scene: Scene, from: s.Source | null): void {
   batch(() => {
     s.showScene(scene, from);
     readSpotsAgain(scene);
@@ -896,12 +919,10 @@ export async function searchSecond(year: number, wholeYear: boolean, signal: Abo
 }
 
 export function openSecond(c: Candidate): Promise<void> {
-  const main = s.scene.value!;
   return whileBusy(
     `Opening ${sayDate(c.date)}`,
     async (signal, report) => {
-      const scene = await loadCandidate(c, gridBox(main.grid), { onto: main.grid, signal, onProgress: (d, t, what) => report(d / t, what) });
-      s.second.value = { scene, source: { type: 'archive', candidate: c } };
+      await showSecond({ type: 'archive', candidate: c }, signal, report);
     },
     () => void openSecond(c),
   );
@@ -1130,8 +1151,7 @@ export function openSecondMosaic(year: number): Promise<void> {
       await glanceAt(found, box, (g) => got.push(g) && report(null, `Checking cloud, ${got.length} of ${found.length}`), signal);
       const { chosen } = choosePictures(got.map((g) => judge(g, src.settings.remove)), { ...src.choosing, byHand: new Map() });
       if (!chosen.length) throw new PlainError('No pictures from that period are clear enough. Try another year, or make the first mosaic again with more cloud allowed.');
-      const scene = await blend(chosen.map((g) => g.candidate), box, src.settings, signal, report, main.grid);
-      s.second.value = { scene, source: { ...src, chosen: chosen.map((g) => g.candidate), from: move(src.from), to: move(src.to) } };
+      await showSecond({ ...src, chosen: chosen.map((g) => g.candidate), from: move(src.from), to: move(src.to) }, signal, report);
     },
     () => void openSecondMosaic(year),
   );

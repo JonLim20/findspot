@@ -221,6 +221,131 @@ const scenarios = {
     assert.equal(await t.page.locator('#mix-pca, #pca-first').count(), 0);
   },
 
+  /** Larger and smaller pixels, by several methods, with a preview that matches and a way back. */
+  async resample(t) {
+    await t.practice(false);
+    const before = await t.map();
+    const section = t.page.locator('.more summary:has-text("Resample to another pixel size")');
+    await section.click();
+    await section.evaluate((e) => e.scrollIntoView());
+    await t.shot('open');
+    // What specialists reach for first follows the direction, until the user picks a method.
+    const method = () => t.page.locator('#resample-method .choice-name').innerText();
+    await t.page.click('[aria-label="New pixel size"] button:has-text("twice as wide")');
+    assert.equal(await method(), 'Average');
+    await t.page.fill('#pixel-size', '5');
+    assert.equal(await method(), 'Bilinear');
+    assert.match(await t.panel(), /no new detail/);
+    await t.page.waitForSelector('#resample-preview');
+    const preview = async () => (await t.page.waitForTimeout(250), t.page.locator('#resample-preview').evaluate((c) => c.toDataURL()));
+    const seen = new Set();
+    for (const name of ['Nearest neighbour', 'Bilinear', 'Cubic', 'Cubic B-spline', 'Lanczos']) {
+      await t.page.click('#resample-method');
+      await t.page.locator('[role=option]', { has: t.page.locator(`.choice-name:text-is("${name}")`) }).click();
+      seen.add(await preview());
+      assert.ok(await t.page.locator('.more[open] .papers a').count() > 0, `papers for ${name}`);
+    }
+    assert.equal(seen.size, 5, 'each method looks different');
+    await t.page.locator('.before-after').scrollIntoViewIfNeeded();
+    await t.shot('preview');
+    await tipped(t, 'resampling');
+    await answered(t, 'resampling');
+    // Far too small is explained, not tried.
+    await t.page.fill('#pixel-size', '0.5');
+    assert.match(await t.panel(), /Findspot can hold about 5 million/);
+    assert.equal(await t.page.locator('#resample').getAttribute('aria-disabled'), 'true');
+    // Larger pixels, for real.
+    await t.page.fill('#pixel-size', '30');
+    await t.page.click('#resample-method');
+    await t.page.locator('[role=option]', { has: t.page.locator('.choice-name:text-is("Average")') }).click();
+    const promised = await t.page.locator('#resample-size').innerText();
+    await t.page.click('#resample');
+    await t.page.waitForSelector('text=Resampled to 30 m pixels');
+    await t.idle();
+    assert.match(await t.panel(), /Each pixel is 30 m/);
+    const larger = await t.map();
+    assert.notEqual(larger, before);
+    await t.shot('30-m');
+    await tipped(t, 'after resampling');
+    // The methods and files take the new pixels over.
+    await t.page.click('#next');
+    await t.method('Group');
+    await t.run();
+    await t.page.click('.steps button:has-text("Save")');
+    const file = await fromArrayBuffer((await t.download('#save-bands')).buffer);
+    const image = await file.getImage();
+    assert.equal(image.getResolution()[0], 30);
+    assert.match(promised.replaceAll(',', ''), new RegExp(`^${image.getWidth()} by ${image.getHeight()} pixels`));
+    const recipe = JSON.parse((await t.download('#save-recipe')).data);
+    assert.deepEqual(recipe.image.resampled, { method: 'average', from_pixels_of_m: 10, to_pixels_of_m: 30 });
+    // Every value is the mean of the nine pixels it stands for.
+    const raw = readFileSync(join(root, 'public/practice/angkor-2026-01-02.tif'));
+    const old = await (await fromArrayBuffer(raw.buffer.slice(raw.byteOffset, raw.byteOffset + raw.length))).getImage();
+    const [red] = await image.readRasters({ samples: [2], window: [100, 80, 101, 81] });
+    const [nine] = await old.readRasters({ samples: [2], window: [300, 240, 303, 243] });
+    assert.ok(Math.abs(red[0] - nine.reduce((a, b) => a + b, 0) / 90_000) < 1e-6, `${red[0]} and ${nine}`);
+    // A second date gets the same pixels, and keeps them on the way back.
+    await t.page.click('.steps button:has-text("Analyse")');
+    await t.page.click('.back');
+    await t.method('Compare');
+    await t.page.click('text=Use the practice image from January 2020');
+    await t.page.waitForSelector('text=Choose another date');
+    await t.run();
+    await t.shot('compare');
+    await t.page.click('.steps button:has-text("Look")');
+    assert.match(await t.panel(), /Your 2 results belong/);
+    await t.page.click('#resample-undo');
+    await t.page.waitForSelector('text=Resample to another pixel size');
+    await t.idle();
+    assert.equal(await t.map(), before, 'back as it was');
+    await t.page.click('.steps button:has-text("Analyse")');
+    await t.page.waitForSelector('text=Compared with');
+    await t.run();
+  },
+
+  /** A large file is resampled from its own pixels, not from the coarse copy on the map. */
+  async resamplefile(t) {
+    const file = join(tmpdir(), '20240115_034403_ssc4_3B_AnalyticMS_SR_8b_resample.tif');
+    await makePlanetFile(join(root, 'public/practice/angkor-2026-01-02.tif'), file);
+    await t.page.setInputFiles('#own-image', file);
+    await t.page.click('#confirm-bands');
+    await t.page.waitForSelector('text=Take a look around');
+    await t.idle();
+    const opened = Number((await t.panel()).match(/Each pixel is (\d+) m/)[1]);
+    assert.ok(opened > 3);
+    await t.page.click('.more summary:has-text("Resample to another pixel size")');
+    await t.page.fill('#pixel-size', '10');
+    assert.match(await t.panel(), /reads the image again from its own 3 m pixels/);
+    await t.page.waitForSelector('#resample-preview');
+    await t.page.locator('.before-after').scrollIntoViewIfNeeded();
+    await t.shot('preview');
+    await t.page.click('#resample');
+    await t.page.waitForSelector('text=Resampled to 10 m pixels', { timeout: 90_000 });
+    await t.idle();
+    await t.shot('10-m');
+    await t.page.click('.steps button:has-text("Save")');
+    const image = await (await fromArrayBuffer((await t.download('#save-bands')).buffer)).getImage();
+    assert.equal(image.getResolution()[0], 10);
+    assert.equal(JSON.parse((await t.download('#save-recipe')).data).image.resampled.from_pixels_of_m, 3);
+    // Pixels too small for the whole image are fine for a part of it, and the size typed is not forgotten on the way.
+    await t.page.click('.steps button:has-text("Look")');
+    await t.page.fill('#pixel-size', '1');
+    assert.match(await t.panel(), /Findspot can hold about 5 million/);
+    for (let i = 0; i < 2; i++) await t.page.click('.map-buttons button >> nth=0');
+    await t.settle();
+    await t.page.click('#resample-focus');
+    await t.page.waitForSelector('text=Each pixel is 3 m');
+    await t.idle();
+    assert.equal(await t.page.inputValue('#pixel-size'), '1');
+    await t.page.click('#resample');
+    await t.page.waitForSelector('text=Resampled to 1 m pixels');
+    await t.idle();
+    await t.shot('part-1-m');
+    await t.page.click('text=Show the whole image again');
+    await t.idle();
+    assert.match(await t.panel(), new RegExp(`Each pixel is ${opened} m`));
+  },
+
   /** The screen can be split on every step once an image is open. */
   async split(t) {
     assert.equal(await t.page.locator('#split').count(), 0, 'nothing to split without an image');

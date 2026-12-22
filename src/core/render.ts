@@ -52,8 +52,8 @@ export function limits(values: Float32Array, style?: LayerStyle, clear: Uint8Arr
 /** Share of the pixels cut off at each end unless the user says otherwise. */
 export const USUAL_CUT = 0.02;
 
-/** Paints a view of the image. brightness runs from -1 (darker) to 1 (brighter). clip is the share of pixels at each end of each band that go fully dark or bright, when several are mixed. */
-export function renderView(scene: Scene, view: View, brightness: number, hideCloud: boolean, clip = 0.02): Uint8ClampedArray<ArrayBuffer> {
+/** Paints a view of the image. brightness runs from -1 (darker) to 1 (brighter). clip is the share of pixels at each end of each band that go fully dark or bright, when several are mixed. A cutting takes its colours from the whole picture, "like". */
+export function renderView(scene: Scene, view: View, brightness: number, hideCloud: boolean, clip = 0.02, like = scene): Uint8ClampedArray<ArrayBuffer> {
   const n = scene.grid.width * scene.grid.height;
   const out = new Uint8ClampedArray(n * 4);
   const hide = hideCloud ? scene.cloud : null;
@@ -63,14 +63,14 @@ export function renderView(scene: Scene, view: View, brightness: number, hideClo
     return out;
   }
   if (isLayer(view)) {
-    paintScore(out, layerValues(scene, view), layerRange(scene, view, hideCloud), layerStops(view), brightness, view.style?.hideOutside);
+    paintScore(out, layerValues(scene, view), layerRange(like, view, hideCloud), layerStops(view), brightness, view.style?.hideOutside);
   } else {
-    const data = view.bands.map((k) => scene.bands.find((b) => b.key === k)!.data);
-    const clear = hide ? invert(hide) : null;
+    const [data, all] = [scene, like].map((x) => view.bands.map((k) => x.bands.find((b) => b.key === k)!.data));
+    const clear = hideCloud && like.cloud ? invert(like.cloud) : null;
     if (view.pair) {
       const gamma = 2 ** -brightness;
       const [first, second] = PAIRS[view.pair].colours.map(hexToRgb);
-      const [t0, t1] = data.map((d) => percentiles(d, [clip, 1 - clip], clear));
+      const [t0, t1] = all.map((d) => percentiles(d, [clip, 1 - clip], clear));
       const share = (v: number, [lo, hi]: number[]): number => Math.min(1, Math.max(0, (v - lo) / (hi - lo || 1))) ** gamma;
       for (let i = 0; i < n; i++) {
         const p = data[0][i];
@@ -83,7 +83,7 @@ export function renderView(scene: Scene, view: View, brightness: number, hideClo
       }
     } else {
       let gamma = 2 ** -brightness;
-      const tables = data.map((d) => {
+      const tables = all.map((d) => {
         const [lo, hi] = percentiles(d, [clip, 1 - clip], clear);
         return { lo, span: hi > lo ? hi - lo : 1 };
       });

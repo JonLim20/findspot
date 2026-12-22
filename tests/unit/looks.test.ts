@@ -6,6 +6,7 @@ import { computeMeasure, measureById, measureProblem, MEASURES, MORE_MEASURES } 
 import { cite, PAPERS, reference, type PaperId } from '../../src/core/papers';
 import { RAMP_IDS, RAMPS } from '../../src/core/ramps';
 import { layerRange, renderView } from '../../src/core/render';
+import { RESAMPLE_METHODS } from '../../src/core/resample';
 import type { BandKey, Scene } from '../../src/core/types';
 import { PAIRS, viewsFor, type Mix, type View } from '../../src/core/views';
 import { METHODS } from '../../src/ui/methods';
@@ -207,6 +208,7 @@ describe('papers', () => {
   it('stand under every technique', () => {
     for (const m of ALL) expect(m.papers.length, m.id).toBeGreaterThan(0);
     for (const m of Object.values(METHODS)) expect(m.papers.length, m.name).toBeGreaterThan(0);
+    for (const m of RESAMPLE_METHODS) expect(m.papers.length, m.name).toBeGreaterThan(0);
     const all = scene(Object.fromEntries((['blue', 'green', 'red', 'rededge', 'nir', 'swir1', 'swir2'] as const).map((k) => [k, [1]])));
     for (const v of viewsFor(all)) expect(v.papers?.length, v.id).toBeGreaterThan(0);
   });

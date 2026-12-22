@@ -1,3 +1,4 @@
+import type { BlockCache } from '../core/blocks';
 import { gridForArea, pixelSizeM } from '../core/geo';
 import { openRaster, rasterBox, rasterExtent, rasterPixelSize, readOntoGrid, type OpenRaster } from '../core/raster';
 import { BAND_NAMES } from '../core/measures';
@@ -24,8 +25,18 @@ export async function openLocal(file: Blob, name: string, credit = ''): Promise<
   return { name, file, raster, guess: guessBands(name, raster), box: rasterBox(raster), credit };
 }
 
+export interface ReadOptions {
+  /** A grid to read onto, instead of one made for the area. */
+  onto?: Grid;
+  /** Only one slice of a larger image is wanted. It may be empty, and nothing is worked out from it yet. */
+  slice?: boolean;
+  /** Keeps what was unpacked for one slice at hand for the next. */
+  cache?: BlockCache;
+  signal?: AbortSignal;
+}
+
 /** Reads a file, or the part of it inside an area. A target grid makes a second date line up with the first. */
-export async function loadLocal(img: LocalImage, layout: BandLayout, area: LngLatBox | null, options: { onto?: Grid; signal?: AbortSignal; onProgress?: (share: number) => void } = {}): Promise<Scene> {
+export async function loadLocal(img: LocalImage, layout: BandLayout, area: LngLatBox | null, options: ReadOptions & { onProgress?: (share: number) => void } = {}): Promise<Scene> {
   const { raster: r, guess } = img;
   const size = rasterPixelSize(r);
   const extent = rasterExtent(r);
@@ -41,7 +52,7 @@ export async function loadLocal(img: LocalImage, layout: BandLayout, area: LngLa
   const count = Math.min(usable, 16);
   const samples = Array.from({ length: count }, (_, i) => i);
   const wanted = r.hasAlpha ? [...samples, r.bandCount - 1] : samples;
-  const data = await readOntoGrid(r, wanted, grid, { signal: options.signal, onProgress: options.onProgress });
+  const data = await readOntoGrid(r, wanted, grid, { signal: options.signal, onProgress: options.onProgress, cache: options.cache });
   const alpha = r.hasAlpha ? data.pop()! : null;
   const n = grid.width * grid.height;
   // Many products write zero in every band outside the picture without saying so in the file.
@@ -57,7 +68,7 @@ export async function loadLocal(img: LocalImage, layout: BandLayout, area: LngLa
     return { key, label: capital(BAND_NAMES[key] ?? `band ${i + 1}`), data: d };
   });
   const metres = pixelSizeM({ ...grid, resX: size.x, resY: size.y });
-  if (layout.kind === 'elevation') addTerrain(bands, grid);
+  if (layout.kind === 'elevation' && !options.slice) addTerrain(bands, grid);
   const units = layout.kind === 'elevation' ? 'metres' : layout.kind === 'radar' ? 'decibels' : guess.units;
   const notes = [...guess.notes];
   if (r.bandCount > 16) notes.push('Only the first 16 bands are used.');

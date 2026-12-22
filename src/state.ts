@@ -2,6 +2,7 @@ import { batch, computed, effect, signal, type Signal } from '@preact/signals';
 import type { BlendId } from './core/composite';
 import type { Correction, Frame, PixelBox } from './core/outline';
 import type { AnalysisResult, BandKey, Grid, LngLat, LngLatBox, MethodId, OutlinedFeature, Scene, Spot } from './core/types';
+import type { ResampleId } from './core/resample';
 import type { Form } from './core/shapes';
 import type { Reading } from './core/separate';
 import type { GoalId } from './core/suggest';
@@ -117,6 +118,11 @@ export const source = signal<Source | null>(null);
 /** Everything the open image covers, kept so the user can return after focusing on a part. */
 export const wholeBox = signal<LngLatBox | null>(null);
 export const scene = signal<Scene | null>(null);
+/** The pictures as they were opened, kept while the map shows them with another pixel size. A second one that was read straight onto the new pixels has none. */
+export const opened = signal<{ scene: Scene; second: Scene | null } | null>(null);
+/** The pixel size the user is thinking about, in metres, and the method. Null until they choose. */
+export const pixelSize = signal<number | null>(null);
+export const pixelMethod = signal<ResampleId | null>(null);
 export const pendingFile = signal<{ image: LocalImage; layout: BandLayout; purpose: 'main' | 'second' } | null>(null);
 export const isPractice = signal(false);
 
@@ -405,6 +411,8 @@ export function showScene(next: Scene, from: Source | null): void {
     layers.value = [];
     layerId.value = null;
     second.value = null;
+    opened.value = null;
+    pixelSize.value = null;
     showing.value = 'result';
     methodFace.value = 'explain';
     if (!sameSensor) {
