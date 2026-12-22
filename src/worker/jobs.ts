@@ -1,22 +1,35 @@
 import { describePlaces } from '../core/alike';
 import { findChange } from '../core/change';
-import { familiarGround, joinLessons, type Lesson, type TrainingSet } from '../core/forest';
+import { familiarGround, joinLessons, type Labelled, type Lesson, type TrainingSet } from '../core/forest';
 import { kmeans } from '../core/kmeans';
 import { pca, type PcaResult } from '../core/pca';
 import { buildShapes, type ShapeTree } from '../core/shapes';
 import { tidyLabels, validMask } from '../core/stats';
+import { assemble, COSTS, GAMMAS, judgeTrials, pairsOf, prepareSamples, type Fitted, type Setting, type TrialPlan } from '../core/svm';
 import { texture } from '../core/texture';
 import { reachOf, type BlendInput, type BlendOutput } from './blend';
 import { Cores, piecesOf, type Piece } from './cores';
 import { graphicsHelper } from './graphics';
+
+/** How Teach is to learn. Without a setting, the support vector machine finds its own by testing. */
+export type LearnBy = { learner: 'forest'; trees: number } | { learner: 'svm'; setting: Setting | null };
+
+/** What a specialist would report about a support vector machine. */
+export interface MachineFacts {
+  cost: number;
+  gamma: number;
+  vectors: number;
+  /** Clicks it learned from, which are fewer than there are when there are very many. */
+  clicks: number;
+}
 
 /** Work that runs away from the page so that it never freezes. */
 export interface Jobs {
   group: { in: { bands: Float32Array[]; hide: Uint8Array | null; k: number; tidy: number; width: number; height: number }; out: { labels: Uint8Array; centres: number[][] } };
   pca: { in: { bands: Float32Array[]; hide: Uint8Array | null }; out: PcaResult };
   teach: {
-    in: { bands: Float32Array[]; hide: Uint8Array | null; training: TrainingSet; trees: number; tidy: number; width: number; height: number };
-    out: { labels: Uint8Array; unlike: Uint8Array; unsure: Uint8Array; importance: number[]; confusion: number[][] };
+    in: { bands: Float32Array[]; hide: Uint8Array | null; training: TrainingSet; by: LearnBy; tidy: number; width: number; height: number };
+    out: { labels: Uint8Array; unlike: Uint8Array; unsure: Uint8Array; importance: number[]; confusion: number[][]; machine?: MachineFacts };
   };
   texture: { in: { bands: Float32Array[]; hide: Uint8Array | null; width: number; height: number }; out: { rough: Float32Array; even: Float32Array } };
   shapes: { in: { bands: Float32Array[]; hide: Uint8Array | null; width: number; height: number }; out: ShapeTree };
@@ -36,6 +49,69 @@ const WORTH_SHARING = 2e7;
 
 const slices = (bands: Float32Array[], { from, to }: Piece): Float32Array[] => bands.map((b) => b.slice(from, to));
 
+/** What both ways of learning need to label a picture. */
+interface Work {
+  cores: Cores;
+  size: number;
+  cut: (piece: Piece) => { bands: Float32Array[]; mask: Uint8Array };
+  labels: Uint8Array;
+  unsure: Uint8Array;
+  report: Report;
+}
+
+interface Learnt {
+  importance: number[];
+  confusion: number[][];
+  /** How much each feature counts when a pixel is compared with the examples. */
+  weights: number[];
+  machine?: MachineFacts;
+}
+
+const keepIn = ({ labels, unsure }: Work) => (out: Labelled, { from }: Piece): void => {
+  labels.set(out.labels, from);
+  unsure.set(out.unsure, from);
+};
+
+const withCores = ({ count }: Cores): string => (count > 1 ? ` with ${count} processor cores` : '');
+
+async function askTrees(work: Work, training: TrainingSet, trees: number): Promise<Learnt> {
+  const { cores, size, cut, report } = work;
+  const card = cores.shared ? graphicsHelper() : undefined;
+  const lessons: { first: number; lesson: Lesson }[] = [];
+  await cores.each('grow', training, piecesOf(trees, 5), (piece) => piece, (lesson, { from }) => lessons.push({ first: from, lesson }), { onProgress: (p) => report(p * 0.2, 'Learning from your examples') });
+  const forest = joinLessons(training, lessons.sort((a, b) => a.first - b.first).map((l) => l.lesson));
+  await cores.each('label', forest.trees, piecesOf(size, 16_384), cut, keepIn(work), {
+    onProgress: (p) => report(0.2 + p * 0.55, `Labelling every pixel${withCores(cores)}${card?.helps() ? ' and your graphics card' : ''}`),
+    helper: card?.label(forest.trees, cut, keepIn(work)),
+  });
+  return { importance: forest.importance, confusion: forest.confusion, weights: forest.importance };
+}
+
+/** The graphics card does not help here. It rounds decimals in its own way, and the map would depend on who did which piece. */
+async function askMachine(work: Work, training: TrainingSet, fixed: Setting | null): Promise<Learnt> {
+  const { cores, size, cut, report } = work;
+  const samples = prepareSamples(training);
+  const pairs = pairsOf(samples.classes).length;
+  const plan: TrialPlan = { samples, costs: fixed ? [fixed.cost] : COSTS, gammas: fixed ? [fixed.gamma] : GAMMAS };
+  const reaches = plan.gammas.length;
+  const sides: Float32Array[][] = Array.from({ length: pairs }, () => []);
+  await cores.each('try', plan, piecesOf(pairs * reaches, 1), ({ from }) => from, (out, { from }) => (sides[Math.floor(from / reaches)][from % reaches] = out), {
+    onProgress: (p) => report(p * 0.25, fixed ? 'Testing itself on your examples' : 'Trying settings on your examples'),
+  });
+  const verdict = judgeTrials(plan, sides);
+  const fitted: Fitted[] = [];
+  await cores.each('fit', { samples, setting: verdict.setting }, piecesOf(pairs, 1), ({ from }) => from, (out, { from }) => (fitted[from] = out), { onProgress: (p) => report(0.25 + p * 0.05, 'Learning from your examples') });
+  const { machine, importance } = assemble(samples, verdict, fitted);
+  await cores.each('divide', machine, piecesOf(size, 16_384), cut, keepIn(work), { onProgress: (p) => report(0.3 + p * 0.45, `Labelling every pixel${withCores(cores)}`) });
+  return {
+    importance,
+    confusion: verdict.confusion,
+    // The kernel looks at all features alike, so what is far away for it is far away in all of them together.
+    weights: importance.map(() => 1 / importance.length),
+    machine: { cost: verdict.setting.cost, gamma: machine.gamma, vectors: machine.starts[machine.classes], clicks: samples.classOf.length },
+  };
+}
+
 export const runners: { [K in JobName]: (input: Jobs[K]['in'], report: Report) => Jobs[K]['out'] | Promise<Jobs[K]['out']> } = {
   group({ bands, hide, k, tidy, width, height }, report) {
     const r = kmeans(bands, validMask(bands, hide), k, { onProgress: (p) => report(p, p < 0.5 ? 'Looking for natural groups' : 'Sorting every pixel') });
@@ -45,33 +121,24 @@ export const runners: { [K in JobName]: (input: Jobs[K]['in'], report: Report) =
     report(0.2, 'Finding the strongest patterns');
     return pca(bands, validMask(bands, hide));
   },
-  async teach({ bands, hide, training, trees, tidy, width, height }, report) {
+  async teach({ bands, hide, training, by, tidy, width, height }, report) {
     const mask = validMask(bands, hide);
     const size = mask.length;
-    const cores = new Cores(size * trees > WORTH_SHARING);
-    const card = cores.shared ? graphicsHelper() : undefined;
+    const work: Work = {
+      cores: new Cores(size * (by.learner === 'forest' ? by.trees : training.y.length) > WORTH_SHARING),
+      size,
+      cut: (piece) => ({ bands: slices(bands, piece), mask: mask.slice(piece.from, piece.to) }),
+      labels: new Uint8Array(size),
+      unsure: new Uint8Array(size),
+      report,
+    };
     try {
-      const lessons: { first: number; lesson: Lesson }[] = [];
-      await cores.each('grow', training, piecesOf(trees, 5), (piece) => piece, (lesson, { from }) => lessons.push({ first: from, lesson }), { onProgress: (p) => report(p * 0.2, 'Learning from your examples') });
-      const forest = joinLessons(training, lessons.sort((a, b) => a.first - b.first).map((l) => l.lesson));
-
-      const labels = new Uint8Array(size);
-      const unsure = new Uint8Array(size);
-      const cut = (piece: Piece) => ({ bands: slices(bands, piece), mask: mask.slice(piece.from, piece.to) });
-      const place = (out: { labels: Uint8Array; unsure: Uint8Array }, { from }: Piece): void => {
-        labels.set(out.labels, from);
-        unsure.set(out.unsure, from);
-      };
-      await cores.each('label', forest.trees, piecesOf(size, 16_384), cut, place, {
-        onProgress: (p) => report(0.2 + p * 0.55, `Labelling every pixel${cores.count > 1 ? ` with ${cores.count} processor cores` : ''}${card?.helps() ? ' and your graphics card' : ''}`),
-        helper: card?.label(forest.trees, cut, place),
-      });
-
+      const learnt = by.learner === 'forest' ? await askTrees(work, training, by.trees) : await askMachine(work, training, by.setting);
       const unlike = new Uint8Array(size);
-      await cores.each('unlike', familiarGround(training, forest.importance), piecesOf(size, 65_536), cut, (out, { from }) => unlike.set(out, from), { onProgress: (p) => report(0.75 + p * 0.25, 'Checking where it might be wrong') });
-      return { labels: tidyLabels(labels, width, height, tidy), unlike, unsure, importance: forest.importance, confusion: forest.confusion };
+      await work.cores.each('unlike', familiarGround(training, learnt.weights), piecesOf(size, 65_536), work.cut, (out, { from }) => unlike.set(out, from), { onProgress: (p) => report(0.75 + p * 0.25, 'Checking where it might be wrong') });
+      return { labels: tidyLabels(work.labels, width, height, tidy), unlike, unsure: work.unsure, importance: learnt.importance, confusion: learnt.confusion, machine: learnt.machine };
     } finally {
-      cores.close();
+      work.cores.close();
     }
   },
   texture({ bands, hide, width, height }, report) {

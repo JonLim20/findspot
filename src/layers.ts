@@ -8,12 +8,13 @@ import * as s from './state';
 export const MOST_LAYERS = 12;
 
 /** Two results with the same key answer the same question, so the newer one takes the place of the older. */
-const keyOf = (r: AnalysisResult): string => (r.method === 'highlight' || r.method === 'compare' ? `${r.method} ${r.settings.score}` : r.method);
+const keyOf = (r: AnalysisResult): string => (r.method === 'highlight' || r.method === 'compare' ? `${r.method} ${r.settings.score}` : r.method === 'teach' ? `teach ${r.settings.learner}` : r.method);
 
 /** What a result is called in a list, where its method cannot be seen beside it. */
 export function nameOf(r: AnalysisResult): string {
   if (r.pca) return r.pca.shown === 'mix' ? 'PCA in colour' : `PCA component ${r.pca.shown}`;
   if (r.outlines) return r.outlines.list.length === 1 ? r.outlines.list[0].name : `${r.outlines.list.length} traced features`;
+  if (r.method === 'teach') return `Land cover, ${r.settings.learner}`;
   return r.title;
 }
 

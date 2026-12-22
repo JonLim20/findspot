@@ -1,10 +1,11 @@
 import { batch, computed, effect, signal, type Signal } from '@preact/signals';
 import type { BlendId } from './core/composite';
 import type { Correction, Frame, PixelBox } from './core/outline';
-import type { AnalysisResult, BandKey, Grid, LngLat, LngLatBox, MethodId, OutlinedFeature, Scene, Spot } from './core/types';
+import type { AnalysisResult, BandKey, Grid, Learner, LngLat, LngLatBox, MethodId, OutlinedFeature, Scene, Spot } from './core/types';
 import type { Form } from './core/shapes';
 import type { Reading } from './core/separate';
 import type { GoalId } from './core/suggest';
+import type { Setting } from './core/svm';
 import { formulaOf, ownIndex } from './core/indices';
 import type { LayerStyle } from './core/ramps';
 import { gridBox, sharedBox } from './core/geo';
@@ -226,7 +227,10 @@ export const shapeForm = signal<Form>('any');
 /** 0 accepts shapes loosely like the form and 1 only nearly perfect ones. */
 export const shapeCloseness = signal(0.4);
 
+export const teachBy = signal<Learner>('forest');
 export const teachTrees = signal(100);
+/** Null while Findspot chooses the settings of the support vector machine by testing. */
+export const teachSetting = signal<Setting | null>(null);
 export const teachTexture = signal(true);
 export const teachClasses = signal<TeachClass[]>([]);
 export const teachActive = signal<number | null>(null);

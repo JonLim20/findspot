@@ -138,6 +138,13 @@ const KML = `<?xml version="1.0" encoding="UTF-8"?>
 const pinned = (name, spots) => spots.map((p) => `<Placemark><name>${name}</name><Point><coordinates>${p}</coordinates></Point></Placemark>`).join('');
 const EXAMPLES = `<kml xmlns="http://www.opengis.net/kml/2.2"><Document>${pinned('Water', ['103.860,13.410', '103.860,13.415'])}${pinned('Trees', ['103.866,13.410', '103.868,13.415'])}</Document></kml>`;
 
+/** Examples for Teach, as shares of the practice image, read off the natural colour picture. */
+const LAND = {
+  Forest: [[0.3, 0.1], [0.4, 0.3], [0.62, 0.2], [0.75, 0.12], [0.72, 0.4], [0.8, 0.55], [0.55, 0.42], [0.35, 0.4]],
+  Fields: [[0.06, 0.8], [0.1, 0.72], [0.16, 0.9], [0.33, 0.56], [0.85, 0.75], [0.92, 0.7], [0.36, 0.62], [0.3, 0.8]],
+  Water: [[0.48, 0.62], [0.48, 0.7], [0.55, 0.745], [0.64, 0.7], [0.64, 0.62], [0.55, 0.6], [0.44, 0.648], [0.5, 0.745]],
+};
+
 const scenarios = {
   async highlight(t) {
     await t.practice();
@@ -660,18 +667,12 @@ const scenarios = {
     await t.method('Teach');
     const run = t.page.locator('#run');
     assert.equal(await run.getAttribute('aria-disabled'), 'true');
-    // Positions as shares of the practice image, read off the natural colour picture.
-    const examples = {
-      Forest: [[0.3, 0.1], [0.4, 0.3], [0.62, 0.2], [0.75, 0.12], [0.72, 0.4], [0.8, 0.55], [0.55, 0.42], [0.35, 0.4]],
-      Fields: [[0.06, 0.8], [0.1, 0.72], [0.16, 0.9], [0.33, 0.56], [0.85, 0.75], [0.92, 0.7], [0.36, 0.62], [0.3, 0.8]],
-      Water: [[0.48, 0.62], [0.48, 0.7], [0.55, 0.745], [0.64, 0.7], [0.64, 0.62], [0.55, 0.6], [0.44, 0.648], [0.5, 0.745]],
-    };
-    for (const [name, spots] of Object.entries(examples)) {
+    for (const [name, spots] of Object.entries(LAND)) {
       await t.page.click(`.goal:has-text("+ ${name}")`);
       for (const [x, y] of spots) await t.clickImage(x, y);
     }
     // Clicking an example again takes it away.
-    await t.clickImage(...examples.Water[7]);
+    await t.clickImage(...LAND.Water[7]);
     assert.match(await t.panel(), /7 of 20/);
     await t.page.keyboard.press('Control+z');
     assert.doesNotMatch(await t.panel(), /7 of 20/, 'a click can be taken back');
@@ -717,6 +718,73 @@ const scenarios = {
     await t.page.click('.noticed .ask:has-text("open water")');
     await t.page.click('.options button:has-text("Add a class for water")');
     assert.match(await t.page.locator('.banner').innerText(), /places that are water/);
+  },
+
+  /** The same examples through a support vector machine, beside the map that the trees made. */
+  async machine(t) {
+    await t.practice();
+    assert.match(await t.page.locator('.methods li:has(strong:text-is("Teach"))').innerText(), /Random forest or support vector machine/);
+    await t.method('Teach');
+    assert.equal(await t.page.locator('.choice[aria-checked=true]').innerText(), 'Random forest\nMany small trees vote');
+    const points = Object.entries(LAND).flatMap(([name, spots]) => spots.map((at) => ({ name, at })));
+    const features = await t.page.evaluate((list) => {
+      const [nw, , se] = window.findspotMap.getSource('image').coordinates;
+      return list.map(({ name, at: [x, y] }) => ({ type: 'Feature', properties: { class: name }, geometry: { type: 'Point', coordinates: [nw[0] + (se[0] - nw[0]) * x, nw[1] + (se[1] - nw[1]) * y] } }));
+    }, points);
+    await t.page.setInputFiles('#open-examples', { name: 'examples.geojson', mimeType: 'application/geo+json', buffer: Buffer.from(JSON.stringify({ type: 'FeatureCollection', features })) });
+    await t.page.waitForFunction(() => document.querySelectorAll('.classes li').length === 3);
+    await t.run();
+    assert.match(await t.panel(), /Random forest classification/);
+
+    // The other way, chosen among the settings.
+    await t.page.click('text=Add examples');
+    await t.page.click('.choice:has-text("Support vector machine")');
+    assert.match(await t.panel(), /Support vector machine classification[\s\S]*The widest gap is found/);
+    await answered(t, 'Teach with a support vector machine');
+    await t.page.click('summary:has-text("Fine settings")');
+    assert.equal(await t.page.locator('#trees').count(), 0);
+    assert.equal(await t.page.locator('#svm-cost').count(), 0, 'it finds its own settings first');
+    await t.page.click('summary:has-text("What exactly is calculated")');
+    assert.match(await t.panel(), /radial basis function/);
+    await tipped(t, 'the settings of the support vector machine');
+    await t.shot('explain');
+    await t.run();
+    const score = async () => {
+      const [, right, of] = (await t.panel()).match(/it got (\d+) of (\d+) right/);
+      assert.equal(of, '24', 'every example is tested');
+      return right / of;
+    };
+    assert.match(await t.panel(), /Support vector machine classification/);
+    assert.ok((await score()) > 0.7, `only ${await score()} right`);
+    await t.page.click('summary:has-text("The numbers behind it")');
+    assert.match(await t.panel(), /Support vectors\s+\d+/);
+    await tipped(t, 'the result of a support vector machine');
+    await t.shot('result');
+    // Both maps are in the layers, under names that tell them apart.
+    assert.deepEqual(await t.page.locator('.layer-name strong').allInnerTexts(), ['Land cover, support vector machine', 'Land cover, random forest']);
+
+    // Settings by hand.
+    await t.page.click('text=Add examples');
+    await t.page.click('#svm-tune');
+    await t.page.locator('#svm-cost').fill('3');
+    await t.page.locator('#svm-gamma').fill('-2');
+    assert.match(await t.panel(), /C: 1,000[\s\S]*Gamma: 1\/4 of the usual/);
+    await tipped(t, 'settings by hand');
+    await t.shot('by-hand');
+    await t.run();
+    const recipe = JSON.parse((await (async () => { await t.page.click('text=Check and save'); return t.download('#save-recipe'); })()).data);
+    assert.equal(recipe.result.settings.learner, 'support vector machine');
+    assert.equal(recipe.result.settings.cost, 1000);
+    assert.equal(recipe.result.settings.settings_chosen_by_testing, false);
+    assert.ok(recipe.result.figures.machine.vectors > 2);
+    assert.equal(recipe.examples.length, 24);
+
+    // And back to the trees, from the result itself.
+    await t.page.click('.steps >> text=Analyse');
+    await t.page.selectOption('#again', 'forest');
+    await t.page.waitForSelector('.panel >> text=Random forest classification');
+    await t.idle();
+    assert.equal(await t.page.locator('.layer-name').count(), 2, 'the new forest takes the place of the old one');
   },
 
   async compare(t) {

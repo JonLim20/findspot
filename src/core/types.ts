@@ -84,6 +84,9 @@ export interface MosaicFacts {
 export type LngLatBox = [number, number, number, number];
 export type LngLat = [number, number];
 
+/** How Teach learns from the examples. */
+export type Learner = 'forest' | 'svm';
+
 export type MethodId = 'highlight' | 'group' | 'teach' | 'compare' | 'shapes' | 'outline' | 'alike';
 
 export interface ClassInfo {

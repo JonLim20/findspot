@@ -1,6 +1,7 @@
 import type { AnalysisResult, Units } from '../../core/types';
 import { sayShare } from '../../core/describe';
 import * as s from '../../state';
+import type { MachineFacts } from '../../worker/jobs';
 import { shortBand } from '../bandNames';
 import { Hint, More } from '../parts';
 
@@ -23,7 +24,7 @@ function numbersFor(r: AnalysisResult) {
     case 'group':
       return <Centres r={r} centres={f.centres as number[][]} bands={f.bands as string[]} />;
     case 'teach':
-      return <Accuracy names={f.classes as string[]} table={f.confusion as number[][]} importance={f.importance as Record<string, number>} />;
+      return <Accuracy names={f.classes as string[]} table={f.confusion as number[][]} importance={f.importance as Record<string, number>} machine={f.machine as MachineFacts | undefined} />;
     case 'compare':
       return (
         <dl>
@@ -44,7 +45,7 @@ function numbersFor(r: AnalysisResult) {
 
 const signed = (v: number): string => `${v > 0 ? '+' : v < 0 ? '−' : ''}${Math.abs(v).toFixed(3)}`;
 
-function Accuracy({ names, table, importance }: { names: string[]; table: number[][]; importance: Record<string, number> }) {
+function Accuracy({ names, table, importance, machine }: { names: string[]; table: number[][]; importance: Record<string, number>; machine?: MachineFacts }) {
   const sum = (a: number[]): number => a.reduce((x, y) => x + y, 0);
   const total = sum(table.map(sum));
   const right = sum(table.map((row, i) => row[i]));
@@ -102,7 +103,7 @@ function Accuracy({ names, table, importance }: { names: string[]; table: number
         </table>
       </div>
       <p>
-        What it relied on <Hint tip="How much each band or score helped the trees tell your classes apart. Bands that carry the same information share the credit." />
+        What it relied on <Hint tip="How much each band or score helped to tell your classes apart. Bands that carry the same information share the credit." />
       </p>
       <ul class="weights">
         {top.map(([name, v]) => (
@@ -113,6 +114,22 @@ function Accuracy({ names, table, importance }: { names: string[]; table: number
           </li>
         ))}
       </ul>
+      {machine && (
+        <dl>
+          <dt>C</dt>
+          <dd>
+            {Number(machine.cost.toPrecision(2)).toLocaleString('en-GB')} <Hint tip="How strictly the borders follow your examples." />
+          </dd>
+          <dt>Gamma</dt>
+          <dd>
+            {Number(machine.gamma.toPrecision(3))} <Hint tip="How near a pixel must be to an example to be pulled by it, with bands and scores on a common scale." />
+          </dd>
+          <dt>Support vectors</dt>
+          <dd>
+            {machine.vectors.toLocaleString('en-GB')} <Hint tip="Example pixels that hold the borders in place. When nearly all of them do, the classes overlap a lot." />
+          </dd>
+        </dl>
+      )}
     </>
   );
 }

@@ -1,5 +1,5 @@
 import type { Reading } from '../core/papers';
-import type { MethodId } from '../core/types';
+import type { Learner, MethodId } from '../core/types';
 
 export interface MethodText {
   name: string;
@@ -23,6 +23,33 @@ export const PATTERNS: Pick<MethodText, 'steps' | 'what' | 'papers' | 'run'> = {
   what: 'Bands mostly show the same thing over and over. This mixes them into new pictures, called components, that no longer repeat each other. The first shows the biggest differences in the image, whatever they are, and each one after it shows less. You then look at the strongest by itself, beside a table that says what each one is made of.',
   papers: [{ id: 'jolliffe', on: 'how principal components work' }, { id: 'penaVillasenin', on: 'crop marks that components brought out' }],
   run: 'Find the strongest patterns',
+};
+
+/** Teach explains itself in the words of the way of learning that is chosen. */
+export const LEARNERS: Record<Learner, Pick<MethodText, 'technical' | 'steps' | 'what' | 'papers' | 'finer'>> = {
+  forest: {
+    technical: 'random forest classification',
+    steps: ['You click examples', 'Many small trees vote', 'A map, with doubts marked'],
+    what: 'You name the classes you want and click a few examples of each. Many small decision trees learn from them, then vote on every other pixel. Places unlike your examples are striped, so you know where not to trust the map.',
+    papers: [{ id: 'breiman', on: 'the method itself' }, { id: 'belgiu', on: 'how it does on satellite images' }, { id: 'orengoMounds', on: 'finding ancient mounds with it' }],
+    finer: [{ id: 'haralick', on: 'measuring texture' }, { id: 'meyer', on: 'marking where a map is unreliable' }, { id: 'olofsson', on: 'reporting how accurate a map is' }],
+  },
+  svm: {
+    technical: 'support vector machine classification',
+    steps: ['You click examples', 'The widest gap is found', 'A map, with doubts marked'],
+    what: 'You name the classes you want and click a few examples of each. Between every two classes it finds the border that leaves the widest gap to the examples on both sides. The border may curve, and only the examples nearest to it decide where it runs. Each pixel then takes the class on its side. Places unlike your examples are striped, so you know where not to trust the map.',
+    papers: [{ id: 'cortes', on: 'the method itself' }, { id: 'mountrakis', on: 'how it does on satellite images' }, { id: 'thabeng', on: 'finding old farming settlements with it, beside a random forest' }],
+    finer: [
+      { id: 'fan', on: 'how the border is found' },
+      { id: 'varma', on: 'testing it fairly when tests also choose its settings' },
+      { id: 'lin', on: 'turning distance from the border into a chance' },
+      { id: 'price', on: 'joining the chances of several classes' },
+      { id: 'guyon', on: 'judging what it relied on' },
+      { id: 'haralick', on: 'measuring texture' },
+      { id: 'meyer', on: 'marking where a map is unreliable' },
+      { id: 'olofsson', on: 'reporting how accurate a map is' },
+    ],
+  },
 };
 
 export const METHODS: Record<MethodId, MethodText> = {
@@ -54,16 +81,13 @@ export const METHODS: Record<MethodId, MethodText> = {
   },
   teach: {
     name: 'Teach',
-    technical: 'random forest classification',
+    ...LEARNERS.forest,
+    technical: 'random forest or support vector machine',
     question: 'Can I map land cover?',
-    steps: ['You click examples', 'Many small trees vote', 'A map, with doubts marked'],
-    what: 'You name the classes you want and click a few examples of each. Many small decision trees learn from them, then vote on every other pixel. Places unlike your examples are striped, so you know where not to trust the map.',
     goodFor: ['Land cover maps with your own classes', 'Finding more of something you can already recognise', 'Results you need to report, because it tests itself'],
     misleads: ['It can only choose between classes you taught. Forget water, and water will be called something else.', 'Examples from one corner may not suit the rest of the area.'],
     needs: 'At least two classes with 5 examples each. 20 or more, spread out, is much better.',
     run: 'Make the map',
-    papers: [{ id: 'breiman', on: 'the method itself' }, { id: 'belgiu', on: 'how it does on satellite images' }, { id: 'orengoMounds', on: 'finding ancient mounds with it' }],
-    finer: [{ id: 'haralick', on: 'measuring texture' }, { id: 'meyer', on: 'marking where a map is unreliable' }, { id: 'olofsson', on: 'reporting how accurate a map is' }],
   },
   compare: {
     name: 'Compare',

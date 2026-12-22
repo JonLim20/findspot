@@ -22,11 +22,12 @@ import { runOutline } from '../../outlining';
 import { flyToPoint, visibleBox } from '../MapView';
 import { StayInside } from '../OwnLayers';
 import { Menu } from '../Menu';
-import { METHODS, PATTERNS } from '../methods';
+import { LEARNERS, METHODS, PATTERNS } from '../methods';
 import { Papers } from '../Papers';
 import { Button, Choice, Hint, Icon, More, Slider, Toggle } from '../parts';
 import { CandidateList } from './Image';
 import { ChoosingAMethod, MethodPrompts, Noticed, openMethod, ResultPrompts } from './MethodHelp';
+import { LearnAgain, LearnerChoice, LearnerDetail, MachineSettings, triedLearner } from './Learner';
 import { Numbers } from './Numbers';
 import { Components, PatternTable } from './Patterns';
 import { SecondMosaic } from './Mosaic';
@@ -91,7 +92,7 @@ const RUN: Record<MethodId, () => Promise<void>> = { highlight: runHighlight, gr
 
 function ExplainCard({ id }: { id: MethodId }) {
   const patterns = id === 'highlight' && highlightChoice(s.scene.value!) === 'pca';
-  const m = patterns ? { ...METHODS[id], ...PATTERNS } : METHODS[id];
+  const m = { ...METHODS[id], ...(patterns ? PATTERNS : id === 'teach' ? LEARNERS[s.teachBy.value] : {}) };
   const blocked = whatIsMissing(id);
   return (
     <>
@@ -102,9 +103,9 @@ function ExplainCard({ id }: { id: MethodId }) {
       </div>
       {id === 'highlight' && <FirstStep />}
       {/* Open until the user closes it, and then closed for every method. Someone back from a result has read it already. */}
-      <More name="how" open={s.prompts.value && (id === 'shapes' || !layerOf(id))} title="How it works" tip="What the method does, in a picture and a few words. If you close it, it stays closed for every method.">
+      <More name="how" open={s.prompts.value && (id === 'shapes' || (id === 'teach' ? !triedLearner() : !layerOf(id)))} title="How it works" tip="What the method does, in a picture and a few words. If you close it, it stays closed for every method.">
         <figure class="picture">
-          <MethodPicture id={id} patterns={patterns} />
+          <MethodPicture id={id} patterns={patterns} learner={s.teachBy.value} />
           <figcaption>
             {m.steps.map((t) => (
               <span key={t}>{t}</span>
@@ -158,7 +159,7 @@ function FineSettings({ id }: { id: MethodId }) {
       {id === 'teach' && (
         <>
           <Toggle id="texture" label="Look at texture too" tip="Adds how rough and how even the ground looks around each pixel. It helps tell forest from fields, and blurs edges a little." on={s.teachTexture.value} onChange={(v) => (s.teachTexture.value = v)} />
-          <Slider id="trees" label={`Number of trees: ${s.teachTrees.value}`} tip="More trees give a steadier map and take longer. Beyond a few hundred the map hardly changes." min={50} max={500} step={50} value={s.teachTrees.value} low="Faster" high="Steadier" onInput={(v) => (s.teachTrees.value = v)} />
+          {s.teachBy.value === 'svm' ? <MachineSettings /> : <Slider id="trees" label={`Number of trees: ${s.teachTrees.value}`} tip="More trees give a steadier map and take longer. Beyond a few hundred the map hardly changes." min={50} max={500} step={50} value={s.teachTrees.value} low="Faster" high="Steadier" onInput={(v) => (s.teachTrees.value = v)} />}
         </>
       )}
       {(id === 'group' || id === 'teach' || id === 'compare') && (
@@ -220,7 +221,7 @@ function Detail({ id }: { id: MethodId }) {
       )}
       {id === 'highlight' && score === 'pca' && <p>Bands are put on a common scale, so that a bright band does not outweigh a dark one. Then they are added up, each in its own amount, into a new picture that holds as much of the variation as one picture can. That is component 1. The next holds as much as possible of what is left, and so on, until there are as many components as bands. No two of them repeat each other.</p>}
       {id === 'group' && <p>Bands are put on a common scale. Centres are learned from up to 20,000 pixels spread over the image, with four careful starts, and then every pixel joins its nearest centre.</p>}
-      {id === 'teach' && <p>{s.teachTrees.value} trees. Each click teaches a 3 by 3 pixel patch{s.teachTexture.value && ', and the trees also see how rough and how even the ground looks around it'}. Whole clicks are held back from each tree, so the score is an honest test on examples it has not seen. Stripes mark pixels further from your examples than those examples are from one another, or where under half of the vote agrees.</p>}
+      {id === 'teach' && <LearnerDetail />}
       {id === 'shapes' && (
         <p>
           Bands are put on a common scale and the image is cut into small pieces about 5 pixels wide. Then the two most alike neighbours join, over and over. Alike means that little detail is lost for each step of border that goes. A rectangular shape is scored by how much of the smallest rectangle around it lies inside its outer edge, a round one by how much of a circle, and a long one by length over width. Holes count as part of the shape, so a moat scores as the enclosure it surrounds.
@@ -245,7 +246,7 @@ function Detail({ id }: { id: MethodId }) {
         </>
       )}
       {id === 'compare' && <p>Later minus earlier. A change counts when it is larger than the ordinary scatter between the dates, measured by the median absolute deviation.</p>}
-      <Papers list={[...(measure?.papers ?? []), ...(id === 'highlight' && score !== 'pca' ? [] : METHODS[id].finer)]} />
+      <Papers list={[...(measure?.papers ?? []), ...(id === 'highlight' && score !== 'pca' ? [] : id === 'teach' ? LEARNERS[s.teachBy.value].finer : METHODS[id].finer)]} />
     </>
   );
 }
@@ -368,6 +369,7 @@ function TeachSettings() {
   const unused = CLASS_IDEAS.map((i) => i.name).filter((i) => !classes.some((c) => c.name.toLowerCase() === i.toLowerCase()));
   return (
     <>
+      <LearnerChoice />
       <ol class="classes">
         {classes.map((c) => {
           const n = inside.get(c.id)?.length ?? 0;
@@ -662,6 +664,7 @@ function TryAnother() {
       </label>
     );
   }
+  if (r.method === 'teach') return <LearnAgain />;
   if (r.method !== 'highlight' && r.method !== 'compare') return null;
   const compare = r.method === 'compare';
   const options = [...measureOptions(!compare, null), ...moreScores().flatMap((g) => g.items.map((x) => ({ ...x, short: x.note })))].filter((o) => !o.off);
