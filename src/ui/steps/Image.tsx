@@ -104,7 +104,7 @@ function WhichSource() {
           { label: 'How a place changed over decades', why: 'Landsat 4, 5, 8 and 9. Coarser, but made to be comparable since 1982.', pick: go('landsat') },
           { label: 'The land before 1982', why: 'Landsat MSS, from 1972. Coarse and with three kinds of light, but nothing else free in colour goes back so far.', pick: go('landsatMss') },
           { label: 'It is nearly always cloudy there', why: 'Sentinel-1 radar. Cloud does not matter to it. Use it for water, flooding, clearance and buildings.', pick: go('sentinel1') },
-          { label: 'Terraces, banks and old river courses', why: 'Copernicus elevation. Only large landforms show at 30 m, so look for lidar of your area for anything smaller.', pick: go('dem') },
+          { label: 'Terraces, banks and old river courses', why: 'Copernicus elevation. At 30 m it shows large earthworks and landforms, so look for lidar of your area for anything smaller.', pick: go('dem') },
           ...(us ? [{ label: 'Something only a few metres wide', why: 'NAIP aerial photos, since your area is in the United States.', pick: go('naip') }] : []),
         ]}
       />

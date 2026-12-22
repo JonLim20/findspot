@@ -663,7 +663,7 @@ export function previewUrl(c: Candidate, area: LngLatBox): string | null {
 /** Which satellite took it and where it sits in that satellite's own numbering, for people who need to cite it. */
 export function sceneFacts(c: Candidate): string[] {
   const p = c.items[0].properties;
-  const platform = typeof p.platform === 'string' ? capital(p.platform.toLowerCase()).replace('Landsat-', 'Landsat ').replace(/\d[a-d]$/, (x) => x.toUpperCase()) : null;
+  const platform = typeof p.platform === 'string' ? capital(p.platform.toLowerCase()).replace('Landsat-', 'Landsat ').replace('Tandem-x', 'TanDEM-X').replace(/\d[a-d]$/, (x) => x.toUpperCase()) : null;
   const tiles = c.items.map((it) => it.properties['s2:mgrs_tile'] ?? String(it.properties['grid:code'] ?? '').replace('MGRS-', '')).filter(Boolean);
   const path = p['landsat:wrs_path'] ? `path ${Number(p['landsat:wrs_path'])}, row ${c.items.map((it) => Number(it.properties['landsat:wrs_row'])).join(' and ')}` : null;
   const orbit = p['sat:orbit_state'] ? `${p['sat:orbit_state']} orbit ${p['sat:relative_orbit'] ?? ''}`.trim() : null;

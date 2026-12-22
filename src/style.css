@@ -191,8 +191,8 @@ img.thumb.ready { opacity: 1; }
 /* Spot chart */
 .spot { padding: 12px 14px; border: 1px solid var(--line); border-radius: 14px; }
 .spot figcaption { font-weight: 560; margin-bottom: 4px; }
-.spot li { display: grid; grid-template-columns: 148px 1fr 52px; align-items: center; gap: 8px; font-size: 14px; padding: 3px 0; }
-.spot li b { text-align: right; font-weight: 560; font-variant-numeric: tabular-nums; grid-column: 3; }
+.spot > ul li { display: grid; grid-template-columns: 148px 1fr 52px; align-items: center; gap: 8px; font-size: 14px; padding: 3px 0; }
+.spot > ul li b { text-align: right; font-weight: 560; font-variant-numeric: tabular-nums; grid-column: 3; }
 .spot .track { height: 9px; }
 .spot .track i { display: block; height: 100%; border-radius: 0 4px 4px 0; background: var(--accent); }
 
