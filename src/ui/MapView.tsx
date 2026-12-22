@@ -4,11 +4,12 @@ import { type CanvasSource, type GeoJSONSource, type Map as MapLibre, type MapMo
 import 'maplibre-gl/dist/maplibre-gl.css';
 import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url';
 import { useEffect, useRef, useState } from 'preact/hooks';
-import { addExampleAt, changeExamples, describeAt, readSpot, setArea, undoExample } from '../actions';
+import { addExampleAt, changeExamples, describeAt, readSpot, sayOnMap, setArea, undoExample } from '../actions';
 import { converter, gridBox, gridCorners } from '../core/geo';
-import { renderResult, renderView } from '../core/render';
+import { renderResult, renderView, SPOTLIGHT } from '../core/render';
 import type { Grid, LngLat, LngLatBox } from '../core/types';
 import { viewOn } from '../core/views';
+import { addWanted } from '../alike';
 import { lookAhead, stopOutliner, traceAt, traceBox, undoOutline } from '../outlining';
 import * as s from '../state';
 
@@ -191,6 +192,9 @@ function start(container: HTMLElement): () => void {
     m.addSource('drawing', { type: 'geojson', data: EMPTY });
     m.addLayer({ id: 'drawing-fill', type: 'fill', source: 'drawing', paint: { 'fill-color': '#0d7f86', 'fill-opacity': 0.16 } });
     m.addLayer({ id: 'drawing-line', type: 'line', source: 'drawing', paint: { 'line-color': '#0b6f76', 'line-width': 2 } });
+    m.addSource('wanted', { type: 'geojson', data: EMPTY });
+    m.addLayer({ id: 'wanted-edge', type: 'line', source: 'wanted', paint: { 'line-color': '#12282d', 'line-width': 5, 'line-opacity': 0.7 } });
+    m.addLayer({ id: 'wanted', type: 'line', source: 'wanted', paint: { 'line-color': SPOTLIGHT, 'line-width': 2.5 } });
     m.addSource('examples', { type: 'geojson', data: EMPTY });
     m.addLayer({ id: 'examples', type: 'circle', source: 'examples', paint: { 'circle-radius': 6, 'circle-color': ['get', 'color'], 'circle-stroke-color': '#fff', 'circle-stroke-width': 2 } });
 
@@ -232,6 +236,10 @@ function start(container: HTMLElement): () => void {
           features: !show ? [] : s.examples.value.map((e) => ({ type: 'Feature', properties: { color: colours.get(e.classId) ?? '#000' }, geometry: { type: 'Point', coordinates: e.at } })),
         });
       }),
+      effect(() => {
+        const show = s.step.value === 'analyse' ? s.openMethod.value === 'alike' : s.step.value === 'save' && s.result.value?.method === 'alike';
+        (m.getSource('wanted') as GeoJSONSource).setData({ type: 'FeatureCollection', features: show ? s.wanted.value.map((w) => boxFeature(w.box)) : [] });
+      }),
       markers(),
       drawing(m),
       effect(() => {
@@ -245,6 +253,9 @@ function start(container: HTMLElement): () => void {
       }),
     );
     m.on('moveend', lookSoon);
+    const see = (): void => void (s.onScreen.value = visibleBox());
+    m.on('moveend', see);
+    see();
     // Fly only when the place changes. Another date of the same place keeps the view, so that the two can be compared.
     let last: LngLatBox | null = null;
     cleanups.push(
@@ -322,7 +333,9 @@ function markers(): () => void {
   return effect(() => {
     shown.splice(0).forEach((x) => x.remove());
     const late = s.step.value === 'analyse' || s.step.value === 'save';
-    if (late) for (const p of s.spots.value) add(p.lngLat, 'spot-mark', String(p.id), `Place ${p.id}`);
+    const judging = s.result.value?.method === 'alike';
+    // While another method is being set up, the places on the map would be answers to an older question.
+    if (late && !(judging && s.step.value === 'analyse' && s.openMethod.value !== 'alike')) for (const p of s.spots.value) add(p.lngLat, `spot-mark ${p.verdict ?? ''}`, String(p.id), `Place ${p.id}${p.verdict ? `, ${p.verdict}` : ''}`);
     if (late) s.pins.value.forEach((p, i) => add(p.at, 'pin-mark', String.fromCharCode(65 + (i % 26)), `Your pin ${String.fromCharCode(65 + (i % 26))}`));
     if (late && s.over.value === 'result' && s.result.value?.outlines) {
       s.outlines.value.forEach((o, i) => {
@@ -341,7 +354,8 @@ function drawing(m: MapLibre): () => void {
   let from: LngLat | null = null;
   let start: { x: number; y: number } | null = null;
   /** Dragging draws a box, unless the user asked to move the map. */
-  const boxing = (): boolean => s.mapMode.value === 'draw' || (s.mapMode.value === 'outline' && !s.outlineMoving.value);
+  const boxing = (): boolean => s.mapMode.value === 'draw' || (tracing() && !s.outlineMoving.value);
+  const tracing = (): boolean => s.mapMode.value === 'outline' || s.mapMode.value === 'alike';
   const src = (): GeoJSONSource => m.getSource('drawing') as GeoJSONSource;
   const box = (a: LngLat, b: LngLat): LngLatBox => [Math.min(a[0], b[0]), Math.min(a[1], b[1]), Math.max(a[0], b[0]), Math.max(a[1], b[1])];
   const down = (e: MapMouseEvent | MapTouchEvent): void => {
@@ -366,6 +380,10 @@ function drawing(m: MapLibre): () => void {
       const { shiftKey, altKey } = e.originalEvent;
       return void (click ? traceAt([e.lngLat.lng, e.lngLat.lat], shiftKey ? 'add' : altKey ? 'less' : 'judge') : traceBox(b));
     }
+    if (s.mapMode.value === 'alike') {
+      if (Math.hypot(e.point.x - start!.x, e.point.y - start!.y) < 6) return sayOnMap('Press and drag, from one corner to the other');
+      return addWanted(b);
+    }
     const a = m.project([b[0], b[3]]);
     const z = m.project([b[2], b[1]]);
     if (Math.abs(z.x - a.x) < 12 || Math.abs(z.y - a.y) < 12) return;
@@ -373,9 +391,9 @@ function drawing(m: MapLibre): () => void {
     flyTo(b);
   };
   const stop = effect(() => {
-    if (s.mapMode.value !== 'outline') s.outlineMoving.value = false;
+    if (!tracing()) s.outlineMoving.value = false;
     const on = boxing();
-    m.getCanvas().style.cursor = s.mapMode.value === 'outline' && s.outlineMoving.value ? 'grab' : s.mapMode.value !== 'none' ? 'crosshair' : s.step.value === 'look' ? 'help' : '';
+    m.getCanvas().style.cursor = s.outlineMoving.value ? 'grab' : s.mapMode.value !== 'none' ? 'crosshair' : s.step.value === 'look' ? 'help' : '';
     if (on) m.dragPan.disable();
     else m.dragPan.enable();
     if (!on) {
@@ -396,7 +414,7 @@ function drawing(m: MapLibre): () => void {
       }
     }
     // On a button, the space bar still presses the button.
-    if (e.key === ' ' && s.mapMode.value === 'outline' && !(e.target as Element).closest?.('button, a, summary')) {
+    if (e.key === ' ' && tracing() && !(e.target as Element).closest?.('button, a, summary')) {
       e.preventDefault();
       if (!e.repeat) s.outlineMoving.value = held = true;
     }

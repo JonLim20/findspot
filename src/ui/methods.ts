@@ -106,4 +106,20 @@ export const METHODS: Record<MethodId, MethodText> = {
       { label: 'Osco and others 2023, Segment Anything in remote sensing', url: 'https://arxiv.org/abs/2306.16623' },
     ],
   },
+  alike: {
+    name: 'Find alike',
+    technical: 'similarity search with a deep learning model',
+    question: 'Where else is there something like this?',
+    steps: ['You mark an example', 'A vision model describes every place', 'The most alike are listed'],
+    what: 'You draw a box around something you know, such as a mound or a pond. A vision model describes how every part of the image looks, and Findspot lists the places that look most like yours. You say which are right, and it looks again.',
+    goodFor: ['Mounds, tombs, ponds and other things that occur many times in one area', 'A first list of places to check by eye', 'A second look for ones you may have overlooked'],
+    misleads: ['It goes by looks alone, so a modern pond can pass for an old one.', 'What you can hardly see in the picture, it can hardly see either. In our tests it missed nearly all the low mounds at Cahokia.', 'A place that is not on the list may still be there.'],
+    needs: 'One clear example with a box close around it. After that, your answers: a Yes or No for each place it suggests.',
+    run: 'Find others',
+    sources: [
+      { label: 'Maninis and others 2025, TIPS, the model used here', url: 'https://arxiv.org/abs/2410.16512' },
+      { label: 'Guo and others 2025, the same kind of search for sites in the Andes', url: 'https://arxiv.org/abs/2504.20303' },
+      { label: 'Manning and others 2008, learning from right and wrong answers', url: 'https://nlp.stanford.edu/IR-book/html/htmledition/the-rocchio71-algorithm-1.html' },
+    ],
+  },
 };

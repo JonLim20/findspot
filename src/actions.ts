@@ -917,6 +917,8 @@ export function describeAt(at: LngLat): string | null {
   }
   if (r.kind === 'score') {
     const v = r.values![i];
+    // Places outside the part that was searched have no score either.
+    if (r.method === 'alike') return Number.isFinite(v) ? `Likeness ${v.toFixed(2).replace('-', '−')}` : 'Not searched';
     return Number.isFinite(v) ? `${r.title}: ${v.toFixed(2)}` : 'No data here';
   }
   return null;

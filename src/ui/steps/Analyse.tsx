@@ -22,6 +22,7 @@ import { ChoosingAMethod, MethodPrompts, Noticed, openMethod, ResultPrompts } fr
 import { Numbers } from './Numbers';
 import { SecondMosaic } from './Mosaic';
 import { OutlineControls } from './Outline';
+import { AlikeControls, alikeMissing, AlikeSettings, searchAlike } from './Alike';
 
 export function AnalyseStep() {
   const open = s.openMethod.value;
@@ -72,7 +73,7 @@ function BackToMethods() {
   );
 }
 
-const RUN: Record<MethodId, () => Promise<void>> = { highlight: runHighlight, group: runGroup, teach: runTeach, compare: runCompare, shapes: runShapes, outline: () => runOutline(visibleBox()) };
+const RUN: Record<MethodId, () => Promise<void>> = { highlight: runHighlight, group: runGroup, teach: runTeach, compare: runCompare, shapes: runShapes, outline: () => runOutline(visibleBox()), alike: searchAlike };
 
 function ExplainCard({ id }: { id: MethodId }) {
   const m = METHODS[id];
@@ -102,6 +103,7 @@ function ExplainCard({ id }: { id: MethodId }) {
         {id === 'teach' && <TeachSettings />}
         {id === 'compare' && <CompareSettings />}
         {id === 'outline' && <p class="small muted">The first time, your browser fetches the model, about 25 MB, and keeps it. The model runs on this computer, and your image never leaves it.</p>}
+        {id === 'alike' && <AlikeSettings />}
         <MethodPrompts id={id} />
       </section>
       {hasFineSettings(id) && (
@@ -119,7 +121,7 @@ function ExplainCard({ id }: { id: MethodId }) {
         </Button>
         {blocked && <p class="small muted">{blocked}</p>}
         {!blocked && s.result.value?.method === id && (
-          <Button kind="quiet" tip="Go back to the result you already have." onClick={() => ((s.methodFace.value = 'result'), (s.showing.value = 'result'))}>
+          <Button kind="quiet" tip="Go back to the result you already have." onClick={() => ((s.methodFace.value = 'result'), (s.showing.value = id === 'alike' ? 'picture' : 'result'), (s.mapMode.value = 'none'))}>
             See the last result
           </Button>
         )}
@@ -128,7 +130,7 @@ function ExplainCard({ id }: { id: MethodId }) {
   );
 }
 
-const hasFineSettings = (id: MethodId): boolean => id !== 'outline' && (id !== 'highlight' || highlightChoice(s.scene.value!) === 'pca');
+const hasFineSettings = (id: MethodId): boolean => id !== 'outline' && id !== 'alike' && (id !== 'highlight' || highlightChoice(s.scene.value!) === 'pca');
 
 function FineSettings({ id }: { id: MethodId }) {
   const tidy = s.tidy.value;
@@ -174,6 +176,7 @@ function BandPicker() {
 
 function whatIsMissing(id: MethodId): string | null {
   if (id === 'compare' && !s.second.value) return 'Choose a second date above and this will be ready.';
+  if (id === 'alike') return alikeMissing();
   if (id === 'teach') {
     const counts = [...examplesInside(s.scene.value!).values()].map((l) => l.length);
     const ready = counts.filter((n) => n >= MIN_EXAMPLES).length;
@@ -210,6 +213,16 @@ function Detail({ id }: { id: MethodId }) {
           <p>The part of the picture around your box is enlarged to 1,024 pixels, with the colours it has on the map. The model reads it once, and then answers each box or click in under a second. It learned from the SA-1B collection of 11 million photos, and was not trained on satellite images.</p>
           <p>
             We tried it on 12 known features from 170 m to 5 km across, such as Angkor Wat, Maiden Castle and Monks Mound, in Sentinel-2 and NAIP images. With a box drawn loosely by up to a fifth, the traced and mapped outlines overlapped by 76% on average. Two clicks on the largest mistakes raised that to 85%, and four to 87%. It failed on Serpent Mound, which is long and thin, and that is not in the averages. A single click without a box reached 52%. No score the model gives said reliably which outlines were good, so none is shown.
+          </p>
+        </>
+      )}
+      {id === 'alike' && (
+        <>
+          <p>
+            The image is enlarged or shrunk until an example is 42 pixels wide, and read in parts of 448 by 448 pixels, with the colours it has on the map. The model gives 384 numbers for every 14 pixels. Findspot averages them over each place, takes off 70% of the average around it, and compares the direction of what is left with your examples. A likeness of 1 is the same direction and 0 is nothing in common. Your answers move the direction towards the right finds, and half as strongly away from the wrong ones.
+          </p>
+          <p>
+            We tried it on known sites in six areas, with one example each time and a box up to 30% too large. Of the first six places it listed, this many were right on average: 4.1 for the mounds at Moundville, 2.8 for tells and villages in the Khabur valley, 2.0 and 1.6 for the tombs at Furuichi and Mozu, 1.7 for the pyramids from Saqqara to Dahshur, and 0.9 for the low mounds at Cahokia. Yes and No answers over three rounds brought up to 49% more of the known sites into the first 24, but none at Mozu. The model learned from ordinary photos and was not trained on satellite images.
           </p>
         </>
       )}
@@ -535,39 +548,42 @@ function SecondDate() {
 function ResultCard() {
   const r = s.result.value!;
   const m = METHODS[r.method];
+  const alike = r.method === 'alike';
+  const layer = !alike || s.showing.value === 'result';
   return (
     <>
       <BackToMethods />
       <div>
-        <h1>{r.outlines ? m.name : r.title}</h1>
+        <h1>{r.outlines || alike ? m.name : r.title}</h1>
         <p class="technical muted">{r.technical}</p>
       </div>
       <TryAnother />
       {r.shapes && <ShapeControls />}
       {r.outlines && <OutlineControls />}
-      <Legend />
+      {alike && <AlikeControls />}
+      {layer && <Legend />}
       {r.warning && <p class="note">{r.warning}</p>}
-      {!r.outlines && <section>
+      {!r.outlines && layer && <section>
         <h2>What it shows</h2>
         <ul class="plain">{r.meaning.map((t) => <li key={t}>{t}</li>)}</ul>
       </section>}
       <ResultPrompts r={r} />
-      {(r.kind === 'score' || r.method === 'compare' || (r.shapes?.form !== 'any' && r.shapes?.match.some((m) => m > 0))) && <SpotList />}
-      <Slider id="result-fade" label="Fade the result" tip="Fades the result so you can see the picture underneath." value={s.resultOpacity.value} min={0} max={1} step={0.05} low="Picture" high="Result" onInput={(v) => (s.resultOpacity.value = v)} />
+      {((r.kind === 'score' && !alike) || r.method === 'compare' || (r.shapes?.form !== 'any' && r.shapes?.match.some((m) => m > 0))) && <SpotList />}
+      {layer && <Slider id="result-fade" label="Fade the result" tip="Fades the result so you can see the picture underneath." value={s.resultOpacity.value} min={0} max={1} step={0.05} low="Picture" high="Result" onInput={(v) => (s.resultOpacity.value = v)} />}
       <Numbers r={r} />
       <div class="run">
         <Button kind="main" tip={r.outlines?.list.length === 0 ? 'Trace a feature first.' : 'Check it against the picture, then download it.'} disabled={r.outlines?.list.length === 0} onClick={() => (s.step.value = 'save')}>
           Check and save
         </Button>
         <Button
-          tip={r.outlines ? 'Read again how Outline works. Your outlines are kept.' : r.shapes ? 'Read again how Shapes works. This result stays until you run it again.' : r.method === 'teach' ? 'Go back to your examples. The map shows the picture with stripes where it is unsure, which is where new ones help most.' : `Go back to ${m.name}’s settings. This result stays until you run it again.`}
+          tip={alike ? 'Go back to your examples. Your answers are kept, and a new search starts from them.' : r.outlines ? 'Read again how Outline works. Your outlines are kept.' : r.shapes ? 'Read again how Shapes works. This result stays until you run it again.' : r.method === 'teach' ? 'Go back to your examples. The map shows the picture with stripes where it is unsure, which is where new ones help most.' : `Go back to ${m.name}’s settings. This result stays until you run it again.`}
           onClick={() => {
             s.methodFace.value = 'explain';
             s.mapMode.value = 'none';
             if (r.method === 'teach') s.showing.value = 'unsure';
           }}
         >
-          {r.shapes || r.outlines ? 'How it works' : r.method === 'teach' ? 'Add examples' : 'Change settings'}
+          {r.shapes || r.outlines ? 'How it works' : r.method === 'teach' ? 'Add examples' : alike ? 'Change the examples' : 'Change settings'}
         </Button>
       </div>
     </>

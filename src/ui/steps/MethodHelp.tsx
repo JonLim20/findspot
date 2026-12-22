@@ -1,10 +1,11 @@
 import { addClass, examplesInside } from '../../actions';
+import { wantedInside } from '../../alike';
 import { notice, type Notice } from '../../core/checks';
 import { sayShare } from '../../core/describe';
 import { bestMeasure, GOALS, suggestMethods } from '../../core/suggest';
 import { measureById, measureProblem } from '../../core/measures';
 import { compareReadings } from '../../core/separate';
-import type { AnalysisResult, MethodId } from '../../core/types';
+import type { AnalysisResult, MethodId, Scene } from '../../core/types';
 import * as s from '../../state';
 import { passOf } from '../../sources/mosaic';
 import { METHODS } from '../methods';
@@ -17,7 +18,7 @@ export function openMethod(id: MethodId): void {
   const again = s.result.value?.method === id;
   s.methodFace.value = again ? 'result' : 'explain';
   // An older result would hide the very picture that the next method is about.
-  s.showing.value = again ? 'result' : 'picture';
+  s.showing.value = again && id !== 'alike' ? 'result' : 'picture';
   s.openPrompt.value = null;
 }
 
@@ -75,6 +76,8 @@ export function MethodPrompts({ id }: { id: MethodId }) {
       {(id === 'group' || id === 'teach' || id === 'shapes') && <WhichBands />}
       {id === 'outline' && <WhatIsTheEdge />}
       {id === 'outline' && <WhichView />}
+      {id === 'alike' && <GoodExample />}
+      {id === 'alike' && <WhichPicture />}
       <WhenToUse id={id} />
     </div>
   );
@@ -268,9 +271,53 @@ function WhichView() {
   );
 }
 
+function GoodExample() {
+  return (
+    <Prompt id="good-example" ask="What makes a good example?">
+      <ul class="plain">
+        <li>
+          <strong>Clear.</strong> Choose the one you can see best, not the most famous one. If you would struggle to recognise it in this picture, so will the model.
+        </li>
+        <li>
+          <strong>Typical.</strong> A half-ploughed mound finds other half-ploughed mounds.
+        </li>
+        <li>
+          <strong>Boxed closely.</strong> Keep the box to the thing itself. With a loose box, its surroundings count as part of what you want.
+        </li>
+        <li>
+          <strong>More than one, if they vary.</strong> Two or three examples tell the model what they share. Keep them about the same size, and search for much larger or smaller ones separately.
+        </li>
+      </ul>
+    </Prompt>
+  );
+}
+
+function WhichPicture() {
+  const now = s.view.value;
+  const items: Option[] = s.views.value.filter((v) => ['natural', 'plants', 'shade', 'radar'].includes(v.id)).map((v) => ({
+    label: v.name,
+    why: { natural: 'The model learned from ordinary photos, so this is the usual start.', plants: 'When your example stands out by its plants or by water. In our tests it did about as well as natural colour.', shade: 'For banks, mounds and terraces.', radar: 'Where cloud or trees hide the ground.' }[v.id]!,
+    pick: () => void (s.viewId.value = v.id),
+    on: now?.id === v.id,
+  }));
+  if (items.length < 2) return null;
+  return (
+    <Prompt id="which-picture" ask="Which view should I search in?">
+      <p>The model sees the picture just as the map shows it, so choose the view in which your example is clearest to you. You can switch at the top of the map.</p>
+      <Options items={items} />
+    </Prompt>
+  );
+}
+
 // ---------- Things noticed in the user's own work ----------
 
 const directionOf = (src: s.Source | null | undefined): string | null => (src?.type === 'archive' ? passOf(src.candidate) : null);
+
+/** Side of the smallest example in pixels. */
+function exampleSize(scene: Scene): number | undefined {
+  const sides = wantedInside(scene).map((e) => Math.sqrt(e.width * e.height));
+  return sides.length ? Math.min(...sides) : undefined;
+}
 
 /** Questions about the user's own images and examples, asked only when there is something to ask, and never in the way. */
 export function Noticed({ id }: { id: MethodId }) {
@@ -284,6 +331,7 @@ export function Noticed({ id }: { id: MethodId }) {
     directions: [directionOf(s.source.value), directionOf(s.second.value?.source)],
     classes: inside ? s.teachClasses.value.map((c) => ({ name: c.name, at: inside.get(c.id) ?? [] })) : undefined,
     texture: s.teachTexture.value,
+    example: id === 'alike' ? exampleSize(scene) : undefined,
   }).slice(0, 2);
   if (!found.length || !s.prompts.value) return null;
   return (
@@ -311,7 +359,7 @@ function explain(n: Notice, id: MethodId): { ask: string; say: string; options: 
   switch (n.id) {
     case 'cloud':
       return n.hidden
-        ? { ask: `${sayShare(n.share)} of this image is under cloud. Does that matter?`, say: `Findspot leaves those places blank. Thin edges often slip past, though, and can turn into ${id === 'shapes' ? 'shapes' : id === 'outline' ? 'edges' : id === 'highlight' ? 'high or low scores' : 'classes'} of their own. If your site lies near a gap, a clearer date is safer.`, options: otherPicture }
+        ? { ask: `${sayShare(n.share)} of this image is under cloud. Does that matter?`, say: `Findspot leaves those places blank. Thin edges often slip past, though, and can turn into ${id === 'shapes' ? 'shapes' : id === 'outline' ? 'edges' : id === 'alike' ? 'finds' : id === 'highlight' ? 'high or low scores' : 'classes'} of their own. If your site lies near a gap, a clearer date is safer.`, options: otherPicture }
         : { ask: `Cloud is included right now (${sayShare(n.share)}). Is that what you want?`, say: 'The method will treat cloud and its shadow as if they were ground. That is only useful when the cloud map is wrong, for example when it has taken a bright roof for cloud.', options: [{ label: 'Leave cloud out', why: 'Uses the satellite’s own cloud map.', pick: () => void (s.hideCloud.value = true) }] };
     case 'season':
       return { ask: `These dates are about ${Math.round(n.days / 30.4)} months apart in the year. Does that matter?`, say: 'Usually yes. Plants, damp ground and shadows all change with the season, so much of the change you find may only be the time of year. Specialists keep the season the same, unless the season is the point, as with marks in crops.', options: otherSecond };
@@ -327,6 +375,8 @@ function explain(n: Notice, id: MethodId): { ask: string; say: string; options: 
       const own = s.teachClasses.value.find((c) => /water|river|pond|lake|moat/i.test(c.name));
       return { ask: `About ${sayShare(n.share)} of this image looks like open water. Is it in your classes?`, say: 'The map can only use the classes you teach it. Without an example of water, every pond and river becomes something else.', options: own ? teachMore(own.name) : [{ label: 'Add a class for water', why: 'Then click a few ponds, rivers or moats.', pick: () => (addClass('Water'), void (s.openPrompt.value = null)) }] };
     }
+    case 'tiny':
+      return { ask: `This example is only ${Math.max(1, Math.round(n.pixels))} pixels across. Is that enough?`, say: 'Probably not. With so few pixels, a mound, a tree and a lorry can all look like the same pale dot. Look for a sharper image, in which it is at least 10 pixels across.', options: otherPicture };
     case 'joins':
       return { ask: 'This mosaic has joins between dates. Could they pass for real edges?', say: 'They can. Where one date meets another, the light and the season jump. If a straight edge follows nothing you can see in the picture, suspect a join. An average or a middle-value mosaic avoids most of them.', options: [] };
   }
@@ -340,6 +390,30 @@ export function ResultPrompts({ r }: { r: AnalysisResult }) {
         <Prompt id="right-size" ask="How do I know the size is right?">
           <p>Find something on the map whose outline you know, such as a pond or a field, and move the slider until one shape fits it. If it is cut into pieces, go bigger. If it has swallowed its neighbours, go smaller.</p>
           <p>There is no single right size for a whole landscape. Specialists run through several, and note which size each feature shows at.</p>
+        </Prompt>
+      )}
+      {r.method === 'alike' && (
+        <Prompt id="how-to-judge" ask="How should I judge these?">
+          <ul class="plain">
+            <li>
+              <strong>Say No as readily as Yes.</strong> Wrong answers teach the search as much as right ones. In our tests, answers over three rounds brought in up to half as many right ones again, though not everywhere.
+            </li>
+            <li>
+              <strong>Leave it open when you cannot tell.</strong> A guess would mislead the search. Places left open can come back later.
+            </li>
+            <li>
+              <strong>Look at it on the map first.</strong> Click its picture to zoom in, and see what lies around it.
+            </li>
+            <li>
+              <strong>Decide by one rule.</strong> Do you want every mound, or only undamaged ones? Keep to it from the first to the last.
+            </li>
+          </ul>
+        </Prompt>
+      )}
+      {r.method === 'alike' && (
+        <Prompt id="when-to-stop" ask="When should I stop looking?">
+          <p>Watch how many are right in each round. When a round or two bring nothing new, you have most likely seen what this example can find.</p>
+          <p>That is not the same as having found them all. Before you say so, take a site you know and did not mark, and see whether the search found it. If it did not, others are missing too. Then try another example, another view or another date.</p>
         </Prompt>
       )}
       {r.outlines && <WhatIsTheEdge />}
@@ -405,8 +479,14 @@ function NextStep({ r }: { r: AnalysisResult }) {
     ],
     outline: [
       { label: 'See whether it is there on another date', why: 'Open another date of this place in Look, then come back to Outline. Your outlines are laid over it, so you can see whether the edge still fits.', pick: () => void (s.step.value = 'look') },
+      { label: 'Look for others like it', why: 'Find alike. Mark this one as the example, and it lists the places that look most like it.', pick: goTo('alike') },
       { label: 'Look for others by their form', why: 'Shapes. You now know how large the feature is and how round or rectangular, so set the size and form to match.', pick: goTo('shapes') },
       save,
+    ],
+    alike: [
+      { label: 'Trace the right ones', why: 'Outline. It gives each find an edge, a size and a name, which a point does not.', pick: goTo('outline') },
+      { label: 'Look for them on another date', why: 'Open another date of this place in Look, then search again. Your examples stay where they are. A find that comes back on a second date is a stronger lead.', pick: () => void (s.step.value = 'look') },
+      { label: 'Check them against what is known', why: 'Save the places, and lay them over your site records in QGIS. What you called wrong is saved too, because it says how good the search was.', pick: () => void (s.step.value = 'save') },
     ],
   };
   return <Options items={items[r.method]} />;

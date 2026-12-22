@@ -233,6 +233,93 @@ const scenarios = {
     assert.equal(recipe.result.figures.outlines[0].box_in_pixels.length, 4);
   },
 
+  /** One temple in the forest leads to the others, and the user's answers put the rest in a new order. */
+  async alike(t) {
+    await t.practice();
+    await t.method('Find alike');
+    await tipped(t, 'Find alike, before');
+    assert.equal(await t.page.getAttribute('#run', 'aria-disabled'), 'true');
+    await t.page.click('#mark');
+    // A click is not a box.
+    await t.clickImage(0.3, 0.3);
+    await t.page.waitForSelector('.banner >> text=Press and drag');
+    await t.dragImage([0.756, 0.162], [0.794, 0.202]);
+    await t.page.waitForSelector('.examples canvas');
+    assert.match(await t.page.locator('#how-long').innerText(), /a few seconds|about .* (seconds|minute)/);
+    await answered(t, 'Find alike, before');
+    await t.shot('example');
+    // With the example off the screen, there is nothing to go by.
+    await t.page.click('.choice:has-text("What is on the screen")');
+    await t.zoomTo(0.2, 0.8, 1.5);
+    await t.page.waitForSelector('text=None of your examples is on the screen');
+    await t.page.click('.choice:has-text("The whole image")');
+    // A search can be stopped half way and started again.
+    await t.page.click('#run');
+    await t.page.waitForSelector('.working >> text=Reading the image', { timeout: 60_000 });
+    await t.page.click('.working >> text=Stop');
+    await t.idle();
+    assert.equal(await t.page.locator('.problem').count(), 0);
+    await t.page.click('#run');
+    await t.page.waitForSelector('.finds li', { timeout: 240_000 });
+    await t.idle();
+    const ids = () => t.page.locator('.controls > .finds .see b').allInnerTexts();
+    assert.deepEqual(await ids(), ['1', '2', '3', '4', '5', '6']);
+    assert.equal(await t.page.locator('.spot-mark').count(), 6);
+    await t.shot('finds');
+    await tipped(t, 'Find alike, result');
+    await answered(t, 'Find alike, result');
+    // Answers are counted, can be taken back, and start a new round.
+    assert.equal(await t.page.getAttribute('#learn', 'aria-disabled'), 'true');
+    const say = (n, answer) => t.page.click(`.controls > .finds li:nth-child(${n}) .${answer}`);
+    await say(1, 'yes');
+    await say(2, 'yes');
+    await say(3, 'no');
+    await say(4, 'no');
+    await say(4, 'no');
+    assert.match(await t.page.locator('#tally').innerText(), /2 of the 3 you have checked are right/);
+    await t.page.click('#learn');
+    assert.deepEqual(await ids(), ['7', '8', '9', '10', '11', '12']);
+    assert.match(await t.page.locator('#tally').innerText(), /In the last round it was 2 of 3/);
+    assert.deepEqual(await t.page.locator('.spot-mark.right').allInnerTexts(), ['1', '2']);
+    assert.deepEqual(await t.page.locator('.spot-mark.wrong').allInnerTexts(), ['3']);
+    await t.page.click('#more-finds');
+    assert.equal((await ids()).length, 12);
+    await t.page.click('.controls > .finds .see >> nth=0');
+    await t.settle();
+    await t.shot('close');
+    await t.page.click('#likeness-map');
+    await t.page.waitForSelector('.legend');
+    await t.shot('map');
+    await tipped(t, 'Find alike, likeness');
+    await t.page.click('text=Check and save');
+    await t.shot('save');
+    const { features } = JSON.parse((await t.download('#save-places')).data);
+    assert.equal(features.length, 15);
+    assert.deepEqual(features.slice(0, 4).map((f) => f.properties.your_answer), ['right', 'right', 'wrong', 'not checked']);
+    for (const f of features) assert.ok(f.properties.likeness < 1 && f.geometry.coordinates[0] > 103.8 && f.geometry.coordinates[0] < 103.95);
+    const tif = await t.download('#save-tiff');
+    const [values] = await (await (await fromArrayBuffer(tif.buffer)).getImage()).readRasters();
+    assert.ok(values.some((v) => v > 0.5) && values.some((v) => v < 0.1), 'the GeoTIFF holds the likeness');
+    assert.ok((await t.download('#save-picture')).data.length > 100_000);
+    const { figures } = JSON.parse((await t.download('#save-recipe')).data).result;
+    assert.deepEqual(figures.places, { right: 2, wrong: 1, not_checked: 12 });
+    assert.deepEqual(figures.rounds, [{ checked: 3, right: 2 }]);
+    assert.equal(figures.examples_west_south_east_north.length, 1);
+    // A second example starts a new search, and the answers given so far still count.
+    await t.page.click('.steps >> text=Analyse');
+    await t.page.click('text=Change the examples');
+    await t.zoomTo(0.5, 0.5, -1.5);
+    await t.page.click('#mark');
+    await t.dragImage([0.862, 0.316], [0.892, 0.352]);
+    await t.page.waitForFunction(() => document.querySelectorAll('.examples canvas').length === 2);
+    await t.page.click('#run');
+    await t.page.waitForSelector('.finds li', { timeout: 240_000 });
+    await t.idle();
+    assert.equal((await ids())[0], '4');
+    assert.match(await t.page.locator('#tally').innerText(), /2 of the 3 you have checked are right/);
+    await t.shot('second');
+  },
+
   /** Two places side by side, and the score that tells them apart. */
   async spots(t) {
     await t.practice(false);
@@ -413,7 +500,7 @@ const scenarios = {
     await t.page.click('text=Which method suits my question?');
     await t.page.click('.goal:has-text("Changes over time")');
     assert.match(await t.page.locator('.methods li:has(strong:text-is("Compare"))').innerText(), /Good place to start/);
-    assert.equal(await t.page.locator('.methods li').count(), 6, 'every method stays open');
+    assert.equal(await t.page.locator('.methods li').count(), 7, 'every method stays open');
     await t.shot('suggestions');
     await t.method('Compare');
     await t.page.click('text=Use the practice image from January 2020');
@@ -825,7 +912,7 @@ const scenarios = {
     await t.page.click('#next');
     await check('Analyse');
     await answers('Analyse');
-    for (const name of ['Highlight', 'Group', 'Teach', 'Compare', 'Shapes', 'Outline']) {
+    for (const name of ['Highlight', 'Group', 'Teach', 'Compare', 'Shapes', 'Outline', 'Find alike']) {
       await t.method(name);
       for (const title of ['Fine settings', 'Formula and papers']) {
         const more = t.page.locator(`details:has(summary:text-is("${title}"))`);
@@ -952,6 +1039,15 @@ async function tools(browser, name, address) {
       await page.mouse.down();
       await page.mouse.move(...(await t.onScreen(...to)), { steps: 5 });
       await page.mouse.up();
+    },
+    /** Puts a place in the image in the middle of the map, this many levels closer than now. */
+    async zoomTo(x, y, closer) {
+      await page.evaluate(([fx, fy, z]) => {
+        const m = window.findspotMap;
+        const [nw, , se] = m.getSource('image').coordinates;
+        m.jumpTo({ center: [nw[0] + (se[0] - nw[0]) * fx, nw[1] + (se[1] - nw[1]) * fy], zoom: m.getZoom() + z });
+      }, [x, y, closer]);
+      await t.settle();
     },
     /** Waits until the model has answered, which can take many seconds when it must look at a new part of the picture. */
     async traced(features) {

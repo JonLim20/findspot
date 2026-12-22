@@ -1,6 +1,7 @@
 /// <reference lib="webworker" />
 import type * as Ort from 'onnxruntime-web/wasm';
 import { INPUT, LOW } from '../core/outline';
+import { fetchFile, hasGraphicsCard } from './model';
 import type { Answer, Order, Reply } from './outliner';
 
 declare const self: DedicatedWorkerGlobalScope;
@@ -17,13 +18,6 @@ let files: { encoder: Uint8Array; decoder: Uint8Array } | null = null;
 /** What the model made of each part of the picture it has read. Clicks need only this and not the picture. */
 const read = new Map<string, Ort.Tensor>();
 
-/** A graphics card reads a picture many times faster than the processor. Software that only imitates one is slower, so it does not count. */
-async function hasGraphicsCard(): Promise<boolean> {
-  if (!('Suspending' in WebAssembly)) return false;
-  const adapter = await navigator.gpu?.requestAdapter().catch(() => null);
-  return Boolean(adapter) && !adapter!.info?.isFallbackAdapter;
-}
-
 async function start(graphics: boolean): Promise<Engine> {
   const ort: typeof Ort = graphics ? await import('onnxruntime-web/jspi') : await import('onnxruntime-web/wasm');
   // More threads need a header that GitHub Pages does not send.
@@ -34,23 +28,6 @@ async function start(graphics: boolean): Promise<Engine> {
     await ort.InferenceSession.create(files!.decoder, { executionProviders: ['wasm'] }),
   ];
   return { ort, encoder, decoder, graphics };
-}
-
-/** Fetches a file and unpacks it, unless the server or the browser has already done so. */
-async function fetchFile(url: string, got: (bytes: number) => void): Promise<Uint8Array> {
-  const r = await fetch(url);
-  if (!r.ok || !r.body) throw new Error(`The model could not be fetched (${r.status}).`);
-  const counted = r.body.pipeThrough(
-    new TransformStream<Uint8Array<ArrayBuffer>, Uint8Array<ArrayBuffer>>({
-      transform(chunk, out) {
-        got(chunk.byteLength);
-        out.enqueue(chunk);
-      },
-    }),
-  );
-  const whole = new Uint8Array(await new Response(counted).arrayBuffer());
-  if (whole[0] !== 0x1f || whole[1] !== 0x8b) return whole;
-  return new Uint8Array(await new Response(new Blob([whole]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
 }
 
 /** The part of the picture at the size the model wants, with its longer side filling that size. */

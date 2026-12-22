@@ -1,4 +1,5 @@
-import { converter, gridBox, pixelSizeM } from '../core/geo';
+import { wantedInside } from '../alike';
+import { converter, gridBox, lngLatToPixel, pixelSizeM } from '../core/geo';
 import { sayArea, sayKm, sayShare, sayWhen } from '../core/describe';
 import { writeGeoTiff } from '../core/geotiffWrite';
 import { renderResult, renderView, SPOTLIGHT } from '../core/render';
@@ -77,11 +78,25 @@ export async function makePicture(): Promise<Blob> {
   c.fillStyle = '#eef2f1';
   c.fillRect(pad, top, W, H);
   c.drawImage(layer(g.width, g.height, renderView(scene, s.view.value!, s.brightness.value, s.hideCloud.value, s.clip.value)), pad, top, W, H);
-  if (r) {
+  const alike = r?.method === 'alike';
+  // Its places are the result, and the layer of scores would hide them.
+  const layered = r && (!alike || s.over.value === 'result');
+  if (layered) {
     c.globalAlpha = s.resultOpacity.value;
     c.drawImage(layer(g.width, g.height, renderResult(r, { only: s.onlyClass.value, topShare: s.topShare.value, showUnreliable: s.showUnreliable.value })), pad, top, W, H);
     c.globalAlpha = 1;
     r.outlines?.list.forEach((o, i) => numbered(c, i + 1, pad + (o.piece.left + o.piece.width / 2) * zoom, Math.max(top + u, top + o.piece.top * zoom - u * 1.1), u));
+  }
+  // What the user called wrong stays out of the picture. The file of places still has it.
+  const finds = alike ? s.spots.value.filter((p) => p.verdict !== 'wrong') : [];
+  if (alike) {
+    c.lineWidth = u * 0.22;
+    c.strokeStyle = SPOTLIGHT;
+    for (const e of wantedInside(scene)) c.strokeRect(pad + e.left * zoom, top + e.top * zoom, e.width * zoom, e.height * zoom);
+    for (const p of finds) {
+      const at = lngLatToPixel(g, p.lngLat);
+      if (at) numbered(c, p.id, pad + (at.col + 0.5) * zoom, top + (at.row + 0.5) * zoom, u);
+    }
   }
 
   if (r && keyWidth) {
@@ -142,6 +157,23 @@ export async function makePicture(): Promise<Blob> {
         y += u * 2.7;
       }
       if (list.length > most) c.fillText(`and ${list.length - most} more`, x + u * 2.2, y);
+    } else if (alike && !layered) {
+      c.lineWidth = u * 0.22;
+      c.strokeStyle = SPOTLIGHT;
+      c.strokeRect(x + u * 0.1, y - u * 0.95, u * 1.4, u * 1.4);
+      c.fillStyle = '#12282d';
+      font(u * 1.05, 550);
+      c.fillText('Example', x + u * 2.2, y);
+      y += u * 2.4;
+      const most = Math.floor((H - u * 5) / (u * 2.1));
+      for (const p of finds.slice(0, most)) {
+        numbered(c, p.id, x + u * 0.8, y - u * 0.25, u);
+        c.fillStyle = p.verdict ? '#12282d' : '#55686d';
+        font(u * 1.05, p.verdict ? 550 : 400);
+        c.fillText(p.verdict ? 'Looks right' : 'Not checked yet', x + u * 2.2, y);
+        y += u * 2.1;
+      }
+      if (finds.length > most) c.fillText(`and ${finds.length - most} more`, x + u * 2.2, y);
     } else {
       const lit = s.topShare.value < 1;
       const grad = c.createLinearGradient(x, 0, x + room, 0);
@@ -290,7 +322,12 @@ export function placesFile(): Blob {
   const features = [
     ...s.spots.value.map((p) => ({
       type: 'Feature',
-      properties: { name: `Place ${p.id}`, kind: 'suggested by Findspot', area_m2: Math.round(p.areaM2), score: Number(p.score.toFixed(4)) },
+      properties: {
+        name: `Place ${p.id}`,
+        kind: 'suggested by Findspot',
+        // Find alike only says that a place looks like the example, and measures nothing.
+        ...(p.verdict === undefined ? { area_m2: Math.round(p.areaM2), score: Number(p.score.toFixed(4)) } : { likeness: Number(p.score.toFixed(4)), your_answer: p.verdict ?? 'not checked' }),
+      },
       geometry: { type: 'Point', coordinates: at(p.lngLat) },
     })),
     ...s.pins.value.map((p, i) => ({
@@ -323,6 +360,17 @@ export function shapesFile(): Blob {
   return new Blob([JSON.stringify({ type: 'FeatureCollection', features })], { type: 'application/geo+json' });
 }
 
+/** The examples, and how the user judged what was found. Without the last, no one could tell how good the search was. */
+function alikeFigures(hide: boolean): Record<string, unknown> {
+  const round = (v: number): number => Number(v.toFixed(6));
+  const count = (verdict: 'right' | 'wrong' | null): number => s.spots.value.filter((p) => p.verdict === verdict).length;
+  return {
+    examples_west_south_east_north: hide ? undefined : s.wanted.value.map((w) => w.box.map(round)),
+    rounds: s.alikeRounds.value.map((r) => ({ checked: r.judged, right: r.right })),
+    places: { right: count('right'), wrong: count('wrong'), not_checked: count(null) },
+  };
+}
+
 /** Everything needed to repeat the work or cite it. */
 export function recipe(): Blob {
   const scene = s.scene.value!;
@@ -346,7 +394,7 @@ export function recipe(): Blob {
           settings: r.settings,
           classes: r.classes?.map((c) => ({ value: c.value, name: c.name, color: c.color, share: Number(c.share.toFixed(4)), area_m2: Math.round(c.areaM2) })),
           unreliable_share: r.unreliableShare,
-          figures: hide && r.method === 'compare' ? { ...r.figures, earlier: undefined, later: undefined } : r.figures,
+          figures: hide && r.method === 'compare' ? { ...r.figures, earlier: undefined, later: undefined } : r.method === 'alike' ? alikeFigures(hide) : r.figures,
           notes: [...r.meaning, ...(r.warning ? [r.warning] : []), ...r.checks],
         }
       : null,

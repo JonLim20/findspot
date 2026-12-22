@@ -13,7 +13,8 @@ export type Notice =
   | { id: 'direction' }
   | { id: 'uneven'; most: { name: string; n: number }; least: { name: string; n: number } }
   | { id: 'corner'; name: string }
-  | { id: 'water'; share: number };
+  | { id: 'water'; share: number }
+  | { id: 'tiny'; pixels: number };
 
 export interface ClassPoints {
   name: string;
@@ -30,7 +31,12 @@ export interface Situation {
   directions?: [string | null, string | null];
   classes?: ClassPoints[];
   texture?: boolean;
+  /** Side of the smallest example for Find alike, in pixels. */
+  example?: number;
 }
+
+/** Below this many pixels across, an example has too little in it to be recognised. */
+const TINY = 8;
 
 const shareOf = (mask: Uint8Array | null): number => (mask ? mask.reduce((a, b) => a + (b ? 1 : 0), 0) / mask.length : 0);
 
@@ -74,6 +80,7 @@ export function notice(x: Situation): Notice[] {
       if (wet && wet.share > 0.01 && !used.some((c) => c.at.some((p) => wet.is(p.row * scene.grid.width + p.col)))) out.push({ id: 'water', share: wet.share });
     }
   }
+  if (method === 'alike' && x.example !== undefined && x.example < TINY) out.push({ id: 'tiny', pixels: x.example });
   if (scene.mosaic?.blend === 'newest' && (method === 'shapes' || (method === 'teach' && x.texture))) out.push({ id: 'joins' });
   if (!scene.mosaic && ((x.hideCloud && cloud > 0.1) || (!x.hideCloud && cloud > 0.02))) out.push({ id: 'cloud', share: cloud, hidden: x.hideCloud });
   return out;

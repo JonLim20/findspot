@@ -45,7 +45,7 @@ export function stopOutliner(): void {
 
 /** The model sees the picture just as it is on the map, so a view in which the edge is clear helps it as much as it helps the eye. */
 let shown: { key: string; scene: Scene; rgba: Uint8ClampedArray<ArrayBuffer>; view: string } | null = null;
-function picture(scene: Scene): NonNullable<typeof shown> {
+export function picture(scene: Scene): NonNullable<typeof shown> {
   const view = s.view.value!;
   const key = [scene.id, view.id, view.bands.join('+'), s.brightness.value, s.clip.value, s.hideCloud.value].join('|');
   if (shown?.key !== key || shown.scene !== scene) shown = { key, scene, rgba: renderView(scene, view, s.brightness.value, s.hideCloud.value, s.clip.value), view: view.name };
@@ -76,7 +76,7 @@ const toPixels = (g: Grid, [lng, lat]: LngLat): [number, number] => {
 };
 
 /** A box on the map in pixels of the image, trimmed to it. Null when the two do not meet. */
-function boxInPixels(g: Grid, b: LngLatBox): PixelBox | null {
+export function boxInPixels(g: Grid, b: LngLatBox): PixelBox | null {
   const corners = [[b[0], b[1]], [b[0], b[3]], [b[2], b[1]], [b[2], b[3]]].map((c) => toPixels(g, c as LngLat));
   const xs = corners.map((c) => c[0]);
   const ys = corners.map((c) => c[1]);

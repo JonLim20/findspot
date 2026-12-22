@@ -441,3 +441,29 @@ kbd { padding: 1px 7px; border: 1px solid #c5d5d3; border-bottom-width: 2px; bor
 .outlined .choices { grid-template-columns: repeat(3, 1fr); gap: 6px; }
 .outlined .choice { padding: 6px 9px; }
 .outlined .choice-note { font-size: 12px; }
+
+/* Find alike */
+.cutout { position: relative; display: block; aspect-ratio: 1; border-radius: 10px; overflow: hidden; background: #dfe8e7; }
+.cutout canvas { display: block; width: 100%; height: 100%; object-fit: cover; }
+.cutout i { position: absolute; inset: 27%; border: 1.5px solid #fff; border-radius: 3px; box-shadow: 0 0 0 1px rgb(18 40 45 / 0.55); }
+.examples { display: flex; flex-wrap: wrap; gap: 8px; }
+.examples li { position: relative; width: 84px; }
+.examples li > button:first-child { display: block; width: 100%; padding: 0; border: 0; border-radius: 10px; background: none; }
+.examples .cutout i { border-color: #ffe14d; }
+.examples .btn.quiet { position: absolute; top: 3px; right: 3px; min-height: 24px; width: 24px; padding: 0; border-radius: 50%; background: rgb(255 255 255 / 0.92); line-height: 1; }
+.finds { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px 10px; }
+.finds li { display: flex; flex-direction: column; gap: 5px; }
+.finds .see { position: relative; display: block; padding: 0; border: 0; border-radius: 10px; background: none; }
+.finds .see:hover .cutout { box-shadow: 0 0 0 3px var(--accent-soft), 0 0 0 4px var(--accent); }
+.finds b { position: absolute; top: 5px; left: 5px; display: grid; place-items: center; min-width: 24px; height: 24px; padding: 0 5px; border: 2px solid #fff; border-radius: 13px; background: var(--ink); color: #fff; font-size: 12px; font-weight: 700; }
+.verdict { display: grid; grid-template-columns: 1fr 1fr; gap: 5px; }
+.verdict button { min-height: 32px; padding: 2px 6px; border: 1px solid var(--line); border-radius: 9px; background: var(--paper); font-size: 14px; font-weight: 560; }
+.verdict button:hover { background: var(--wash); }
+.verdict .yes[aria-pressed='true'] { border-color: #1d7a45; background: #1d7a45; color: #fff; }
+.verdict .no[aria-pressed='true'] { border-color: #a3402f; background: #a3402f; color: #fff; }
+.finds li.wrong .cutout { opacity: 0.45; }
+.finds li.right b, .spot-mark.right { background: #1d7a45; }
+.finds li.wrong b, .spot-mark.wrong { background: #a3402f; text-decoration: line-through; }
+.spot-mark.wrong { opacity: 0.75; }
+.small-finds { grid-template-columns: repeat(4, 1fr); }
+.small-finds .verdict button { min-height: 28px; font-size: 13px; }

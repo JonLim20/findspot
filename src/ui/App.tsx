@@ -59,12 +59,13 @@ function Workspace() {
     // Modes belong to the step that started them.
     s.mapMode.value = 'none';
     if (step !== 'save') s.divider.value = null;
-    else if (s.result.value) s.divider.value = 0.62;
+    // What Find alike lists lies on the picture, so there is no other side to compare it with unless the user asks.
+    else if (s.result.value && s.result.value.method !== 'alike') s.divider.value = 0.62;
   }, [step]);
   useEffect(() => {
-    // Examples, outlines and pins are made by hand, and nothing can bring them back once the page is gone.
+    // Examples, outlines, pins and answers are made by hand, and nothing can bring them back once the page is gone.
     const leaving = (e: BeforeUnloadEvent): void => {
-      if ((s.unsavedExamples.value && s.examples.value.length > 0) || (s.unsavedPins.value && s.pins.value.length > 0) || (s.unsavedOutlines.value && s.outlines.value.length + s.outlinesAway.value.length > 0)) e.preventDefault();
+      if ((s.unsavedExamples.value && s.examples.value.length > 0) || (s.unsavedPins.value && s.pins.value.length > 0) || (s.unsavedVerdicts.value && s.spots.value.some((p) => p.verdict)) || (s.unsavedOutlines.value && s.outlines.value.length + s.outlinesAway.value.length > 0)) e.preventDefault();
     };
     window.addEventListener('beforeunload', leaving);
     return () => window.removeEventListener('beforeunload', leaving);
@@ -89,7 +90,7 @@ function Workspace() {
       <MapView />
       <aside class="panel" aria-label="Findspot steps">
         <header>
-          <a class="brand" href="./" data-tip="Start again from the beginning." onClick={(e) => { if (s.scene.value && !window.confirm('Start again? Anything you have not saved will be lost.')) e.preventDefault(); else s.unsavedExamples.value = s.unsavedPins.value = s.unsavedOutlines.value = false; }}>
+          <a class="brand" href="./" data-tip="Start again from the beginning." onClick={(e) => { if (s.scene.value && !window.confirm('Start again? Anything you have not saved will be lost.')) e.preventDefault(); else s.unsavedExamples.value = s.unsavedPins.value = s.unsavedOutlines.value = s.unsavedVerdicts.value = false; }}>
             <Logo /> <span>Jtec Findspot</span>
           </a>
           <div class="row">
@@ -293,6 +294,7 @@ function ModeBanner() {
   const c = s.teachClasses.value.find((x) => x.id === s.teachActive.value);
   const note = s.mapNote.value;
   if (mode === 'outline') return <OutlineBanner note={note} />;
+  if (mode === 'alike') return <AlikeBanner note={note} />;
   const text = mode === 'draw' ? 'Press and drag across the area you want' : mode === 'pin' ? 'Click where you want the pin' : mode === 'teach' && c ? `Click places that are ${c.name.toLowerCase()}` : null;
   if (!text) return note ? <div class="banner plain" role="status">{note}</div> : null;
   const done = mode === 'teach' && c ? s.examples.value.filter((e) => e.classId === c.id).length : 0;
@@ -326,13 +328,32 @@ function OutlineBanner({ note }: { note: string | null }) {
           Undo
         </Button>
       )}
-      <Button kind="quiet" pressed={s.outlineMoving.value} tip="While this is on, dragging moves the map instead of drawing a box. Holding the space bar does the same." onClick={() => (s.outlineMoving.value = !s.outlineMoving.value)}>
-        Move
-      </Button>
+      <Moving />
       <Button kind="quiet" tip="Stop tracing and use the map normally. The Escape key does the same." onClick={() => (s.mapMode.value = 'none')}>
         Done
       </Button>
     </div>
+  );
+}
+
+function AlikeBanner({ note }: { note: string | null }) {
+  const n = s.wanted.value.length;
+  return (
+    <div class="banner" role="status">
+      {note ?? (s.outlineMoving.value ? 'Drag to move the map' : n ? 'Drag a box around another, or press Done' : 'Drag a box close around one example')}
+      <Moving />
+      <Button kind="quiet" tip="Stop marking and use the map normally. The Escape key does the same." onClick={() => (s.mapMode.value = 'none')}>
+        Done
+      </Button>
+    </div>
+  );
+}
+
+function Moving() {
+  return (
+    <Button kind="quiet" pressed={s.outlineMoving.value} tip="While this is on, dragging moves the map instead of drawing a box. Holding the space bar does the same." onClick={() => (s.outlineMoving.value = !s.outlineMoving.value)}>
+      Move
+    </Button>
   );
 }
 

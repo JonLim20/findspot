@@ -1,0 +1,235 @@
+import { batch, computed, effect } from '@preact/signals';
+import { sayOnMap, showResult, whileBusy } from './actions';
+import { bestPlaces, cutPart, DEPTH, likeness, makePlate, place, planSearch, seenSquares, spread, squareAt, usualSize, type Plan } from './core/alike';
+import { sayWhen } from './core/describe';
+import { boxesOverlap, gridBox, pixelSizeM, pixelToLngLat } from './core/geo';
+import type { PixelBox } from './core/outline';
+import { PlainError } from './core/raster';
+import { percentiles } from './core/stats';
+import type { AnalysisResult, LngLatBox, Scene, Spot } from './core/types';
+import { boxInPixels, picture } from './outlining';
+import * as s from './state';
+import { NoModel, readParts } from './worker/alikeReader';
+import { runJob } from './worker/client';
+
+/** The Find alike method: the user marks an example, the model describes the whole image, and the places most like it are listed for the user to judge. */
+
+/** Places suggested at a time. */
+export const A_ROUND = 6;
+/** More parts than this would take many minutes and fill the memory. */
+export const MOST_PARTS = 120;
+
+/** The examples that lie in this image, in its pixels. */
+export function wantedInside(scene: Scene): { id: number; left: number; top: number; width: number; height: number; x: number; y: number }[] {
+  const all = gridBox(scene.grid);
+  return s.wanted.value.flatMap(({ id, box }) => {
+    if (!boxesOverlap(all, box)) return [];
+    const b = boxInPixels(scene.grid, box);
+    if (!b) return [];
+    const x = (b.left + b.right) / 2;
+    const y = (b.top + b.bottom) / 2;
+    return [{ id, left: b.left, top: b.top, width: b.right - b.left, height: b.bottom - b.top, x, y }];
+  });
+}
+
+export function addWanted(box: LngLatBox): void {
+  const scene = s.scene.value!;
+  const b = boxInPixels(scene.grid, box);
+  if (!b) return sayOnMap('That is outside your image');
+  if (Math.min(b.right - b.left, b.bottom - b.top) < 2) return sayOnMap('Drag a box around the whole of it');
+  s.mapNote.value = null;
+  s.wanted.value = [...s.wanted.value, { id: s.newId(), box }];
+}
+
+export function removeWanted(id: number): void {
+  s.wanted.value = s.wanted.value.filter((w) => w.id !== id);
+}
+
+type Inside = ReturnType<typeof wantedInside>;
+
+/** What the next search would read and which examples it would go by. */
+export const nextSearch = computed((): { plan: Plan; examples: Inside } | { missing: 'example' | 'example-on-screen' } => {
+  const scene = s.scene.value;
+  const inside = scene ? wantedInside(scene) : [];
+  if (!scene || !inside.length) return { missing: 'example' };
+  const { width, height } = scene.grid;
+  const screen = s.searchWhere.value === 'screen' && s.onScreen.value;
+  const seen = screen ? boxInPixels(scene.grid, screen) : { left: 0, top: 0, right: width, bottom: height };
+  // An example is known by what the model makes of it, so it has to be among the ground that is read.
+  const examples = seen ? inside.filter((e) => holdsPoint(seen, e)) : [];
+  if (!seen || !examples.length) return { missing: 'example-on-screen' };
+  const left = Math.floor(seen.left);
+  const top = Math.floor(seen.top);
+  const area = { left, top, width: Math.ceil(seen.right) - left, height: Math.ceil(seen.bottom) - top };
+  return { plan: planSearch(area, Math.max(3, usualSize(examples))), examples };
+});
+const holdsPoint = (b: PixelBox, p: { x: number; y: number }): boolean => p.x >= b.left && p.x <= b.right && p.y >= b.top && p.y <= b.bottom;
+
+/** Seconds a search is likely to take. The first guess comes from a laptop without a graphics card. */
+export const likelySeconds = (p: Plan): number => 3 + p.parts.length * (s.readingPace.value ?? 1.5);
+
+/** Everything needed to rank the places again without the model. */
+interface Field {
+  scene: Scene;
+  plan: Plan;
+  /** One description per place. This is most of the memory the method takes. */
+  all: Float32Array;
+  seen: Uint8Array;
+  examples: { x: number; y: number }[];
+  /** Where each suggested place lies, by its number. */
+  at: Map<number, { x: number; y: number }>;
+  next: number;
+}
+let field: Field | null = null;
+effect(() => {
+  if (s.result.value?.method !== 'alike') field = null;
+});
+
+export function runAlike(): Promise<void> {
+  const scene = s.scene.value!;
+  const search = nextSearch.value;
+  if ('missing' in search) return Promise.resolve();
+  const { plan, examples } = search;
+  const p = picture(scene);
+  const { width, height } = scene.grid;
+  s.mapMode.value = 'none';
+  return whileBusy(
+    'Finding places alike',
+    async (signal, report) => {
+      const all = new Float32Array(plan.cols * plan.rows * DEPTH);
+      const plate = makePlate(p.rgba, width, height, plan.square);
+      const parts = plan.parts.length;
+      const read = await readParts(
+        parts,
+        (i) => cutPart(plate, plan, plan.parts[i]),
+        (i, squares) => place(all, plan, plan.parts[i], squares),
+        (at) => {
+          if ('fetching' in at) return report(at.fetching, at.label);
+          const left = at.pace === null || at.done >= parts ? null : at.pace * (parts - at.done);
+          report(at.done / parts, `Reading the image, ${at.done} of ${parts} parts${left === null ? '' : `, ${left < 1 ? 1 : Math.ceil(left)} s left`}`);
+        },
+        signal,
+      ).catch((e) => {
+        if (!(e instanceof NoModel)) throw e;
+        console.error(e);
+        throw new PlainError('The model could not be loaded. Check that you are online, and try again.');
+      });
+      s.readingPace.value = read.pace;
+      const seen = seenSquares(plan, p.rgba, width, height);
+      const described = await runJob('describe', { all, seen, cols: plan.cols, rows: plan.rows }, report, signal, [all.buffer]);
+      // Answers from the search before this one still hold, because they are about the same picture of the same ground.
+      const kept = s.result.value?.method === 'alike' ? s.spots.value.filter((x) => x.verdict) : [];
+      const next: Field = { scene, plan, all: described, seen, examples, at: new Map(kept.map((x) => [x.id, field!.at.get(x.id)!])), next: Math.max(0, ...kept.map((x) => x.id)) + 1 };
+      const scores = rank(next, kept);
+      batch(() => {
+        showResult(resultFrom(next, scores, p.view, read.graphics));
+        field = next;
+        s.spots.value = kept;
+        s.alikeRounds.value = [];
+        s.roundStart.value = next.next;
+        // The places are easier to judge on the picture itself than under a layer of scores.
+        s.showing.value = 'picture';
+        suggest(next, scores, A_ROUND);
+      });
+    },
+    () => void runAlike(),
+  );
+}
+
+const judged = (list: Spot[], verdict: 'right' | 'wrong'): Spot[] => list.filter((p) => p.verdict === verdict);
+
+function rank(f: Field, spots: Spot[]): Float32Array {
+  const square = (p: { x: number; y: number }): number => squareAt(f.plan, p.x, p.y);
+  const { left, top, width, height } = f.plan.area;
+  const area = { left, top, right: left + width, bottom: top + height };
+  const of = (verdict: 'right' | 'wrong'): number[] => judged(spots, verdict).map((p) => f.at.get(p.id)!).filter((p) => holdsPoint(area, p)).map(square);
+  return likeness(f.all, f.seen, [...f.examples.map(square), ...of('right')], of('wrong'));
+}
+
+/** Adds the best places that are not on the list yet. */
+function suggest(f: Field, scores: Float32Array, most: number): void {
+  const shown = s.spots.value;
+  const px = pixelSizeM(f.scene.grid);
+  const areaM2 = f.plan.size ** 2 * px.x * px.y;
+  const more = bestPlaces(scores, f.plan, [...f.examples, ...shown.map((p) => f.at.get(p.id)!)], most).map((p): Spot => {
+    const id = f.next++;
+    f.at.set(id, p);
+    return { id, lngLat: pixelToLngLat(f.scene.grid, p.x - 0.5, p.y - 0.5), areaM2, score: p.score, verdict: null };
+  });
+  s.spots.value = [...shown, ...more];
+  if (more.length < most) sayOnMap(more.length ? 'These are the last ones in this area' : 'There are no more places to suggest here');
+}
+
+/** This round's places. */
+export const thisRound = computed(() => s.spots.value.filter((p) => p.id >= s.roundStart.value));
+/** The places judged before it, which the present order has learned from. */
+export const judgedBefore = computed(() => s.spots.value.filter((p) => p.verdict && p.id < s.roundStart.value));
+
+/** Lists more places in the present order. */
+export function suggestMore(): void {
+  if (field) suggest(field, rank(field, judgedBefore.value), A_ROUND);
+}
+
+/** Says whether a place is right. Saying the same again takes it back. */
+export function judge(id: number, verdict: 'right' | 'wrong'): void {
+  s.spots.value = s.spots.value.map((p) => (p.id === id ? { ...p, verdict: p.verdict === verdict ? null : verdict } : p));
+  s.unsavedVerdicts.value = true;
+}
+
+/** Ranks every place again by the user's answers and starts a new round. Places left open go back into the pool. */
+export function learn(): void {
+  const f = field;
+  const r = s.result.value;
+  if (!f || !r) return;
+  const round = thisRound.value.filter((p) => p.verdict);
+  const spots = s.spots.value.filter((p) => p.verdict);
+  const scores = rank(f, spots);
+  batch(() => {
+    s.alikeRounds.value = [...s.alikeRounds.value, { judged: round.length, right: judged(round, 'right').length }];
+    s.roundStart.value = f.next;
+    s.spots.value = spots;
+    s.result.value = { ...r, ...layerFrom(f, scores) };
+    suggest(f, scores, A_ROUND);
+  });
+}
+
+const RAMP = ['#f3f2ea', '#dcd9ea', '#bcb4d9', '#9a89c2', '#7a5fa8', '#5b378a', '#371560'];
+
+function layerFrom(f: Field, scores: Float32Array): Pick<AnalysisResult, 'values' | 'range'> {
+  const { rgba } = picture(f.scene);
+  const values = spread(scores, f.plan, f.scene.grid, (i) => rgba[i * 4 + 3] > 0);
+  const [low, high] = percentiles(scores, [0.05, 0.999]);
+  return { values, range: [low, high] };
+}
+
+function resultFrom(f: Field, scores: Float32Array, view: string, graphics: boolean): AnalysisResult {
+  const { scene, plan } = f;
+  const px = pixelSizeM(scene.grid);
+  const whole = plan.area.width === scene.grid.width && plan.area.height === scene.grid.height;
+  return {
+    method: 'alike',
+    title: 'Places like the example',
+    technical: 'Cosine similarity of TIPS features',
+    grid: scene.grid,
+    kind: 'score',
+    ...layerFrom(f, scores),
+    ramp: RAMP,
+    lowLabel: 'Least like it',
+    highLabel: 'Most like your example',
+    meaning: ['Each place has a score for how much it looks like your examples. The score only ranks places within this search. It is not a chance of being right.'],
+    checks: [
+      'The model goes by looks alone. It does not know what a place is, how old it is or who made it.',
+      'It finds only what can be seen in this picture. A place that is missing from the list may still be there, under trees or worn too low to show.',
+      'The scores from two searches cannot be compared.',
+      'Before you report a find, look at it on another date and in another view, and check it against maps and records.',
+    ],
+    settings: {
+      examples: f.examples.length,
+      example_size_m: Math.round(plan.size * Math.sqrt(px.x * px.y)),
+      searched: whole ? 'whole image' : 'part of the image',
+      picture: `${view}, ${sayWhen(scene)}`,
+      model: 'TIPS S/14-HR vision encoder',
+      graphics_card: graphics,
+    },
+  };
+}

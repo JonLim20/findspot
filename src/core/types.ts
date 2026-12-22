@@ -84,7 +84,7 @@ export interface MosaicFacts {
 export type LngLatBox = [number, number, number, number];
 export type LngLat = [number, number];
 
-export type MethodId = 'highlight' | 'group' | 'teach' | 'compare' | 'shapes' | 'outline';
+export type MethodId = 'highlight' | 'group' | 'teach' | 'compare' | 'shapes' | 'outline' | 'alike';
 
 export interface ClassInfo {
   /** Value in the label raster, from 1. */
@@ -104,6 +104,8 @@ export interface Spot {
   areaM2: number;
   /** Mean score in the patch. */
   score: number;
+  /** What the user said about a place that Find alike suggested. Null until they have. */
+  verdict?: 'right' | 'wrong' | null;
 }
 
 /** The image cut into shapes at the size the user chose. */

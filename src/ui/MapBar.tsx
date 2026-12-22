@@ -33,7 +33,7 @@ export function MapBar() {
   const old = r && s.step.value === 'analyse' && s.openMethod.value && s.openMethod.value !== r.method;
   if (r && !line && !(old && comparing)) {
     if (!old && r.unreliable && (r.unreliableShare ?? 0) > 0) parts.push({ id: 'unsure', name: 'Unsure places', tip: 'The picture with stripes where the map is unreliable. This is where new examples help most.' });
-    parts.push({ id: 'result', name: old ? 'Last result' : r.method === 'compare' ? 'Change' : 'Result', tip: `The result over the picture.${quick}` });
+    parts.push({ id: 'result', name: old ? 'Last result' : r.method === 'compare' ? 'Change' : r.method === 'alike' ? 'Likeness' : 'Result', tip: `The result over the picture.${quick}` });
   }
   const now: s.Showing = s.under.value === 'second' ? 'second' : s.over.value === 'none' || line ? 'picture' : s.over.value;
   return (

@@ -26,7 +26,7 @@ export type Source =
   | { type: 'file'; image: LocalImage; layout: BandLayout }
   | { type: 'mosaic'; chosen: Candidate[]; settings: MosaicSettings; choosing: Choosing; from: string; to: string };
 
-export type MapMode = 'none' | 'draw' | 'spot' | 'teach' | 'pin' | 'outline';
+export type MapMode = 'none' | 'draw' | 'spot' | 'teach' | 'pin' | 'outline' | 'alike';
 
 export interface TeachClass {
   id: number;
@@ -195,8 +195,26 @@ export const outlineDoing = signal<'reading' | 'tracing' | null>(null);
 /** True while dragging moves the map instead of drawing a box. */
 export const outlineMoving = signal(false);
 
+/** A box the user drew around something they want to find more of. */
+export interface Wanted {
+  id: number;
+  box: LngLatBox;
+}
+export const wanted = signal<Wanted[]>([]);
+/** Whether Find alike searches the whole image or only the part on the screen. */
+export const searchWhere = signal<'image' | 'screen'>('image');
+/** The part of the world on the screen, beside the panel. */
+export const onScreen = signal<LngLatBox | null>(null);
+/** Seconds this computer takes to read one part of an image, once it has read any. */
+export const readingPace = kept<number | null>('reading-pace', null);
+/** How each round of suggestions went: places judged, and how many of them were right. */
+export const alikeRounds = signal<{ judged: number; right: number }[]>([]);
+/** Number of the first place in the present round. */
+export const roundStart = signal(1);
+
 /** Work done by hand that no file holds yet. */
 export const unsavedOutlines = signal(false);
+export const unsavedVerdicts = signal(false);
 export const unsavedExamples = signal(false);
 export const unsavedPins = signal(false);
 

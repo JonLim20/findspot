@@ -22,6 +22,7 @@ Every option is on the screen. Beside the choices sit small questions, such as â
 | Compare | What has changed? | Index difference |
 | Shapes | Is anything here a regular shape? | Superpixels and region merging, with form measures |
 | Outline | Where exactly is the edge of this feature? | Segment Anything, a deep learning model |
+| Find alike | Where else is there something like this? | Similarity search with a deep learning model |
 
 You can save a picture for a report, the result or the image itself as a GeoTIFF for QGIS or ArcGIS, the outlines of shapes and traced features, a list of places to check, your training examples to open again later, and a recipe file that records how the result was made. A switch hides the exact location of sensitive sites.
 
@@ -54,6 +55,25 @@ We scored it on 12 features whose outlines are in OpenStreetMap, 10 of them arch
 | A loose box and four corrections | 0.87 |
 
 Two more sites are not in these averages. Serpent Mound, a long and thin earthwork, failed with scores of 0.33 at most. West Baray filled its picture, so no loose box fitted around it. None of the measures of certainty that we tried could tell good outlines from bad ones, so Findspot does not show one. Go round each edge by eye.
+
+## Find alike, and how far to trust it
+
+Draw a box around something you know, such as a mound, a tomb or a pond. A vision model describes how every part of the image looks, and Findspot lists the places that look most like yours. Say Yes or No to each, and it looks again with what it has learned. The places are saved with your answers.
+
+The model is the vision half of [TIPS](https://github.com/google-deepmind/tips) by Google DeepMind, in its smallest version. It learned from ordinary photos and was not trained on satellite images. It runs in the browser on your own computer, so your image never leaves it. The first use downloads about 26 MB. On four processor cores without a graphics card, each part of the image took about 1.4 seconds, and most searches had 9 to 66 parts.
+
+We scored it on known sites in six areas, using their positions in OpenStreetMap. Each search started from one example. Its box was drawn by a program to be as careless as a hand: up to 30% too large and up to 10% off its mark. The last column adds a Yes or No for every place, given by the same map, in rounds of six.
+
+| Area and image | Known sites | Right among the first 6 | Right among the first 24 | The same, with answers |
+| --- | --- | --- | --- | --- |
+| Mounds at Moundville, Alabama, NAIP | 16 | 4.1 | 8.8 | 11.4 |
+| Tells and villages, Khabur valley, Syria, Sentinel-2 | 32 | 2.8 | 11.3 | 12.1 |
+| Kofun tombs at Furuichi, Japan, Sentinel-2 | 13 | 2.0 | 5.2 | 7.7 |
+| Pyramids, Saqqara to Dahshur, Egypt, Sentinel-2 | 34 | 1.7 | 3.8 | 5.4 |
+| Kofun tombs at Mozu, Japan, Sentinel-2 | 7 | 1.6 | 3.3 | 3.1 |
+| Low mounds at Cahokia, Illinois, NAIP | 13 | 0.9 | 1.5 | 1.7 |
+
+At Cahokia the mounds can hardly be seen in the picture, and the search all but failed. That is the rule to remember: what you can hardly see, it can hardly see either. A site that is missing from OpenStreetMap counted as wrong here, so in the Khabur valley the true figure is likely to be higher. The likeness only ranks places within one search. It is not a chance of being right.
 
 ## Your images stay with you
 
@@ -102,7 +122,7 @@ Every push to `main` is tested, built and published to GitHub Pages by `.github/
 | `src/worker` | Runs the slow methods in the background |
 | `src/ui` | The five steps, the map and the downloads |
 | `public/practice` | The practice images |
-| `public/models` | The model behind Outline, with its licence and where it came from |
+| `public/models` | The models behind Outline and Find alike, each with its licence and where it came from |
 
 ## Credits
 
@@ -112,9 +132,10 @@ Every push to `main` is tested, built and published to GitHub Pages by `.github/
 - Place search: [Nominatim](https://nominatim.org), with [Photon](https://photon.komoot.io) in reserve. Both use OpenStreetMap data.
 - Built with [MapLibre GL JS](https://maplibre.org), [geotiff.js](https://geotiffjs.github.io), [Proj4js](http://proj4js.org), [Preact](https://preactjs.com), [ONNX Runtime Web](https://onnxruntime.ai) and the [Figtree](https://github.com/erikdkennedy/figtree) typeface.
 - Outline uses [MobileSAM](https://github.com/ChaoningZhang/MobileSAM) by Zhang and others (2023), which builds on [Segment Anything](https://github.com/facebookresearch/segment-anything) by Meta AI. Both are under the Apache 2.0 licence. The converted files come from [Acly/MobileSAM](https://huggingface.co/Acly/MobileSAM).
+- Find alike uses [TIPS](https://github.com/google-deepmind/tips) by Maninis and others (2025) at Google DeepMind. The weights are under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) and were converted for Findspot, as `public/models/tips-s14/README.md` explains.
 
 The published research behind each method is linked inside the app, under **Formula and papers**.
 
 ## Licence
 
-The code is under the [MIT licence](LICENSE). The images, services and model above keep their own terms.
+The code is under the [MIT licence](LICENSE). The images, services and models above keep their own terms.

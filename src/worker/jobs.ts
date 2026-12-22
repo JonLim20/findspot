@@ -1,3 +1,4 @@
+import { describePlaces } from '../core/alike';
 import { findChange } from '../core/change';
 import { applyForest, trainForest, unlikeExamples, type TrainingSet } from '../core/forest';
 import { kmeans } from '../core/kmeans';
@@ -22,6 +23,7 @@ export interface Jobs {
     out: { difference: Float32Array; labels: Uint8Array; shift: number; threshold: number };
   };
   mosaic: { in: BlendInput; out: BlendOutput };
+  describe: { in: { all: Float32Array<ArrayBuffer>; seen: Uint8Array; cols: number; rows: number }; out: Float32Array<ArrayBuffer> };
 }
 
 export type JobName = keyof Jobs;
@@ -58,4 +60,8 @@ export const runners: { [K in JobName]: (input: Jobs[K]['in'], report: Report) =
     return { ...r, labels: tidyLabels(r.labels, width, height, tidy) };
   },
   mosaic: (input, report) => blendDates(input, report),
+  describe({ all, seen, cols, rows }, report) {
+    describePlaces(all, seen, cols, rows, (p) => report(p, 'Comparing every place with your example'));
+    return all;
+  },
 };
