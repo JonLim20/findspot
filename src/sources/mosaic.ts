@@ -183,16 +183,21 @@ const STORED: Record<string, { block: number; reduced: number; bytes: number }> 
   'sentinel-1-rtc': { block: 512, reduced: 512, bytes: 3.3 },
 };
 
+/** Pixel size of the finished picture in metres. A large area gets larger pixels, as it does for a single date. */
+export function pixelOf(sensor: Sensor, area: LngLatBox, coarser: number): number {
+  const km = boxSizeKm(area);
+  return sensor.res * coarser * Math.max(1, Math.ceil(Math.sqrt((km.width * km.height * 1e6) / (sensor.res * sensor.res * MAX_PIXELS))));
+}
+
 /** Roughly how much must be downloaded. Files are read in whole blocks, so small areas cost more than their size. */
 export function megabytes(chosen: Candidate[], area: LngLatBox, coarser: number): number {
   const { sensor, archive } = chosen[0];
   const stored = STORED[archive.collection] ?? { block: 512, reduced: 512, bytes: 1.5 };
   const km = boxSizeKm(area);
-  const full = Math.max(coarser, Math.ceil(Math.sqrt((km.width * km.height * 1e6) / (sensor.res * sensor.res * MAX_PIXELS))));
   let total = 0;
   for (const key of Object.keys(archive.assets) as BandKey[]) {
     const own = sensor.id === 'sentinel2' && ['rededge', 'swir1', 'swir2'].includes(key) ? 20 : sensor.res;
-    const res = Math.max(own, sensor.res * full);
+    const res = Math.max(own, pixelOf(sensor, area, coarser));
     const block = res > own ? stored.reduced : stored.block;
     const across = (length: number): number => (length * 1000) / res / block + 1;
     total += across(km.width) * across(km.height) * block * block * stored.bytes;

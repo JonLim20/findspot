@@ -3,7 +3,7 @@ import { currentRange, mosaicPlan, mosaicPool, openMosaic, openSecondMosaic, rea
 import type { BlendId, Cover } from '../../core/composite';
 import { list, sayDate, sayDetail } from '../../core/describe';
 import type { Sensor } from '../../sources/catalogue';
-import { usualBlend, type Judged, type PickId } from '../../sources/mosaic';
+import { pixelOf, usualBlend, type Judged, type PickId } from '../../sources/mosaic';
 import * as s from '../../state';
 import { MosaicPicture } from '../diagrams';
 import { Button, Choice, Hint, More, Options, Prompt, Slider, Toggle } from '../parts';
@@ -60,6 +60,9 @@ export function MosaicPanel() {
         </figure>
         <p>Findspot reads the same area from every date you use, takes out cloud and shadow pixel by pixel, and combines what is left. No single date has to be clear everywhere.</p>
         <p>The reading and the sums happen in your browser. Nothing is ordered or queued, and there is no quota.</p>
+        <p class="small">
+          Papers: <a href="https://doi.org/10.1016/j.rse.2022.113375" target="_blank" rel="noreferrer" data-tip="Opens the paper in a new tab.">Qiu and others 2023</a>, ten ways to combine dates compared, and <a href="https://doi.org/10.1016/j.rse.2014.06.012" target="_blank" rel="noreferrer" data-tip="Opens the paper in a new tab.">Zhu and Woodcock 2014</a>, finding missed cloud by comparing dates.
+        </p>
       </Prompt>
       <Blend sensor={sensor} />
       <Dates plan={plan} />
@@ -336,15 +339,16 @@ function CloudFilter() {
 
 function Detail({ sensor }: { sensor: Sensor }) {
   const now = s.mosaicSettings.value.coarser;
+  const area = s.area.value!;
   return (
     <section>
       <h2>
-        Detail <Hint tip="Larger pixels download faster. Make a quick one first to check your settings, then make it again in full detail." />
+        Detail <Hint tip="Larger pixels download faster. Make a quick one first to check your settings, then make it again in the finest detail. For finer detail still, choose a smaller area." />
       </h2>
       <div class="chips" role="group" aria-label="Detail">
         {([1, 2, 4] as const).map((by) => (
-          <button key={by} type="button" class={now === by ? 'on' : ''} aria-pressed={now === by} data-tip={`${sayDetail(sensor.res * by)}.`} onClick={() => set({ coarser: by })}>
-            {sensor.res * by} m{by === 1 ? ', full' : ''}
+          <button key={by} type="button" class={now === by ? 'on' : ''} aria-pressed={now === by} data-tip={`${sayDetail(pixelOf(sensor, area, by))}.`} onClick={() => set({ coarser: by })}>
+            {pixelOf(sensor, area, by)} m{by === 1 ? ', finest' : ''}
           </button>
         ))}
       </div>
