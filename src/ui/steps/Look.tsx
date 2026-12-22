@@ -91,7 +91,12 @@ export function LookStep() {
 function SpotCard() {
   const r = s.spotReading.value;
   const scene = s.scene.value!;
-  if (!r) return <p class="small muted">Click anywhere on the image to see how strongly that spot reflects each kind of light.</p>;
+  const what = {
+    optical: { ask: 'how strongly that spot reflects each kind of light', title: 'This spot reflects', tip: 'Each bar is one band. Plants are low in red and high in near-infrared. Water is low everywhere. Bare soil climbs steadily.' },
+    radar: { ask: 'how strongly that spot echoes the radar', title: 'This spot echoes', tip: 'Echo strength in decibels. Calm water is around −20 or lower, and buildings are close to 0.' },
+    elevation: { ask: 'the height and steepness there', title: 'The ground here', tip: 'Height and local relief are in metres. Steepness is in degrees.' },
+  }[scene.kind];
+  if (!r) return <p class="small muted">Click anywhere on the image to see {what.ask}.</p>;
   const signed = scene.units === 'decibels' || scene.units === 'metres';
   const top = Math.max(...r.values.map((v) => Math.abs(v.value)), 1e-6);
   const show = (v: number): string => (scene.units === 'reflectance' ? `${Math.round(v * 100)}%` : v.toFixed(scene.units === 'raw' ? 0 : 1));
@@ -99,7 +104,7 @@ function SpotCard() {
     <figure class="spot">
       <figcaption class="row between">
         <span>
-          This spot reflects <Hint tip="Each bar is one band. Plants are low in red and high in near-infrared. Water is low everywhere. Bare soil climbs steadily." />
+          {what.title} <Hint tip={what.tip} />
         </span>
         <Button kind="quiet" tip="Close this chart." onClick={() => (s.spotReading.value = null)}>
           Close

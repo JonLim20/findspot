@@ -69,10 +69,10 @@ async function askPhoton(text: string, signal?: AbortSignal): Promise<Place[]> {
   );
 }
 
-/** Long addresses become their nearest and widest parts. */
+/** The last two parts of an address, usually the region and the country. */
 function shorten(parts: string[]): string[] {
   const words = parts.filter((x) => !/^[\d\s-]+$/.test(x));
-  return words.length > 3 ? [words[0], ...words.slice(-2)] : words;
+  return words.slice(-2);
 }
 
 /** "Ruins in Siem Reap, Cambodia" tells two places of one name apart. */

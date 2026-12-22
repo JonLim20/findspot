@@ -114,7 +114,7 @@ function Results() {
   return (
     <>
       <p class="small muted">
-        {list.length} picture{list.length === 1 ? '' : 's'}, clear and recent ones first.{' '}
+        {list.length === 1 ? 'One picture.' : `${list.length} pictures, ${list[0].cloud === null ? 'recent' : 'clear and recent'} ones first.`}{' '}
         {list[0].cloud !== null && <Hint tip="Findspot checks the first pictures for cloud and shadow over your own area. Where it says “wider scene”, the figure is for the whole satellite scene, which is far larger. Scenes with 85% cloud or more are left out." />}
       </p>
       <CandidateList list={list.slice(0, shown)} onPick={(c) => void openCandidate(c)} suggestFirst />

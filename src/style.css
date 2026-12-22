@@ -85,6 +85,7 @@ section { display: flex; flex-direction: column; gap: 10px; }
 .search input { width: 100%; height: 48px; padding: 0 14px 0 44px; border: 1px solid #c5d5d3; border-radius: var(--radius); background: var(--paper); font-size: 17px; }
 .search input:not(:placeholder-shown) { padding-right: 92px; }
 .search > .btn { position: absolute; right: 5px; top: 5px; min-height: 38px; padding: 0 12px; }
+.search input::-webkit-search-cancel-button { display: none; }
 .search input::placeholder { color: #74868a; }
 .found { margin-top: 6px; border: 1px solid var(--line); border-radius: var(--radius); overflow: hidden; }
 .found button { display: flex; flex-direction: column; width: 100%; padding: 9px 14px; border: 0; background: none; text-align: left; }
