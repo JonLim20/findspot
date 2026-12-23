@@ -38,7 +38,7 @@ function period(scene: Scene | null): string {
 }
 
 /** The start of every file name: the place, what the file shows, and when. */
-export function fileStem(what = s.result.value?.title ?? s.view.value?.name ?? 'image'): string {
+export function fileStem(what = (s.layer.value && layerName(s.layer.value)) ?? s.view.value?.name ?? 'image'): string {
   const place = s.hideLocation.value ? '' : s.placeName.value.split(',')[0];
   return ['findspot', place, what, period(s.scene.value)]
     .join('-')

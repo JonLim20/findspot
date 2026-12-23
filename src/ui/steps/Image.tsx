@@ -140,7 +140,7 @@ const SPANS = [
 ] as const;
 
 const SORTS: { id: SortBy; name: string }[] = [
-  { id: 'best', name: 'Likeliest first' },
+  { id: 'best', name: 'Best first' },
   { id: 'newest', name: 'Newest first' },
   { id: 'oldest', name: 'Oldest first' },
   { id: 'clearest', name: 'Clearest first' },
@@ -426,7 +426,7 @@ function Results() {
           <Hint tip="One picture is everything the satellite took of your area on one pass. Neighbouring tiles are joined for you." />
         </h2>
         {list.length > 1 && (
-          <select id="sort" class="slim" aria-label="Order" data-tip="Likeliest puts clear, recent pictures that cover your whole area first." value={s.sortBy.value} onChange={(e) => (s.sortBy.value = e.currentTarget.value as SortBy)}>
+          <select id="sort" class="slim" aria-label="Order" data-tip="Best puts clear, recent pictures that cover your whole area first." value={s.sortBy.value} onChange={(e) => (s.sortBy.value = e.currentTarget.value as SortBy)}>
             {SORTS.filter((x) => sensor.hasCloud || x.id !== 'clearest').map((x) => (
               <option key={x.id} value={x.id}>
                 {x.name}

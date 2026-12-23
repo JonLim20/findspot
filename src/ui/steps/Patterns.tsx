@@ -21,7 +21,7 @@ export function Components({ p }: { p: PcaTable }) {
   const reading = shown === 'mix' ? null : readPattern(p.loadings[shown - 1], p.bands.map(bandOf));
   return (
     <section class="components">
-      <h2>Look at the strongest by itself first</h2>
+      <h2>{shown === 'mix' ? `The first ${n > 2 ? 'three' : 'two'} in colour` : shown === 1 ? 'Look at the strongest by itself first' : `Component ${shown} by itself`}</h2>
       <p>{advice(p, clear, readPattern(p.loadings[0], p.bands.map(bandOf)).overall === true)}</p>
       <div class="bars" role="radiogroup" aria-label="Component on the map" style={{ gridTemplateColumns: `repeat(${Math.min(n, 9)}, 1fr)` }}>
         {p.explained.map((e, i) => (

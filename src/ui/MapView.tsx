@@ -553,6 +553,14 @@ export function middleOfMap(): number {
 export const LETTERS = ['A', 'B', 'C', 'D'];
 export const SPOT_COLOURS = ['#1668c7', '#c2570c', '#0a8463', '#a02a7a'];
 
+const within = ([x, y]: LngLat, [west, south, east, north]: LngLatBox): boolean => x >= west && x <= east && y >= south && y <= north;
+
+/** The place the user searched for, if the open image shows it. */
+export function placeInView(): { name: string; at: LngLat } | null {
+  const found = s.foundPlace.value;
+  return found && s.scene.value && within(found.at, gridBox(s.scene.value.grid)) ? found : null;
+}
+
 /** Numbered places from the result, the person's own pins, and the places being read. */
 function markers(): () => void {
   const shown: maplibregl.Marker[] = [];
@@ -570,8 +578,9 @@ function markers(): () => void {
     const late = s.step.value === 'analyse' || s.step.value === 'save';
     const judging = s.result.value?.method === 'alike';
     const traced = s.over.value === 'result' && s.results.value.some((l) => l.result.outlines && s.onMap.value.includes(l.id));
-    // While another method is being set up, the places on the map would be answers to an older question.
-    if (late && !(judging && s.step.value === 'analyse' && s.openMethod.value !== 'alike')) {
+    // While another method is being set up, the places on the map would be answers to an older question. Without their layer they would say nothing.
+    const older = s.step.value === 'analyse' && s.openMethod.value !== s.result.value?.method && (judging || s.openMethod.value !== null);
+    if (late && !older && (judging || s.layer.value?.shown)) {
       for (const p of s.spots.value) {
         const label = `Place ${p.id}${p.verdict ? `, ${p.verdict}` : ''}`;
         // The number would hide something small, so there it stands at the upper right.
@@ -589,6 +598,8 @@ function markers(): () => void {
       });
     }
     if (s.step.value === 'analyse' && s.openMethod.value === 'material' && s.methodFace.value === 'explain') materialReadings.value.list.forEach((x, i) => add(x.at, 'spot-mark small', String(i + 1), `Click ${i + 1} on the material`, MATERIAL_COLOUR));
+    const found = placeInView();
+    if (found && s.markPlace.value && s.step.value !== 'place') add(found.at, 'place-mark', found.name, `${found.name}, the place you searched for`, '', 'left', [-6, 0]);
     if (s.step.value === 'look' || readingSeason()) s.spotReadings.value.forEach((r, i) => add(r.at, 'spot-mark', LETTERS[i], `Spot ${LETTERS[i]}`, SPOT_COLOURS[i]));
   });
 }

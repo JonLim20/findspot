@@ -112,6 +112,9 @@ export const background = signal<BasemapId>('map');
 
 export const area = signal<LngLatBox | null>(null);
 export const placeName = signal('');
+/** The place the user searched for. The picture hides the names on the map, so it is marked there. */
+export const foundPlace = signal<{ name: string; at: LngLat } | null>(null);
+export const markPlace = signal(true);
 
 /** Points, lines and areas from one of the user's own files, laid over everything else. */
 export interface OwnLayer extends VectorLayer {
@@ -388,6 +391,8 @@ export const isResult = (l: Layer): l is ResultLayer => l.kind === 'result';
 export const covers = (l: Layer): boolean => l.kind === 'picture' && l.blend === 'normal' && l.opacity === 1;
 /** Everything over the picture: results made from the open image, views of the picture, the hillshade and the slope map. The first lies on top. */
 export const layers = signal<Layer[]>([]);
+/** The names of results that had to go when the last one came, because Layers was full. */
+export const madeRoom = signal<string[]>([]);
 /** The results alone, in the same order. */
 export const results = computed(() => layers.value.filter(isResult));
 /** The one being worked on. Its card is open, and the files are made from it. */
@@ -562,6 +567,7 @@ export function showScene(next: Scene, from: Source | null): void {
     scene.value = next;
     source.value = from;
     layers.value = layers.value.filter(staysWith(next, before));
+    madeRoom.value = [];
     layerId.value = null;
     aside.value = [];
     second.value = null;

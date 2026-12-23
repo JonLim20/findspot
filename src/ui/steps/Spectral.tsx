@@ -395,7 +395,7 @@ export function SpectralAgain({ r }: { r: AnalysisResult }) {
           class="slim"
           disabled={busy}
           value={now}
-          data-tip="Looks again at once for things of this size, or compares with the whole image instead."
+          data-tip="Looks again at once for things of this size, or compares with the whole image instead. The result you have stays in Layers."
           onChange={(e) => {
             const v = e.currentTarget.value;
             s.oddAgainst.value = v === 'image' ? 'image' : 'ground';
@@ -418,7 +418,7 @@ export function SpectralAgain({ r }: { r: AnalysisResult }) {
     return (
       <label class="row small again" for="again">
         Score it by
-        <select id="again" class="slim" disabled={busy} value={s.materialBy.value} data-tip="Scores the same clicks in the other way at once. The result you have stays in Layers, so you can compare the two." onChange={(e) => ((s.materialBy.value = e.currentTarget.value as 'amount' | 'kind'), void runMaterial())}>
+        <select id="again" class="slim" disabled={busy} value={r.settings.scored_by === 'matched filter' ? 'amount' : 'kind'} data-tip="Scores the same clicks in the other way at once. The result you have stays in Layers, so you can compare the two." onChange={(e) => ((s.materialBy.value = e.currentTarget.value as 'amount' | 'kind'), void runMaterial())}>
           <option value="amount">How much of it</option>
           <option value="kind">How closely it matches</option>
         </select>
@@ -429,7 +429,7 @@ export function SpectralAgain({ r }: { r: AnalysisResult }) {
   return (
     <label class="row small again" for="again">
       Try another number
-      <select id="again" class="slim" disabled={busy} value={r.mixture.materials.length} data-tip="Unmixes the image again at once, with this many materials. Names you typed are lost." onChange={(e) => ((s.mixCount.value = Number(e.currentTarget.value)), (s.mixFrom.value = 'image'), void runUnmix())}>
+      <select id="again" class="slim" disabled={busy} value={r.mixture.materials.length} data-tip="Unmixes the image again at once, with this many materials. The result you have stays in Layers, so you can compare the two." onChange={(e) => ((s.mixCount.value = Number(e.currentTarget.value)), (s.mixFrom.value = 'image'), void runUnmix())}>
         {Array.from({ length: mostMaterials(scene) - 1 }, (_, i) => i + 2).map((n) => (
           <option key={n} value={n}>
             {n} materials

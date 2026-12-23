@@ -757,10 +757,55 @@ const scenarios = {
     await page.click('#bring-back');
     await t.shot('all');
     await page.click('.steps button:has-text("Look")');
-    assert.deepEqual(await names(), ['Near-infrared', 'Natural colour']);
-    assert.match(await page.locator('.layers-window').innerText(), /Your 3 results are in Analyse/);
+    // What was kept stays on the list, and a click on it leads to the step that shows it.
+    assert.equal((await names()).length, 5);
+    assert.match(await page.locator('.layers-window').innerText(), /Your results show in Analyse/);
     await page.click('#to-results');
     await page.waitForSelector('.trial');
+    await page.click('.steps button:has-text("Look")');
+    await name('PCA component 2').click();
+    await page.waitForSelector('#component-2[aria-checked="true"]');
+    assert.equal(await t.map(), second);
+  },
+
+  /** What a beginner stumbled over: Help, a layer under another one, numbered places without their result, and names of files. */
+  async stumbles(t) {
+    const { page } = t;
+    await page.click('button:text-is("Help")');
+    assert.equal(await page.locator('.help').evaluate((d) => d.scrollTop), 0, 'Help begins at its beginning');
+    await page.click('button:text-is("Got it")');
+    await t.practice();
+    // One view hides the other. The list says so, and one click shows both.
+    const add = async (what) => {
+      await page.click('#add-layer');
+      await page.locator('.shelves button', { hasText: what }).last().click();
+    };
+    await page.click('#layers');
+    await add('Plants glow red');
+    await add('Shortwave infrared 2');
+    assert.equal(await page.locator('.layers-window').evaluate((d) => d.scrollTop), 0, 'the new layer can be seen');
+    const covered = await t.map();
+    assert.match(await page.locator('.hidden-by').innerText(), /Hidden by “Shortwave infrared 2”/);
+    await t.shot('hidden');
+    await page.click('.hidden-by .link');
+    assert.equal(await page.locator('.hidden-by').count(), 0);
+    assert.notEqual(await t.map(), covered);
+    // Numbered places come and go with their result.
+    await t.method('Find unusual');
+    await t.run();
+    await page.waitForSelector('.spot-mark');
+    await page.click('.back');
+    await page.click('.methods button:has-text("Unmix")');
+    assert.equal(await page.locator('.spot-mark').count(), 0);
+    // Each component has a file name of its own, and the panel says where the file went beside its button.
+    await page.click('.back');
+    await page.click('.methods button:has-text("Highlight")');
+    await t.run();
+    await page.click('#component-2');
+    assert.equal(await page.locator('.components h2').innerText(), 'Component 2 by itself');
+    await page.click('.steps button:has-text("Download")');
+    assert.match((await t.download('#save-tiff')).name, /pca-component-2/);
+    assert.match(await page.locator('li:has(#save-tiff)').innerText(), /In your downloads folder/);
   },
 
   /** Several results on one image: their order, which of them show, and what the files take over. */
@@ -829,12 +874,15 @@ const scenarios = {
     await t.page.click('[aria-label="Remove 6 groups"]');
     await t.page.waitForSelector('.methods');
     assert.match(await t.page.locator('#layers').innerText(), /Layers\s*1/);
-    // A second run of the same method takes the place of the first.
+    // A run with other settings gets a row of its own, and the first one stays as it was.
     await t.method('Group');
     await t.run();
     await t.page.selectOption('#again', '4');
     await t.page.waitForSelector('h1:text-is("4 groups")');
-    assert.deepEqual(await names(), ['4 groups', 'Plant health']);
+    assert.deepEqual(await names(), ['4 groups', '6 groups', 'Plant health']);
+    await t.page.click('.layers-window .layer-name:has-text("6 groups")');
+    await t.page.waitForSelector('h1:text-is("6 groups")');
+    assert.equal(await t.page.locator('#again').inputValue(), '6', 'the panel is about this one');
   },
 
   /** A box, corrections, one click with three sizes, and the files that come out. */
@@ -1445,7 +1493,7 @@ const scenarios = {
     await tipped(t, 'the result of a support vector machine');
     await t.shot('result');
     // Both maps are in the layers, under names that tell them apart.
-    assert.deepEqual(await t.page.locator('.layer-name strong').allInnerTexts(), ['Land cover, support vector machine', 'Land cover, random forest']);
+    assert.deepEqual(await t.page.locator('.stack .layer-name strong').allInnerTexts(), ['Land cover, support vector machine', 'Land cover, random forest']);
 
     // Settings by hand.
     await t.page.click('text=Add examples');
@@ -2488,7 +2536,7 @@ const scenarios = {
     // Each view says which band it shows in red, green and blue, in the list and in a drawing.
     const lights = () => t.page.locator('.lights strong').allInnerTexts();
     assert.deepEqual(await lights(), ['Shortwave infrared 1', 'Near-infrared', 'Blue']);
-    assert.deepEqual(await t.page.locator('.spectrum .band:not(.idle)').allInnerTexts(), ['Blue', 'NIR', 'SW 1']);
+    assert.deepEqual(await t.page.locator('.spectrum .band:not(.idle)').allInnerTexts(), ['Blue', 'NIR', 'SWIR 1']);
     assert.equal(await t.page.locator('.channels path').count(), 3);
     await t.page.click('#view');
     assert.deepEqual(await t.page.locator('[data-name="Plants glow red"] .channel-note').innerText().then((x) => x.trim().split(/\s+/)), ['NIR', 'red', 'green']);
@@ -2602,7 +2650,7 @@ const scenarios = {
       name.dispatchEvent(new Event('input', { bubbles: true }));
       document.querySelector('#keep-index').click();
     });
-    await t.page.waitForSelector('#keep-index:has-text("Kept")');
+    await t.page.waitForSelector('#keep-index:has-text("Saved")');
     await t.shot('formula');
     await t.page.click('text=Suggested views');
     await t.see('Marks');
@@ -2710,7 +2758,11 @@ const scenarios = {
     await check('Help');
     await t.shot('help');
     // A tip inside the help window lies above it.
-    await t.page.locator('.help a:visible').first().hover();
+    const link = t.page.locator('.help a:visible').first();
+    // Scrolling closes a tip, so the window has to stand still before the pointer comes.
+    await link.scrollIntoViewIfNeeded();
+    await t.page.waitForTimeout(200);
+    await link.hover();
     await t.page.waitForSelector('.tip');
     assert.equal(await t.page.locator('.tip').evaluate((e) => e.matches(':popover-open')), true);
     await t.page.click('text=Got it');

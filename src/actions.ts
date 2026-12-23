@@ -66,8 +66,10 @@ async function explain(doing: string, e: unknown, retry?: () => void): Promise<s
 // ---------- Place ----------
 
 /** Marks the area to look at. An outline goes with it only when the area was made from one. */
-export function setArea(box: LngLatBox, name = '', study: s.StudyArea | null = null): void {
+export function setArea(box: LngLatBox, name = '', study: s.StudyArea | null = null, found: LngLat | null = null): void {
   batch(() => {
+    s.foundPlace.value = found && { name, at: found };
+    s.markPlace.value = true;
     const changed = s.area.value?.join() !== box.join();
     s.area.value = box;
     s.placeName.value = name;

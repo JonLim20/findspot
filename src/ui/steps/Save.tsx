@@ -1,3 +1,4 @@
+import type { ComponentChildren } from 'preact';
 import { useState } from 'preact/hooks';
 import { layerName, openLayer } from '../../layers';
 import { curvesFile } from '../../season';
@@ -66,20 +67,20 @@ export function SaveStep() {
             <Button kind="main" id="save-picture" tip="A PNG image with title, key, scale bar and credit, ready for a report or slide." onClick={() => void save('.png', 'The picture', makePicture)}>
               <Icon name="download" /> Picture
             </Button>
-            <span class="small muted">For reports and slides</span>
+            <Said what="The picture" saved={saved}>For reports and slides</Said>
           </li>
           <li>
             <Button id="save-tiff" disabled={!r || hide} tip={!r ? 'Run a method first.' : hide ? 'Switched off while the exact location is hidden.' : r.shapes || r.outlines ? `A GeoTIFF that opens in the right place in QGIS or ArcGIS. Each pixel holds the number of its ${r.shapes ? 'shape' : 'feature'}.` : 'A GeoTIFF that opens in the right place, with its colours, in QGIS or ArcGIS.'} onClick={() => void save('.tif', 'The map file', makeGeoTiff)}>
               <Icon name="download" /> Map file
             </Button>
-            <span class="small muted">For QGIS and ArcGIS (GeoTIFF)</span>
+            <Said what="The map file" saved={saved}>For QGIS and ArcGIS (GeoTIFF)</Said>
           </li>
           {r?.season && (
             <li>
               <Button id="save-stack" disabled={hide} tip={hide ? 'Switched off while the exact location is hidden.' : 'The score on every date, as one GeoTIFF with a band for each. For your own work on the season in QGIS, R or Python.'} onClick={() => void save('-dates.tif', 'The file with all dates', makeSeasonStack)}>
                 <Icon name="download" /> All dates
               </Button>
-              <span class="small muted">One band per date (GeoTIFF)</span>
+              <Said what="The file with all dates" saved={saved}>One band per date (GeoTIFF)</Said>
             </li>
           )}
           {r?.season && (
@@ -87,7 +88,7 @@ export function SaveStep() {
               <Button id="save-season-curves" tip="The score of the whole area on every date, and of each place you clicked, as a table for a spreadsheet. It holds no positions." onClick={() => void save('-curves.csv', 'The curves', () => curvesFile(r.season!, LETTERS))}>
                 <Icon name="download" /> Curves
               </Button>
-              <span class="small muted">For a spreadsheet (CSV)</span>
+              <Said what="The curves" saved={saved}>For a spreadsheet (CSV)</Said>
             </li>
           )}
           {r?.outlines && (
@@ -95,7 +96,7 @@ export function SaveStep() {
               <Button id="save-outlines" disabled={hide || !r.outlines.list.length} tip={hide ? 'Switched off while the exact location is hidden.' : r.outlines.list.length ? 'Your traced features with their names, areas, lengths and widths, as GeoJSON.' : 'Trace a feature first.'} onClick={() => void save('-outlines.geojson', 'The outlines', featuresFile)}>
                 <Icon name="download" /> Outlines
               </Button>
-              <span class="small muted">For QGIS and ArcGIS (GeoJSON)</span>
+              <Said what="The outlines" saved={saved}>For QGIS and ArcGIS (GeoJSON)</Said>
             </li>
           )}
           {r?.shapes && (
@@ -103,42 +104,47 @@ export function SaveStep() {
               <Button id="save-shapes" disabled={hide} tip={hide ? 'Switched off while the exact location is hidden.' : 'The shapes shown on the map as outlines, each with its area, length and width, as GeoJSON.'} onClick={() => void save('-shapes.geojson', 'The outlines', shapesFile)}>
                 <Icon name="download" /> Outlines
               </Button>
-              <span class="small muted">For QGIS and ArcGIS (GeoJSON)</span>
+              <Said what="The outlines" saved={saved}>For QGIS and ArcGIS (GeoJSON)</Said>
             </li>
           )}
           <li>
             <Button id="save-bands" disabled={hide} tip={hide ? 'Switched off while the exact location is hidden.' : 'Every band of the open image or mosaic as a GeoTIFF, for your own work in QGIS or ArcGIS. You can also open it here again.'} onClick={() => void save('-bands.tif', 'The image file', makeBandsFile, fileStem(s.scene.value?.title))}>
               <Icon name="download" /> Image bands
             </Button>
-            <span class="small muted">The image itself (GeoTIFF)</span>
+            <Said what="The image file" saved={saved}>The image itself (GeoTIFF)</Said>
           </li>
           <li>
             <Button id="save-places" disabled={places === 0} tip={places ? (r?.method === 'alike' ? 'Your pins and the suggested places, each with its likeness and your Yes or No, as GeoJSON.' : 'Your pins and any suggested places, as GeoJSON.') : 'Drop a pin first, or ask “Where should I look first?” on a result.'} onClick={() => void save('-places.geojson', 'The places', placesFile)}>
               <Icon name="download" /> Places to check
             </Button>
-            <span class="small muted">{places ? `${places} place${places === 1 ? '' : 's'} (GeoJSON)` : 'None marked yet'}</span>
+            <Said what="The places" saved={saved}>{places ? `${places} place${places === 1 ? '' : 's'} (GeoJSON)` : 'None marked yet'}</Said>
           </li>
           <li>
             <Button id="save-recipe" tip="A small text file with the image, date, method and settings, so that you or a colleague can repeat the work or cite it." onClick={() => void save('-recipe.json', 'The recipe', recipe)}>
               <Icon name="download" /> Recipe
             </Button>
-            <span class="small muted">How it was made, for your notes</span>
+            <Said what="The recipe" saved={saved}>How it was made, for your notes</Said>
           </li>
         </ul>
         <div class="prompts">
           <WhichFile />
           <HideOrNot />
         </div>
-        {saved && (
-          <p class="small done" role="status">
-            <Icon name="check" /> {saved} is in your downloads folder.
-          </p>
-        )}
         {failed && <p class="small" role="alert">That file could not be made. Try again, or save one of the others.</p>}
       </section>
     </>
   );
 }
+
+/** What a file is for, and once it is made, where it went. */
+const Said = ({ what, saved, children }: { what: string; saved: string | null; children: ComponentChildren }) =>
+  saved === what ? (
+    <span class="small done" role="status">
+      <Icon name="check" /> In your downloads folder
+    </span>
+  ) : (
+    <span class="small muted">{children}</span>
+  );
 
 function HowToCheck() {
   return (
@@ -166,6 +172,9 @@ function WhichFile() {
   return (
     <Prompt id="which-file" ask="Which files do I need?">
       <ul class="plain">
+        <li>
+          <strong>To show someone:</strong> the picture. It has a title, a key and a scale bar, and shows the layers as they lie on the map.
+        </li>
         <li>
           <strong>To carry on in QGIS or ArcGIS:</strong> the map file. It holds the values themselves, so you can measure and combine them there.
         </li>

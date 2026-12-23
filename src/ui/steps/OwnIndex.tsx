@@ -224,7 +224,7 @@ export function OwnIndex({ children }: { children?: ComponentChildren }) {
           <input id="index-name" type="text" maxLength={30} value={d.name} placeholder={m?.name ?? 'My index'} data-tip="What to call it in the lists and in your files." onInput={(e) => change({ name: e.currentTarget.value }, 300)} />
         </label>
         <Button id="keep-index" disabled={!id || isKept || wrong !== null} tip={isKept ? 'It is in your list already.' : 'Adds it to your own list, on this computer. It then stands among the suggested views, in Highlight and in Compare, on later visits too.'} onClick={keep}>
-          {isKept ? 'Kept' : 'Keep it'}
+          {isKept ? 'Saved' : 'Save this index'}
         </Button>
       </div>
       <Kept
