@@ -1,4 +1,5 @@
 import type { Reading } from './papers';
+import { readFormula } from './formula';
 import { fromFormula, INDICES, ownIndex } from './indices';
 import { BURN, PLANTS, RADAR, SOIL, TOWN, WATER } from './ramps';
 import type { BandKey, Scene } from './types';
@@ -375,6 +376,26 @@ export function measureProblem(m: Measure, scene: Pick<Scene, 'bands' | 'units' 
   if (missing.length) return `Needs ${missing.map((k) => BAND_NAMES[k] ?? k).join(' and ')}, which this image does not have.`;
   if (m.needsReflectance && scene.units !== 'reflectance') return 'Needs calibrated surface reflectance. This image holds raw brightness.';
   return null;
+}
+
+/**
+ * What light and shade on slopes do to a score made from light. A slope in shade is darker in every band at once, so a
+ * formula that gives the same answer in half the light evens most of that out, and one with fixed numbers in it does not.
+ * Null for radar and heights, where the sun plays no part.
+ */
+export function onHills(m: Measure): { evens: boolean; say: string; tip: string } | null {
+  if (!m.kinds.includes('optical')) return null;
+  return readFormula(m.typed).scaleFree
+    ? {
+        evens: true,
+        say: 'Dividing bands cancels most of the difference in light between sunny and shaded slopes, so the slope itself leaves fewer false marks.',
+        tip: 'A shaded slope is darker in every band at once, and a ratio takes out what all bands share. Haze and deep shadow do not cancel, so be careful with the darkest places. Real differences stay too, because sunny slopes are often drier.',
+      }
+    : {
+        evens: false,
+        say: 'This score does not cancel the difference in light between sunny and shaded slopes, so a slope can stand out for its light alone. Compare it with a score that does, such as plant health (NDVI).',
+        tip: 'Its formula is more than a ratio of bands, so the light stays in it. In a study of a steep forest in Japan, EVI, which is also of this kind, varied about six times as much as NDVI.',
+      };
 }
 
 export function computeMeasure(m: Measure, scene: Pick<Scene, 'bands'>): Float32Array {

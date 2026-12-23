@@ -253,6 +253,25 @@ textarea[aria-invalid='true'] { border-color: #c98a2b; }
 .wrong { color: #8a4b00; }
 .keys-pad button { flex: 0 1 auto; padding: 3px 9px; }
 .keys-pad .op { min-width: 32px; background: var(--wash); }
+/* Which band goes to which colour of the screen */
+.channels { margin: 0; padding: 7px 10px 10px; border-radius: 14px; background: var(--wash); font-size: 13px; }
+.spectrum { display: grid; text-align: center; color: var(--muted); font-size: 12px; line-height: 1.25; }
+.spectrum .kind { margin: 0 2px 4px; border-bottom: 1px solid var(--line); }
+.spectrum .band { color: var(--ink); white-space: nowrap; }
+.spectrum .band i { display: block; height: 9px; margin: 0 2px 2px; border-radius: 3px; }
+.spectrum .idle { color: var(--muted); }
+.spectrum .idle i { opacity: 0.3; }
+.channels svg { display: block; width: 100%; height: 24px; }
+.channels path { fill: none; stroke-width: 2; vector-effect: non-scaling-stroke; }
+.lights { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+.lights > span, .one-score { padding: 4px 6px 5px; border-radius: 9px; background: var(--paper); text-align: center; line-height: 1.3; }
+.lights > span > span { display: block; color: var(--muted); }
+.lights strong { font-weight: 560; }
+.one-score > span { display: block; }
+.one-score .formula { font-size: 12.5px; }
+.channel-note { display: inline-flex; gap: 7px; white-space: nowrap; }
+.choice-note > span:not(.channel-note) { margin-right: 6px; }
+.explain .on-hills { margin-top: 6px; }
 .formula { font: 13.5px/1.5 ui-monospace, 'SF Mono', Consolas, monospace; color: var(--ink); overflow-wrap: anywhere; }
 .keep .btn { min-height: 40px; }
 .kept { display: flex; flex-direction: column; gap: 4px; }
