@@ -27,10 +27,6 @@ export function Layers() {
   const [held, setHeld] = useState<number | null>(null);
   const holding = useRef<(() => void) | null>(null);
   useEffect(() => () => holding.current?.(), []);
-  // The questions stand at the end of a window that is often full, and an answer below its edge would go unseen.
-  const whole = useRef<HTMLElement>(null);
-  const asked = s.openPrompt.value;
-  useEffect(() => whole.current?.querySelector('.prompt.open')?.scrollIntoView({ block: 'nearest' }), [asked]);
   // The Place step lists the user's own files in the panel, where there is more room for them.
   if (!(s.scene.value || (own && s.step.value !== 'place')) || !layersShown()) return null;
 
@@ -62,7 +58,7 @@ export function Layers() {
   };
   const full = isFull();
   return (
-    <section ref={whole} class="layers-window" aria-label="Layers">
+    <section class="layers-window" aria-label="Layers">
       <header class="row between">
         <h2>
           Layers <Hint tip="What lies over the picture, from the top down: your own files, and then results, hillshade, slope map and copies. Click the name of a result to go back to it." />
