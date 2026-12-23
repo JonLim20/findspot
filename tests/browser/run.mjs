@@ -1071,6 +1071,15 @@ const scenarios = {
     await t.page.click('.spot-card >> text=Clear');
     await t.clickImage(0.55, 0.745);
     await t.clickImage(0.72, 0.4);
+    // With its help open the card is tall, and still leaves the spots and its own buttons in sight.
+    await t.page.click('.spot-card .ask');
+    const tall = await t.page.locator('.spot-card').boundingBox();
+    for (const mark of await t.page.locator('.spot-mark').all()) {
+      const m = await mark.boundingBox();
+      const [x, y] = [m.x + m.width / 2, m.y + m.height / 2];
+      assert.ok(x < tall.x || x > tall.x + tall.width || y < tall.y || y > tall.y + tall.height, 'the card covers a spot');
+    }
+    await t.page.click('.spot-card .ask');
     await t.page.click('text=Try it in Highlight');
     assert.match(await t.page.locator('.choice.on').innerText(), /Open water/);
     await t.page.click('text=Which score suits my question?');
@@ -1105,6 +1114,8 @@ const scenarios = {
     await t.idle();
     assert.equal(await t.page.evaluate(() => window.findspotMap.getZoom()), zoom, 'the map stays where it was');
     assert.equal(await t.page.locator('.spot-mark').count(), 1, 'the spot is read again');
+    await t.page.click('#whole');
+    await t.page.waitForFunction((z) => window.findspotMap.getZoom() < z - 0.9 && !window.findspotMap.isMoving(), zoom);
     await t.page.click('.step-date:has-text("Earlier")');
     await t.page.waitForFunction((old) => document.querySelector('.lead').innerText === old, first);
     await t.idle();
@@ -1387,6 +1398,7 @@ const scenarios = {
     const scores = places.map((x) => Number(x.match(/(\d+\.\d+), /)[1]));
     assert.deepEqual(scores, scores.toSorted((a, b) => b - a), 'the strongest comes first');
     for (const x of places) assert.match(x, /brighter|darker|higher|lower/, x);
+    assert.match(await t.panel(), /A score of 1 is what one place in a hundred reaches/);
     assert.equal(await t.page.locator('.spot-mark').count(), 10);
     await t.shot('places');
     await tipped(t, 'unusual places');
@@ -1421,9 +1433,11 @@ const scenarios = {
     const run = t.page.locator('#run');
     assert.equal(await run.getAttribute('aria-disabled'), 'true', 'nothing to look for yet');
     await t.shot('empty');
-    await t.page.click('#mark-material');
+    // The first click on the map counts, without a button before it.
+    await t.clickImage(...LAND.Water[0]);
     assert.match(await t.page.locator('.banner').innerText(), /where the material lies/);
-    for (const [x, y] of LAND.Water.slice(0, 5)) await t.clickImage(x, y);
+    assert.equal(await t.page.locator('.spot-card').count(), 0, 'it is not taken for a question about the spot');
+    for (const [x, y] of LAND.Water.slice(1, 5)) await t.clickImage(x, y);
     await t.page.waitForFunction(() => document.querySelectorAll('.spot-mark').length === 5);
     // Clicking a place again takes it away, and that can be taken back too.
     await t.clickImage(...LAND.Water[4]);
@@ -2273,6 +2287,16 @@ const scenarios = {
   /** One, two or three bands, with the colours and the limits of a single one. */
   async bands(t) {
     await t.practice(false);
+    // What a band is, shown with bands of this very image, and a second click brings back the picture from before.
+    const known = await t.map();
+    await t.page.click('.ask:has-text("What is a band?")');
+    assert.equal(await t.page.locator('.band-pictures button').count(), 4);
+    await t.page.locator('.band-pictures button').nth(3).click();
+    assert.notEqual(await t.map(), known);
+    await t.shot('what-is-a-band');
+    await t.page.locator('.band-pictures button').nth(3).click();
+    assert.equal(await t.map(), known);
+    await t.page.click('.ask:has-text("What is a band?")');
     // The list opens on what is on the map, and the arrow keys step through it whether it is open or closed.
     await t.see('Towns and roads');
     assert.match(await t.panel(), /what is built stands out in purple/);

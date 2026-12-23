@@ -57,7 +57,7 @@ export function ChoosingAMethod() {
     <div class="prompts">
       <Prompt id="which-method" ask="Which method suits my question?">
         <p>What are you after?</p>
-        <div class="goals" role="group" aria-label="What you are after">
+        <div class="goals aims" role="group" aria-label="What you are after">
           {GOALS.map((g) => (
             <button type="button" key={g.id} class={`goal ${goal === g.id ? 'on' : ''}`} aria-pressed={goal === g.id} data-tip={g.tip} onClick={() => (s.goal.value = goal === g.id ? 'unsure' : g.id)}>
               {g.label}
@@ -130,7 +130,9 @@ function WhenToUse({ id }: { id: MethodId }) {
   const m = METHODS[id];
   return (
     <Prompt id={`when-${id}`} ask={`When is ${m.name} the right choice?`}>
-      <p>{m.needs}</p>
+      <p>
+        <strong>What you need:</strong> {lower(m.needs)}
+      </p>
       <div class="two">
         <section>
           <h2>Good for</h2>

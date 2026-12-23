@@ -10,7 +10,7 @@ Every option is on the screen. Beside the choices sit small questions, such as �
 
 1. **Place.** Search for a place, type coordinates, draw a box, open your own image, or use an outline from a KML or shapefile. A practice image of Angkor is one click away.
 2. **Image.** Choose from the full catalogue of sources, each with who made it and where it is read from. Then filter every scene by date, month and cloud, with small previews of your own area. Open one date, or combine a period into one cloud-free mosaic.
-3. **Look.** Pick a suggested view from a menu that says what each one is good for, mix your own bands, or make your own index. Step to the next or previous date with one click. Click up to four spots to compare what they reflect, and Findspot names the score that tells them apart best. Resample the image to larger or smaller pixels.
+3. **Look.** Pick a suggested view from a menu that says what each one is good for, mix your own bands, or make your own index. “What is a band?” shows your own image in four kinds of light. Step to the next or previous date with one click. Click up to four spots to compare what they reflect, and Findspot names the score that tells them apart best. Resample the image to larger or smaller pixels.
 4. **Analyse.** Pick a method. The suggested start is **Highlight** with a principal component analysis (PCA), and every other method is open from the beginning. A diagram shows how it works, and you choose its bands and settings. Each result comes with the figures behind it, such as accuracy tables and band weights. Before a run, Findspot points out what a specialist would stop at in your own work, such as two dates from different seasons or examples that all lie in one corner. You decide what to do about it.
 5. **Save.** Compare the result with the picture, then download it.
 
@@ -137,7 +137,7 @@ You need not know what you are looking for. Findspot goes to every place in the 
 Click a few places where a material lies, such as slag, white clay or reeds. Findspot works out which weighted mix of bands sets it apart from the usual ground of the image, and scores every pixel. A chart shows what your clicks reflect beside the usual ground, so that you can see whether there is anything to go by, and which click was a slip.
 
 - **How much of it** is a matched filter. The score is roughly the share of the pixel that the material fills.
-- **What kind it is** is the adaptive cosine estimator (ACE). It looks at the kind of difference and not at its size, for traces and for uneven light.
+- **How closely it matches** is the adaptive cosine estimator (ACE). It looks at the kind of difference and not at its size, for traces and for uneven light.
 
 We tried both on six Sentinel-2 images against the [ESA WorldCover](https://esa-worldcover.org) map of 2021, with five clicks at random in one of its classes, 38 cases in all. The score is how often a pixel of that class came out above a pixel of another, where 50% is chance. The spectral angle and the plain distance are there because other programs offer them.
 
@@ -170,7 +170,7 @@ The two figures are for five and for ten bands. Plant health (NDVI) showed where
 
 ## Seasonal change, and how far to trust it
 
-Marks in crops may show for a few weeks in a dry summer and then be gone. Seasonal change reads the same place on many dates, follows one score such as plant health at every pixel, and picks out the places that stood out from the ground beside them for a while. Click any place to see its whole season as a curve, and click the ground beside it to compare the two.
+Marks in crops may show for a few weeks in a dry summer and then be gone. Seasonal change reads the same place on many dates, follows one score such as plant health at every pixel, and picks out the places that stood out from the ground beside them for a while. Click any place to see its whole season as a curve, and click the ground beside it to compare the two. Where such a map is mostly speckle, Findspot says so.
 
 - **Where the dates come from.** Sentinel-2, Landsat or Sentinel-1, found for you, or several images of your own. PlanetScope suits it well, because it comes by almost every day. Pick its UDM2 masks together with the images, and cloud and haze are left out.
 - **What to look for.** Narrow marks, up to a width that you set, or places of any size, such as floods and burnt ground. You also say on how many clear dates in a row a mark must show.

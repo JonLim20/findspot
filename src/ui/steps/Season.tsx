@@ -101,8 +101,18 @@ function Online() {
           Checking cloud over your area, {online.judged.length} of {online.judged.length + online.waiting}
         </p>
       )}
-      {online && online.waiting === 0 && online.chosen.length > 0 && <p class="small muted">Roughly {saySize(online.megabytes)} to download the first time. Another score or setting then needs little or nothing more.</p>}
     </>
+  );
+}
+
+/** How much will be fetched, right where the run is started. */
+export function SeasonSize() {
+  const plan = seasonPlan.value;
+  if (plan?.from !== 'online' || plan.waiting > 0 || !plan.chosen.length) return null;
+  return (
+    <p class="small muted" id="season-size">
+      Downloads about {saySize(plan.megabytes)} the first time, and hardly anything after that.
+    </p>
   );
 }
 

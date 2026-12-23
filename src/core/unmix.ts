@@ -293,11 +293,12 @@ const along = (colours: string[], at: number, last: number): string => colours[l
 
 /**
  * Names and colours for pure materials that were found in the image. When several kinds of ground would share a
- * guess, their brightness says more, because the corners of a mixture are often the darkest and the palest ground.
+ * guess, their brightness says more, because the corners of a mixture are often the darkest and the palest ground. Every
+ * pixel with some shade in it takes a share of the darkest material, so that one is never called water alone.
  */
 export function nameMaterials(pure: number[][], bands: Pick<Band, 'key'>[], units: Units): { name: string; color: string; order: number }[] {
   const families = pure.map((p) => guessFamily(p, bands, units));
-  const named = nameGroups(pure, bands, units).map((n, i) => ({ name: n.guessed ? n.name : `Material ${i + 1}`, color: n.color, order: n.order }));
+  const named = nameGroups(pure, bands, units).map((n, i) => ({ name: n.guessed ? n.name.replace('Open water', 'Water or shade') : `Material ${i + 1}`, color: n.color, order: n.order }));
   const light = (i: number): number => pure[i].reduce((a, b) => a + b, 0);
   const among = (kinds: string[]): number[] => families.flatMap((f, i) => (f && kinds.includes(f) ? [i] : [])).sort((a, b) => light(a) - light(b));
   const plants = among(['dense', 'some']);

@@ -1,3 +1,4 @@
+import { batch } from '@preact/signals';
 import type { ComponentChildren } from 'preact';
 import { tellingBands } from '../../core/bandsets';
 import { list } from '../../core/describe';
@@ -9,6 +10,7 @@ import { lower, PAIRS, type Mix, type PairId, type View } from '../../core/views
 import * as s from '../../state';
 import { Papers } from '../Papers';
 import { Button, Options, Prompt, type Option } from '../parts';
+import { withBands } from './Bands';
 import { mixThese, openPca } from './MethodHelp';
 
 const usable = () => s.scene.value!.bands.filter((b) => b.key !== 'shade');
@@ -24,8 +26,30 @@ export function startMix(from: View): void {
   s.viewId.value = 'mix';
 }
 
+/** What was on the map before a band was shown by itself, to go back to. */
+let before: { view: string; mix: Mix | null } | null = null;
+
+/** Shows a single band on the map, or with null goes back to what was there before. */
+export function showOneBand(key: BandKey | null): void {
+  batch(() => {
+    const now = s.view.value!;
+    if (!key) {
+      if (before?.mix) s.mix.value = before.mix;
+      s.viewId.value = before && s.views.value.some((v) => v.id === before!.view) ? before.view : (s.readyView.value ?? s.views.value[0].id);
+      before = null;
+      return;
+    }
+    if (now.id !== 'mix' || now.bands.length > 1) before = { view: now.id, mix: s.mix.value };
+    if (now.group !== 'mix' && now.group !== 'index') s.readyView.value = now.id;
+    const others = usable().map((b) => b.key).filter((k) => k !== key);
+    const [, second, third] = s.mix.value?.bands ?? [key, others[0] ?? key, others[1] ?? key];
+    s.mix.value = { count: 1, bands: [key, second, third], pair: s.mix.value?.pair ?? 'red-cyan' };
+    s.viewId.value = 'mix';
+  });
+}
+
 const COUNTS: { count: Mix['count']; name: string; say: string; tip: string }[] = [
-  { count: 1, name: '1 band', say: 'One kind of light by itself, from low to high. The plainest way to judge a band. You choose its colours and its range below.', tip: 'Shows a single band. You can then choose its colour ramp and clip its values.' },
+  { count: 1, name: '1 band', say: 'One band by itself, from low to high. The plainest way to judge it. You choose its colours and its range below.', tip: 'Shows a single band. You can then choose its colour ramp and clip its values.' },
   { count: 2, name: '2 bands', say: 'Two bands in two colours. Where both are equally strong the picture is even in colour, and it takes one colour where one band is stronger.', tip: 'Shows two bands against each other, each in its own colour.' },
   { count: 3, name: '3 bands', say: 'Three bands as red, green and blue, which is how a screen makes every colour. It holds the most, and takes the most practice to read.', tip: 'Shows any three bands as red, green and blue.' },
 ];
@@ -53,7 +77,7 @@ export function OwnMix({ children }: { children?: ComponentChildren }) {
           );
         })}
       </div>
-      <p class="small">{COUNTS[mix.count - 1].say}</p>
+      <p class="small">{withBands(COUNTS[mix.count - 1].say)}</p>
       <div class={`mix of-${mix.count}`}>
         {colours.map((colour, i) => (
           <label key={i} class="small" for={`mix-${i}`}>
@@ -133,7 +157,7 @@ function PcaFirst() {
   return (
     <div class="advice">
       <p>
-        <strong>Tip: do a PCA first.</strong> The next step, Analyse, begins with it. It finds the few components that hold most of the differences in this image. Look at the strongest by itself, because it may already show you something. Its table then says which bands are worth mixing.
+        <strong>Tip: do a PCA first.</strong> Principal component analysis (PCA) boils all the bands down to a few pictures, called components, that hold most of the differences in this image. It is where the next step, Analyse, begins. Its table then says which bands are worth mixing.
       </p>
       <Button id="pca-first" tip="Goes to Analyse, with the principal component analysis ready to run. Your own mix is kept for when you come back." onClick={openPca}>
         Go to the PCA

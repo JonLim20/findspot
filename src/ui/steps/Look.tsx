@@ -16,6 +16,7 @@ import { Menu } from '../Menu';
 import { Papers } from '../Papers';
 import { Button, Icon, More, Options, Prompt, Slider, Toggle, type Option } from '../parts';
 import { UNITS } from './Image';
+import { WhatIsABand } from './Bands';
 import { startIndex, OwnIndex } from './OwnIndex';
 import { OwnMix, startMix } from './OwnMix';
 import { PixelSize } from './PixelSize';
@@ -48,6 +49,7 @@ export function LookStep() {
       ))}
       <WaysToSee />
       <div class="prompts">
+        <WhatIsABand />
         <GoodEnough cloudy={cloudy} />
       </div>
       {s.spotReadings.value.length === 0 && (

@@ -90,10 +90,12 @@ export function renderView(scene: Scene, view: View, brightness: number, hideClo
       // True colour needs one brightness scale for all three bands. Separate scales turn dry fields purple.
       // Uncalibrated bands have no common scale, so they keep their own.
       if (view.id === 'natural' && scene.units === 'reflectance') {
-        const span = Math.max(...tables.map((t) => t.span));
-        for (const t of tables) t.span = span;
-        // A few bright roofs set the top of that scale, so lift the rest a little.
-        gamma *= 0.75;
+        // It has one dark end as well as one bright end, or else soil turns pink and crops turn yellow.
+        const lo = Math.min(...tables.map((t) => t.lo));
+        const span = Math.max(...tables.map((t) => t.lo + t.span)) - lo;
+        for (const t of tables) Object.assign(t, { lo, span });
+        // The ground is much darker than the few bright roofs that set the top of that scale. A screen shows light by about this curve.
+        gamma *= 0.5;
       }
       for (let i = 0; i < n; i++) {
         const r = data[0][i];

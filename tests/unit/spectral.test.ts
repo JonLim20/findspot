@@ -261,7 +261,7 @@ describe('Unmix', () => {
   });
 
   it('names what it can, and tells several kinds of ground apart by their brightness', () => {
-    expect(nameMaterials(pure, KEYS, 'reflectance').map((n) => n.name)).toEqual(['Dense plants?', 'Bare or built-up ground?', 'Open water?']);
+    expect(nameMaterials(pure, KEYS, 'reflectance').map((n) => n.name)).toEqual(['Dense plants?', 'Bare or built-up ground?', 'Water or shade?']);
     const soils = [SOIL, SOIL.map((v) => v * 0.5), SOIL.map((v) => v * 0.8), PLANTS];
     const named = nameMaterials(soils, KEYS, 'reflectance');
     expect(named.map((n) => n.name)).toEqual(['Pale ground?', 'Dark ground?', 'Medium ground?', 'Dense plants?']);

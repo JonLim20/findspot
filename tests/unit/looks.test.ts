@@ -153,6 +153,15 @@ describe('one, two or three bands', () => {
     expect(mixed({ count: 2 }).bands).toEqual(['red', 'nir']);
     expect(mixed({}).bands).toEqual(['red', 'nir', 'blue']);
   });
+  it('gives natural colour one scale, so that grey ground stays grey', () => {
+    // From dark soil to a pale road, with one pixel of very green crop.
+    const land = scene({ red: [0.04, 0.12, 0.3, 0.03], green: [0.04, 0.12, 0.3, 0.09], blue: [0.04, 0.12, 0.3, 0.02], nir: [0.1, 0.2, 0.3, 0.5] });
+    const natural = viewsFor(land).find((v) => v.id === 'natural')!;
+    const seen = [0, 1, 2, 3].map((i) => [...renderView(land, natural, 0, false, 0).slice(i * 4, i * 4 + 3)]);
+    for (const [r, g, b] of seen.slice(0, 3)) expect([g, b]).toEqual([r, r]);
+    expect(seen[3][1]).toBeGreaterThan(seen[3][0] + 40);
+    expect(seen[3][1]).toBeGreaterThan(seen[3][2] + 40);
+  });
   it('paints two bands in their own colours, and grey where they are equal', () => {
     expect(pixel(mixed({ count: 2 }), 4)).toEqual([255, 0, 0, 255]);
     expect(pixel(mixed({ count: 2 }), 0)).toEqual([0, 255, 255, 255]);
