@@ -1,7 +1,9 @@
+import { useLayoutEffect, useState } from 'preact/hooks';
 import { compareReadings } from '../core/separate';
 import * as s from '../state';
 import { shortBand } from './bandNames';
-import { LETTERS, SPOT_COLOURS } from './MapView';
+import { layersShown } from './Layers';
+import { LETTERS, onMap, SPOT_COLOURS } from './MapView';
 import { Papers } from './Papers';
 import { Button, Hint, More, Prompt } from './parts';
 import { openMethod } from './steps/MethodHelp';
@@ -12,6 +14,8 @@ const WHAT = {
   elevation: { one: 'The ground here', many: 'The ground here', tip: 'Height and local relief are in metres. Steepness is in degrees.' },
 };
 
+/** The width of the card. */
+const CARD = 364;
 const W = 332;
 const H = 132;
 const LEFT = 34;
@@ -22,6 +26,17 @@ const BASE = H - 20;
 export function SpotCard() {
   const spots = s.spotReadings.value;
   const scene = s.scene.value;
+  const [aside, setAside] = useState(false);
+  // The card must not lie on the very places it is about. It moves only when a spot is added, and not while the map is dragged.
+  useLayoutEffect(() => {
+    const at = spots.map((x) => onMap(x.at)).filter((p) => p !== null);
+    const left = document.querySelector('.panel')?.getBoundingClientRect().right ?? 0;
+    /** How many places would lie under the card, which is about 440 pixels high. */
+    const covered = (from: number, to: number, foot: number): number => at.filter((p) => p.x > from && p.x < to && p.y > window.innerHeight - foot - 440 && p.y < window.innerHeight - foot).length;
+    const right = window.innerWidth - 80;
+    const roomy = right - left > 2 * CARD + 40 && !layersShown();
+    setAside(roomy && covered(left, left + CARD + 24, 20) > covered(right - CARD, right, 144));
+  }, [spots]);
   if (!scene || !spots.length || s.step.value !== 'look') return null;
   const what = WHAT[scene.kind];
   const chart = (scene.units === 'reflectance' || scene.units === 'raw') && spots[0].values.length > 2;
@@ -60,7 +75,7 @@ export function SpotCard() {
     </table>
   );
   return (
-    <section class="spot-card" aria-label="Spots you clicked">
+    <section class={`spot-card ${aside ? 'aside' : ''}`} aria-label="Spots you clicked">
       <div class="row between">
         <strong>
           {spots.length > 1 ? what.many : what.one} <Hint tip={what.tip} />
@@ -178,7 +193,7 @@ function Verdict() {
         <Hint tip="The widest gap on the chart is not always the most telling. A band that varies a lot all over the image needs a wider gap to mean something. So each gap is measured against the range of its band over the whole image, and scores are judged the same way." />{' '}
         {m && d.score!.gap >= d.band.gap * 0.6 && (
           <>
-            The score that sets them furthest apart is <strong>{m.name.toLowerCase()}</strong> ({m.technical}), {signed(d.score!.a)} against {signed(d.score!.b)}.
+            The score that sets them furthest apart is called <strong>{m.name.toLowerCase()}</strong> ({m.technical}), {signed(d.score!.a)} against {signed(d.score!.b)}. {sayName(m.id)}
           </>
         )}
       </p>
@@ -198,6 +213,11 @@ function Verdict() {
     </div>
   );
 }
+
+/** What the names of some scores seem to say about a place. */
+const SOUNDS: Record<string, string> = { nbr: 'has burnt', bsi: 'is bare', ndbi: 'is built on', pisi: 'is a roof or a road', ndwi: 'is water', clay: 'is clay', redness: 'is red soil' };
+/** Scores are named after what they were made for, and that is easily read as a finding. */
+const sayName = (id: string): string => (SOUNDS[id] ? `That is only the name of the score. It does not mean that either place ${SOUNDS[id]}.` : '');
 
 const signed = (v: number): string => v.toFixed(2).replace('-', '−');
 const lowerFirst = (t: string): string => (/^[A-Z]{2}/.test(t) ? t : t.charAt(0).toLowerCase() + t.slice(1));

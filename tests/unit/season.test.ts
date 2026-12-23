@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { notice } from '../../src/core/checks';
 import { COVER, EMPTY } from '../../src/core/composite';
 import {
-  contrastMap, dayOf, findRun, followCourse, followPlace, isoOf, longestGap, marginOf, NEVER, ordinary, partsOf, sayPixel, Smoother, spreadOut, standOut, stepsFor, strongestRuns, usualInRow,
+  contrastMap, dayOf, findRun, followCourse, followPlace, isoOf, longestGap, marginOf, NEVER, ordinary, partsOf, sayPixel, Smoother, spreadOut, standOut, stepsFor, strongestRuns, together, usualInRow,
   type Looking, type Season,
 } from '../../src/core/season';
 import { seededRandom } from '../../src/core/stats';
@@ -40,6 +40,12 @@ describe('marks that come and go', () => {
     expect(middle(row(m.down, 10))).toBeLessThan(0.8);
     for (const at of row(m.downAt, 20)) expect(at).toBeGreaterThanOrEqual(12);
     for (const at of row(m.downAt, 20)) expect(at).toBeLessThanOrEqual(16);
+  });
+
+  it('tells a line from specks', () => {
+    expect(together(follow(field(() => 0)).down, W, H)).toBeLessThan(0.1);
+    expect(together(follow(field((x, y, d) => (y === 20 && x > 8 && x < 39 && d >= 12 && d <= 16 ? -0.08 : 0))).down, W, H)).toBeGreaterThan(0.6);
+    expect(together(new Float32Array(20).fill(NaN), 5, 4)).toBe(0);
   });
 
   it('knows higher from lower', () => {

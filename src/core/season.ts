@@ -497,6 +497,44 @@ export interface Season {
   strongest: number;
 }
 
+/** Fewer pixels than this in one patch can come together by chance. */
+const A_PATCH = 12;
+
+/**
+ * How much of the strongest fiftieth of a map lies in patches or lines, from 0 to 1. Real marks hang together. Chance
+ * makes specks, and a map of specks says that there is nothing to see, which is hard to tell when they are bright.
+ */
+export function together(v: Float32Array, width: number, height: number): number {
+  const seen = v.filter((x) => x === x);
+  const [from] = percentiles(seen, [0.98]);
+  const strong = Uint8Array.from(v, (x) => (x > 0 && x >= from ? 1 : 0));
+  let [all, joined] = [0, 0];
+  const stack: number[] = [];
+  for (let i = 0; i < strong.length; i++) {
+    if (!strong[i]) continue;
+    let size = 0;
+    stack.push(i);
+    strong[i] = 0;
+    while (stack.length) {
+      const j = stack.pop()!;
+      size++;
+      const x = j % width;
+      const y = (j - x) / width;
+      for (let yy = Math.max(0, y - 1); yy <= Math.min(height - 1, y + 1); yy++) {
+        for (let xx = Math.max(0, x - 1); xx <= Math.min(width - 1, x + 1); xx++) {
+          const k = yy * width + xx;
+          if (!strong[k]) continue;
+          strong[k] = 0;
+          stack.push(k);
+        }
+      }
+    }
+    all += size;
+    if (size >= A_PATCH) joined += size;
+  }
+  return all ? joined / all : 0;
+}
+
 /** Gives every pixel of the open image the value of the larger pixel it lies in. */
 export function spreadOut<T extends Float32Array | Uint8Array>(a: T, from: Grid, by: number, to: Grid): T {
   if (by === 1 && from.width === to.width) return a;

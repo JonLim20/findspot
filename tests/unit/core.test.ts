@@ -403,6 +403,10 @@ describe('gentle suggestions', () => {
       }
     }
   });
+  it('leads to every method from one question or another', () => {
+    const led = GOALS.flatMap((g) => suggestMethods(g.id, scenes.sentinel).filter((x) => x.start).map((x) => x.method));
+    expect(new Set(led).size).toBe(11);
+  });
   it('never gives orders', () => {
     for (const goal of GOALS) for (const s of suggestMethods(goal.id, scenes.sentinel)) expect(s.reason).not.toMatch(/\b(must|should|need to|have to)\b/i);
   });

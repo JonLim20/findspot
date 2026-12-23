@@ -1,7 +1,7 @@
 import type { MethodId, Scene } from './types';
 import { MEASURES, measureProblem } from './measures';
 
-export type GoalId = 'unsure' | 'faint' | 'form' | 'kinds' | 'landcover' | 'change' | 'water' | 'ground';
+export type GoalId = 'unsure' | 'faint' | 'form' | 'odd' | 'more' | 'same' | 'edge' | 'kinds' | 'landcover' | 'amounts' | 'change' | 'water' | 'ground';
 
 export interface Goal {
   id: GoalId;
@@ -12,8 +12,13 @@ export interface Goal {
 export const GOALS: Goal[] = [
   { id: 'faint', label: 'Faint or buried features', tip: 'Crop marks, old walls, ditches and other traces that are hard to see in a normal picture.' },
   { id: 'form', label: 'Enclosures and regular shapes', tip: 'Moats, ponds, walls, fields and anything else with a clear form.' },
+  { id: 'odd', label: 'Something that does not belong', tip: 'Anything that differs from the ground around it, when you do not know beforehand what it will be.' },
+  { id: 'more', label: 'More places like one I know', tip: 'Other mounds, ponds or enclosures that look like one you have already found.' },
+  { id: 'same', label: 'Where else a soil or stone lies', tip: 'The same soil, stone or kind of plant elsewhere in the image, even thinly spread.' },
+  { id: 'edge', label: 'The exact edge of something', tip: 'An outline of something you can already see, to measure it or take it to QGIS.' },
   { id: 'kinds', label: 'Kinds of ground', tip: 'A quick sort of the area without knowing it beforehand.' },
   { id: 'landcover', label: 'A land cover map', tip: 'A map of classes you choose, such as forest, fields and water.' },
+  { id: 'amounts', label: 'How much of each thing there is', tip: 'Shares, such as 30% plants and 70% bare soil, where a land cover map gives each place one name.' },
   { id: 'change', label: 'Changes over time', tip: 'Differences between two dates.' },
   { id: 'water', label: 'Water and damp ground', tip: 'Rivers, moats, ponds, floods and moist soil.' },
   { id: 'ground', label: 'Bare or disturbed ground', tip: 'Digging, ploughing, clearance, fire and erosion.' },
@@ -78,6 +83,44 @@ export function suggestMethods(goal: GoalId, scene: SceneFacts): Suggestion[] {
       also.alike = 'Shapes goes by form alone. This goes by the whole look of an example that you mark.';
       also.unusual = 'Goes by colour and size, and not by form. Good for a building or pond that stands alone.';
       break;
+    case 'odd':
+      start.unusual = 'It compares every place with the ground around it, and lists the ten that differ most.';
+      start.highlight = highlight('Something that stands alone may already show in one of them.');
+      also.group = 'Shows the ordinary kinds of ground, which helps you judge whether an odd place is really odd.';
+      also.compare = 'For something that was not there before. It lights up what is new since another date.';
+      also.season = 'For something that looks ordinary most of the year and stands out for a few weeks.';
+      also.shapes = 'For something that gives itself away by its form, such as a circle among square fields.';
+      break;
+    case 'more':
+      start.alike = 'You mark one, and it lists the places that look most like it.';
+      also.material = 'For when what you know is a soil or a stone, and not a thing with a form.';
+      start.highlight = highlight('If what you found stands out in one of them, the others may too.');
+      also.teach = 'Takes longer, and suits things that cover much of the image, such as one kind of field.';
+      also.shapes = 'If they all share a form, such as round or rectangular, this finds the others without an example.';
+      also.unusual = 'If what you found differs from everything around it, the others may be on this list.';
+      break;
+    case 'same':
+      start.material = 'You click it in a few places, and it shows how much of the same material lies in every pixel.';
+      start.highlight = highlight('One of them may follow that material by itself.');
+      also.unmix = 'Finds the main materials without being shown any. Yours may be among them if it covers whole pixels.';
+      also.teach = 'For when you want a map of everything else as well.';
+      also.group = 'May put the material in a group of its own, if there is much of it.';
+      also.alike = 'Goes by the look of a place, so it suits things with a form better than a soil.';
+      break;
+    case 'edge':
+      start.outline = 'You draw a box around it and a vision model traces its edge, ready to measure or save.';
+      start.highlight = highlight('This may make an edge easier to see before you trace it.');
+      also.shapes = 'Outlines everything in the image at once, with nothing to draw. The edges are rougher.';
+      also.group = 'Its borders run where the colour changes, which is not always where the feature ends.';
+      also.teach = 'For the edge of a whole kind of ground, such as a forest, and not of one feature.';
+      break;
+    case 'amounts':
+      start.unmix = 'It works out how much of every pixel is soil, plants, water and so on, as a percentage.';
+      start.highlight = highlight('This also hints at how many things there are to tell apart.');
+      also.material = 'For the amount of one thing only, which you click on the map.';
+      also.teach = 'Gives each pixel one name, and the area of each class in hectares or square kilometres.';
+      also.group = 'Gives each pixel one group, and the share of the image that each group covers.';
+      break;
     case 'kinds':
       start.group = 'It sorts the whole area by itself, so you can see what is there before deciding anything.';
       also.teach = 'A good next step once Group has shown you what is there.';
@@ -137,8 +180,13 @@ export function bestMeasure(goal: GoalId, scene: SceneFacts) {
     unsure: ['ndvi', 'gli', 'rough', 'relief'],
     faint: ['ndvi', 'ndre', 'gli', 'relief', 'rvi'],
     form: ['ndvi', 'gli', 'relief', 'rough'],
+    odd: ['ndvi', 'gli', 'rough', 'relief'],
+    more: ['ndvi', 'gli', 'rough', 'relief'],
+    same: ['bsi', 'ndvi', 'gli', 'rough', 'slope'],
+    edge: ['ndvi', 'gli', 'relief', 'rough'],
     kinds: ['ndvi', 'gli', 'rough', 'slope'],
     landcover: ['ndvi', 'gli', 'rvi', 'slope'],
+    amounts: ['ndvi', 'gli', 'rvi', 'slope'],
     change: ['ndvi', 'gli', 'rough', 'relief'],
     water: ['ndwi', 'ndmi', 'rough', 'relief', 'gli'],
     ground: ['bsi', 'nbr', 'redness', 'rough', 'slope'],

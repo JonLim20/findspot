@@ -320,7 +320,8 @@ export function bestPlaces(scores: Float32Array, plan: Plan, known: { x: number;
       // The best spot lies somewhere between the squares, and the scores on either side say where.
       const x = c + 1 + between(scores[r * cols + c - 1], score, scores[r * cols + c + 1], c > 0 && c < cols - 1);
       const y = r + 1 + between(scores[(r - 1) * cols + c], score, scores[(r + 1) * cols + c], r > 0 && r < rows - 1);
-      peaks.push({ x: Math.min(area.left + area.width, area.left + x * square), y: Math.min(area.top + area.height, area.top + y * square), score });
+      // It stays on the last pixel at the edge, because beyond it there is no picture to show.
+      peaks.push({ x: Math.min(area.left + area.width - 0.5, area.left + x * square), y: Math.min(area.top + area.height - 0.5, area.top + y * square), score });
     }
   }
   const taken = [...known];

@@ -222,7 +222,7 @@ export function TipLayer() {
       if (!el) return hide();
       if (el === owner) return;
       hide();
-      timer = window.setTimeout(() => show(el), el.classList.contains('hint') ? 60 : 420);
+      timer = window.setTimeout(() => show(el), el.matches('.hint, .term') ? 60 : 420);
     };
     const move = (e: PointerEvent): void => {
       if (!still || same(still, e)) return;
@@ -235,7 +235,7 @@ export function TipLayer() {
     };
     const tap = (e: MouseEvent): void => {
       still = { x: e.clientX, y: e.clientY };
-      const el = (e.target as Element).closest?.('.hint');
+      const el = (e.target as Element).closest?.('.hint, .term');
       if (el) {
         e.preventDefault();
         if (owner === el && tapped) hide();
@@ -275,7 +275,7 @@ export function TipLayer() {
   );
 }
 
-export function Icon({ name }: { name: 'search' | 'box' | 'view' | 'file' | 'plus' | 'minus' | 'back' | 'forward' | 'layers' | 'help' | 'download' | 'pin' | 'check' | 'down' | 'up' | 'swap' | 'split' | 'grip' | 'eye' | 'closed' | 'outline' | 'target' | 'copy' }) {
+export function Icon({ name }: { name: 'search' | 'box' | 'view' | 'file' | 'plus' | 'minus' | 'back' | 'forward' | 'layers' | 'help' | 'download' | 'pin' | 'check' | 'down' | 'up' | 'swap' | 'split' | 'grip' | 'eye' | 'closed' | 'outline' | 'target' | 'copy' | 'globe' | 'whole' }) {
   const paths: Record<string, string> = {
     search: 'M11 4a7 7 0 1 0 0 14a7 7 0 0 0 0-14M16.2 16.2L21 21',
     box: 'M4 8V5a1 1 0 0 1 1-1h3M16 4h3a1 1 0 0 1 1 1v3M20 16v3a1 1 0 0 1-1 1h-3M8 20H5a1 1 0 0 1-1-1v-3',
@@ -295,6 +295,8 @@ export function Icon({ name }: { name: 'search' | 'box' | 'view' | 'file' | 'plu
     target: 'M12 4.500a7.500 7.500 0 1 0 0 15a7.500 7.500 0 0 0 0-15M12 2v5M12 17v5M2 12h5M17 12h5',
     swap: 'M4 9h15M15 5l4 4l-4 4M20 16H5M9 12l-4 4l4 4',
     layers: 'M12 3l9 5l-9 5l-9-5zM3 13l9 5l9-5',
+    globe: 'M12 3a9 9 0 1 0 0 18a9 9 0 0 0 0-18M3.500 9h17M3.500 15h17M12 3c-2.600 2.400-3.900 5.400-3.900 9s1.300 6.600 3.900 9M12 3c2.600 2.400 3.900 5.400 3.900 9s-1.300 6.600-3.900 9',
+    whole: 'M4 8V5a1 1 0 0 1 1-1h3M16 4h3a1 1 0 0 1 1 1v3M20 16v3a1 1 0 0 1-1 1h-3M8 20H5a1 1 0 0 1-1-1v-3M9 9h6v6H9z',
     copy: 'M9 9h11v11H9zM15 9V4H4v11h5',
     help: 'M9.2 9a2.9 2.9 0 1 1 4.2 2.6c-.9.5-1.4 1-1.4 2.1M12 17.2v.1M12 3a9 9 0 1 0 0 18a9 9 0 0 0 0-18',
     download: 'M12 4v11M7 11l5 5l5-5M5 20h14',

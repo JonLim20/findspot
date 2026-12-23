@@ -103,6 +103,13 @@ describe('describing and ranking places', () => {
     expect(c.score).toBeLessThan(0.4);
   });
 
+  it('keeps a place at the edge on the picture', () => {
+    const scores = new Float32Array(plan.cols * plan.rows).fill(0.1);
+    scores[scores.length - 1] = 0.9;
+    const [p] = bestPlaces(scores, plan, [], 1);
+    expect([Math.floor(p.x), Math.floor(p.y)]).toEqual([599, 399]);
+  });
+
   it('moves away from what was called wrong', () => {
     const at = (t: (typeof things)[number]): number => squareAt(plan, middle(t).x, middle(t).y);
     const before = likeness(all, seen, [at(things[0])], []);

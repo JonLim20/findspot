@@ -6,7 +6,7 @@ import { boxesOverlap, gridBox, lngLatToPixel, pixelSizeM } from './core/geo';
 import { measureById, measureProblem, type Measure } from './core/measures';
 import { RAMPS } from './core/ramps';
 import { PlainError } from './core/raster';
-import { contrastMap, dayOf, FAINT, FEWEST_LOOKS, followPlace, isoOf, longestGap, NEVER, partsOf, spreadOut, usualInRow, type Looking, type PlaceCourse, type Season, type SeasonView } from './core/season';
+import { contrastMap, dayOf, FAINT, FEWEST_LOOKS, followPlace, isoOf, longestGap, NEVER, partsOf, spreadOut, together, usualInRow, type Looking, type PlaceCourse, type Season, type SeasonView } from './core/season';
 import { percentiles } from './core/stats';
 import { bestMeasure } from './core/suggest';
 import type { AnalysisResult, BandKey, Grid, LngLat, Scene } from './core/types';
@@ -355,6 +355,12 @@ export const VIEWS: Record<SeasonView, { name: string; note: string; tip: string
   date: { name: 'Step through the dates', note: 'step through', tip: 'The score on a single date. Step through them to watch a mark come and go.' },
 };
 
+/**
+ * Below this, a map of marks looks like noise to the eye. Forest in the Amazon and at Angkor came to 0.03 to 0.10, and
+ * farmland at Stonehenge and at Venta Icenorum, where buried streets show, to 0.13 to 0.28.
+ */
+const SPECKLED = 0.11;
+
 const upper = (t: string): string => t.charAt(0).toUpperCase() + t.slice(1);
 export const daysOf = (x: Season): string[] => x.looks.map((l) => l.date);
 
@@ -430,16 +436,18 @@ export function seasonResult(scene: Scene, x: Season): AnalysisResult {
   };
   const { up, down, upAt, downAt } = x.marks;
   const either = (): Float32Array => up.map((v, i) => Math.max(v, down[i]));
+  /** Said first on a map of marks that shows next to nothing but chance. */
+  const specks = (v: Float32Array): string[] => (together(v, x.grid.width, x.grid.height) < SPECKLED ? ['Most of this is speckle: the bright pixels lie scattered instead of forming lines or patches. Look only at those that do. “Change” above gives a steadier picture of the season.'] : []);
   const ditch = plants ? ['Plants over a filled ditch or pit have deeper, damper soil and stay green for longer.'] : [];
   const wall = plants ? ['Plants over a buried wall, floor or road have thin soil and suffer first in a dry spell.'] : [];
 
   switch (x.shown) {
     case 'either':
-      return { ...base, ...marked(either()), title: `Brief marks in ${word}`, highLabel: 'Stood out for a while', meaning: [`Bright places stood out ${stood}. ${times}`, 'Click a place on the map to see its whole season as a curve.'], checks: checks.marks, warning };
+      return { ...base, ...marked(either()), title: `Brief marks in ${word}`, highLabel: 'Stood out for a while', meaning: [...specks(either()), `Bright places stood out ${stood}. ${times}`, 'Click a place on the map to see its whole season as a curve.'], checks: checks.marks, warning };
     case 'up':
-      return { ...base, ...marked(up), title: `Higher ${word} for a while`, highLabel: 'Higher for a while', meaning: [`Bright places rose above the rest: they stood out ${stood}. ${times}`, ...ditch], checks: checks.marks, warning };
+      return { ...base, ...marked(up), title: `Higher ${word} for a while`, highLabel: 'Higher for a while', meaning: [...specks(up), `Bright places rose above the rest: they stood out ${stood}. ${times}`, ...ditch], checks: checks.marks, warning };
     case 'down':
-      return { ...base, ...marked(down), title: `Lower ${word} for a while`, highLabel: 'Lower for a while', meaning: [`Bright places fell below the rest: they stood out ${stood}. ${times}`, ...wall], checks: checks.marks, warning };
+      return { ...base, ...marked(down), title: `Lower ${word} for a while`, highLabel: 'Lower for a while', meaning: [...specks(down), `Bright places fell below the rest: they stood out ${stood}. ${times}`, ...wall], checks: checks.marks, warning };
     case 'when': {
       const v = either();
       const [from] = percentiles(v, [1 - x.strongest]);
@@ -448,7 +456,7 @@ export function seasonResult(scene: Scene, x: Season): AnalysisResult {
     }
     case 'swing': {
       const [low, high] = percentiles(x.course.swing, [0.02, 0.98]);
-      return { ...base, kind: 'score', values: spread(x.course.swing), range: [low, high], ramp: RAMPS.viridis.stops, lowLabel: 'Hardly changed', highLabel: 'Changed most', title: `How much ${word} changed`, meaning: ['The number is the highest point of each place’s curve less its lowest.', plants ? 'Crops and trees that drop their leaves change the most. Evergreen woods, roofs and bare rock hardly do.' : 'A place that stays the same all year is dark.'], checks: checks.course, warning };
+      return { ...base, kind: 'score', values: spread(x.course.swing), range: [low, high], ramp: RAMPS.viridis.stops, lowLabel: 'Hardly changed', highLabel: 'Changed most', title: `How much ${word} changed`, meaning: ['The number is the highest point of each place’s curve less its lowest.', ...(plants ? ['Crops and trees that drop their leaves change the most. Evergreen woods, roofs and bare rock hardly do.', 'Water can light up too, from waves, weed and mud. That says nothing about the ground.'] : ['A place that stays the same all year is dark.'])], checks: checks.course, warning };
     }
     case 'high':
     case 'low': {

@@ -22,7 +22,7 @@ export function Components({ p }: { p: PcaTable }) {
   return (
     <section class="components">
       <h2>Look at the strongest by itself first</h2>
-      <p>{advice(p, clear)}</p>
+      <p>{advice(p, clear, readPattern(p.loadings[0], p.bands.map(bandOf)).overall === true)}</p>
       <div class="bars" role="radiogroup" aria-label="Component on the map" style={{ gridTemplateColumns: `repeat(${Math.min(n, 9)}, 1fr)` }}>
         {p.explained.map((e, i) => (
           <button
@@ -67,15 +67,16 @@ export function Components({ p }: { p: PcaTable }) {
 }
 
 /** What to look at next, in the light of what is on the map. */
-function advice({ shown, explained }: PcaTable, clear: number[]): string {
+function advice({ shown, explained }: PcaTable, clear: number[], brightness: boolean): string {
   const share = (c: number): string => finely(explained[c - 1]);
   if (shown === 'mix') return `The first ones are on the map together. If you have not done so yet, look at the strongest by itself. It holds ${share(1)} of all the differences in this image.`;
   if (shown === 1) {
     const next = clear.slice(1);
     const run = next.length > 2 && next.at(-1)! - next[0] === next.length - 1;
     const which = next.length === 1 ? `component ${next[0]}, which is a clear picture too` : `components ${run ? `${next[0]} to ${next.at(-1)}` : list(next.map(String))}, which are clear pictures too`;
-    const others = next.length ? ` Then do the same with ${which}.` : explained.length > 2 ? ' The others are mostly grain, but a faint feature can still sit in one of them.' : explained.length > 1 ? ' The other one is mostly grain, but a faint feature can still sit in it.' : '';
-    return `Component 1 holds ${share(1)} of all the differences in this image, and it is on the map now. Look for shapes and edges that you had not seen before.${others}`;
+    const others = next.length ? (brightness ? ` Look at ${which}.` : ` Then do the same with ${which}.`) : explained.length > 2 ? ' The others are mostly grain, but a faint feature can still sit in one of them.' : explained.length > 1 ? ' The other one is mostly grain, but a faint feature can still sit in it.' : '';
+    const plain = brightness ? `It mostly shows how bright each place is, so it may look much like the picture you know. That is normal.${explained.length > 1 ? ' New things tend to show from component 2 on.' : ''}` : 'Look for shapes and edges that you had not seen before.';
+    return `Component 1 holds ${share(1)} of all the differences in this image, and it is on the map now. ${plain}${others}`;
   }
   if (clear.includes(shown)) return `Component ${shown} is on the map now. It holds ${share(shown)}, and it shows more pattern than grain. Look for what was not in the one before.`;
   return `Component ${shown} is on the map now. It holds ${share(shown)} and is mostly grain. Still, a feature that shows in just one or two bands can sit here.`;

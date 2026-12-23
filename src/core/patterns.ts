@@ -10,6 +10,8 @@ export interface PatternReading {
   often: string | null;
   low: string;
   high: string;
+  /** True when it is little more than how bright a place is, or how strong its echo. */
+  overall?: boolean;
 }
 
 const VISIBLE: BandKey[] = ['coastal', 'blue', 'greenI', 'green', 'yellow', 'red'];
@@ -50,6 +52,7 @@ export function readPattern(loadings: number[], bands: Pick<Band, 'key' | 'label
         often: null,
         low: `${radar ? 'Weak' : 'Dark'} in ${inAll}`,
         high: `${radar ? 'Strong' : 'Bright'} in ${inAll}`,
+        overall: true,
       };
     }
     // The signs of a component add up to plus, so these are never the minus ones.

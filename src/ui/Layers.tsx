@@ -88,6 +88,7 @@ export function Layers() {
       <AddHillshade id="add-hillshade" />
       {results.length > 1 ? <WhatOnTop /> : results.length === 1 && !own && list.length === 1 && <p class="small muted">Run another method or another score, and its result is added here. You can then lay one over the other.</p>}
       {list.length > 0 && <HowToBlend list={list} />}
+      {reliefNow() && list.some((l) => l.kind === 'hillshade') && <ReadHillshade />}
     </section>
   );
 }
@@ -246,6 +247,7 @@ function Shading({ l, name }: { l: s.HillshadeLayer; name: string }) {
   const lift = liftOf(l);
   return (
     <>
+      {s.relief.value!.detail !== 'national' && <p class="small muted treetops">Treetops count as ground here, so a wood looks like a raised step.</p>}
       <select class="slim light" aria-label={`Light on ${name}`} data-tip="Where the light comes from. A bank that runs towards the light hardly shows, so try another side, or make a copy and light that one from elsewhere." value={String(l.light)} onChange={(e) => s.changeLayer(l.id, { light: e.currentTarget.value === 'several' ? 'several' : (Number(e.currentTarget.value) as Light) })}>
         {LIGHTS.map((x) => (
           <option key={x.name} value={String(x.light)}>
@@ -320,6 +322,49 @@ function WhatOnTop() {
     </div>
   );
 }
+
+/** Light and shade is easy to read the wrong way round, and then every mound is a pit. */
+function ReadHillshade() {
+  return (
+    <div class="prompts">
+      <Prompt id="read-hillshade" ask="How do I read a hillshade?">
+        <p>Picture the bare land lit by a low sun. Slopes that face the light are bright, slopes that face away are dark, and level ground is in between.</p>
+        <div class="bumps">
+          {BUMPS.map((b) => (
+            <figure key={b.name}>
+              <i class={b.id} aria-hidden="true" />
+              <figcaption>
+                <strong>{b.name}.</strong> {b.say}
+              </figcaption>
+            </figure>
+          ))}
+        </div>
+        <ul class="plain">
+          <li>
+            <strong>Do hills look like pits?</strong> Keep the light in the north-west, at the top left. Our eyes expect light from above.
+          </li>
+          <li>
+            <strong>Look for what nature seldom makes.</strong> Straight lines, right angles and even circles are often banks, terraces, tracks or old fields.
+          </li>
+          <li>
+            <strong>Change the light.</strong> A bank that runs towards the light casts no shade. What shows under two lights is really there.
+          </li>
+          {s.relief.value!.detail !== 'national' && (
+            <li>
+              <strong>Mind the trees.</strong> These heights follow the treetops. Check every step and mound against the picture, in case it is only the edge of a wood.
+            </li>
+          )}
+        </ul>
+        <Papers list={[{ id: 'kokalj', on: 'choosing how to show relief in archaeology' }]} />
+      </Prompt>
+    </div>
+  );
+}
+
+const BUMPS = [
+  { id: 'mound', name: 'A mound', say: 'Bright towards the light, dark behind.' },
+  { id: 'pit', name: 'A hollow', say: 'The other way round.' },
+];
 
 /** What a specialist would do with the layers that are there, and what every way of blending does. */
 function HowToBlend({ list }: { list: s.Layer[] }) {

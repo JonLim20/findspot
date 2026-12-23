@@ -27,13 +27,14 @@ import { Menu } from '../Menu';
 import { LEARNERS, METHODS, PATTERNS } from '../methods';
 import { Papers } from '../Papers';
 import { Button, Choice, Hint, Icon, More, Options, Prompt, Slider, Toggle } from '../parts';
+import { BandWord, withBands } from './Bands';
 import { CandidateList } from './Image';
 import { ChoosingAMethod, MethodPrompts, Noticed, openMethod, ResultPrompts } from './MethodHelp';
 import { LearnAgain, LearnerChoice, LearnerDetail, MachineSettings, triedLearner } from './Learner';
 import { Numbers } from './Numbers';
 import { Components, PatternTable } from './Patterns';
 import { SecondMosaic } from './Mosaic';
-import { SeasonDates, SeasonFine, SeasonLooking, SeasonViews } from './Season';
+import { SeasonDates, SeasonFine, SeasonSize, SeasonLooking, SeasonViews } from './Season';
 import { OutlineControls } from './Outline';
 import { AlikeControls, alikeMissing, AlikeSettings, searchAlike } from './Alike';
 import { publishedIndices } from './OwnIndex';
@@ -64,8 +65,8 @@ function MethodList() {
                   <strong>{titleOf(x.method)}</strong>
                   {!first && goal !== 'unsure' && x.start && <span class="tag">Suits your question</span>}
                 </span>
+                <span class="asks">{goal === 'unsure' && !first ? m.question : x.reason}</span>
                 <span class="technical">{capital(m.technical)}</span>
-                <span class="small muted">{goal === 'unsure' && !first ? m.question : x.reason}</span>
               </button>
             </li>
           );
@@ -118,7 +119,7 @@ function ExplainCard({ id }: { id: MethodId }) {
             ))}
           </figcaption>
         </figure>
-        <p>{m.what}</p>
+        <p>{withBands(m.what)}</p>
         <Papers list={m.papers} />
       </More>
       <section class="settings">
@@ -149,6 +150,7 @@ function ExplainCard({ id }: { id: MethodId }) {
           {m.run}
         </Button>
         {blocked && <p class="small muted">{blocked}</p>}
+        {id === 'season' && !blocked && <SeasonSize />}
         {!blocked && layerOf(id) && (
           <Button kind="quiet" tip="Go back to the result you already have." onClick={() => openMethod(id)}>
             See the last result
@@ -189,7 +191,7 @@ function BandPicker() {
   return (
     <div class="field">
       <span class="label">
-        Bands to use: {used.length} of {bands.length} <Hint tip="Click a band to leave it out or put it back. At least two are always used. The choice holds for every method that looks at all bands at once." />
+        <BandWord>Bands</BandWord> to use: {used.length} of {bands.length} <Hint tip="Click a band to leave it out or put it back. At least two are always used. The choice holds for every method that looks at all bands at once." />
       </span>
       <div class="chips" role="group" aria-label="Bands to use">
         {bands.map((b) => {
@@ -942,12 +944,12 @@ function SpotList() {
   return (
     <section>
       <h2>Places worth a look</h2>
-      <p class="small muted">{shapes ? 'The largest matches.' : odd ? 'The most unusual first, and what sets each one apart.' : 'The largest strong patches.'} They are leads to check, not proof.</p>
+      <p class="small muted">{shapes ? 'The largest matches.' : odd ? 'The most unusual first, and what sets each one apart. A score of 1 is what one place in a hundred reaches.' : 'The largest strong patches.'} They are leads to check, not proof.</p>
       <ol class="spots">
         {list.map((p) => (
           <li key={p.id}>
             <button type="button" data-tip={odd ? 'Zoom in on it and show the picture there. “Result” above the map brings the scores back.' : 'Zoom to this place.'} onClick={() => (odd ? lookAt(p.lngLat) : flyToPoint(p.lngLat))}>
-              <b>{p.id}</b> {p.about ? `${sayScore(p.score)}, ${p.about}` : sayArea(p.areaM2)}
+              <b>{p.id}</b> {p.about ? `score ${sayScore(p.score)}, ${p.about}` : sayArea(p.areaM2)}
             </button>
           </li>
         ))}

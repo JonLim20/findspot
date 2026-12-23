@@ -16,7 +16,7 @@ import { addWanted } from '../alike';
 import { liftOf, reliefNow } from '../hillshade';
 import { lookAhead, stopOutliner, traceAt, traceBox, undoOutline } from '../outlining';
 import { HEIGHTS_CREDIT } from '../sources/heights';
-import { addMaterialAt, changePlaces, MATERIAL_COLOUR, materialReadings, undoPlace } from '../spectral';
+import { addMaterialAt, awaitingMaterial, changePlaces, MATERIAL_COLOUR, materialReadings, undoPlace } from '../spectral';
 import { readingSeason } from '../season';
 import * as s from '../state';
 import { truthClick, truthOnMap } from './accuracy/onMap';
@@ -40,6 +40,9 @@ export async function focusOnView(): Promise<void> {
   const seen = b && sharedBox(b, gridBox(s.scene.value!.grid));
   if (seen) await focusOn(seen);
 }
+
+/** Where a place lies on the screen. */
+export const onMap = (at: LngLat): { x: number; y: number } | null => map && map.project(at);
 
 function panelPadding(): { left: number; right: number; top: number; bottom: number } {
   const p = document.querySelector('.panel')?.getBoundingClientRect();
@@ -498,7 +501,8 @@ function start(container: HTMLElement): () => void {
       const near = nearestTo(e, s.examples.value);
       if (near !== null) changeExamples(s.examples.value.filter((x) => x.id !== near));
       else addExampleAt(at);
-    } else if (s.mapMode.value === 'material') {
+    } else if (s.mapMode.value === 'material' || awaitingMaterial.value) {
+      s.mapMode.value = 'material';
       const near = nearestTo(e, s.materialPlaces.value);
       if (near !== null) changePlaces(s.materialPlaces.value.filter((x) => x.id !== near));
       else addMaterialAt(at);
@@ -634,7 +638,7 @@ function drawing(m: MapLibre): () => void {
   const stop = effect(() => {
     if (!tracing()) s.outlineMoving.value = false;
     const on = boxing();
-    m.getCanvas().style.cursor = s.outlineMoving.value ? 'grab' : s.mapMode.value !== 'none' ? 'crosshair' : s.step.value === 'look' || readingSeason() ? 'help' : '';
+    m.getCanvas().style.cursor = s.outlineMoving.value ? 'grab' : s.mapMode.value !== 'none' || awaitingMaterial.value ? 'crosshair' : s.step.value === 'look' || readingSeason() ? 'help' : '';
     if (on) m.dragPan.disable();
     else m.dragPan.enable();
     if (!on) {

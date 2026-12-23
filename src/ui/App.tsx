@@ -4,6 +4,7 @@ import { undoOutline } from '../outlining';
 import { capital } from '../sources/local';
 import { HEIGHTS_CREDIT } from '../sources/heights';
 import { SAY_FORMATS } from '../sources/vectors';
+import { gridBox } from '../core/geo';
 import { BAND_NAMES } from '../core/measures';
 import { PAPERS, reference, type Paper, type PaperId } from '../core/papers';
 import type { BandKey } from '../core/types';
@@ -14,7 +15,7 @@ import { splitToCheck } from '../layers';
 import { AccuracyButton, AccuracyWindow } from './accuracy/Accuracy';
 import { Layers } from './Layers';
 import { MapBar, sideName } from './MapBar';
-import { MapView, middleOfMap, zoomBy } from './MapView';
+import { flyTo, MapView, middleOfMap, zoomBy } from './MapView';
 import { openAndGo } from './OwnLayers';
 import { Button, Icon, Logo, More, Problem, TipLayer, Working } from './parts';
 import { SpotCard } from './SpotCard';
@@ -295,6 +296,7 @@ function ConfirmBands() {
 
 function MapButtons() {
   const sat = s.background.value === 'satellite';
+  const scene = s.scene.value;
   return (
     <div class="map-buttons">
       <Button kind="icon" tip="Zoom in" onClick={() => zoomBy(1)}>
@@ -303,8 +305,13 @@ function MapButtons() {
       <Button kind="icon" tip="Zoom out" onClick={() => zoomBy(-1)}>
         <Icon name="minus" />
       </Button>
+      {scene && (
+        <Button kind="icon" id="whole" tip="Go back to the whole image" onClick={() => flyTo(gridBox(scene.grid))}>
+          <Icon name="whole" />
+        </Button>
+      )}
       <Button kind="icon" tip={sat ? 'Show the street map behind your image' : 'Show a satellite background instead of the street map. It is only for finding your way.'} pressed={sat} onClick={() => (s.background.value = sat ? 'map' : 'satellite')}>
-        <Icon name="layers" />
+        <Icon name="globe" />
       </Button>
     </div>
   );

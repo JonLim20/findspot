@@ -142,7 +142,7 @@ export function MaterialSettings() {
     <>
       <div class="field">
         <span class="label">
-          {list.length ? `Your clicks: ${list.length}` : 'Click the material'} <Hint tip={`Places where the material lies. One is enough to try. About ${GOOD_CLICKS}, on different patches, are steadier, because a single place can be shaded, damp or mixed.`} />
+          {list.length ? `Your clicks: ${list.length}` : 'Click the material on the map'} <Hint tip={`Places where the material lies. One is enough to try. About ${GOOD_CLICKS}, on different patches, are steadier, because a single place can be shaded, damp or mixed.`} />
         </span>
         {list.length > 0 && (
           <ul class="spot-keys">
@@ -168,6 +168,7 @@ export function MaterialSettings() {
             </p>
           </>
         )}
+        {!list.length && !on && <p class="small">Your first click on the map counts. Where the material is purest is best.</p>}
         <div class="row">
           <Button id="mark-material" kind={list.length || on ? 'plain' : 'main'} pressed={on} tip={on ? 'Stop clicking and use the map normally. The Escape key does the same.' : 'Then click places on the map where the material lies. Click one again to remove it.'} onClick={() => (s.mapMode.value = on ? 'none' : 'material')}>
             {on ? 'Click it on the map' : list.length ? 'Add more clicks' : 'Click it on the map'}
@@ -197,7 +198,7 @@ export function MaterialSettings() {
           value={s.materialBy.value}
           options={[
             { id: 'amount', name: 'How much of it', note: 'matched filter', tip: 'About the share of each pixel that the material fills. A little of it scores low and a lot scores high. The usual choice.' },
-            { id: 'kind', name: 'What kind it is', note: 'ACE', tip: 'How closely a pixel differs from the usual ground in the same way as your clicks, however faintly. For traces, and for material that is lit unevenly.' },
+            { id: 'kind', name: 'How closely it matches', note: 'ACE', tip: 'Whether a pixel differs from the usual ground in the same way as your clicks, however faintly. For traces, and for material that is lit unevenly.' },
           ]}
           onChange={(v) => (s.materialBy.value = v)}
         />
@@ -236,11 +237,11 @@ export function MaterialPrompts() {
           </li>
         </ul>
       </Prompt>
-      <Prompt id="which-match" ask="How much of it, or what kind?">
+      <Prompt id="which-match" ask="How much of it, or how closely it matches?">
         <Options
           items={[
             { label: 'How much of it (matched filter)', why: 'When amounts matter, or when you do not know which to choose. In our tests it had the edge for everything but very common ground such as forest.', ...by('amount') },
-            { label: 'What kind it is (ACE)', why: 'For traces that fill only part of a pixel, and where shade or slope changes the brightness. In our tests it was a little better at half a pixel of material.', ...by('kind') },
+            { label: 'How closely it matches (ACE)', why: 'For traces that fill only part of a pixel, and where shade or slope changes the brightness. In our tests it was a little better at half a pixel of material.', ...by('kind') },
           ]}
         />
         <p>A place that scores high in both is a stronger lead. Each keeps its own result in Layers.</p>
@@ -419,7 +420,7 @@ export function SpectralAgain({ r }: { r: AnalysisResult }) {
         Score it by
         <select id="again" class="slim" disabled={busy} value={s.materialBy.value} data-tip="Scores the same clicks in the other way at once. The result you have stays in Layers, so you can compare the two." onChange={(e) => ((s.materialBy.value = e.currentTarget.value as 'amount' | 'kind'), void runMaterial())}>
           <option value="amount">How much of it</option>
-          <option value="kind">What kind it is</option>
+          <option value="kind">How closely it matches</option>
         </select>
       </label>
     );

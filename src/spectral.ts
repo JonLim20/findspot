@@ -130,6 +130,9 @@ export function addMaterialAt(at: LngLat): void {
   changePlaces([...s.materialPlaces.value, { id: s.newId(), at }]);
 }
 
+/** True while Find material still waits for its first click. The map then takes one without a button being pressed. */
+export const awaitingMaterial = computed((): boolean => s.step.value === 'analyse' && s.openMethod.value === 'material' && s.methodFace.value === 'explain' && s.mapMode.value === 'none' && materialReadings.value.list.length === 0);
+
 /** Takes over places that the user read in Look. */
 export function takeSpots(ids: number[]): void {
   changePlaces([...s.materialPlaces.value, ...s.spotReadings.value.filter((x) => ids.includes(x.id)).map((x) => ({ id: s.newId(), at: x.at }))]);
@@ -163,15 +166,15 @@ export function runMaterial(): Promise<void> {
       values: r.values,
       range: [0, 1],
       ramp: RAMPS.viridis.stops,
-      lowLabel: by === 'amount' ? 'None of it' : 'Another kind',
-      highLabel: by === 'amount' ? 'Like your clicks' : 'The same kind',
+      lowLabel: by === 'amount' ? 'None of it' : 'No match',
+      highLabel: by === 'amount' ? 'Like your clicks' : 'A close match',
       meaning:
         by === 'amount'
           ? [
               `1 means just like your clicks, and 0 means the usual ground of this image. In between, the score is roughly the share of the pixel that ${it} fills, so 0.3 is about a third.`,
               `Ground without any of it still scores up to about ${wander.toFixed(2)} either way by chance${wander < 0.2 ? ', so even small amounts can show' : ''}.`,
             ]
-          : [`1 means that a pixel differs from the usual ground in the same way as your clicks, however faintly, and 0 that it differs in another way. It says what kind of ground this is, and not how much of ${it} there is.`],
+          : [`1 means that a pixel differs from the usual ground in the same way as your clicks, however faintly, and 0 that it differs in another way. It says how closely a place matches, and not how much of ${it} there is.`],
       warning: odd.length
         ? `Click ${odd.join(' and ')} ${odd.length === 1 ? 'looks' : 'look'} quite unlike the others. If it was a slip, take it out and run this again.`
         : faint && by === 'amount'
