@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { tellingBands } from '../../src/core/bandsets';
 import { alike, FormulaError, readFormula, trial } from '../../src/core/formula';
 import { formulaOf, ownId, recognise } from '../../src/core/indices';
-import { computeMeasure, measureById, measureProblem, MEASURES, MORE_MEASURES } from '../../src/core/measures';
+import { computeMeasure, measureById, measureProblem, MEASURES, MORE_MEASURES, onHills, type Measure } from '../../src/core/measures';
 import { cite, PAPERS, reference, type PaperId } from '../../src/core/papers';
 import { RAMP_IDS, RAMPS } from '../../src/core/ramps';
 import { layerRange, renderView } from '../../src/core/render';
@@ -209,6 +209,22 @@ describe('one, two or three bands', () => {
       expect(RAMPS[id].stops.every((c) => /^#[\da-f]{6}$/.test(c)), id).toBe(true);
       expect(RAMPS[id].tip.length).toBeGreaterThan(30);
     }
+  });
+});
+
+describe('scores on hills', () => {
+  const dim = (m: Measure, by: number): Float32Array => m.compute(m.needs.map((_, i) => Float32Array.from([0.05, 0.08, 0.21, 0.3, 0.12, 0.4], (v, j) => (v + 0.07 * ((i * 5 + j * 3) % 4)) * by)));
+  it('are said to even out the light only where half the light gives the same score', () => {
+    for (const m of ALL.filter((x) => x.kinds.includes('optical'))) {
+      const [full, half] = [dim(m, 1), dim(m, 0.5)];
+      expect(onHills(m)!.evens, m.id).toBe(full.every((v, i) => Math.abs(v - half[i]) < 1e-4 * Math.max(1, Math.abs(v))));
+    }
+    const evens = (id: string): boolean => onHills(measureById(id))!.evens;
+    expect(['ndvi', 'ndwi', 'ndmi', 'sr', 'clay'].every(evens)).toBe(true);
+    expect(['evi', 'savi', 'msavi', 'pisi', 'bai'].some(evens)).toBe(false);
+  });
+  it('leave radar and heights out', () => {
+    for (const m of ALL.filter((x) => !x.kinds.includes('optical'))) expect(onHills(m), m.id).toBeNull();
   });
 });
 

@@ -59,7 +59,7 @@ export const METHODS: Record<MethodId, MethodText> = {
     question: 'Can I make faint features stand out?',
     steps: ['Your image', 'Each pixel gets a score', 'High scores stand out'],
     what: 'Highlight compares how strongly each pixel reflects different kinds of light, including some your eyes cannot see. It turns that into one score and colours the map by it.',
-    goodFor: ['Bringing out plants, water or bare soil', 'Crop marks and other small differences', 'A quick first look'],
+    goodFor: ['Bringing out plants, water or bare soil', 'Crop marks and other small differences', 'Hills, where most indices even out much of the light and shade of slopes', 'A quick first look'],
     misleads: ['A high score shows what the ground reflects, not what caused it.', 'Season, recent rain and shadows all change the score.'],
     needs: 'Nothing. Just choose what to highlight.',
     run: 'Highlight it',

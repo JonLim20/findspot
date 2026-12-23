@@ -7,6 +7,8 @@ export interface MenuItem {
   name: string;
   /** Technical name, beside the plain one. */
   note?: string;
+  /** Takes the place of the technical name while the list is open, where a drawing says more. */
+  listNote?: ComponentChildren;
   /** A few words under the name, readable without hovering. */
   about?: string;
   tip: string;
@@ -107,7 +109,7 @@ export function Menu({ id, label, tip, value, groups, empty = 'Choose one', onPi
                     {x.art}
                     <span class="grow">
                       <span class="choice-name">{x.name}</span>
-                      {x.note && <span class="choice-note">{x.note}</span>}
+                      {(x.listNote ?? x.note) && <span class="choice-note">{x.listNote ?? x.note}</span>}
                       {x.about && <span class="menu-about">{x.about}</span>}
                     </span>
                   </button>

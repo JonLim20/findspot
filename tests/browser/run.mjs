@@ -336,6 +336,7 @@ const scenarios = {
   async highlight(t) {
     await t.practice();
     await t.score('Plant health');
+    assert.match(await t.page.locator('.on-hills').innerText(), /cancels most of the difference in light/);
     await t.shot('explain');
     await t.run();
     assert.match(await t.panel(), /Plant health/);
@@ -2302,11 +2303,21 @@ const scenarios = {
     assert.match(await t.panel(), /what is built stands out in purple/);
     await t.page.press('#view', 'ArrowUp');
     assert.match(await t.page.locator('#view').innerText(), /Fields and moisture/);
+    // Each view says which band it shows in red, green and blue, in the list and in a drawing.
+    const lights = () => t.page.locator('.lights strong').allInnerTexts();
+    assert.deepEqual(await lights(), ['Shortwave infrared 1', 'Near-infrared', 'Blue']);
+    assert.deepEqual(await t.page.locator('.spectrum .band:not(.idle)').allInnerTexts(), ['Blue', 'NIR', 'SW 1']);
+    assert.equal(await t.page.locator('.channels path').count(), 3);
     await t.page.click('#view');
+    assert.deepEqual(await t.page.locator('[data-name="Plants glow red"] .channel-note').innerText().then((x) => x.trim().split(/\s+/)), ['NIR', 'red', 'green']);
+    await t.shot('views');
     await t.page.keyboard.press('b');
     await t.page.keyboard.press('Enter');
     assert.match(await t.page.locator('#view').innerText(), /Built-up ground/);
     assert.equal(await t.page.locator('.menu-list').count(), 0);
+    assert.equal(await t.page.locator('.on-hills').count(), 1, 'an index says what slopes do to it');
+    assert.equal(await lights().then((x) => x.length), 0);
+    assert.match(await t.page.locator('.one-score').innerText(), /shortwave infrared 1 − near-infrared/);
     await t.shot('built-up');
     // Every paper opens in a new tab.
     const links = await t.page.locator('.papers a').evaluateAll((all) => all.map((a) => [a.href, a.target]));
@@ -2385,6 +2396,13 @@ const scenarios = {
     assert.equal(await t.page.inputValue('#formula'), 'NIR / green - 1');
     await t.page.waitForSelector('.papers a:has-text("Gitelson and others 2003")');
     const cig = await t.map();
+    assert.match(await t.page.locator('.on-hills').innerText(), /cancels most of the difference in light/);
+    await t.page.fill('#formula', 'NIR - green');
+    await t.page.waitForSelector('.on-hills:has-text("does not cancel")');
+    await t.shot('hills');
+    await t.page.fill('#formula', 'NIR / green - 1');
+    await t.page.waitForSelector('.on-hills:has-text("cancels most")');
+    assert.equal(await t.map(), cig);
     // Half a formula is explained, and the last good picture stays.
     await t.page.fill('#formula', '(NIR - red) / (NIR + ');
     await t.page.waitForSelector('.wrong:has-text("Something is missing after")');

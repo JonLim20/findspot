@@ -7,6 +7,7 @@ import type { BandKey, Scene } from '../../core/types';
 import { isLayer, type View } from '../../core/views';
 import * as s from '../../state';
 import { Menu, type MenuItem } from '../Menu';
+import { OnHills, ScorePapers } from '../OnHills';
 import { Papers } from '../Papers';
 import { Button, Hint, Icon, Prompt } from '../parts';
 import { openMethod } from './MethodHelp';
@@ -210,7 +211,8 @@ export function OwnIndex({ children }: { children?: ComponentChildren }) {
           {d.by === 'formula' && plain(d.text) !== plain(m.typed) && <p class="formula">{m.formula}</p>}
           <p>{m.what}</p>
           {!same && d.by === 'formula' && <p class="small muted">{m.misleads}</p>}
-          <Papers list={m.papers} />
+          <OnHills m={m} />
+          <ScorePapers m={m} />
         </div>
       )}
       {fixed && !wrong && <p class="note">This formula holds fixed numbers, which usually expect reflectance from 0 to 1. This image holds raw brightness, so read the result as a ranking at most.</p>}
@@ -254,7 +256,7 @@ export function OwnIndex({ children }: { children?: ComponentChildren }) {
               <strong>One band where your feature is bright, one where it is dark.</strong> Click the feature and the ground beside it on the image, and look for the bands where the two lines part.
             </li>
             <li>
-              <strong>Divide, so that light cancels out.</strong> A slope in shade is darker in every band. A ratio takes that away, and a plain difference does not.
+              <strong>Divide, so that light cancels out.</strong> A slope in shade is darker in every band. A ratio takes most of that away, and so gives fewer false leads on hills. A plain difference, or a formula with fixed numbers in it, does not.
             </li>
             <li>
               <strong>Expect false friends.</strong> Other things will share the same score. Name them before you trust the map.
@@ -270,7 +272,7 @@ export function OwnIndex({ children }: { children?: ComponentChildren }) {
             </a>
             .
           </p>
-          <Papers list={[{ id: 'cropMarks', on: '71 plant scores tried on crop marks' }, { id: 'agapiou', on: 'making new combinations of bands for buried sites' }]} />
+          <Papers list={[{ id: 'cropMarks', on: '71 plant scores tried on crop marks' }, { id: 'agapiou', on: 'making new combinations of bands for buried sites' }, { id: 'chenSlopes', on: 'four plant scores tested on mountains' }]} />
         </Prompt>
       </div>
     </>
