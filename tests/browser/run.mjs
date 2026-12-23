@@ -2476,8 +2476,9 @@ const scenarios = {
   async expert(t) {
     await t.practice(false);
     assert.ok((await t.page.locator('.ask').count()) > 0);
+    assert.match(await t.page.locator('#look-aim').innerText(), /search for contrast/);
     await t.page.click('#prompts');
-    assert.equal(await t.page.locator('.ask').count(), 0);
+    assert.equal(await t.page.locator('.ask, #look-aim').count(), 0);
     await t.page.click('text=Mix your own bands');
     await t.page.selectOption('#mix-0', 'swir2');
     await t.page.selectOption('#mix-1', 'nir');

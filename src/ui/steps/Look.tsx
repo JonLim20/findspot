@@ -39,7 +39,13 @@ export function LookStep() {
   return (
     <>
       <h1>Take a look around</h1>
-      <p class="lead">
+      {s.prompts.value && (
+        <p id="look-aim">
+          <strong>This step is a search for contrast.</strong> Find a view in which what you are after stands out from the ground around it. Pattern recognition comes next and builds on that difference.
+          {scene.kind !== 'elevation' && ' It can also find differences that no single view shows.'}
+        </p>
+      )}
+      <p class={s.prompts.value ? 'small muted' : 'lead'}>
         {scene.date ? `${sayWhen(scene)}. ` : ''}
         {sayDetail(size)}.
       </p>
@@ -303,6 +309,7 @@ function WhichView() {
     <Prompt id="which-view" ask="Which view shows what I am after?">
       <p>Specialists rarely trust one view. They look for something that shows in two or three, and at different contrast.</p>
       {items.length > 0 ? <Options items={items} /> : <p>Findspot does not know which band is which in this image. Try different mixes under “Mix your own bands”, and look for the one with the most contrast.</p>}
+      <Papers list={[{ id: 'stott', on: 'why finding a crop mark comes down to its contrast' }]} />
     </Prompt>
   );
 }
