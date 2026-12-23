@@ -114,6 +114,11 @@ function ownMix(scene: Scene, { count, bands, pair }: Mix): View {
   return { ...mine, name: 'My own mix', technical: bands.map(label).join(', '), tip: `${label(a)} shown as red, ${low(b)} as green and ${low(c)} as blue.`, bands };
 }
 
+/** One band by itself, under its own name. */
+export function bandView(scene: Scene, band: BandKey): View {
+  return { ...ownMix(scene, { count: 1, bands: [band, band, band], pair: 'red-cyan' }), id: `band ${band}`, name: scene.bands.find((b) => b.key === band)!.label };
+}
+
 const capital = (t: string): string => t[0].toUpperCase() + t.slice(1);
 /** Leaves names such as VV and NIR 2 alone. */
 export const lower = (t: string): string => (/^[A-Z][A-Z\d]/.test(t) ? t : t[0].toLowerCase() + t.slice(1));

@@ -3,6 +3,7 @@ import { useLayoutEffect, useMemo, useRef } from 'preact/hooks';
 import { percentiles } from '../../core/stats';
 import type { Band, BandKey, Scene } from '../../core/types';
 import * as s from '../../state';
+import { SHOWS } from '../bandNames';
 import { Prompt } from '../parts';
 import { showOneBand } from './OwnMix';
 
@@ -41,22 +42,6 @@ export function withBands(text: string): ComponentChildren {
     </>
   );
 }
-
-/** What stands out in each kind of light, in the few words that fit under a small picture. */
-const SHOWS: Partial<Record<BandKey, string>> = {
-  blue: 'Haze shows first',
-  green: 'Close to what we see',
-  red: 'Plants are dark',
-  rededge: 'Plants begin to glow',
-  nir: 'Plants are bright, water is black',
-  swir1: 'Damp ground is dark',
-  swir2: 'Dry and burnt ground is bright',
-  vv: 'Rough ground and walls are bright',
-  vh: 'Trees and bushes are bright',
-  height: 'High ground is bright',
-  slope: 'Steep ground is bright',
-  relief: 'Banks are bright, hollows are dark',
-};
 
 /** Those that look least like each other, so that the difference shows at a glance. */
 function telling(scene: Scene): Band[] {

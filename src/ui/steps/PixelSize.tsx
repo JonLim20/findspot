@@ -54,7 +54,7 @@ export function PixelSize() {
     <More name="pixels" title={resampled ? `Resampled to ${sayPixel(now)} pixels` : 'Resample to another pixel size'} tip="Gives the image larger or smaller pixels, by nearest neighbour, bilinear, cubic, average and other methods.">
       <p>
         {resampled
-          ? `Made from ${sayPixel(mapPixel(resampled.from).x)} pixels with ${resampleMethod(resampled.method).name}. Every analysis now uses the new pixels. To take the image to QGIS or ArcGIS, save Image bands on the last step.`
+          ? `Made from ${sayPixel(mapPixel(resampled.from).x)} pixels with ${resampleMethod(resampled.method).name}. Every analysis now uses the new pixels. To take the image to QGIS or ArcGIS, download Image bands on the last step.`
           : `The pixels are ${sayPixel(now)} wide now. Larger ones match a coarser satellite and calm noise. Smaller ones line up with a finer image. The method decides how each new value is worked out.`}
       </p>
       {resampled && (
@@ -64,7 +64,7 @@ export function PixelSize() {
       )}
       {results > 0 && (
         <p class="note">
-          {results === 1 ? 'Your result belongs' : `Your ${results} results belong`} to the pixels on the map now, so another pixel size clears {results === 1 ? 'it' : 'them'}. Save what you want to keep first. Examples, pins and traced outlines stay.
+          {results === 1 ? 'Your result belongs' : `Your ${results} results belong`} to the pixels on the map now, so another pixel size clears {results === 1 ? 'it' : 'them'}. Download what you want to keep first. Examples, pins and traced outlines stay.
         </p>
       )}
       <Chooser first={first} />

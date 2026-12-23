@@ -439,7 +439,7 @@ export function ReportPart() {
                 <Icon name="download" /> Table (CSV)
               </Button>
             </div>
-            <p class="small muted">The recipe in the Save step holds this test too, so that others can repeat it.</p>
+            <p class="small muted">The recipe in the Download step holds this test too, so that others can repeat it.</p>
           </section>
         </>
       ) : (

@@ -28,7 +28,7 @@ export const STEPS = [
   { id: 'image', name: 'Image', tip: 'Choose a source, then a picture from it.' },
   { id: 'look', name: 'Look', tip: 'See the picture in different band combinations and check that it is good enough.' },
   { id: 'analyse', name: 'Analyse', tip: 'Pick a method, set it up and run it.' },
-  { id: 'save', name: 'Save', tip: 'Check the result against the picture, then download it.' },
+  { id: 'save', name: 'Download', tip: 'Check the result against the picture, then download it.' },
 ] as const;
 export type StepId = (typeof STEPS)[number]['id'];
 
@@ -206,8 +206,8 @@ export const layerStyles = signal<Record<string, LayerStyle>>({});
 export const classColours = signal<Readonly<Record<string, string>>>({});
 /** What the scores of a result are called, to find the user's colours for them. */
 export const scoreOf = (r: AnalysisResult): string => (r.season ? `season ${r.season.shown}${r.season.shown === 'date' ? ` ${r.season.measure}${r.season.beside ? ' beside' : ''}` : ''}` : r.pca && r.pca.shown !== 'mix' ? `component ${r.pca.shown}` : r.mixture ? `unmix ${r.mixture.shown}` : String(r.settings.score ?? r.method));
-/** What the colours and limits of a result are kept under. A score has the same ones wherever it is shown, but a copy has its own. */
-export const styleName = (l: ResultLayer): string => (l.copy ? `copy ${l.id}` : formulaOf(scoreOf(l.result)));
+/** What the colours and limits of a result are kept under. A score has the same ones wherever it is shown, but a copy or a score that the user kept has its own. */
+export const styleName = (l: ResultLayer): string => (l.copy || (l.result.method === 'highlight' && !l.trial) ? `layer ${l.id}` : formulaOf(scoreOf(l.result)));
 /** The user's colours and limits for a result. */
 export const styleOf = (l: ResultLayer): LayerStyle | undefined => layerStyles.value[styleName(l)];
 /** Share of the darkest and of the brightest pixels that go fully dark or bright, to stretch the contrast. */
@@ -220,7 +220,7 @@ export const spotReadings = signal<SpotReading[]>([]);
 /** A short remark on the map, such as why a click did nothing. */
 export const mapNote = signal<string | null>(null);
 
-/** What lies on the map in Analyse and Save. */
+/** What lies on the map in Analyse and Download. */
 export const showing = signal<Showing>('result');
 /** True while the user holds the key that uncovers the picture. */
 export const peeking = signal(false);
@@ -345,11 +345,15 @@ interface LayerBase {
   blend: BlendMode;
   /** 0 for a layer that was made, 1 for its first copy, and so on. */
   copy: number;
+  /** Tells apart layers that would have the same name, from 2. */
+  nth?: number;
 }
 /** One result and the way it is shown. */
 export interface ResultLayer extends LayerBase {
   kind: 'result';
   result: AnalysisResult;
+  /** True while the user is only trying it out. The next thing they try takes its place, unless they keep it. */
+  trial: boolean;
   /** Shows a single class. */
   onlyClass: number | null;
   /** Shows only the highest scores, 0 to 1. */
@@ -358,7 +362,7 @@ export interface ResultLayer extends LayerBase {
   /** Places listed from it. */
   spots: Spot[];
 }
-/** A copy of the picture to lay over the picture. It keeps the view, contrast and brightness that the picture had when it was copied. */
+/** Another view of the picture to lay over it. It keeps the contrast and brightness that the picture had when it was added. */
 export interface PictureLayer extends LayerBase {
   kind: 'picture';
   view: View;
@@ -374,6 +378,8 @@ export interface HillshadeLayer extends LayerBase {
 }
 export type Layer = ResultLayer | PictureLayer | HillshadeLayer;
 export const isResult = (l: Layer): l is ResultLayer => l.kind === 'result';
+/** Whether it is a view that hides the picture completely. */
+export const covers = (l: Layer): boolean => l.kind === 'picture' && l.blend === 'normal' && l.opacity === 1;
 /** Everything over the picture: results made from the open image, copies of the picture, and the hillshade. The first lies on top. */
 export const layers = signal<Layer[]>([]);
 /** The results alone, in the same order. */
@@ -414,7 +420,9 @@ export const divider = signal<number | null>(null);
 export type Side = 'picture' | 'second' | 'results' | 'unsure' | `view ${string}` | `layer ${number}` | `base ${BasemapId}`;
 export const isBase = (x: Side): x is `base ${BasemapId}` => x.startsWith('base ');
 export const sides = signal<{ left: Side; right: Side }>({ left: 'picture', right: 'results' });
-/** Whether the window with the results is open. Null leaves it to open by itself once there are two. */
+/** What was on the map until the user asked for one layer by itself. */
+export const aside = signal<number[]>([]);
+/** Whether the window with the layers is open. Null leaves it to open by itself. */
 export const layersOpen = signal<boolean | null>(null);
 export const pins = signal<Pin[]>([]);
 export const hideLocation = signal(false);
@@ -479,10 +487,13 @@ export const faces = computed((): { left: Face; right: Face } | null => {
   const v = view.value;
   if (!v) return null;
   const stack = peeking.value ? [] : layers.value.filter((l) => l.shown);
-  // The hillshade and copies of the picture belong to the picture, so they stay when the results are off.
-  const bare: Face = { picture: 'main', view: v, layers: stack.filter((l) => !isResult(l)), unsure: false, base: null };
+  // The hillshade and faint copies of the picture belong to the picture, so they stay when the results are off. A view that covers it does not.
+  const bare: Face = { picture: 'main', view: v, layers: stack.filter((l) => !isResult(l) && !covers(l)), unsure: false, base: null };
   if (!split.value) {
-    const what = late.value ? showing.value : 'picture';
+    // Before Analyse there are no results to go back and forth with, so every other layer simply lies on the picture.
+    const early: Face = { ...bare, layers: stack.filter((l) => !isResult(l)) };
+    if (!late.value) return { left: early, right: early };
+    const what = showing.value;
     const whole: Face = what === 'second' && second.value ? { ...bare, picture: 'second' } : what === 'result' ? { ...bare, layers: stack } : what === 'unsure' && layer.value?.result.unreliable && !peeking.value ? { ...bare, layers: [layer.value, ...bare.layers], unsure: true } : bare;
     return { left: whole, right: whole };
   }
@@ -546,6 +557,7 @@ export function showScene(next: Scene, from: Source | null): void {
     source.value = from;
     layers.value = layers.value.filter(staysWith(next, before));
     layerId.value = null;
+    aside.value = [];
     second.value = null;
     opened.value = null;
     pixelSize.value = null;

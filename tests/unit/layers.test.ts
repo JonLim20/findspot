@@ -1,7 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { AnalysisResult, MethodId } from '../../src/core/types';
 import { addHillshade } from '../../src/hillshade';
-import { addLayer, chooseSide, copyLayer, copyPicture, isFull, layerName, MOST_LAYERS, moveLayer, openLayer, removeLayer, sayBlend, splitScreen, toggleLayer } from '../../src/layers';
+import { addKept, addLayer, addView, bringBack, chooseSide, copyLayer, copyPicture, isFull, isTrial, keepLayer, keptView, layerName, MOST_LAYERS, moveLayer, openLayer, removeLayer, sayBlend, showAlone, showPicture, splitScreen, toggleLayer, waiting } from '../../src/layers';
+import { bandView } from '../../src/core/views';
 import * as s from '../../src/state';
 
 // A hillshade asks for heights as soon as it is added, and here nobody answers.
@@ -11,6 +12,11 @@ const result = (method: MethodId, score?: string): AnalysisResult => ({ method, 
 const titles = () => s.results.value.map((l) => l.result.title);
 const onMap = () => s.results.value.filter((l) => s.onMap.value.includes(l.id)).map((l) => l.result.title);
 const idOf = (title: string) => s.results.value.find((l) => l.result.title === title)!.id;
+/** Runs Highlight and keeps what it shows. */
+const kept = (score: string) => {
+  addLayer(result('highlight', score));
+  keepLayer(s.layerId.value!);
+};
 
 describe('several results on one image', () => {
   beforeEach(() => {
@@ -22,7 +28,7 @@ describe('several results on one image', () => {
     s.showing.value = 'result';
     s.step.value = 'analyse';
     s.openMethod.value = null;
-    addLayer(result('highlight', 'ndvi'));
+    kept('ndvi');
     addLayer(result('group'));
     addLayer(result('shapes'));
   });
@@ -60,7 +66,7 @@ describe('several results on one image', () => {
     expect(titles()).toEqual(['shapes', 'group', 'ndvi']);
     expect(s.result.value?.title).toBe('ndvi');
     expect(s.openMethod.value).toBe('highlight');
-    expect(onMap()).toContain('ndvi');
+    expect(onMap(), 'and shows it by itself').toEqual(['ndvi']);
   });
 
   it('settles on another result when the current one is removed', () => {
@@ -80,13 +86,70 @@ describe('several results on one image', () => {
     expect(s.topShare.value).toBe(0.2);
   });
 
-  it('forgets the oldest when there are too many, but never what was made by hand', () => {
+  it('forgets the lowest when there are too many, but never what was made by hand or kept', () => {
     s.layers.value = [];
     addLayer(result('outline'));
-    for (let i = 0; i < MOST_LAYERS + 3; i++) addLayer(result('highlight', `score ${i}`));
+    kept('ndvi');
+    for (let i = 0; i < MOST_LAYERS + 3; i++) addLayer({ ...result('material'), title: `run ${i}`, settings: { material: i, scored_by: 'kind' } } as unknown as AnalysisResult);
     expect(titles()).toHaveLength(MOST_LAYERS);
     expect(titles()).toContain('outline');
-    expect(titles()).not.toContain('score 0');
+    expect(titles()).toContain('ndvi');
+    expect(titles()).not.toContain('run 0');
+  });
+
+  it('puts one try in Highlight in the place of the other, until one is kept', () => {
+    addLayer(result('highlight', 'ndwi'));
+    addLayer(result('highlight', 'ndmi'));
+    expect(titles()).toEqual(['ndmi', 'shapes', 'group', 'ndvi']);
+    expect(s.layers.value.filter(isTrial)).toHaveLength(1);
+    keepLayer(s.layerId.value!);
+    addLayer(result('highlight', 'nbr'));
+    expect(titles()).toEqual(['nbr', 'ndmi', 'shapes', 'group', 'ndvi']);
+    expect(onMap()).toEqual(['nbr']);
+  });
+
+  it('goes back to what was kept when the user tries the same again', () => {
+    const before = s.results.value.find((l) => l.result.title === 'ndvi');
+    addLayer(result('highlight', 'ndwi'));
+    addLayer(result('highlight', 'ndvi'));
+    expect(titles()).toEqual(['shapes', 'group', 'ndvi']);
+    expect(s.layer.value).toMatchObject({ id: before!.id, trial: false });
+    expect(onMap()).toEqual(['ndvi']);
+    // The same score of other pixels, such as with the clouds left in, is something else.
+    addLayer({ ...result('highlight', 'ndvi'), values: new Float32Array([1, NaN]) });
+    expect(s.layer.value?.trial).toBe(true);
+    keepLayer(s.layerId.value!);
+    expect(s.layers.value.map(layerName)).toEqual(['ndvi (2)', 'shapes', 'group', 'ndvi']);
+  });
+
+  it('gives what is kept its own colours, which later tries do not touch', () => {
+    const paint = (ramp: string) => (s.layerStyles.value = { ...s.layerStyles.value, [s.styleName(s.layer.value!)]: { ramp } as never });
+    addLayer(result('highlight', 'ndwi'));
+    paint('magma');
+    const { id } = s.layer.value!;
+    keepLayer(id);
+    s.layerStyles.value = { ...s.layerStyles.value, ndwi: { ramp: 'grey' } };
+    expect(s.styleOf(s.layer.value!)?.ramp).toBe('magma');
+    paint('viridis');
+    expect(s.layerStyles.value.ndwi.ramp).toBe('grey');
+  });
+
+  it('shows one of a stack by itself, and puts the others back', () => {
+    toggleLayer(idOf('group'));
+    toggleLayer(idOf('ndvi'));
+    expect(onMap()).toEqual(['shapes', 'group', 'ndvi']);
+    openLayer(idOf('group'));
+    expect(onMap()).toEqual(['group']);
+    openLayer(idOf('ndvi'));
+    expect(onMap()).toEqual(['ndvi']);
+    expect(waiting()).toHaveLength(2);
+    bringBack();
+    expect(onMap()).toEqual(['shapes', 'group', 'ndvi']);
+    expect(waiting()).toEqual([]);
+    // Without a stack there is nothing to put back.
+    s.showing.value = 'picture';
+    openLayer(idOf('ndvi'));
+    expect(onMap()).toEqual(['ndvi']);
   });
 
   it('shows two results side by side', () => {
@@ -147,7 +210,8 @@ describe('copies, a hillshade and blending', () => {
     s.sides.value = { left: 'picture', right: 'results' };
     s.showing.value = 'result';
     s.step.value = 'analyse';
-    addLayer(result('highlight', 'ndvi'));
+    s.aside.value = [];
+    kept('ndvi');
     addLayer(result('group'));
   });
 
@@ -204,7 +268,69 @@ describe('copies, a hillshade and blending', () => {
     copyLayer(idOf('Hillshade'));
     copyPicture();
     addHillshade();
+    addView(bandView(s.scene.value!, 'nir'));
+    addKept(result('highlight', 'nbr'));
     expect(s.layers.value).toHaveLength(MOST_LAYERS);
+    // There is always room to try something, but not to keep it.
+    addLayer(result('highlight', 'ndwi'));
+    keepLayer(s.layerId.value!);
+    expect(s.layer.value).toMatchObject({ trial: true, result: { title: 'ndwi' } });
+  });
+
+  it('lays a band over a picture, and either can be seen by itself', () => {
+    const shows = () => s.layers.value.filter((l) => s.onMap.value.includes(l.id)).map(layerName);
+    s.layers.value = [];
+    s.step.value = 'look';
+    addView(s.views.value.find((v) => v.id === 'plants')!);
+    addView(bandView(s.scene.value!, 'nir'));
+    expect(names()).toEqual(['nir', 'Plants glow red']);
+    expect(shows()).toEqual(['nir', 'Plants glow red']);
+    showAlone(idOf('Plants glow red'));
+    expect(shows()).toEqual(['Plants glow red']);
+    bringBack();
+    expect(shows()).toEqual(['nir', 'Plants glow red']);
+    showPicture();
+    expect(shows()).toEqual([]);
+    // The same view again is the layer that is there already, and comes to the top.
+    addView(s.views.value.find((v) => v.id === 'plants')!);
+    expect(names()).toEqual(['Plants glow red', 'nir']);
+    expect(shows()).toEqual(['Plants glow red']);
+  });
+
+  it('shows the picture again as soon as the user changes how it looks', () => {
+    s.layers.value = [];
+    s.step.value = 'look';
+    s.viewId.value = 'natural';
+    addView(s.view.value!);
+    expect(keptView(s.view.value!)).toBeDefined();
+    addHillshade();
+    expect(s.onMap.value).toHaveLength(2);
+    s.viewId.value = 'plants';
+    expect(s.layers.value.map((l) => [layerName(l), s.onMap.value.includes(l.id)])).toEqual([['Hillshade', true], ['Natural colour', false]]);
+    expect(keptView(s.view.value!)).toBeUndefined();
+    bringBack();
+    expect(s.onMap.value).toHaveLength(2);
+  });
+
+  it('keeps a view off the picture where the picture itself is wanted', () => {
+    addView(bandView(s.scene.value!, 'nir'));
+    const shows = (side: 'left' | 'right') => s.faces.value![side].layers.map(layerName);
+    expect(shows('left')[0]).toBe('nir');
+    s.showing.value = 'picture';
+    expect(shows('left')).toEqual([]);
+    toggleLayer(idOf('nir'));
+    expect(shows('left'), 'it comes back alone').toEqual(['nir']);
+    s.layers.value = s.layers.value.filter((l) => l.kind === 'picture');
+    s.step.value = 'look';
+    splitScreen(0.5);
+    expect([shows('left'), shows('right')]).toEqual([[], ['nir']]);
+  });
+
+  it('adds a finished result as a layer without a stop in between', () => {
+    addLayer(result('highlight', 'ndwi'));
+    addKept(result('highlight', 'nbr'));
+    expect(names()).toEqual(['nbr', 'ndwi', 'group', 'ndvi']);
+    expect(s.results.value.map((l) => l.trial)).toEqual([false, true, false, false]);
   });
 
   it('puts a hillshade beside the picture without it', () => {

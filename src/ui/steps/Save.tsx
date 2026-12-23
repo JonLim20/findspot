@@ -32,16 +32,16 @@ export function SaveStep() {
   };
   return (
     <>
-      <h1>Check it, then keep it</h1>
+      <h1>Check it, then download it</h1>
       {r ? (
         <>
           <p>{s.split.value ? 'Drag the line on the map to compare its two sides. Above the map you choose what each side shows.' : 'Split screen, above the map, puts the picture and the result side by side.'}</p>
           {several && (
             <div class="field">
               <label for="which-result">
-                Result to save <Hint tip="The picture shows every result that is switched on in Layers, in that order. The map file holds one result, the one you pick here." />
+                Result to download <Hint tip="The picture shows every result that is switched on in Layers, in that order. The map file holds one result, the one you pick here." />
               </label>
-              <select id="which-result" data-tip="The map file, the outlines and the places are made from this result." value={s.layerId.value ?? undefined} onChange={(e) => openLayer(Number(e.currentTarget.value))}>
+              <select id="which-result" data-tip="The map file, the outlines and the places are made from this result." value={s.layerId.value ?? undefined} onChange={(e) => openLayer(Number(e.currentTarget.value), s.results.value.filter((l) => l.shown).length < 2)}>
                 {s.results.value.map((l) => (
                   <option key={l.id} value={l.id}>
                     {layerName(l)}
@@ -55,7 +55,7 @@ export function SaveStep() {
           <HowToCheck />
         </>
       ) : (
-        <p class="note">You have not run a method yet. You can still save the picture as it looks now, or go back to Analyse.</p>
+        <p class="note">You have not run a method yet. You can still download the picture as it looks now, or go back to Analyse.</p>
       )}
       <Pins />
       <section>

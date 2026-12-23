@@ -4,3 +4,19 @@ const SHORT: Partial<Record<BandKey, string>> = { coastal: 'Coast', blue: 'Blue'
 
 /** A band name short enough for the head of a table or the foot of a chart. */
 export const shortBand = (k: string): string => SHORT[k as BandKey] ?? k.replace('band', 'B');
+
+/** What stands out in each kind of light, in the few words that fit under a small picture. */
+export const SHOWS: Partial<Record<BandKey, string>> = {
+  blue: 'Haze shows first',
+  green: 'Close to what we see',
+  red: 'Plants are dark',
+  rededge: 'Plants begin to glow',
+  nir: 'Plants are bright, water is black',
+  swir1: 'Damp ground is dark',
+  swir2: 'Dry and burnt ground is bright',
+  vv: 'Rough ground and walls are bright',
+  vh: 'Trees and bushes are bright',
+  height: 'High ground is bright',
+  slope: 'Steep ground is bright',
+  relief: 'Banks are bright, hollows are dark',
+};
