@@ -7,6 +7,7 @@ import { BAND_NAMES } from '../core/measures';
 import { PAPERS, reference, type Paper, type PaperId } from '../core/papers';
 import type { BandKey } from '../core/types';
 import * as a from '../accuracy';
+import { canUndoPlace, materialReadings, undoPlace } from '../spectral';
 import * as s from '../state';
 import { splitToCheck } from '../layers';
 import { AccuracyButton, AccuracyWindow } from './accuracy/Accuracy';
@@ -313,21 +314,26 @@ function ModeBanner() {
   if (mode === 'outline') return <OutlineBanner note={note} />;
   if (mode === 'alike') return <AlikeBanner note={note} />;
   if (mode === 'known' || mode === 'digitise') return <TruthBanner note={note} />;
-  const text = mode === 'draw' ? 'Press and drag across the area you want' : mode === 'pin' ? 'Click where you want the pin' : mode === 'teach' && c ? `Click places that are ${c.name.toLowerCase()}` : null;
+  const text = mode === 'draw' ? 'Press and drag across the area you want' : mode === 'pin' ? 'Click where you want the pin' : mode === 'teach' && c ? `Click places that are ${c.name.toLowerCase()}` : mode === 'material' ? 'Click places where the material lies' : null;
   if (!text) return note ? <div class="banner plain" role="status">{note}</div> : null;
-  const done = mode === 'teach' && c ? s.examples.value.filter((e) => e.classId === c.id).length : 0;
+  const done = mode === 'teach' && c ? s.examples.value.filter((e) => e.classId === c.id).length : mode === 'material' ? materialReadings.value.list.length : 0;
   return (
     <div class="banner" role="status">
       {mode === 'teach' && c && <i style={{ background: c.color }} />}
       {note ?? text}
       {done > 0 && <span class="count">{done}</span>}
+      {mode === 'material' && canUndoPlace.value && (
+        <Button kind="quiet" tip="Take back the last click. Ctrl+Z does the same." onClick={undoPlace}>
+          Undo
+        </Button>
+      )}
       {mode === 'teach' && s.exampleHistory.value.length > 0 && (
         <Button kind="quiet" tip="Take back the last click. Ctrl+Z does the same." onClick={undoExample}>
           Undo
         </Button>
       )}
       <Button kind="quiet" tip="Stop this and use the map normally. The Escape key does the same." onClick={() => (s.mapMode.value = 'none')}>
-        {mode === 'teach' ? 'Done' : 'Cancel'}
+        {mode === 'teach' || mode === 'material' ? 'Done' : 'Cancel'}
       </Button>
     </div>
   );
@@ -464,7 +470,7 @@ function Help() {
         <dt>
           <kbd>Ctrl</kbd> <kbd>Z</kbd>
         </dt>
-        <dd>Take back the last example you clicked for Teach, the last step in Outline, or the last place you marked in Check accuracy</dd>
+        <dd>Take back the last example you clicked for Teach or Find material, the last step in Outline, or the last place you marked in Check accuracy</dd>
         <dt>
           <kbd>Space</kbd>
         </dt>

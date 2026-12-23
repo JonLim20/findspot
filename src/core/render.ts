@@ -1,4 +1,4 @@
-import type { AnalysisResult, OutlinedFeature, Scene, ShapeCut } from './types';
+import type { AnalysisResult, Mixture, OutlinedFeature, Scene, ShapeCut } from './types';
 import { measureById } from './measures';
 import { RAMPS, stopsFor, type LayerStyle } from './ramps';
 import { percentiles } from './stats';
@@ -179,6 +179,8 @@ export function renderResult(r: AnalysisResult, style: ResultStyle): Uint8Clampe
     drawShapes(out, r.shapes, r.grid.width, !style.noShade);
   } else if (r.outlines) {
     drawOutlines(out, r.outlines.list, r.grid.width, style.working ? r.outlines.active : null, style.working ? 1 : Math.max(1, Math.round(Math.max(r.grid.width, r.grid.height) / 500)));
+  } else if (r.mixture) {
+    paintMixture(out, r.mixture);
   } else if (r.rgb) {
     const t = r.rgb.map((d) => percentiles(d, [0.02, 0.98]));
     for (let i = 0; i < n; i++) {
@@ -201,6 +203,20 @@ export function renderResult(r: AnalysisResult, style: ResultStyle): Uint8Clampe
     }
   }
   return out;
+}
+
+/** Every pixel in the colours of its materials, blended by their shares. */
+function paintMixture(out: Uint8ClampedArray, { materials, shares }: Mixture): void {
+  const colours = materials.map((m) => hexToRgb(m.color));
+  for (let i = 0; i < shares[0].length; i++) {
+    if (shares[0][i] !== shares[0][i]) continue;
+    for (let c = 0; c < 3; c++) {
+      let sum = 0;
+      for (let m = 0; m < shares.length; m++) sum += shares[m][i] * colours[m][c];
+      out[i * 4 + c] = sum;
+    }
+    out[i * 4 + 3] = 255;
+  }
 }
 
 /** Bright enough to find on dark forest and pale soil alike. */

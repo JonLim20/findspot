@@ -98,7 +98,7 @@ export type LngLat = [number, number];
 /** How Teach learns from the examples. */
 export type Learner = 'forest' | 'svm';
 
-export type MethodId = 'highlight' | 'group' | 'teach' | 'compare' | 'shapes' | 'outline' | 'alike';
+export type MethodId = 'highlight' | 'group' | 'teach' | 'compare' | 'shapes' | 'outline' | 'alike' | 'unusual' | 'material' | 'unmix';
 
 export interface ClassInfo {
   /** Value in the label raster, from 1. */
@@ -124,6 +124,8 @@ export interface Spot {
   areaM2: number;
   /** Mean score in the patch. */
   score: number;
+  /** How it differs from what lies around it, in a few words. */
+  about?: string;
   /** What the user said about a place that Find alike suggested. Null until they have. */
   verdict?: 'right' | 'wrong' | null;
 }
@@ -165,6 +167,43 @@ export interface PcaTable {
   shown: number | 'mix';
 }
 
+/** How Find unusual looked, to say more about any one place later. */
+export interface OddFacts {
+  /** What each place was compared with. */
+  against: 'ground' | 'image';
+  bands: BandKey[];
+  /** Widths in pixels that were tried, and which of them stood out most at each pixel, counted from 0. */
+  sizes: number[];
+  best: Uint8Array | null;
+  ring: number;
+}
+
+/** One pure material of a mixture. */
+export interface Material {
+  name: string;
+  color: string;
+  /** The colour Findspot gave it, to go back to. */
+  usual: string;
+  /** What it reflects in each band. */
+  values: number[];
+  /** Its share of the whole image, 0 to 1. */
+  share: number;
+}
+
+/** What Unmix found, for its table and for showing any one material. */
+export interface Mixture {
+  bands: BandKey[];
+  materials: Material[];
+  /** shares[m]: how much of each pixel material m fills, 0 to 1. */
+  shares: Float32Array[];
+  /** How far the best mixture still is from the image, in the units of the bands. */
+  misfit: Float32Array;
+  /** Whether the materials were found in the image or come from the user's examples. */
+  from: 'image' | 'examples';
+  /** The material on the map, from 1, or all of them in their colours, or the misfit. */
+  shown: number | 'mix' | 'misfit';
+}
+
 export interface AnalysisResult {
   method: MethodId;
   title: string;
@@ -182,6 +221,8 @@ export interface AnalysisResult {
   /** The first three components for a colour picture. */
   rgb?: [Float32Array, Float32Array, Float32Array];
   pca?: PcaTable;
+  odd?: OddFacts;
+  mixture?: Mixture;
   shapes?: ShapeCut;
   outlines?: { list: OutlinedFeature[]; /** The one being worked on. */ active: number | null };
   /** 1 where the method itself says not to trust the map. */

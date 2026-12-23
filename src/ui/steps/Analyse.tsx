@@ -10,7 +10,7 @@ import { MEASURES, measureById, measureProblem, MORE_MEASURES, type Measure } fr
 import { stopsFor } from '../../core/ramps';
 import { limits, SPOTLIGHT, topThreshold } from '../../core/render';
 import { bestMeasure, pcaFirst, suggestMethods } from '../../core/suggest';
-import type { AnalysisResult, MethodId } from '../../core/types';
+import type { AnalysisResult, LngLat, MethodId } from '../../core/types';
 import type { Candidate } from '../../sources/catalogue';
 import { capital } from '../../sources/local';
 import { VECTOR_FILES } from '../../sources/vectors';
@@ -18,9 +18,10 @@ import { layerOf } from '../../layers';
 import * as s from '../../state';
 import { MethodPicture } from '../diagrams';
 import { fileStem, saveFile } from '../export';
-import { LayerControls, unitOf } from '../LayerControls';
+import { LayerControls, sayValue, unitOf } from '../LayerControls';
 import { runOutline } from '../../outlining';
-import { flyToPoint, visibleBox } from '../MapView';
+import { pixelSide, runMaterial, runUnmix } from '../../spectral';
+import { flyToPixels, flyToPoint, visibleBox } from '../MapView';
 import { StayInside } from '../OwnLayers';
 import { Menu } from '../Menu';
 import { LEARNERS, METHODS, PATTERNS } from '../methods';
@@ -35,6 +36,9 @@ import { SecondMosaic } from './Mosaic';
 import { OutlineControls } from './Outline';
 import { AlikeControls, alikeMissing, AlikeSettings, searchAlike } from './Alike';
 import { publishedIndices } from './OwnIndex';
+import {
+  MaterialFine, MaterialSettings, MixtureKey, MixtureParts, runUnusualAndList, SpectralAgain, SpectralDetail, spectralMissing, UnmixSettings, UnusualFine, UnusualSettings,
+} from './Spectral';
 
 export function AnalyseStep() {
   const open = s.openMethod.value;
@@ -89,7 +93,7 @@ function BackToMethods() {
   );
 }
 
-const RUN: Record<MethodId, () => Promise<void>> = { highlight: runHighlight, group: runGroup, teach: runTeach, compare: runCompare, shapes: runShapes, outline: () => runOutline(visibleBox()), alike: searchAlike };
+const RUN: Record<MethodId, () => Promise<void>> = { highlight: runHighlight, group: runGroup, teach: runTeach, compare: runCompare, shapes: runShapes, outline: () => runOutline(visibleBox()), alike: searchAlike, unusual: runUnusualAndList, material: runMaterial, unmix: runUnmix };
 
 function ExplainCard({ id }: { id: MethodId }) {
   const patterns = id === 'highlight' && highlightChoice(s.scene.value!) === 'pca';
@@ -123,6 +127,9 @@ function ExplainCard({ id }: { id: MethodId }) {
         {id === 'compare' && <CompareSettings />}
         {id === 'outline' && <p class="small muted">The first time, your browser fetches the model, about 25 MB, and keeps it. The model runs on this computer, and your image never leaves it.</p>}
         {id === 'alike' && <AlikeSettings />}
+        {id === 'unusual' && <UnusualSettings />}
+        {id === 'material' && <MaterialSettings />}
+        {id === 'unmix' && <UnmixSettings />}
         {id !== 'outline' && <StayInside />}
         <MethodPrompts id={id} />
       </section>
@@ -156,6 +163,8 @@ function FineSettings({ id }: { id: MethodId }) {
   const tidy = s.tidy.value;
   return (
     <>
+      {id === 'unusual' && <UnusualFine />}
+      {id === 'material' && <MaterialFine />}
       {id !== 'compare' && <BandPicker />}
       {id === 'teach' && (
         <>
@@ -177,7 +186,7 @@ function BandPicker() {
   return (
     <div class="field">
       <span class="label">
-        Bands to use: {used.length} of {bands.length} <Hint tip="Click a band to leave it out or put it back. At least two are always used. The choice holds for Group, Teach, Shapes and Strongest patterns." />
+        Bands to use: {used.length} of {bands.length} <Hint tip="Click a band to leave it out or put it back. At least two are always used. The choice holds for every method that looks at all bands at once." />
       </span>
       <div class="chips" role="group" aria-label="Bands to use">
         {bands.map((b) => {
@@ -197,6 +206,7 @@ function BandPicker() {
 function whatIsMissing(id: MethodId): string | null {
   if (id === 'compare' && !s.second.value) return 'Choose a second date above and this will be ready.';
   if (id === 'alike') return alikeMissing();
+  if (id === 'unusual' || id === 'material' || id === 'unmix') return spectralMissing(id);
   if (id === 'teach') {
     const counts = [...examplesInside(s.scene.value!).values()].map((l) => l.length);
     const ready = counts.filter((n) => n >= MIN_EXAMPLES).length;
@@ -246,6 +256,7 @@ function Detail({ id }: { id: MethodId }) {
           </p>
         </>
       )}
+      {(id === 'unusual' || id === 'material' || id === 'unmix') && <SpectralDetail id={id} />}
       {id === 'compare' && <p>Later minus earlier. A change counts when it is larger than the ordinary scatter between the dates, measured by the median absolute deviation.</p>}
       <Papers list={[...(measure?.papers ?? []), ...(id === 'highlight' && score !== 'pca' ? [] : id === 'teach' ? LEARNERS[s.teachBy.value].finer : METHODS[id].finer)]} />
     </>
@@ -614,6 +625,7 @@ function ResultCard() {
       {!r.pca && <TryAnother />}
       {r.pca && <Components p={r.pca} />}
       {r.shapes && <ShapeControls />}
+      {r.mixture && <MixtureParts m={r.mixture} />}
       {r.outlines && <OutlineControls />}
       {alike && <AlikeControls />}
       {layer && r.kind !== 'colour' && <Legend />}
@@ -625,7 +637,7 @@ function ResultCard() {
         <ul class="plain">{r.meaning.map((t) => <li key={t}>{t}</li>)}</ul>
       </section>}
       <ResultPrompts r={r} />
-      {((r.kind === 'score' && !alike && !r.pca) || r.method === 'compare' || (r.shapes?.form !== 'any' && r.shapes?.match.some((m) => m > 0))) && <SpotList />}
+      {((r.kind === 'score' && !alike && !r.pca && r.mixture?.shown !== 'misfit') || r.method === 'compare' || (r.shapes?.form !== 'any' && r.shapes?.match.some((m) => m > 0))) && <SpotList />}
       {layer && <Slider id="result-fade" label="Fade the result" tip="Fades the result so you can see the picture underneath." value={s.resultOpacity.value} min={0} max={1} step={0.05} low="Picture" high="Result" onInput={(v) => (s.resultOpacity.value = v)} />}
       <Numbers r={r} />
       <div class="run">
@@ -640,7 +652,7 @@ function ResultCard() {
             if (r.method === 'teach') s.showing.value = 'unsure';
           }}
         >
-          {r.shapes || r.outlines ? 'How it works' : r.method === 'teach' ? 'Add examples' : alike ? 'Change the examples' : 'Change settings'}
+          {r.shapes || r.outlines ? 'How it works' : r.method === 'teach' ? 'Add examples' : r.method === 'material' ? 'Change the clicks' : alike ? 'Change the examples' : 'Change settings'}
         </Button>
       </div>
     </>
@@ -666,6 +678,7 @@ function TryAnother() {
     );
   }
   if (r.method === 'teach') return <LearnAgain />;
+  if (r.odd || r.mixture || r.method === 'material') return <SpectralAgain r={r} />;
   if (r.method !== 'highlight' && r.method !== 'compare') return null;
   const compare = r.method === 'compare';
   const options = [...measureOptions(!compare, null), ...moreScores().flatMap((g) => g.items.map((x) => ({ ...x, short: x.note })))].filter((o) => !o.off);
@@ -722,13 +735,15 @@ export function Legend() {
     const score = s.scoreOf(r);
     const style = s.styleOf(score);
     const range = style ? limits(r.values!, style) : r.range!;
+    const unit = unitOf(s.scene.value!, { measure: { id: score } });
+    const say = r.mixture?.shown === 'misfit' ? (v: number): string => sayValue(v, unit) : sayScore;
     return (
       <div class="legend">
         {share < 1 ? (
           <p class="lit">
             <i style={{ background: SPOTLIGHT }} />
             <span>
-              {r.highLabel}, from <b>{sayScore(topThreshold(r.values!, share))}</b> up
+              {r.highLabel}, from <b>{say(topThreshold(r.values!, share))}</b> up
             </span>
           </p>
         ) : (
@@ -736,10 +751,10 @@ export function Legend() {
             <div class="ramp" style={{ background: `linear-gradient(90deg, ${stopsFor(r.ramp!, style).join(', ')})` }} />
             <div class="row between small">
               <span>
-                <b>{sayScore(range[0])}</b> {r.lowLabel}
+                <b>{say(range[0])}</b> {r.lowLabel}
               </span>
               <span class="right">
-                {r.highLabel} <b>{sayScore(range[1])}</b>
+                {r.highLabel} <b>{say(range[1])}</b>
               </span>
             </div>
           </>
@@ -758,7 +773,7 @@ export function Legend() {
         />
         {share >= 1 && s.step.value === 'analyse' && (
           <More name="score-colours" title="Colours and range" tip="Choose the colour ramp and clip the values. It changes only how the result looks, not the values you save.">
-            <LayerControls id="score" name={formulaOf(score)} values={r.values!} usual={r.ramp!} unit={unitOf(s.scene.value!, { measure: { id: score } })} low={r.lowLabel} high={r.highLabel} />
+            <LayerControls id="score" name={formulaOf(score)} values={r.values!} usual={r.ramp!} unit={unit} low={r.lowLabel} high={r.highLabel} />
           </More>
         )}
       </div>
@@ -780,6 +795,7 @@ export function Legend() {
       </p>
     );
   }
+  if (r.mixture) return <MixtureKey m={r.mixture} />;
   if (r.kind === 'colour') return <p class="explain">Similar colours mean similar ground. Look for edges, lines and shapes.</p>;
   return <ClassKeys r={r} />;
 }
@@ -867,12 +883,19 @@ function WhichColours({ r }: { r: AnalysisResult }) {
   );
 }
 
+/** Goes to an unusual place. It is small, and its own mark would hide what it is. */
+function lookAt(at: LngLat): void {
+  s.showing.value = 'picture';
+  flyToPixels(at, pixelSide(s.scene.value!));
+}
+
 function SpotList() {
   const list = s.spots.value;
-  const shapes = s.result.value!.kind === 'shapes';
+  const { kind, odd } = s.result.value!;
+  const shapes = kind === 'shapes';
   if (list.length === 0) {
     return (
-      <Button tip={shapes ? 'Lists the ten largest matches and numbers them on the map.' : 'Lists the ten largest patches with the strongest scores and numbers them on the map.'} onClick={findSpots}>
+      <Button tip={shapes ? 'Lists the ten largest matches and numbers them on the map.' : odd ? 'Lists the ten most unusual places and numbers them on the map.' : 'Lists the ten largest patches with the strongest scores and numbers them on the map.'} onClick={findSpots}>
         <Icon name="pin" /> Where should I look first?
       </Button>
     );
@@ -880,12 +903,12 @@ function SpotList() {
   return (
     <section>
       <h2>Places worth a look</h2>
-      <p class="small muted">{shapes ? 'The largest matches.' : 'The largest strong patches.'} They are leads to check, not proof.</p>
+      <p class="small muted">{shapes ? 'The largest matches.' : odd ? 'The most unusual first, and what sets each one apart.' : 'The largest strong patches.'} They are leads to check, not proof.</p>
       <ol class="spots">
         {list.map((p) => (
           <li key={p.id}>
-            <button type="button" data-tip="Zoom to this place." onClick={() => flyToPoint(p.lngLat)}>
-              <b>{p.id}</b> {sayArea(p.areaM2)}
+            <button type="button" data-tip={odd ? 'Zoom in on it and show the picture there. “Result” above the map brings the scores back.' : 'Zoom to this place.'} onClick={() => (odd ? lookAt(p.lngLat) : flyToPoint(p.lngLat))}>
+              <b>{p.id}</b> {p.about ? `${sayScore(p.score)}, ${p.about}` : sayArea(p.areaM2)}
             </button>
           </li>
         ))}

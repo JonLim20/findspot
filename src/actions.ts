@@ -12,10 +12,11 @@ import { covers } from './core/outline';
 import { RAMPS } from './core/ramps';
 import { PlainError } from './core/raster';
 import { largestPatches } from './core/spots';
-import { percentiles } from './core/stats';
+import { meanAndSd, percentiles, validMask } from './core/stats';
 import { bestMeasure, pcaFirst } from './core/suggest';
 import type { AnalysisResult, Band, ClassInfo, Grid, LngLat, LngLatBox, Scene } from './core/types';
 import { topThreshold } from './core/render';
+import { besideRing, sayOffset, type Offset } from './core/unusual';
 import { cutShapes, FEWEST_SHAPES, formLimit, formMatch, formScore, measureShapes, middles, SMALLEST_SHAPE, type Form, type Shape, type ShapeTree } from './core/shapes';
 import type { TrainingSet } from './core/forest';
 import { checkLocalCloud, loadCandidate, narrow, rankCandidates, searchImages, sensorById, type Candidate, type SensorId } from './sources/catalogue';
@@ -411,9 +412,9 @@ export function analysisBands(scene: Scene): Band[] {
   return kept.length ? kept : all;
 }
 
-const cloudMask = (scene: Scene): Uint8Array | null => (s.hideCloud.value ? scene.cloud : null);
+export const cloudMask = (scene: Scene): Uint8Array | null => (s.hideCloud.value ? scene.cloud : null);
 /** What the methods leave out: cloud, and everything outside the study area. Both dates of a comparison share one grid. */
-const hideMask = (scene: Scene): Uint8Array | null => combine(cloudMask(scene), s.outside.value);
+export const hideMask = (scene: Scene): Uint8Array | null => combine(cloudMask(scene), s.outside.value);
 
 /** Adds up how much ground each class holds. Classes that the user has coloured before get the same colour again. */
 function classTable(labels: Uint8Array, grid: Grid, names: (Omit<ClassInfo, 'usual' | 'share' | 'areaM2'> & { usual?: string })[]): ClassInfo[] {
@@ -425,6 +426,7 @@ function classTable(labels: Uint8Array, grid: Grid, names: (Omit<ClassInfo, 'usu
   return names.map((n) => ({ ...n, color: (n.same && chosen[n.same]) || n.color, usual: n.usual ?? n.color, share: counts[n.value] / total, areaM2: counts[n.value] * px.x * px.y }));
 }
 
+/** Puts a new result on the map and opens its card. */
 export function showResult(r: AnalysisResult): void {
   const study = r.method !== 'outline' && s.outside.value ? s.studyArea.value : null;
   batch(() => {
@@ -1002,19 +1004,53 @@ export function findSpots(): void {
     marked = r.labels!.map((l) => (l === 1 || l === 5 ? 1 : 0));
     score = r.values!;
   } else if (r.kind === 'score') {
-    const share = Math.min(0.05, s.topShare.value);
+    const share = Math.min(usualShare(r), s.topShare.value);
     const from = topThreshold(r.values!, share);
     marked = Uint8Array.from(r.values!, (v) => (v >= from ? 1 : 0));
     score = r.values!;
     s.topShare.value = share;
   } else return;
   const px = pixelSizeM(r.grid);
-  s.spots.value = largestPatches(marked, score, width, height, { keep: 10, minPixels: 6 }).map((p, i) => ({
+  // What is unusual is often small, and there the strongest matters more than the largest.
+  const options = r.odd ? { keep: 10, minPixels: 2, strongest: true } : { keep: 10, minPixels: 6 };
+  s.spots.value = largestPatches(marked, score, width, height, options).map((p, i) => ({
     id: i + 1,
     lngLat: pixelToLngLat(r.grid, p.col, p.row),
     areaM2: p.pixels * px.x * px.y,
     score: p.score,
+    about: r.odd ? aboutOdd(r, p) : undefined,
   }));
+}
+
+/** How much of a score is lit up when its strongest places are listed. */
+function usualShare(r: AnalysisResult): number {
+  if (r.odd) return 0.01;
+  if (r.method !== 'material' && typeof r.mixture?.shown !== 'number') return 0.05;
+  // Pixels that hold at least as much of the material as of everything else.
+  let half = 0;
+  let all = 0;
+  for (const v of r.values!) {
+    if (v !== v) continue;
+    all++;
+    if (v >= 0.5) half++;
+  }
+  return Math.max(0.001, Math.min(0.05, half / (all || 1)));
+}
+
+/** What sets an unusual place apart, in words. */
+function aboutOdd(r: AnalysisResult, at: { col: number; row: number }): string {
+  const scene = s.scene.value!;
+  const { against, bands, sizes, best, ring } = r.odd!;
+  const { width, height } = r.grid;
+  const size = sizes[best?.[at.row * width + at.col] ?? 0];
+  const hide = hideMask(scene);
+  const offsets = bands.map((k): Offset => {
+    const b = scene.bands.find((x) => x.key === k)!;
+    if (against === 'ground') return { label: b.label, steps: besideRing(b.data, (i) => hide?.[i] === 1, width, height, at, size, ring)?.steps ?? 0 };
+    const { mean, sd } = meanAndSd(b.data, validMask([b.data], hide));
+    return { label: b.label, steps: (b.data[at.row * width + at.col] - mean) / sd };
+  });
+  return sayOffset(offsets, scene.kind === 'optical');
 }
 
 /** What each result on the map says under a map position, from the top down. */
@@ -1028,6 +1064,12 @@ function describe(r: AnalysisResult, at: LngLat): string | null {
   const p = lngLatToPixel(r.grid, at);
   if (!p) return null;
   const i = p.row * r.grid.width + p.col;
+  if (r.mixture && r.mixture.shown !== 'misfit') {
+    const { materials, shares } = r.mixture;
+    if (shares[0][i] !== shares[0][i]) return 'No data here';
+    // Everything that fills a twentieth or more, the most first.
+    return materials.map((m, k) => ({ name: m.name, share: shares[k][i] })).filter((x) => x.share >= 0.05).sort((a, b) => b.share - a.share).map((x) => `${x.name} ${sayShare(x.share)}`).join(', ');
+  }
   if (r.kind === 'classes') {
     const c = r.classes!.find((x) => x.value === r.labels![i]);
     if (!c) return 'No data here';
@@ -1052,6 +1094,8 @@ function describe(r: AnalysisResult, at: LngLat): string | null {
     const v = r.values![i];
     // Places outside the part that was searched have no score either.
     if (r.method === 'alike') return Number.isFinite(v) ? `Likeness ${v.toFixed(2).replace('-', '−')}` : 'Not searched';
+    if (r.mixture && Number.isFinite(v)) return `Misfit ${s.scene.value?.units === 'reflectance' ? `${(v * 100).toFixed(1)}%` : v.toPrecision(2)}`;
+    if (r.odd && Number.isFinite(v)) return `Unusual: ${v.toFixed(2)}${r.odd.best && v >= 1 ? `, as something about ${sayKm((r.odd.sizes[r.odd.best[i]] * pixelSizeM(r.grid).x) / 1000)} across` : ''}`;
     return Number.isFinite(v) ? `${r.pca ? `Component ${r.pca.shown}` : r.title}: ${v.toFixed(2).replace('-', '−')}` : 'No data here';
   }
   return null;

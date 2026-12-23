@@ -508,10 +508,14 @@ ol.stack .icon { display: block; width: 18px; height: 18px; margin: auto; }
 .spot-card > * { flex: none; }
 .spot-card .btn { font-size: 14px; min-height: 32px; padding: 3px 10px; }
 .spot-card .answer { margin-bottom: 0; }
-.spot-keys { display: flex; align-items: center; gap: 6px; }
+.spot-keys { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
 .spot-keys button { display: flex; align-items: center; gap: 6px; padding: 2px 9px 2px 3px; border: 1px solid var(--line); border-radius: 20px; background: var(--paper); font-size: 14px; color: var(--muted); }
 .spot-keys button:hover { background: var(--wash); }
 .spot-keys i { display: grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; color: #fff; font-size: 12px; font-style: normal; font-weight: 700; }
+.line-key { display: flex; flex-wrap: wrap; gap: 4px 18px; margin: 0; }
+.line-key span { display: flex; align-items: center; gap: 7px; }
+.line-key i { width: 20px; height: 3px; border-radius: 2px; }
+.line-key i.dashed { height: 0; border-top: 2px dashed #6f8286; }
 .profile { display: block; width: 100%; height: auto; overflow: visible; }
 .profile text { font: 500 11px 'Figtree Variable', system-ui, sans-serif; fill: var(--muted); }
 .profile .end { font-size: 12px; font-weight: 700; fill: var(--ink); }
@@ -530,6 +534,7 @@ ol.stack .icon { display: block; width: 18px; height: 18px; margin: auto; }
 .banner .btn:hover { background: rgb(255 255 255 / 0.12); }
 .under-pointer { position: absolute; translate: 16px 16px; max-width: 260px; padding: 5px 11px; border-radius: 9px; background: var(--ink); color: #fff; font-size: 14px; font-weight: 560; pointer-events: none; }
 .spot-mark, .pin-mark { display: grid; place-items: center; width: 26px; height: 26px; border-radius: 50%; border: 2px solid #fff; background: var(--ink); color: #fff; font-size: 13px; font-weight: 700; box-shadow: 0 2px 6px rgb(0 0 0 / 0.35); }
+.spot-mark.beside { border-radius: 50% 50% 50% 3px; }
 .outline-mark { display: grid; place-items: center; min-width: 22px; height: 22px; padding: 0 5px; border-radius: 12px; border: 2px solid #fff; background: var(--ink); color: #fff; font-size: 12px; font-weight: 700; box-shadow: 0 2px 6px rgb(0 0 0 / 0.35); pointer-events: none; }
 .click-mark { display: grid; place-items: center; width: 16px; height: 16px; border-radius: 50%; border: 1.5px solid #fff; color: #fff; font-size: 13px; font-weight: 700; line-height: 1; pointer-events: none; }
 .click-mark.more { background: #0a8463; }

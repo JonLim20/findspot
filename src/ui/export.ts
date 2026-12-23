@@ -128,7 +128,7 @@ export async function makePicture(): Promise<Blob> {
   const view = s.view.value!;
   const colours = r ? [] : bandColours(scene, view);
   const own = ownInPicture(g);
-  const keyWidth = own.length || (r ? stack.length > 1 || r.kind !== 'colour' : isLayer(view) || colours.length > 0) ? Math.max(u * 18, W * 0.26) : 0;
+  const keyWidth = own.length || (r ? stack.length > 1 || r.kind !== 'colour' || r.mixture !== undefined : isLayer(view) || colours.length > 0) ? Math.max(u * 18, W * 0.26) : 0;
   const canvas = document.createElement('canvas');
   canvas.width = Math.round(W + pad * 2 + keyWidth);
   canvas.height = Math.round(H + pad * 2 + u * 7.4);
@@ -290,6 +290,19 @@ export async function makePicture(): Promise<Blob> {
         c.fillText(`and ${list.length - most} more`, x + u * 2.2, y);
         y += u * 2;
       }
+    } else if (r.mixture && r.kind === 'colour') {
+      for (const m of r.mixture.materials) {
+        c.fillStyle = m.color;
+        c.fillRect(x, y - u * 0.9, u * 1.3, u * 1.3);
+        c.fillStyle = '#12282d';
+        font(u * 1.05, 550);
+        c.fillText(fit(c, m.name, room - u * 2), x + u * 2, y);
+        c.fillStyle = '#55686d';
+        font(u * 0.9);
+        c.fillText(`${sayShare(m.share)} of the image`, x + u * 2, y + u * 1.2);
+        y += u * 3.1;
+      }
+      y = wrap(c, 'Each pixel blends these colours by its shares.', x, y, room, u * 1.25);
     } else if (r.kind === 'colour') {
       c.fillStyle = '#55686d';
       font(u * 0.95);
@@ -405,12 +418,13 @@ function wrap(c: CanvasRenderingContext2D, text: string, x: number, y: number, r
 export async function makeGeoTiff(): Promise<Blob> {
   const r = s.result.value!;
   // Shapes and outlines are saved as their numbers, which match the numbers in the outlines file.
-  const data = r.outlines ? numbersOf(r) : r.shapes ? Float32Array.from(r.shapes.ids, (l) => (r.shapes!.match[l] > 0 || (r.shapes!.form === 'any' && l > 0) ? l : NaN)) : r.kind === 'classes' ? r.labels! : r.kind === 'score' ? r.values! : r.rgb!.slice(0, r.pca!.explained.length);
+  const data = r.outlines ? numbersOf(r) : r.shapes ? Float32Array.from(r.shapes.ids, (l) => (r.shapes!.match[l] > 0 || (r.shapes!.form === 'any' && l > 0) ? l : NaN)) : r.kind === 'classes' ? r.labels! : r.mixture ? [...r.mixture.shares, r.mixture.misfit] : r.kind === 'score' ? r.values! : r.rgb!.slice(0, r.pca!.explained.length);
   const key = r.classes?.map((c) => `${c.value} = ${c.name}`).join('; ') ?? r.outlines?.list.map((o, i) => `${i + 1} = ${o.name}`).join('; ');
   const bytes = await writeGeoTiff({
     grid: r.grid,
     data,
-    names: r.kind === 'colour' ? ['Component 1', 'Component 2', 'Component 3'].slice(0, r.pca!.explained.length) : undefined,
+    // Whatever part of it the map shows, the file holds every share, because they only mean something together.
+    names: r.mixture ? [...r.mixture.materials.map((m) => `Share of ${m.name}`), 'Misfit'] : r.kind === 'colour' ? ['Component 1', 'Component 2', 'Component 3'].slice(0, r.pca!.explained.length) : undefined,
     colours: r.kind === 'classes' ? new Map(r.classes!.map((c) => [c.value, c.color])) : undefined,
     description: `${nameOf(r)} (${r.technical}). ${key ?? ''} Image: ${s.scene.value!.sensorName} ${period(s.scene.value)}. Made with Findspot ${VERSION}.`,
   });
@@ -581,6 +595,7 @@ export function recipe(): Blob {
     // The order on the map, for a picture that shows several.
     all_results_from_top: s.layers.value.length > 1 ? s.layers.value.map((l) => ({ ...resultFacts(l.result, hide), on_the_map: s.onMap.value.includes(l.id), opacity: l.opacity, only_highest_share: l.topShare < 1 ? l.topShare : undefined })) : undefined,
     accuracy_assessment: outcome.value ? accuracyFacts(outcome.value) : undefined,
+    clicks_on_the_material: r?.method === 'material' && !hide ? r.taught!.map((at) => at.map((v) => Number(v.toFixed(6)))) : undefined,
     examples:
       r?.method === 'teach' && !hide
         ? s.examples.value.map((e) => ({ class: classes.find((c) => c.id === e.classId)?.name, lng: Number(e.at[0].toFixed(6)), lat: Number(e.at[1].toFixed(6)) }))

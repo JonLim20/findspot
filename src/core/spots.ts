@@ -4,7 +4,7 @@ export function largestPatches(
   score: Float32Array,
   width: number,
   height: number,
-  options: { keep: number; minPixels: number },
+  options: { keep: number; minPixels: number; /** Puts the patch with the highest score first, at its highest pixel, instead of the largest. */ strongest?: boolean },
 ): { col: number; row: number; pixels: number; score: number }[] {
   const seen = new Uint8Array(marked.length);
   const stack: number[] = [];
@@ -39,6 +39,11 @@ export function largestPatches(
       }
     }
     if (members.length < options.minPixels) continue;
+    if (options.strongest) {
+      const top = members.reduce((a, b) => (score[b] > score[a] ? b : a));
+      found.push({ col: top % width, row: Math.floor(top / width), pixels: members.length, score: score[top] });
+      continue;
+    }
     // A ring's average position falls in its empty middle, so use the member nearest to it.
     const cx = sx / members.length;
     const cy = sy / members.length;
@@ -55,5 +60,5 @@ export function largestPatches(
     }
     found.push({ col: best % width, row: Math.floor(best / width), pixels: members.length, score: sum / members.length });
   }
-  return found.sort((a, b) => b.pixels - a.pixels).slice(0, options.keep);
+  return found.sort((a, b) => (options.strongest ? b.score - a.score : b.pixels - a.pixels)).slice(0, options.keep);
 }

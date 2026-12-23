@@ -2,12 +2,16 @@ import { describePlaces } from '../core/alike';
 import { findChange } from '../core/change';
 import { familiarGround, joinLessons, type Labelled, type Lesson, type TrainingSet } from '../core/forest';
 import { kmeans } from '../core/kmeans';
+import { matchMaterial, oddClicks, standsOut, type MatchBy, type MaterialClick } from '../core/material';
 import { pca, type PcaResult } from '../core/pca';
 import { resampleRows, type NewRows } from '../core/resample';
 import { buildShapes, type ShapeTree } from '../core/shapes';
+import { measureSpread } from '../core/spread';
 import { tidyLabels, validMask } from '../core/stats';
 import { assemble, COSTS, GAMMAS, judgeTrials, pairsOf, prepareSamples, type Fitted, type Setting, type TrialPlan } from '../core/svm';
 import { texture } from '../core/texture';
+import { findPure, unmix, type Unmixed } from '../core/unmix';
+import { joinSizes, oddInImage, planOdd, reachOf as reachOfRing } from '../core/unusual';
 import type { ResampleJob } from '../sources/resampled';
 import { reachOf, type BlendInput, type BlendOutput } from './blend';
 import { Cores, piecesOf, type Piece } from './cores';
@@ -41,6 +45,16 @@ export interface Jobs {
   };
   mosaic: { in: BlendInput; out: BlendOutput };
   resample: { in: ResampleJob; out: NewRows };
+  unusual: {
+    /** Without sizes, every pixel is compared with the whole image. */
+    in: { bands: Float32Array[]; hide: Uint8Array | null; sizes: number[] | null; ring: number; width: number; height: number };
+    out: { values: Float32Array; best: Uint8Array | null; /** What a score of 1 stands for at each size, in the amounts by which the ground varies. */ marks: number[] };
+  };
+  material: {
+    in: { bands: Float32Array[]; hide: Uint8Array | null; clicks: MaterialClick[]; target: number[]; by: MatchBy };
+    out: { values: Float32Array; strength: number; odd: number[] };
+  };
+  unmix: { in: { bands: Float32Array[]; hide: Uint8Array | null; width: number; /** The pure materials, or how many to find. */ pure: number[][] | number }; out: Unmixed & { pure: number[][] } };
   describe: { in: { all: Float32Array<ArrayBuffer>; seen: Uint8Array; cols: number; rows: number }; out: Float32Array<ArrayBuffer> };
 }
 
@@ -194,6 +208,51 @@ export const runners: { [K in JobName]: (input: Jobs[K]['in'], report: Report) =
   },
   resample({ old, from, to, method, rows, decibels }, report) {
     return resampleRows(old, from, to, method, rows, { decibels, onProgress: (p) => report(p, 'Working out the new pixels') });
+  },
+  async unusual({ bands, hide, sizes, ring, width, height }, report) {
+    const mask = validMask(bands, hide);
+    if (!sizes) {
+      report(0.3, 'Comparing every pixel with the whole image');
+      return joinSizes([oddInImage(bands, mask)]);
+    }
+    const plan = planOdd(bands, mask, width, sizes, ring);
+    const reach = reachOfRing(sizes, ring);
+    const pictures = sizes.map(() => new Float32Array(width * height));
+    const label = 'Comparing every place with the ground around it';
+    const cores = new Cores(mask.length * sizes.length * bands.length ** 2 > WORTH_SHARING);
+    report(0, label);
+    try {
+      await cores.each(
+        'odd',
+        plan,
+        // The rows around a piece are read for every piece, so thin pieces would mostly repeat each other's work.
+        piecesOf(height, Math.max(48, 2 * reach, height / (cores.count * 3))),
+        ({ from, to }) => {
+          const above = Math.min(from, reach);
+          const below = Math.min(height - to, reach);
+          const cut = <T extends Float32Array | Uint8Array>(a: T): T => a.slice((from - above) * width, (to + below) * width) as T;
+          return { bands: bands.map(cut), mask: cut(mask), above, below };
+        },
+        (out, { from }) => out.forEach((p, k) => pictures[k].set(p, from * width)),
+        { onProgress: (p) => report(p * 0.95, label) },
+      );
+    } finally {
+      cores.close();
+    }
+    return joinSizes(pictures);
+  },
+  material({ bands, hide, clicks, target, by }, report) {
+    const mask = validMask(bands, hide);
+    report(0.2, 'Learning what the usual ground looks like');
+    const spread = measureSpread(bands, mask);
+    report(0.5, 'Scoring every pixel');
+    return { values: matchMaterial(bands, mask, spread, target, by), strength: standsOut(spread, target), odd: oddClicks(spread, clicks) };
+  },
+  unmix({ bands, hide, width, pure }, report) {
+    const mask = validMask(bands, hide);
+    report(0.1, 'Looking for the purest ground');
+    const found = typeof pure === 'number' ? findPure(bands, mask, width, pure) : pure;
+    return { ...unmix(bands, mask, found, (p) => report(0.3 + p * 0.7, 'Working out what is in every pixel')), pure: found };
   },
   describe({ all, seen, cols, rows }, report) {
     describePlaces(all, seen, cols, rows, (p) => report(p, 'Comparing every place with your example'));

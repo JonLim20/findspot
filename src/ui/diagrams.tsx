@@ -333,6 +333,112 @@ function AlikePicture() {
   );
 }
 
+/** A field with a small odd patch in it, and another that differs less. */
+const GRASS = ['#5f8f66', '#588860', '#66966d'];
+const odd = (c: number, r: number): boolean => c >= 3 && c <= 4 && r === 3;
+
+function UnusualPicture() {
+  const ground = (c: number, r: number): string => (odd(c, r) ? '#c9ab7a' : c > 4 && r > 4 ? '#7a9a5c' : GRASS[(c * 5 + r * 3) % 3]);
+  /** Dots that stand for the pixels of the ring, by how much red and infrared they reflect. */
+  const ring = [[-20, 13], [-13, 6], [-7, 8], [-3, 0], [3, -4], [7, 3], [12, -9], [18, -12], [-11, 12], [1, 5], [-16, 9], [10, -4]];
+  return (
+    <Frame label="A small pale place in a field is compared with the ring of ground around it. On a chart of two bands it lies far outside the cloud of points that the ring makes. On the map it lights up.">
+      <Pixels x={4} y={10} fill={ground} />
+      <path transform="translate(4 10)" d="M12 12h67.500v67.500h-67.500zM37 37h28.500v15.500h-28.500z" fill="#fff" fill-opacity="0.3" fill-rule="evenodd" stroke="#fff" stroke-width="1.500" />
+      <Arrow x={106} />
+      <g transform="translate(131 12)">
+        <path d="M4 0v82h88" fill="none" stroke="#7d9296" stroke-width="1.500" />
+        <ellipse cx="37" cy="34" rx="30" ry="13" transform="rotate(-33 37 34)" fill="#5f8f66" fill-opacity="0.18" stroke="#5f8f66" stroke-width="1.500" stroke-dasharray="3 3" />
+        {ring.map(([x, y]) => (
+          <circle key={`${x} ${y}`} cx={37 + x} cy={34 + y} r="2.800" fill="#5f8f66" />
+        ))}
+        <path d="M46 41l19 17" stroke="#12282d" stroke-width="1.500" stroke-dasharray="2 2.500" />
+        <circle cx="70" cy="62" r="5" fill="#c9ab7a" stroke="#12282d" stroke-width="1.500" />
+        <text x="48" y="95">red</text>
+      </g>
+      <Arrow x={233} />
+      <Pixels x={258} y={10} fill={(c, r) => (odd(c, r) ? '#fcfdbf' : c > 4 && r > 4 && c + r < 11 ? '#8c2981' : ['#1c1044', '#231151', '#2c115f'][(c * 5 + r * 3) % 3])} />
+    </Frame>
+  );
+}
+
+/** How much of each pixel is the pale material, from 0 to 3 thirds. */
+const amount = (c: number, r: number): number => (c >= 1 && c <= 2 && r >= 1 && r <= 2 ? 3 : (c === 3 && r <= 2) || (r === 3 && c <= 2) ? 2 : c >= 5 && r === 5 ? 2 : c >= 4 && r >= 4 && c + r < 11 ? 1 : 0);
+
+function MaterialPicture() {
+  const pale = ['#668f69', '#8a9b70', '#ab9f72', '#cfae79'];
+  const usual = [[0, 15], [15, 30], [30, 24], [45, 62], [60, 58]];
+  const wanted = [[0, 30], [15, 40], [30, 50], [45, 56], [60, 66]];
+  const line = (points: number[][]): string => points.map(([x, y]) => `${x + 12},${80 - y}`).join(' ');
+  return (
+    <Frame label="You click two places with a pale soil. What it reflects is set against the usual ground of the image, band by band. Every pixel then gets a score for how much of the soil is in it, also where it is thinly spread.">
+      <Pixels x={4} y={10} fill={(c, r) => (amount(c, r) ? pale[amount(c, r)] : GRASS[(c * 5 + r * 3) % 3])} />
+      {[[1, 1], [2, 2]].map(([c, r]) => (
+        <circle key={c} cx={4 + (c + 0.45) * CELL} cy={10 + (r + 0.45) * CELL} r="5" fill="#a02a7a" stroke="#fff" stroke-width="2" />
+      ))}
+      <Arrow x={106} />
+      <g transform="translate(131 12)">
+        <path d="M4 0v82h88" fill="none" stroke="#7d9296" stroke-width="1.500" />
+        {usual.map(([x, y], i) => (
+          <path key={x} d={`M${x + 12} ${80 - y}V${80 - wanted[i][1]}`} stroke="#a02a7a" stroke-opacity="0.45" stroke-width="5" />
+        ))}
+        <polyline points={line(usual)} fill="none" stroke="#5f8f66" stroke-width="2.500" stroke-linejoin="round" />
+        <polyline points={line(wanted)} fill="none" stroke="#a02a7a" stroke-width="2.500" stroke-linejoin="round" />
+        <text x="48" y="95">bands</text>
+      </g>
+      <Arrow x={233} />
+      <Pixels x={258} y={10} fill={(c, r) => ['#440154', '#355f8d', '#22a884', '#fde725'][amount(c, r)]} />
+    </Frame>
+  );
+}
+
+function UnmixPicture() {
+  const PURE = [
+    { name: 'plants', color: '#17693c', share: 0.5 },
+    { name: 'soil', color: '#c98a4b', share: 0.35 },
+    { name: 'water', color: '#2a7fb8', share: 0.15 },
+  ];
+  // What lies in one pixel, seen from close by.
+  const close = (c: number, r: number): string => (c + r * 0.4 < 3.1 ? ['#17693c', '#1d7343', '#125c33'][(c * 5 + r * 3) % 3] : r > 4 && c > 3 ? '#2a7fb8' : ['#c98a4b', '#c28344', '#d09354'][(c * 5 + r * 3) % 3]);
+  const corners = [[46, 8], [84, 72], [10, 70]];
+  const inside = [[40, 40], [48, 52], [56, 44], [30, 56], [62, 60], [45, 28], [52, 66], [24, 64], [70, 66], [38, 60]];
+  const height = 86;
+  let top = 0;
+  return (
+    <Frame label="One pixel covers plants, soil and water at once. The pure materials are the corners of the cloud that all pixels make. Between them, each pixel is worked back to its shares: half plants, a third soil and the rest water.">
+      <Pixels x={4} y={10} fill={close} />
+      <rect x="1.500" y="7.500" width="94" height="94" rx="4" fill="none" stroke="#12282d" stroke-width="2" />
+      <Arrow x={106} />
+      <g transform="translate(131 10)">
+        <path d={`M${corners.map((p) => p.join(' ')).join('L')}Z`} fill="#eef3f1" stroke="#7d9296" stroke-width="1.500" stroke-dasharray="3 3" />
+        {inside.map(([x, y]) => (
+          <circle key={`${x} ${y}`} cx={x} cy={y} r="2.600" fill="#9aabac" />
+        ))}
+        {corners.map(([x, y], i) => (
+          <circle key={x} cx={x} cy={y} r="6" fill={PURE[i].color} stroke="#fff" stroke-width="2" />
+        ))}
+        <circle cx="45" cy="38" r="4.500" fill="#ffe14d" stroke="#12282d" stroke-width="1.500" />
+      </g>
+      <Arrow x={233} />
+      <g transform="translate(262 12)">
+        {PURE.map((m) => {
+          const y = top;
+          const h = m.share * height;
+          top += h;
+          return (
+            <g key={m.name}>
+              <rect y={y} width="30" height={h - 1.5} rx="2" fill={m.color} />
+              <text x="38" y={y + h / 2 + 3.5} style={{ textAnchor: 'start' }}>
+                {m.name}
+              </text>
+            </g>
+          );
+        })}
+      </g>
+    </Frame>
+  );
+}
+
 export function MethodPicture({ id, patterns, learner }: { id: MethodId; patterns?: boolean; learner?: Learner }) {
   switch (id) {
     case 'highlight':
@@ -349,5 +455,11 @@ export function MethodPicture({ id, patterns, learner }: { id: MethodId; pattern
       return <OutlinePicture />;
     case 'alike':
       return <AlikePicture />;
+    case 'unusual':
+      return <UnusualPicture />;
+    case 'material':
+      return <MaterialPicture />;
+    case 'unmix':
+      return <UnmixPicture />;
   }
 }

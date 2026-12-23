@@ -20,7 +20,7 @@ export function unitOf(scene: Pick<Scene, 'units'>, what: { band?: BandKey; meas
   const id = what.measure?.id;
   if (what.band === 'slope' || id === 'slope') return { times: 1, sign: '°', digits: 1 };
   if (what.band === 'shade') return { times: 1, sign: '', digits: 2 };
-  if (id && id !== 'relief' && id !== 'rough') return { times: 1, sign: '', digits: 2 };
+  if (id && id !== 'relief' && id !== 'rough' && id !== 'unmix misfit') return { times: 1, sign: '', digits: 2 };
   return { reflectance: { times: 100, sign: '%', digits: 1 }, decibels: { times: 1, sign: ' dB', digits: 1 }, metres: { times: 1, sign: ' m', digits: 1 }, raw: { times: 1, sign: '', digits: 0 } }[scene.units];
 }
 

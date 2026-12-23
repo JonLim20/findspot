@@ -5,6 +5,7 @@ import type { MachineFacts } from '../../worker/jobs';
 import { ToAccuracy } from '../accuracy/ToAccuracy';
 import { shortBand } from '../bandNames';
 import { Hint, More } from '../parts';
+import { SpectralNumbers } from './Spectral';
 
 const inUnits = (v: number, units: Units): string => (units === 'reflectance' ? v * 100 : v).toFixed(1).replace('-', '−');
 
@@ -39,6 +40,10 @@ function numbersFor(r: AnalysisResult) {
           </dd>
         </dl>
       );
+    case 'unusual':
+    case 'material':
+    case 'unmix':
+      return <SpectralNumbers r={r} />;
     default:
       return null;
   }

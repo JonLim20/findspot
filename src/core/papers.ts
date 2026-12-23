@@ -118,6 +118,22 @@ export const PAPERS = {
   guo: { authors: 'Guo, J. and others', year: 2025, title: 'DeepAndes: A self-supervised vision foundation model for multispectral remote sensing imagery of the Andes', where: 'IEEE Journal of Selected Topics in Applied Earth Observations and Remote Sensing 18, 26983–26999', url: doi('10.1109/JSTARS.2025.3619423'), free: true },
   manning: { authors: 'Manning, C. D., Raghavan, P. and Schütze, H.', year: 2008, title: 'Introduction to Information Retrieval', where: 'Cambridge University Press, chapter 9', url: 'https://nlp.stanford.edu/IR-book/html/htmledition/the-rocchio71-algorithm-1.html', free: true },
 
+  // Find unusual
+  reed: { authors: 'Reed, I. S. and Yu, X.', year: 1990, title: 'Adaptive multiple-band CFAR detection of an optical pattern with unknown spectral distribution', where: 'IEEE Transactions on Acoustics, Speech, and Signal Processing 38(10), 1760–1770', url: doi('10.1109/29.60107') },
+  matteoli: { authors: 'Matteoli, S., Diani, M. and Corsini, G.', year: 2010, title: 'A tutorial overview of anomaly detection in hyperspectral images', where: 'IEEE Aerospace and Electronic Systems Magazine 25(7), 5–28', url: doi('10.1109/MAES.2010.5546306') },
+  tilton: { authors: 'Tilton, J. C., Comer, D. C., Priebe, C. E., Sussman, D. and Chen, L.', year: 2012, title: 'Refinement of a method for identifying probable archaeological sites from remotely sensed data', where: 'NASA Goddard Space Flight Center', url: 'https://ntrs.nasa.gov/citations/20120011782', free: true },
+
+  // Find material
+  manolakis: { authors: 'Manolakis, D., Marden, D. and Shaw, G. A.', year: 2003, title: 'Hyperspectral image processing for automatic target detection applications', where: 'Lincoln Laboratory Journal 14(1), 79–116', url: 'https://archive.ll.mit.edu/publications/journal/pdf/vol14_no1/14_1hyperspectralprocessing.pdf', free: true },
+  kraut: { authors: 'Kraut, S., Scharf, L. L. and McWhorter, L. T.', year: 2001, title: 'Adaptive subspace detectors', where: 'IEEE Transactions on Signal Processing 49(1), 1–16', url: doi('10.1109/78.890324') },
+  sivitskis: { authors: 'Sivitskis, A. J., Lehner, J. W., Harrower, M. J. and others', year: 2019, title: 'Detecting and mapping slag heaps at ancient copper production sites in Oman', where: 'Remote Sensing 11(24), 3014', url: doi('10.3390/rs11243014'), free: true },
+
+  // Unmix
+  keshava: { authors: 'Keshava, N. and Mustard, J. F.', year: 2002, title: 'Spectral unmixing', where: 'IEEE Signal Processing Magazine 19(1), 44–57', url: doi('10.1109/79.974727') },
+  small: { authors: 'Small, C. and Sousa, D.', year: 2022, title: 'The Sentinel 2 MSI spectral mixing space', where: 'Remote Sensing 14(22), 5748', url: doi('10.3390/rs14225748'), free: true },
+  heinz: { authors: 'Heinz, D. C. and Chang, C.-I.', year: 2001, title: 'Fully constrained least squares linear spectral mixture analysis method for material quantification in hyperspectral imagery', where: 'IEEE Transactions on Geoscience and Remote Sensing 39(3), 529–545', url: doi('10.1109/36.911111') },
+  winter: { authors: 'Winter, M. E.', year: 1999, title: 'N-FINDR: an algorithm for fast autonomous spectral end-member determination in hyperspectral data', where: 'Imaging Spectrometry V, Proceedings of SPIE 3753, 266–275', url: doi('10.1117/12.366289') },
+
   // Mosaics
   qiu: { authors: 'Qiu, S., Zhu, Z., Olofsson, P., Woodcock, C. E. and Jin, S.', year: 2023, title: 'Evaluation of Landsat image compositing algorithms', where: 'Remote Sensing of Environment 285, 113375', url: doi('10.1016/j.rse.2022.113375') },
   white: { authors: 'White, J. C., Wulder, M. A., Hobart, G. W., Luther, J. E., Hermosilla, T., Griffiths, P., Coops, N. C., Hall, R. J., Hostert, P., Dyk, A. and Guindon, L.', year: 2014, title: 'Pixel-based image compositing for large-area dense time series applications and science', where: 'Canadian Journal of Remote Sensing 40(3), 192–212', url: doi('10.1080/07038992.2014.945827') },

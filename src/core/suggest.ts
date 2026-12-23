@@ -53,6 +53,9 @@ export function suggestMethods(goal: GoalId, scene: SceneFacts): Suggestion[] {
     shapes: 'Picks out whole features by their form, with nothing to prepare.',
     outline: 'For something you can already see. It traces the edge so that you can measure it and take it to QGIS.',
     alike: 'For when you have found one and want to know where the others are.',
+    unusual: 'A short list of places that do not match the ground around them, with nothing to prepare.',
+    material: 'Follows one soil, stone or plant across the image, from a few clicks on it.',
+    unmix: 'Says how much of each pixel is soil, plants or water, where Group and Teach give it one name.',
   };
   switch (goal) {
     case 'faint':
@@ -62,6 +65,8 @@ export function suggestMethods(goal: GoalId, scene: SceneFacts): Suggestion[] {
       also.shapes = 'Works best on features with a clear edge, so very faint ones may be missed.';
       also.outline = 'Useful once you have found a trace. The model needs an edge that you can see too.';
       also.alike = 'Useful once you have found a clear one. It misses what can hardly be seen in the picture.';
+      also.unusual = 'Lists small places that differ from the ground around them. You need not know what you are looking for.';
+      also.material = 'If the trace is a soil of its own, click it where it is clear and see where else it turns up.';
       break;
     case 'form':
       start.shapes = 'It cuts the image into whole pieces and lights up the rectangular, round, or long and thin ones.';
@@ -69,15 +74,19 @@ export function suggestMethods(goal: GoalId, scene: SceneFacts): Suggestion[] {
       also.outline = 'Traces one enclosure or pond that you point at, where Shapes searches the whole image.';
       also.group = 'Sorts by colour alone, so it does not know one form from another.';
       also.alike = 'Shapes goes by form alone. This goes by the whole look of an example that you mark.';
+      also.unusual = 'Goes by colour and size, and not by form. Good for a building or pond that stands alone.';
       break;
     case 'kinds':
       start.group = 'It sorts the whole area by itself, so you can see what is there before deciding anything.';
       also.teach = 'A good next step once Group has shown you what is there.';
+      also.unmix = 'For ground that is a bit of everything. It gives shares where Group gives one name per pixel.';
       start.highlight = highlight('This also hints at how many kinds of ground there are.');
       break;
     case 'landcover':
       start.teach = 'You choose the classes and show a few examples of each, so the map uses your categories.';
       also.group = 'Handy as a first look, to see which classes the image can tell apart.';
+      also.unmix = 'Better than classes where plants and soil share every pixel, as in dry land.';
+      also.material = 'For when only one class matters to you, and the rest can stay unnamed.';
       start.highlight = highlight('This also hints at which classes the image can tell apart.');
       break;
     case 'change':
@@ -96,6 +105,9 @@ export function suggestMethods(goal: GoalId, scene: SceneFacts): Suggestion[] {
       start.highlight = directly('open ground');
       start.compare = 'New digging, clearance and burning are clearest when you compare before and after.';
       also.teach = 'Useful if you can point to a few known examples.';
+      also.unusual = 'Fresh digging and spoil often differ from everything around them.';
+      also.material = 'Click the soil that was dug up, and see where else it lies.';
+      also.unmix = 'Shows how much bare soil there is between the plants, pixel by pixel.';
       also.shapes = 'Outlines clearings and pits as whole pieces, if their edges are clear.';
       also.alike = 'Mark one pit or clearing, and it lists the others that look like it.';
       break;
@@ -107,7 +119,7 @@ export function suggestMethods(goal: GoalId, scene: SceneFacts): Suggestion[] {
     also.group = 'Works, though this image has few bands, so groups may be coarse.';
     also.teach = 'Works, though more bands would help it tell classes apart.';
   }
-  return (['highlight', 'group', 'teach', 'compare', 'shapes', 'outline', 'alike'] as const).map((method) => ({
+  return (['highlight', 'group', 'unusual', 'material', 'unmix', 'teach', 'compare', 'shapes', 'outline', 'alike'] as const).map((method) => ({
     method,
     start: method in start,
     reason: start[method] ?? also[method],

@@ -18,6 +18,9 @@ Every option is on the screen. Beside the choices sit small questions, such as â
 | --- | --- | --- |
 | Highlight | Can I make faint features stand out? | Band indices and principal component analysis |
 | Group | What kinds of ground are here? | K-means clustering |
+| Find unusual | What does not fit in with its surroundings? | RX anomaly detection |
+| Find material | Where is there more of this, even a little? | Matched filter and adaptive cosine estimator (ACE) |
+| Unmix | How much plant, soil and water is in each pixel? | Linear spectral unmixing |
 | Teach | Can I map land cover? | Random forest or support vector machine, with unreliable places marked |
 | Compare | What has changed? | Index difference |
 | Shapes | Is anything here a regular shape? | Superpixels and region merging, with form measures |
@@ -112,6 +115,50 @@ Clouds move and the ground stays. A mosaic reads the same area on many dates, ta
 
 A mosaic works like any other picture in Look, Analyse and Save. The view **Clear dates** shows how many dates stand behind each pixel, and **Compare** can make the same mosaic for another year.
 
+## Find unusual, and what it brings up
+
+You need not know what you are looking for. Findspot goes to every place in the image, compares its mix of bands with the ground around it, and lists the ten places that fit in least, each with what sets it apart. This is the RX detector of [Reed and Yu (1990)](https://doi.org/10.1109/29.60107), run at four sizes at once, or at the size you give. It can also compare every pixel with the whole image, which finds large patches of rare ground instead.
+
+- **What came up.** We looked through the strongest places by eye in one PlanetScope and three Sentinel-2 images. Nearly all were real things that stood alone: single trees, lone buildings, pale patches, and clearings in forest. Very few would interest an archaeologist, so expect to go through a list and rule most of it out.
+- **What it misses.** We also hid patches of other ground, 1 to 9 pixels wide and half see-through, in three of the images. They had been cut from elsewhere in the same image, so many were as ordinary as their new surroundings. Few of them reached the highest hundredth of the scores. Giving the right size found the most, and trying every size found about three quarters of that. Compared with the whole image, almost none were found.
+- **The ring matters.** Compared with a ring of only 2 pixels, the grain of the picture came out on top. Findspot uses 12 pixels, and you can change it.
+
+## Find material, and how far to trust it
+
+Click a few places where a material lies, such as slag, white clay or reeds. Findspot works out which weighted mix of bands sets it apart from the usual ground of the image, and scores every pixel. A chart shows what your clicks reflect beside the usual ground, so that you can see whether there is anything to go by, and which click was a slip.
+
+- **How much of it** is a matched filter. The score is roughly the share of the pixel that the material fills.
+- **What kind it is** is the adaptive cosine estimator (ACE). It looks at the kind of difference and not at its size, for traces and for uneven light.
+
+We tried both on six Sentinel-2 images against the [ESA WorldCover](https://esa-worldcover.org) map of 2021, with five clicks at random in one of its classes, 38 cases in all. The score is how often a pixel of that class came out above a pixel of another, where 50% is chance. The spectral angle and the plain distance are there because other programs offer them.
+
+| Way to score | Right one higher |
+| --- | --- |
+| Matched filter | 90% |
+| ACE | 89% |
+| Distance, with each band on the same scale | 84% |
+| Spectral angle | 83% |
+
+With a material mixed into ordinary ground, the matched filter was right 76% of the time when a quarter of the pixel was material, and 90% when half was. ACE reached 78% and 94%.
+
+A high score says that a place reflects light as your clicks do. Something else can do the same.
+
+## Unmix, and how far to trust it
+
+A pixel is often wider than what lies in it, so it blends plants, soil and water into one colour. Unmix finds the purest kinds of ground in the image and works out how much of each it takes to make every pixel. You can also use your examples in Teach as the pure materials. The map shows all of them blended, one alone, or what is left unexplained, which is where something else lies. The GeoTIFF holds the share of every material as a band.
+
+The purest patches are found with N-FINDR ([Winter 1999](https://doi.org/10.1117/12.366289)). The shares cannot be negative and add up to 100%.
+
+We compared the share of green plants in 10 m pixels of Sentinel-2 with what aerial photos of 1 m or finer show in the same places, with four materials.
+
+| Place | Off by, on average |
+| --- | --- |
+| Tulare, California | 11 to 13 points |
+| Imperial Valley, California | 17 to 18 points |
+| Santa Fe, New Mexico | 6 to 8 points |
+
+The two figures are for five and for ten bands. Plant health (NDVI) showed where there is more and where there is less just as well. What unmixing adds is a percentage, and an answer for soil and other ground as well. Shade counts as dark ground or water, so forests seem to hold more of those than they do.
+
 ## Teach, and which way to learn
 
 You name classes and click a few examples of each, and Findspot maps the rest. It can learn in two ways, and you can run both on the same examples and lay one map beside the other.
@@ -179,7 +226,7 @@ Files you open are read and analysed on your own computer. They are never upload
 - **Teach** with a random forest also uses your graphics card, if your browser offers one through WebGPU. The card and the processor take pieces from the same pile until it is empty. If the card fails, the processor finishes the work.
 - The result does not depend on your computer. The votes of a random forest are counted in whole numbers, so every processor and graphics card gives the same map from the same examples and settings. A support vector machine needs decimals, which graphics cards round in their own way, so only the processor works on it.
 
-The other methods usually take a second or two, so sharing them would gain little.
+**Find unusual** shares its work between the processor cores too. The other methods usually take a second or two, so sharing them would gain little.
 
 On a Windows laptop with two graphics cards, Chrome normally uses the one that saves power. To offer Findspot the faster one, open Windows **Settings > System > Display > Graphics**, add your browser, set it to **High performance**, and restart the browser.
 

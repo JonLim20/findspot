@@ -4,6 +4,7 @@ import type { Correction, Frame, PixelBox } from './core/outline';
 import type { AnalysisResult, BandKey, Grid, Learner, LngLat, LngLatBox, MethodId, OutlinedFeature, Scene, Spot } from './core/types';
 import type { ResampleId } from './core/resample';
 import type { Form } from './core/shapes';
+import type { MatchBy } from './core/material';
 import type { Reading } from './core/separate';
 import type { GoalId } from './core/suggest';
 import type { Setting } from './core/svm';
@@ -11,6 +12,7 @@ import { formulaOf, ownIndex } from './core/indices';
 import type { LayerStyle } from './core/ramps';
 import { gridBox, sharedBox } from './core/geo';
 import { outsideMask, type Rings, type VectorLayer } from './core/vectors';
+import { RING } from './core/unusual';
 import { isLayer, layerKey, viewsFor, type Mix, type View } from './core/views';
 import type { BandLayout } from './sources/bandNames';
 import type { Candidate, SensorId, SortBy } from './sources/catalogue';
@@ -32,7 +34,7 @@ export type Source =
   | { type: 'file'; image: LocalImage; layout: BandLayout }
   | { type: 'mosaic'; chosen: Candidate[]; settings: MosaicSettings; choosing: Choosing; from: string; to: string };
 
-export type MapMode = 'none' | 'draw' | 'spot' | 'teach' | 'pin' | 'outline' | 'alike' | 'known' | 'digitise';
+export type MapMode = 'none' | 'draw' | 'spot' | 'teach' | 'pin' | 'outline' | 'alike' | 'material' | 'known' | 'digitise';
 
 export interface TeachClass {
   id: number;
@@ -198,7 +200,7 @@ export const layerStyles = signal<Record<string, LayerStyle>>({});
 /** Colours the user gave to classes that other runs find too, such as “Dropped a lot”. New results take them over. */
 export const classColours = signal<Readonly<Record<string, string>>>({});
 /** What the scores of a result are called, to find the user's colours for them. */
-export const scoreOf = (r: AnalysisResult): string => (r.pca && r.pca.shown !== 'mix' ? `component ${r.pca.shown}` : String(r.settings.score ?? r.method));
+export const scoreOf = (r: AnalysisResult): string => (r.pca && r.pca.shown !== 'mix' ? `component ${r.pca.shown}` : r.mixture ? `unmix ${r.mixture.shown}` : String(r.settings.score ?? r.method));
 /** The user's colours and limits for a score, wherever it is shown. */
 export const styleOf = (score: string): LayerStyle | undefined => layerStyles.value[formulaOf(score)];
 /** Share of the darkest and of the brightest pixels that go fully dark or bright, to stretch the contrast. */
@@ -236,6 +238,30 @@ export const shapeSize = signal(0.5);
 export const shapeForm = signal<Form>('any');
 /** 0 accepts shapes loosely like the form and 1 only nearly perfect ones. */
 export const shapeCloseness = signal(0.4);
+
+/** What Find unusual compares each place with: the ring of ground around it, or the whole image. */
+export const oddAgainst = signal<'ground' | 'image'>('ground');
+/** About how wide the thing is that the user is after, in pixels. Null tries several sizes. */
+export const oddSize = signal<number | null>(null);
+/** Width of the ring in pixels. */
+export const oddRing = signal(RING);
+
+/** A place the user clicked because the material they are after lies there. */
+export interface MaterialPlace {
+  id: number;
+  at: LngLat;
+}
+export const materialPlaces = signal<MaterialPlace[]>([]);
+/** What the user calls the material. */
+export const materialName = signal('');
+export const materialBy = signal<MatchBy>('amount');
+/** Whether a click also reads the eight pixels around it. */
+export const materialWide = signal(true);
+
+/** Pure materials to look for in the image. */
+export const mixCount = signal(4);
+/** Whether the materials are found in the image or taken from the examples in Teach. */
+export const mixFrom = signal<'image' | 'examples'>('image');
 
 export const teachBy = signal<Learner>('forest');
 export const teachTrees = signal(100);
