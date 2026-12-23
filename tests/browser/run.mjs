@@ -2163,6 +2163,30 @@ const scenarios = {
     await t.idle();
     await t.shot('layers');
     assert.match(await t.page.locator('.layers-window').innerText(), /plant health[\s\S]*2025/i);
+
+    // A season and its copy can show different things of the same dates, under a hillshade and beside a basemap.
+    const names = () => t.page.locator('.layers-window li strong').allInnerTexts();
+    await hillyArchive(t.page);
+    await t.page.click('#add-hillshade');
+    await t.page.waitForSelector('.light');
+    const [, season] = await names();
+    assert.match(season, /^Brief marks in moisture/);
+    await t.page.click(`.layers-window li:has(strong:text-is("${season}")) >> text="${season}"`);
+    await t.page.click(`[aria-label="Copy ${season}"]`);
+    await t.page.click('#season-low');
+    assert.deepEqual((await names()).slice(0, 3), ['Hillshade', `${season}, copy`, 'When moisture was lowest, 2025'], 'the copy still shows what it did');
+    await t.page.selectOption('#side-left', { label: 'Street map' });
+    await t.shot('meets');
+    // A result of another method takes its place in the stack, and the saved files know them all.
+    await t.page.click('.back');
+    await t.method('Unmix');
+    await t.run();
+    assert.equal((await names()).length, 5);
+    await t.shot('unmixed');
+    await t.page.click('.steps button:has-text("Save")');
+    const all = JSON.parse((await t.download('#save-recipe')).data).layers_from_top;
+    assert.deepEqual(new Set(all.map((l) => l.layer)), new Set(await names()));
+    writeFileSync(join(shots, 'season-saved.png'), (await t.download('#save-picture')).data);
   },
 
   /** The same farm in the user's own PlanetScope files, each with its mask. */
