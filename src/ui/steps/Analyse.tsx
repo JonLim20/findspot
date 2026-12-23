@@ -25,6 +25,7 @@ import { flyToPixels, flyToPoint, visibleBox } from '../MapView';
 import { StayInside } from '../OwnLayers';
 import { Menu } from '../Menu';
 import { LEARNERS, METHODS, PATTERNS } from '../methods';
+import { OnHills, ScorePapers } from '../OnHills';
 import { Papers } from '../Papers';
 import { Button, Choice, Hint, Icon, More, Options, Prompt, Slider, Toggle } from '../parts';
 import { BandWord, withBands } from './Bands';
@@ -377,7 +378,8 @@ function HighlightSettings() {
       {m && (
         <div class="explain">
           <p>{m.high ? `${m.what} High scores mean ${m.high[0].toLowerCase()}${m.high.slice(1)}.` : `${m.what} ${m.misleads}`}</p>
-          <Papers list={m.papers} />
+          <OnHills m={m} />
+          <ScorePapers m={m} />
         </div>
       )}
     </>

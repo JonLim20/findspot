@@ -13,9 +13,11 @@ import { focusOnView } from '../MapView';
 import { LayerControls, unitOf } from '../LayerControls';
 import { AddRelief } from '../Layers';
 import { Menu } from '../Menu';
+import { OnHills, ScorePapers } from '../OnHills';
 import { Papers } from '../Papers';
 import { Button, Icon, More, Options, Prompt, Slider, Toggle, type Option } from '../parts';
 import { UNITS } from './Image';
+import { ChannelNote, Channels } from './Channels';
 import { WhatIsABand } from './Bands';
 import { startIndex, OwnIndex } from './OwnIndex';
 import { OwnMix, startMix } from './OwnMix';
@@ -239,6 +241,7 @@ const GROUPS: { id: View['group']; title: string }[] = [
 ];
 
 function ReadyViews({ view }: { view: View }) {
+  const m = view.measure ? measureById(view.measure) : null;
   return (
     <>
       <Menu
@@ -246,12 +249,14 @@ function ReadyViews({ view }: { view: View }) {
         label="Suggested views"
         tip="Opens the list of views. With the list closed, the up and down arrow keys step through them."
         value={view.id}
-        groups={GROUPS.map((g) => ({ title: g.title, items: s.views.value.filter((v) => v.group === g.id).map((v) => ({ id: v.id, name: v.name, note: v.technical, about: v.use, tip: v.tip })) }))}
+        groups={GROUPS.map((g) => ({ title: g.title, items: s.views.value.filter((v) => v.group === g.id).map((v) => ({ id: v.id, name: v.name, note: v.technical, listNote: v.bands.length === 3 ? <ChannelNote view={v} /> : undefined, about: v.use, tip: v.tip })) }))}
         onPick={(id) => (s.viewId.value = id)}
       />
+      <Channels view={view} />
       <div class="explain">
         <p>{view.tip}</p>
-        <Papers list={view.papers ?? []} />
+        {m && <OnHills m={m} />}
+        {m ? <ScorePapers m={m} /> : <Papers list={view.papers ?? []} />}
       </div>
     </>
   );

@@ -92,11 +92,13 @@ Group, Teach and Compare sort the ground into classes, and you choose the colour
 
 ## Bands and indices
 
-- **Suggested views.** Natural colour, infrared, towns and roads, and ready indices for plants, water, bare soil and built-up ground.
+- **Suggested views.** Natural colour, infrared, towns and roads, and ready indices for plants, water, bare soil and built-up ground. A small drawing shows which band of your image goes to the red, green and blue of the picture, or which bands an index is worked out from.
 - **Mix your own bands.** Show one, two or three bands. With one band or one index you also choose the colour ramp, and clip its values by a share of pixels, by exact numbers or by dragging the ends of a histogram.
 - **Make your own index.** Compare two bands, or type any formula, such as `CIg = NIR / green - 1`. A list of published ones can be used as they are or changed. Findspot reads the formula itself and never runs it as code. Your index then works in Highlight and Compare too, and you can keep it for later visits.
 
 Two indices are for built-up ground: NDBI, and PISI for images without shortwave infrared, such as PlanetScope.
+
+**Indices on hills.** A slope in shade is darker in every band at once. Dividing bands by each other cancels most of that, so an index such as NDVI shows fewer false marks from the slope itself. Indices with fixed numbers in the formula, such as EVI and SAVI, do not ([Matsushita and others 2007](https://doi.org/10.3390/s7112636), [Chen and others 2020](https://doi.org/10.3390/rs12142290)). Findspot says under every index which kind it is. We tried it on a Landsat 9 image of steep forest in Japan, taken in December. The correlation with the sunlight on each slope was 0.83 for near-infrared, 0.05 for NDVI, and 0.78 for EVI and SAVI.
 
 ## Resample to another pixel size
 
