@@ -22,6 +22,7 @@ import { runOutline } from '../../outlining';
 import { followed, runSeason, seasonChoice, seasonMeasure, seasonMissing } from '../../season';
 import { pixelSide, runMaterial, runUnmix } from '../../spectral';
 import { flyToPixels, flyToPoint, visibleBox } from '../MapView';
+import { KeepResult } from '../AddLayer';
 import { StayInside } from '../OwnLayers';
 import { Menu } from '../Menu';
 import { LEARNERS, METHODS, PATTERNS } from '../methods';
@@ -684,8 +685,9 @@ function ResultCard() {
       {layer && <Slider id="result-fade" label="Fade the result" tip="Fades the result so you can see the picture underneath." value={s.resultOpacity.value} min={0} max={1} step={0.05} low="Picture" high="Result" onInput={(v) => (s.resultOpacity.value = v)} />}
       <Numbers r={r} />
       <div class="run">
-        <Button kind="main" tip={r.outlines?.list.length === 0 ? 'Trace a feature first.' : 'Check it against the picture, then download it.'} disabled={r.outlines?.list.length === 0} onClick={() => (s.step.value = 'save')}>
-          Check and save
+        {r.outlines?.list.length !== 0 && <KeepResult />}
+        <Button id="to-download" kind={s.layer.value!.trial ? 'plain' : 'main'} tip={r.outlines?.list.length === 0 ? 'Trace a feature first.' : 'Check it against the picture, then download it.'} disabled={r.outlines?.list.length === 0} onClick={() => (s.step.value = 'save')}>
+          Check and download
         </Button>
         <Button
           tip={alike ? 'Go back to your examples. Your answers are kept, and a new search starts from them.' : r.outlines ? 'Read again how Outline works. Your outlines are kept.' : r.shapes ? 'Read again how Shapes works. This result stays until you run it again.' : r.method === 'teach' ? 'Go back to your examples. The map shows the picture with stripes where it is unsure, which is where new ones help most.' : `Go back to ${m.name}’s settings. This result stays until you run it again.`}

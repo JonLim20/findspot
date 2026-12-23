@@ -12,7 +12,7 @@ Every option is on the screen. Beside the choices sit small questions, such as �
 2. **Image.** Choose from the full catalogue of sources, each with who made it and where it is read from. Then filter every scene by date, month and cloud, with small previews of your own area. Open one date, or combine a period into one cloud-free mosaic.
 3. **Look.** Pick a suggested view from a menu that says what each one is good for, mix your own bands, or make your own index. “What is a band?” shows your own image in four kinds of light. Step to the next or previous date with one click. Click up to four spots to compare what they reflect, and Findspot names the score that tells them apart best. Resample the image to larger or smaller pixels.
 4. **Analyse.** Pick a method. The suggested start is **Highlight** with a principal component analysis (PCA), and every other method is open from the beginning. A diagram shows how it works, and you choose its bands and settings. Each result comes with the figures behind it, such as accuracy tables and band weights. Before a run, Findspot points out what a specialist would stop at in your own work, such as two dates from different seasons or examples that all lie in one corner. You decide what to do about it.
-5. **Save.** Compare the result with the picture, then download it.
+5. **Download.** Compare the result with the picture, then download it.
 
 | Method | The question it answers | Technical name |
 | --- | --- | --- |
@@ -54,7 +54,9 @@ Bands mostly repeat each other. A principal component analysis mixes them into n
 ## Compare on the map
 
 - **Split screen** stands above the map at every step. Each side shows a view, a date, a result or a basemap, and you drag the line between them. The basemaps are a street map and a cloud-free satellite picture of 2020 with 10 m pixels.
-- **Layers** lists your own files and everything that lies over the picture. Drag layers into another order, switch them on and off, and fade one to see the next. The saved picture shows them as you stacked them.
+- **Layers** lists your own files and everything that lies over the picture. Click a name to see that layer by itself, or open more than one eye to lay them over each other. Drag layers into another order, and fade one to see the next. The downloaded picture shows them as you stacked them.
+- **Keep in Layers.** What Highlight shows is a try, and the next try takes its place. Press **Keep in Layers** on the ones you want to look at again. They stay as they are, whatever you try next. Results of the other methods go into Layers by themselves. The same button on Look keeps a view.
+- **Add a layer**, at the top of Layers, puts one more thing over what is on the map, such as a single band over a picture of three: any band, view or index, a component of your PCA, a hillshade or a slope map.
 - **Hillshade.** One click lays light and shade over the open image, from any side or several, to show hills, banks and hollows. The heights are [Mapterhorn](https://mapterhorn.com): 30 m satellite heights for the whole world, and finer surveys, mostly 0.5 to 10 m, where a country publishes them. Findspot reads only the part under your image, straight from the [copy on Source Cooperative](https://source.coop/mapterhorn/mapterhorn), and works out the shade in the browser. It suggests how much to raise the heights, so that a bank on a plain shows as well as a mountain.
 - **Blending.** Every layer has a menu with 14 ways to join it to those below, such as Multiply, Overlay and Colour. A prompt offers what a specialist would do with the layers you have, and shows what each way does. Only the look changes, never the values.
 - **Slope map.** The same heights as a map of how steep the ground is, in degrees, beside the hillshade or in its place. Banks and terraces show whichever way they run, because there is no light, and the pointer reads the steepness at any place. A menu on the layer turns one into the other. Findspot suggests from how many degrees the darkest colour begins, few on a plain and many in mountains.
@@ -125,7 +127,7 @@ Clouds move and the ground stays. A mosaic reads the same area on many dates, ta
 - **Choose the cloud filter.** Take out cloud, thin cloud, shadow, or snow, with a margin around them. Findspot also compares dates with each other to find cloud that the satellite missed.
 - **Choose how to combine.** Average (mean), middle value (median), most typical date (medoid) or newest clear date.
 
-A mosaic works like any other picture in Look, Analyse and Save. The view **Clear dates** shows how many dates stand behind each pixel, and **Compare** can make the same mosaic for another year.
+A mosaic works like any other picture in Look, Analyse and Download. The view **Clear dates** shows how many dates stand behind each pixel, and **Compare** can make the same mosaic for another year.
 
 ## Find unusual, and what it brings up
 

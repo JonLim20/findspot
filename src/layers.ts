@@ -1,7 +1,8 @@
-import { batch } from '@preact/signals';
+import { batch, effect, untracked } from '@preact/signals';
 import { blending } from './core/blend';
 import type { AnalysisResult, MethodId } from './core/types';
 import type { Season } from './core/season';
+import type { View } from './core/views';
 import * as s from './state';
 
 /** What lies over the open image: which layers are on the map, in what order, and which result is being worked on. */
@@ -34,7 +35,7 @@ export const RELIEF_NAMES = { hillshade: 'Hillshade', slope: 'Slope map' };
 
 /** What a layer is called in a list. */
 export function layerName(l: s.Layer): string {
-  const name = l.kind === 'result' ? nameOf(l.result) : l.kind === 'picture' ? l.view.name : RELIEF_NAMES[l.shows];
+  const name = `${l.kind === 'result' ? nameOf(l.result) : l.kind === 'picture' ? l.view.name : RELIEF_NAMES[l.shows]}${l.nth ? ` (${l.nth})` : ''}`;
   return l.copy ? `${name}, copy${l.copy > 1 ? ` ${l.copy}` : ''}` : name;
 }
 
@@ -45,31 +46,119 @@ export function sayBlend(l: s.Layer): string {
 
 const lowerFirst = (t: string): string => t.charAt(0).toLowerCase() + t.slice(1);
 
+/** Whether two results show the same thing. The settings alone do not say so, because the bands, the cloud or the study area can have changed since. */
+function same(a: AnalysisResult, b: AnalysisResult): boolean {
+  if (nameOf(a) !== nameOf(b)) return false;
+  const [x, y] = [a, b].map((r) => r.values ?? r.rgb?.[0]);
+  return x === y || (x?.length === y?.length && x!.every((v, i) => v === y![i] || (v !== v && y![i] !== y![i])));
+}
+
+/** Whether a layer hides, colours or replaces what lies below. A hillshade or slope map usually only shades it. */
+const fills = (l: s.Layer): boolean => l.kind !== 'relief' || (l.blend === 'normal' && l.opacity === 1);
+
+/** What would stand in the way of something new. A faint copy of the picture belongs to the picture. */
+const inTheWay = (l: s.Layer): boolean => l.shown && (s.isResult(l) || s.covers(l));
+
 /**
  * Lays a new result on top. It is shown by itself, because it would otherwise hide or colour what lies below, unless
- * the user has already laid several over each other.
+ * the user has already laid several over each other. What Highlight makes is quick to make and often one of many tries,
+ * so it only waits there until the user keeps it or tries something else.
  */
 export function addLayer(r: AnalysisResult): void {
+  const trial = r.method === 'highlight';
+  const results = s.results.peek();
+  const last = results.find((l) => l.trial);
+  const kept = trial ? (results.find((l) => l.id === s.layerId.peek() && !l.trial && same(l.result, r)) ?? results.find((l) => !l.trial && same(l.result, r))) : undefined;
+  if (kept) {
+    return batch(() => {
+      s.layers.value = s.layers.peek().filter((l) => l !== last);
+      openLayer(kept.id);
+    });
+  }
   const all = s.layers.peek();
   // A copy was made to be kept, so a new run leaves it alone.
-  const old = s.results.peek().find((l) => !l.copy && keyOf(l.result) === keyOf(r));
-  const stacked = s.results.peek().filter((l) => l.shown).length > 1;
-  const fresh: s.ResultLayer = { kind: 'result', id: old?.id ?? s.newId(), result: r, shown: true, opacity: 1, blend: (stacked && old?.blend) || 'normal', copy: 0, onlyClass: null, topShare: 1, showUnreliable: true, spots: [] };
-  const rest = all.filter((l) => l !== old).map((l) => (stacked || !s.isResult(l) ? l : { ...l, shown: false }));
+  const old = trial ? last : results.find((l) => !l.copy && keyOf(l.result) === keyOf(r));
+  const stacked = all.filter(inTheWay).length > 1;
+  const look = stacked && old ? { opacity: old.opacity, blend: old.blend } : { opacity: 1, blend: 'normal' as const };
+  const fresh: s.ResultLayer = { kind: 'result', id: old?.id ?? s.newId(), result: r, trial, shown: true, ...look, copy: 0, onlyClass: null, topShare: 1, showUnreliable: true, spots: [] };
+  const rest = all.filter((l) => l !== old).map((l) => (stacked || !inTheWay(l) ? l : { ...l, shown: false }));
   // In a stack, a result that is worked out again stays where the user put it.
   const at = stacked && old?.shown ? all.indexOf(old) : 0;
   batch(() => {
     s.layers.value = withRoom([...rest.slice(0, at), fresh, ...rest.slice(at)], fresh);
     s.layerId.value = fresh.id;
+    s.aside.value = [];
     const { left, right } = s.sides.peek();
     if (left !== 'results' && right !== 'results' && left !== `layer ${fresh.id}`) s.sides.value = withResults({ left, right });
   });
 }
 
-/** Lets go of the lowest layers when there are too many, but never of the new one or of work done by hand. */
+/** A number for a layer that would otherwise have the name of another one. */
+function nthOf(l: s.Layer): number | undefined {
+  const name = layerName({ ...l, nth: undefined });
+  const others = s.layers.peek().filter((x) => x.id !== l.id && !x.copy && !isTrial(x) && layerName({ ...x, nth: undefined }) === name);
+  return others.length ? Math.max(...others.map((x) => x.nth ?? 1)) + 1 : undefined;
+}
+
+export const isTrial = (l: s.Layer): boolean => s.isResult(l) && l.trial;
+
+/** The window opens the first time, so that the user sees where a layer went. Someone who closed it has seen it. */
+const showWhere = (): void => void (s.layersOpen.value ??= true);
+
+/** Keeps what the user is trying out. From then on it only changes when the user changes it. */
+export function keepLayer(id: number): void {
+  const l = s.results.peek().find((x) => x.id === id);
+  if (!l?.trial || isFull()) return;
+  const style = s.styleOf(l);
+  const kept: s.ResultLayer = { ...l, trial: false, nth: nthOf(l) };
+  batch(() => {
+    s.layers.value = s.layers.peek().map((x) => (x === l ? kept : x));
+    if (style) s.layerStyles.value = { ...s.layerStyles.peek(), [s.styleName(kept)]: style };
+    showWhere();
+  });
+}
+
+/** Lays a finished result on top of what is on the map, and keeps it. */
+export function addKept(r: AnalysisResult): void {
+  const there = s.results.peek().find((l) => !l.copy && same(l.result, r));
+  if (!there && isFull()) return;
+  const made: s.ResultLayer = there ?? { kind: 'result', id: s.newId(), result: r, trial: true, shown: true, opacity: 1, blend: 'normal', copy: 0, onlyClass: null, topShare: 1, showUnreliable: true, spots: [] };
+  batch(() => {
+    putOnTop(made);
+    keepLayer(made.id);
+    // The panel follows only where it is about the same thing.
+    if (s.openMethod.peek() === r.method) s.layerId.value = made.id;
+  });
+}
+
+const sameView = (a: View, b: View): boolean => (['bands', 'pair', 'measure', 'looks', 'style'] as const).every((k) => JSON.stringify(a[k]) === JSON.stringify(b[k]));
+
+/** The layer that shows the picture just as it is on the map now, if the user kept it. */
+export function keptView(view: View): s.PictureLayer | undefined {
+  return s.layers.value.find((l): l is s.PictureLayer => l.kind === 'picture' && !l.copy && sameView(l.view, view) && l.clip === s.clip.value && l.brightness === s.brightness.value);
+}
+
+/** Lays a view of the picture on top of everything. The picture itself keeps the view it has. */
+export function addView(view: View): void {
+  const there = keptView(view);
+  if (!there && isFull()) return;
+  const made: s.PictureLayer = { kind: 'picture', id: s.newId(), view, clip: s.clip.peek(), brightness: s.brightness.peek(), shown: true, opacity: 1, blend: 'normal', copy: 0 };
+  batch(() => {
+    putOnTop(there ?? { ...made, nth: nthOf(made) });
+    showWhere();
+  });
+}
+
+/** Everything else stays as it was, below it. */
+function putOnTop(l: s.Layer): void {
+  s.layers.value = [{ ...l, shown: true }, ...s.layers.peek().filter((x) => x.id !== l.id)];
+  revealLayer(l.id);
+}
+
+/** Lets go of the lowest results when there are too many, but never of the new one, of work done by hand or of what the user chose to keep. */
 function withRoom(list: s.Layer[], fresh: s.Layer): s.Layer[] {
-  while (list.length > MOST_LAYERS) {
-    const last = list.findLastIndex((l) => l !== fresh && !madeByHand(l));
+  while (list.filter((l) => !isTrial(l)).length > MOST_LAYERS) {
+    const last = list.findLastIndex((l) => l !== fresh && s.isResult(l) && !chosen(l));
     if (last < 0) break;
     list.splice(last, 1);
   }
@@ -81,6 +170,9 @@ function withRoom(list: s.Layer[], fresh: s.Layer): s.Layer[] {
   }
   return list;
 }
+
+/** Whether the user put it there, and not a run of a method. */
+const chosen = (l: s.ResultLayer): boolean => l.copy > 0 || l.result.method === 'highlight' || madeByHand(l);
 
 /** Gives the right side to the results, or the left one if the user chose a basemap to compare them with on the right. */
 const withResults = ({ left, right }: { left: s.Side; right: s.Side }): { left: s.Side; right: s.Side } => (s.isBase(right) && !s.isBase(left) ? { left: 'results', right } : { left, right: 'results' });
@@ -97,7 +189,7 @@ export function layerOf(id: MethodId): s.ResultLayer | null {
 }
 
 /** True where no more layers can be added by hand. */
-export const isFull = (): boolean => s.layers.value.length >= MOST_LAYERS;
+export const isFull = (): boolean => s.layers.value.filter((l) => !isTrial(l)).length >= MOST_LAYERS;
 
 /** Copies a layer. The copy lies right above it with the same look, and can then be changed by itself. */
 export function copyLayer(id: number): void {
@@ -106,7 +198,7 @@ export function copyLayer(id: number): void {
   if (at < 0 || isFull()) return;
   const from = all[at];
   const same = (l: s.Layer): boolean => layerName({ ...l, copy: 0 }) === layerName({ ...from, copy: 0 });
-  const copy: s.Layer = { ...from, id: s.newId(), shown: true, copy: Math.max(...all.filter(same).map((l) => l.copy)) + 1 };
+  const copy: s.Layer = { ...from, id: s.newId(), shown: true, nth: undefined, copy: Math.max(...all.filter(same).map((l) => l.copy)) + 1 };
   batch(() => {
     if (s.isResult(from) && s.isResult(copy)) {
       const style = s.styleOf(from);
@@ -129,26 +221,26 @@ export function copyPicture(): void {
   });
 }
 
-/** Makes sure that a result can be seen. While only the picture is showing, the result comes alone. */
+/** Makes sure that a layer can be seen. While only the picture is showing, the layer comes alone. */
 export function revealLayer(id: number): void {
   if (s.onMap.value.includes(id)) return;
   batch(() => {
     const { left, right } = s.sidesNow.value;
     const alone = s.divider.value === null && s.showing.value !== 'result';
     if (s.divider.value === null) s.showing.value = 'result';
-    else if (left !== 'results' && right !== 'results') s.sides.value = withResults({ left, right });
-    s.layers.value = s.layers.value.map((l) => (l.id === id ? { ...l, shown: true } : alone && s.isResult(l) ? { ...l, shown: false } : l));
+    else if (left !== 'results' && right !== 'results') s.sides.value = s.results.value.length ? withResults({ left, right }) : { left, right: `layer ${id}` };
+    s.layers.value = s.layers.value.map((l) => (l.id === id ? { ...l, shown: true } : alone && inTheWay(l) ? { ...l, shown: false } : l));
   });
 }
 
-/** Whether the eye beside a layer is open. Relief and copies of the picture show whenever the picture does. */
-export const isOn = (l: s.Layer): boolean => (s.isResult(l) ? s.onMap.value.includes(l.id) : l.shown);
+/** Whether the eye beside a layer is open. Relief and faint copies of the picture show whenever the picture does. */
+export const isOn = (l: s.Layer): boolean => (s.isResult(l) || s.covers(l) ? s.onMap.value.includes(l.id) : l.shown);
 
 /** Puts a layer on the map or takes it off. */
 export function toggleLayer(id: number): void {
   const l = s.layers.value.find((x) => x.id === id);
   if (!l) return;
-  if (!isOn(l)) return s.isResult(l) ? revealLayer(id) : s.changeLayer(id, { shown: true });
+  if (!isOn(l)) return s.isResult(l) || s.covers(l) ? revealLayer(id) : s.changeLayer(id, { shown: true });
   batch(() => {
     const { left, right } = s.sidesNow.value;
     const off = (x: s.Side): s.Side => (x === `layer ${id}` ? 'results' : x);
@@ -157,11 +249,61 @@ export function toggleLayer(id: number): void {
   });
 }
 
+/** Takes every layer off the map that would hide another one, and remembers them, so that a stack is not lost by looking at one part of it. */
+function setAside(but: number | null): void {
+  const on = s.layers.value.filter((l) => fills(l) && isOn(l)).map((l) => l.id);
+  // Going from one to the next keeps what was there before the first of them.
+  if (on.length > 1 || but === null) s.aside.value = on;
+  s.layers.value = s.layers.value.map((l) => (l.id === but ? { ...l, shown: true } : fills(l) && l.shown ? { ...l, shown: false } : l));
+}
+
+/** Shows one layer by itself. A hillshade or slope map stays, because it only shades the ground. */
+export function showAlone(id: number): void {
+  batch(() => {
+    setAside(id);
+    revealLayer(id);
+  });
+}
+
+/** Shows the picture without anything that hides it. */
+export function showPicture(): void {
+  batch(() => setAside(null));
+}
+
+/** What waits off the map since the user asked for one layer by itself. */
+export const waiting = (): s.Layer[] => s.layers.value.filter((l) => s.aside.value.includes(l.id) && !isOn(l));
+
+/** Whether the picture can be seen, with nothing over it but shade. */
+export const pictureAlone = (): boolean => !s.layers.value.some((l) => fills(l) && isOn(l));
+
+/** Puts them back over and under it. */
+export function bringBack(): void {
+  const ids = waiting().map((l) => l.id);
+  batch(() => {
+    s.layers.value = s.layers.value.map((l) => (ids.includes(l.id) ? { ...l, shown: true } : l));
+    if (ids.length) revealLayer(ids[0]);
+    s.aside.value = [];
+  });
+}
+
+/** What the user last did to the look of the picture, by picture. */
+let looked: { scene: unknown; look: string } | null = null;
+// A layer that covers the picture would hide any change to it, and the controls would seem to do nothing.
+effect(() => {
+  const now = { scene: s.scene.value, look: JSON.stringify([s.view.value, s.clip.value, s.brightness.value]) };
+  const before = looked;
+  looked = now;
+  if (!before || before.scene !== now.scene || before.look === now.look) return;
+  untracked(() => {
+    if (!s.split.value && !s.results.value.some(isOn) && s.layers.value.some((l) => s.covers(l) && isOn(l))) showPicture();
+  });
+});
+
 /** Brings the results back to the map. If all of them are off, the one being worked on comes on. */
 export function showResults(): void {
   batch(() => {
     s.showing.value = 'result';
-    if (!s.results.value.some((l) => l.shown)) s.changeLayer(s.layerId.value ?? s.results.value[0]?.id ?? null, { shown: true });
+    if (!s.layers.value.some(inTheWay)) s.changeLayer(s.layerId.value ?? s.results.value[0]?.id ?? null, { shown: true });
   });
 }
 
@@ -176,8 +318,8 @@ export function moveLayer(id: number, place: number, list = s.layers.value): voi
   s.layers.value = next;
 }
 
-/** Makes a result the one being worked on, and opens its card. */
-export function openLayer(id: number): void {
+/** Makes a result the one being worked on, opens its card and shows it, by itself unless the user is looking at several. */
+export function openLayer(id: number, alone = true): void {
   const l = s.results.value.find((x) => x.id === id);
   if (!l) return;
   batch(() => {
@@ -187,7 +329,8 @@ export function openLayer(id: number): void {
       s.methodFace.value = 'result';
       s.mapMode.value = 'none';
     }
-    revealLayer(id);
+    if (alone) showAlone(id);
+    else revealLayer(id);
   });
 }
 
@@ -217,6 +360,10 @@ function pickSides(): void {
     s.sides.value = (other.date ?? '') < (s.scene.value!.date ?? '') ? { left: 'second', right: 'picture' } : { left: 'picture', right: 'second' };
   } else if (late && s.results.value.length && !showsResult(left) && !showsResult(right)) {
     s.sides.value = withResults({ left: s.isBase(left) ? left : 'picture', right });
+  } else if (!s.results.value.length && left === 'picture' && right.startsWith('view ')) {
+    // A view that lies over the picture is what the user would compare it with.
+    const top = s.layers.value.find((l) => l.shown && s.covers(l));
+    if (top) s.sides.value = { left, right: `layer ${top.id}` };
   }
   const now = s.sidesNow.value;
   if ((now.left === 'results' || now.right === 'results') && !s.results.value.some((l) => l.shown)) s.changeLayer(s.layerId.value, { shown: true });

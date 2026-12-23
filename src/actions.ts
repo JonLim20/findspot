@@ -26,7 +26,7 @@ import { loadLocal, openLocal, type LocalImage } from './sources/local';
 import { readVectorFiles } from './sources/vectors';
 import { choosePictures, expectLooks, glanceAt, judge, likeliest, loadMosaic, megabytes, passOf, usualBlend, type Choosing, type Glance, type MosaicSettings } from './sources/mosaic';
 import { readToMatch, type ReadPart, type RunResample } from './sources/resampled';
-import { addLayer, layerName, revealLayer } from './layers';
+import { addKept, addLayer, layerName, revealLayer } from './layers';
 import { saySteepness } from './relief';
 import * as s from './state';
 import { isOutOfDate } from './version';
@@ -534,16 +534,23 @@ function componentOf(scene: Scene, r: AnalysisResult, shown: number | 'mix'): An
   };
 }
 
-/** Puts another component of the same analysis on the map. Nothing is worked out again but its picture. */
+/** Puts another component of the same analysis on the map, to try. Nothing is worked out again but its picture. */
 export function showComponent(shown: number | 'mix'): void {
   const r = s.result.value;
   if (!r?.pca) return;
   batch(() => {
-    s.result.value = componentOf(s.scene.value!, r, shown);
-    s.topShare.value = 1;
-    s.spots.value = [];
+    addLayer(componentOf(s.scene.value!, r, shown));
     revealLayer(s.layerId.value!);
   });
+}
+
+/** The principal component analysis whose components can be added as layers. */
+export const analysed = (): AnalysisResult | null => (s.result.value?.pca ? s.result.value : (s.results.value.find((l) => l.result.pca)?.result ?? null));
+
+/** Adds a component as a layer over everything else. */
+export function addComponent(shown: number | 'mix'): void {
+  const r = analysed();
+  if (r) addKept(componentOf(s.scene.value!, r, shown));
 }
 
 /** Renames a group. Giving it the name of another group joins the two, as specialists do after asking for too many. */

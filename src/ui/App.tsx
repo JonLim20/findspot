@@ -181,7 +181,7 @@ const NEXT: Record<s.StepId, { to: s.StepId; label: string; tip: string } | null
   place: { to: 'image', label: 'Next: choose an image', tip: 'See every source Findspot can read for this place.' },
   image: { to: 'look', label: 'Next: look around', tip: 'Look at the image you have open.' },
   look: { to: 'analyse', label: 'Next: analyse it', tip: 'See the methods you can run on this image.' },
-  analyse: { to: 'save', label: 'Next: check and save', tip: 'Compare the result with the picture and download it.' },
+  analyse: { to: 'save', label: 'Next: check and download', tip: 'Compare the result with the picture and download it.' },
   save: null,
 };
 
