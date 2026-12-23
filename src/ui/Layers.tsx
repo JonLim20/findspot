@@ -2,9 +2,10 @@ import { useEffect, useRef, useState } from 'preact/hooks';
 import { BLENDINGS, BLEND_GROUPS, blending, type BlendMode } from '../core/blend';
 import { LIGHTS, MOST_LIFT, type Light } from '../core/hillshade';
 import { stopsFor } from '../core/ramps';
+import { LEAST_STEEP, MOST_STEEP, SLOPE_COLOURS, type SlopeColours } from '../core/slope';
 import { SPOTLIGHT } from '../core/render';
-import { addHillshade, liftOf, readRelief, reliefNow } from '../hillshade';
-import { copyLayer, copyPicture, isFull, isOn, layerName, madeByHand, MOST_LAYERS, moveLayer, openLayer, removeLayer, toggleLayer } from '../layers';
+import { copyLayer, copyPicture, isFull, isOn, layerName, madeByHand, MOST_LAYERS, moveLayer, openLayer, RELIEF_NAMES, removeLayer, toggleLayer } from '../layers';
+import { addRelief, liftOf, readRelief, reliefNow, steepestOf, turnRelief } from '../relief';
 import * as s from '../state';
 import { METHODS } from './methods';
 import { AddFiles, OwnLayers } from './OwnLayers';
@@ -60,7 +61,7 @@ export function Layers() {
     <section class="layers-window" aria-label="Layers">
       <header class="row between">
         <h2>
-          Layers <Hint tip="What lies over the picture, from the top down: your own files, and then results, the hillshade and copies. Click the name of a result to go back to it." />
+          Layers <Hint tip="What lies over the picture, from the top down: your own files, and then results, hillshade, slope map and copies. Click the name of a result to go back to it." />
         </h2>
         <Button kind="quiet" id="close-layers" tip="Close this window. “Layers” above the map opens it again." onClick={() => (s.layersOpen.value = false)}>
           ×
@@ -85,24 +86,35 @@ export function Layers() {
           </button>
         </div>
       )}
-      <AddHillshade id="add-hillshade" />
+      <AddRelief at="add" />
       {results.length > 1 ? <WhatOnTop /> : results.length === 1 && !own && list.length === 1 && <p class="small muted">Run another method or another score, and its result is added here. You can then lay one over the other.</p>}
       {list.length > 0 && <HowToBlend list={list} />}
-      {reliefNow() && list.some((l) => l.kind === 'hillshade') && <ReadHillshade />}
+      {reliefNow() && list.some((l) => l.kind === 'relief' && l.shows === 'hillshade') && <ReadHillshade />}
+      {reliefNow() && list.some((l) => l.kind === 'relief' && l.shows === 'slope') && <ReadSlope />}
     </section>
   );
 }
 
-/** Stands wherever somebody may want relief, until there is a hillshade. */
-export function AddHillshade({ id }: { id: string }) {
-  if (!s.scene.value || s.layers.value.some((l) => l.kind === 'hillshade')) return null;
+/** Stands wherever somebody may want relief, and offers what is not there yet. */
+export function AddRelief({ at }: { at: 'look' | 'add' }) {
+  const missing = (['hillshade', 'slope'] as const).filter((shows) => !s.layers.value.some((l) => l.kind === 'relief' && l.shows === shows));
+  if (!s.scene.value || !missing.length) return null;
   const full = isFull();
   return (
-    <Button kind="quiet" id={id} disabled={full} tip={full ? FULL : 'Shows hills, banks and hollows in light and shade, from open heights of the whole world. Findspot asks a public archive for the heights of this area. Your image is not sent anywhere.'} onClick={addHillshade}>
-      <Icon name="plus" /> Add a hillshade
-    </Button>
+    <div class="add-relief">
+      {missing.map((shows) => (
+        <Button key={shows} kind="quiet" id={`${at}-${shows}`} disabled={full} tip={full ? FULL : `${RELIEF_TIPS[shows]} Findspot asks a public archive for the heights of this area. Your image is not sent anywhere.`} onClick={() => addRelief(shows)}>
+          <Icon name="plus" /> Add a {RELIEF_NAMES[shows].toLowerCase()}
+        </Button>
+      ))}
+    </div>
   );
 }
+
+const RELIEF_TIPS = {
+  hillshade: 'Shows hills, banks and hollows in light and shade, from open heights of the whole world.',
+  slope: 'Shows how steep the ground is, in degrees, from open heights of the whole world. Edges of banks and terraces stand out whichever way they run.',
+};
 
 const FULL = `There are ${MOST_LAYERS} layers already, which is as many as fit. Remove one first.`;
 
@@ -119,7 +131,7 @@ function Row({ l, i, last, held, onGrab }: { l: s.Layer; i: number; last: boolea
         <strong>{name}</strong>
         {kind !== name && (
           <span class="small muted">
-            {kind} {l.kind === 'hillshade' && reliefNow() && <Hint tip={DETAIL[s.relief.value!.detail]} />}
+            {kind} {l.kind === 'relief' && reliefNow() && <Hint tip={DETAIL[s.relief.value!.detail]} />}
           </span>
         )}
       </span>
@@ -183,7 +195,7 @@ function Row({ l, i, last, held, onGrab }: { l: s.Layer; i: number; last: boolea
         <div class="look">
           <Blend l={l} name={name} />
           <input type="range" class="layer-fade" aria-label={`Strength of ${name}`} data-tip="How strongly it covers or blends with what lies below. Slide left to let that show through." min={0} max={1} step={0.05} value={l.opacity} onInput={(e) => s.changeLayer(l.id, { opacity: Number(e.currentTarget.value) })} />
-          {l.kind === 'hillshade' && <Shading l={l} name={name} />}
+          {l.kind === 'relief' && <ReliefLook l={l} name={name} />}
           {l.kind === 'picture' && <OtherView l={l} name={name} />}
         </div>
       )}
@@ -231,7 +243,8 @@ const fromSlide = (v: number): number => {
   return lift < 3 ? Math.round(lift * 4) / 4 : lift < 10 ? Math.round(lift * 2) / 2 : Math.round(lift);
 };
 
-function Shading({ l, name }: { l: s.HillshadeLayer; name: string }) {
+/** What a layer of relief shows, and the settings of that. */
+function ReliefLook({ l, name }: { l: s.ReliefLayer; name: string }) {
   const wait = s.reliefWait.value;
   if (wait && 'failed' in wait) {
     return (
@@ -244,16 +257,33 @@ function Shading({ l, name }: { l: s.HillshadeLayer; name: string }) {
     );
   }
   if (!reliefNow()) return null;
+  return (
+    <>
+      {s.relief.value!.detail !== 'national' && <p class="small muted treetops">Treetops count as ground here, so {l.shows === 'slope' ? 'the edge of a wood looks steep' : 'a wood looks like a raised step'}.</p>}
+      <select class="slim shows" aria-label={`What ${name} shows`} data-tip="Light and shade, or how steep the ground is. Both come from the same heights, so you can go back and forth." value={l.shows} onChange={(e) => turnRelief(l, e.currentTarget.value as s.ReliefLayer['shows'])}>
+        {(['hillshade', 'slope'] as const).map((id) => (
+          <option key={id} value={id}>
+            {RELIEF_NAMES[id]}
+          </option>
+        ))}
+      </select>
+      {l.shows === 'slope' ? <Steepness l={l} name={name} /> : <Shading l={l} name={name} />}
+    </>
+  );
+}
+
+function Shading({ l, name }: { l: s.ReliefLayer; name: string }) {
   const lift = liftOf(l);
   return (
     <>
-      {s.relief.value!.detail !== 'national' && <p class="small muted treetops">Treetops count as ground here, so a wood looks like a raised step.</p>}
       <select class="slim light" aria-label={`Light on ${name}`} data-tip="Where the light comes from. A bank that runs towards the light hardly shows, so try another side, or make a copy and light that one from elsewhere." value={String(l.light)} onChange={(e) => s.changeLayer(l.id, { light: e.currentTarget.value === 'several' ? 'several' : (Number(e.currentTarget.value) as Light) })}>
-        {LIGHTS.map((x) => (
-          <option key={x.name} value={String(x.light)}>
-            {x.light === 'several' ? 'Light from several sides' : `Light from the ${x.name.toLowerCase()}`}
-          </option>
-        ))}
+        <optgroup label="Light from">
+          {LIGHTS.map((x) => (
+            <option key={x.name} value={String(x.light)}>
+              {x.name}
+            </option>
+          ))}
+        </optgroup>
       </select>
       <label class="lift small">
         <span>
@@ -261,6 +291,36 @@ function Shading({ l, name }: { l: s.HillshadeLayer; name: string }) {
           {l.lift === null && <span class="muted"> (suggested)</span>}
         </span>
         <input type="range" aria-label={`Heights of ${name}`} data-tip="Makes the ground look steeper than it is. Flat land needs a lot of it, and mountains need none. Double-click to go back to what Findspot suggests." min={0} max={1} step={0.01} value={toSlide(lift)} onInput={(e) => s.changeLayer(l.id, { lift: fromSlide(Number(e.currentTarget.value)) })} onDblClick={() => s.changeLayer(l.id, { lift: null })} />
+      </label>
+    </>
+  );
+}
+
+/** The slider moves in equal steps of "how many times", because a plain needs finer steps than a mountain. */
+const steepToSlide = (degrees: number): number => Math.log(degrees / LEAST_STEEP) / Math.log(MOST_STEEP / LEAST_STEEP);
+const slideToSteep = (v: number): number => {
+  const degrees = LEAST_STEEP * (MOST_STEEP / LEAST_STEEP) ** v;
+  return degrees < 10 ? Math.round(degrees * 2) / 2 : Math.round(degrees);
+};
+
+function Steepness({ l, name }: { l: s.ReliefLayer; name: string }) {
+  const steepest = steepestOf(l);
+  return (
+    <>
+      <select class="slim slope-colours" aria-label={`Colours of ${name}`} data-tip="Level ground is white in both. Multiply then leaves the picture as it is there, and darkens it where the ground is steep." value={l.colours} onChange={(e) => s.changeLayer(l.id, { colours: e.currentTarget.value as SlopeColours })}>
+        {(Object.keys(SLOPE_COLOURS) as SlopeColours[]).map((id) => (
+          <option key={id} value={id}>
+            {SLOPE_COLOURS[id].name}
+          </option>
+        ))}
+      </select>
+      <p class="slope-key">
+        0° <i style={{ background: `linear-gradient(90deg, ${SLOPE_COLOURS[l.colours].stops.join(', ')})` }} /> {steepest}° or steeper
+      </p>
+      <label class="lift steepest small">
+        <span>Darkest from</span>
+        <input type="range" aria-label={`Darkest steepness of ${name}`} data-tip="How steep the ground must be for the darkest colour. Slide left to bring out low banks on flat land, and right for mountains. Double-click to go back to what Findspot suggests." min={0} max={1} step={0.01} value={steepToSlide(steepest)} onInput={(e) => s.changeLayer(l.id, { steepest: slideToSteep(Number(e.currentTarget.value)) })} onDblClick={() => s.changeLayer(l.id, { steepest: null })} />
+        <span class="muted">{l.steepest === null && 'suggested'}</span>
       </label>
     </>
   );
@@ -284,7 +344,7 @@ function OtherView({ l, name }: { l: s.PictureLayer; name: string }) {
 
 /** The colours of a layer, small. */
 function chip(l: s.Layer): string {
-  if (l.kind === 'hillshade') return 'linear-gradient(135deg, #f6f6f2 45%, #4c5457 55%)';
+  if (l.kind === 'relief') return l.shows === 'slope' ? `linear-gradient(90deg, ${SLOPE_COLOURS[l.colours].stops.join(', ')})` : 'linear-gradient(135deg, #f6f6f2 45%, #4c5457 55%)';
   if (l.kind === 'picture') return 'linear-gradient(#a7c7d8 45%, #7d9a62 45%)';
   const { result: r, topShare } = l;
   if (r.kind === 'classes') {
@@ -361,6 +421,48 @@ function ReadHillshade() {
   );
 }
 
+/** A slope map looks like a hillshade at first, and says something else. */
+function ReadSlope() {
+  return (
+    <div class="prompts">
+      <Prompt id="read-slope" ask="How do I read a slope map?">
+        <p>The darker, the steeper. Level ground is white, whether it is a valley floor or the top of a terrace. Rest the pointer on the map to read the degrees.</p>
+        <div class="bumps flat">
+          <figure>
+            <i class="ring" aria-hidden="true" />
+            <figcaption>
+              <strong>A mound.</strong> A dark ring around a pale top.
+            </figcaption>
+          </figure>
+          <figure>
+            <i class="ring" aria-hidden="true" />
+            <figcaption>
+              <strong>A hollow.</strong> Just the same.
+            </figcaption>
+          </figure>
+        </div>
+        <ul class="plain">
+          <li>
+            <strong>Nothing hides.</strong> There is no light, so a bank shows as clearly whichever way it runs. In a hillshade, one that runs towards the light can vanish.
+          </li>
+          <li>
+            <strong>It cannot tell up from down.</strong> Turn it into a hillshade for a moment, or lay one over it.
+          </li>
+          <li>
+            <strong>What the degrees mean.</strong> At 2° ground looks level. 10° is a steep street, 30° a steep hillside, and at 45° it rises as fast as it goes forward.
+          </li>
+          {s.relief.value!.detail !== 'national' && (
+            <li>
+              <strong>Not every edge is ground.</strong> These heights are far apart, so banks look gentler than they are, and small ones do not show. Edges of woods look steep.
+            </li>
+          )}
+        </ul>
+        <Papers list={[{ id: 'challis', on: 'ways to show relief in archaeology, slope among them' }, { id: 'kokalj', on: 'choosing between them' }]} />
+      </Prompt>
+    </div>
+  );
+}
+
 const BUMPS = [
   { id: 'mound', name: 'A mound', say: 'Bright towards the light, dark behind.' },
   { id: 'pit', name: 'A hollow', say: 'The other way round.' },
@@ -373,11 +475,14 @@ function HowToBlend({ list }: { list: s.Layer[] }) {
   const offer = (l: s.Layer | undefined, blend: BlendMode, opacity: number, label: string, why: string): void => {
     if (l) items.push({ label, why, on: l.blend === blend && l.opacity === opacity, pick: () => s.changeLayer(l.id, { blend, opacity }) });
   };
-  const shade = seen.find((l) => l.kind === 'hillshade');
+  const shade = seen.find((l) => l.kind === 'relief' && l.shows === 'hillshade');
+  const slope = seen.find((l) => l.kind === 'relief' && l.shows === 'slope');
   const map = seen.find((l) => s.isResult(l) && (l.result.kind === 'classes' || l.result.kind === 'colour'));
   const score = seen.find((l) => s.isResult(l) && l.result.kind === 'score' && l.topShare >= 1);
   const copy = seen.find((l) => l.kind === 'picture');
   offer(shade, 'hard-light', 0.6, 'Give the ground relief', 'Hard light. Slopes turn lighter or darker, and level ground keeps its colours. The hillshade goes above what it should light.');
+  offer(slope, 'multiply', 0.7, 'Darken the steep ground', 'Multiply. Level ground keeps its colours, and banks and edges are drawn over the picture.');
+  offer(slope, 'normal', 1, 'See the slope map by itself', 'Normal, at full strength. Its colours then match its key.');
   offer(map, 'color', 1, `Tint the picture with “${map && layerName(map)}”`, 'Colour. The picture keeps its light and dark, so roads and field edges still show through the classes.');
   offer(score, 'multiply', 1, `See the picture through “${score && layerName(score)}”`, 'Multiply. High and low values colour the picture, and its dark lines stay.');
   offer(copy, 'difference', 1, `See where “${copy && layerName(copy)}” differs from what lies below`, 'Difference. Black means the same. Give the copy another view first.');

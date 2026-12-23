@@ -11,7 +11,7 @@ import { cloudOf, type Candidate } from '../../sources/catalogue';
 import * as s from '../../state';
 import { focusOnView } from '../MapView';
 import { LayerControls, unitOf } from '../LayerControls';
-import { AddHillshade } from '../Layers';
+import { AddRelief } from '../Layers';
 import { Menu } from '../Menu';
 import { OnHills, ScorePapers } from '../OnHills';
 import { Papers } from '../Papers';
@@ -113,7 +113,7 @@ export function LookStep() {
           Put these back
         </button>
       )}
-      <AddHillshade id="look-hillshade" />
+      <AddRelief at="look" />
       <PixelSize />
       <More title="About this image" tip="Where the image came from and what is in it.">
         <dl>

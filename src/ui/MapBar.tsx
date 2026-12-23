@@ -51,7 +51,7 @@ export function MapBar() {
         <Icon name="split" /> Split screen
       </Button>}
       {(n > 0 || scene) && (
-        <Button kind="quiet" id="layers" pressed={open} tip={open ? 'Hides the list of layers.' : 'Lists everything over the picture: your own files, your results and copies. Add a hillshade, copy a layer, blend layers together, or put them in another order.'} onClick={() => (s.layersOpen.value = !open)}>
+        <Button kind="quiet" id="layers" pressed={open} tip={open ? 'Hides the list of layers.' : 'Lists everything over the picture: your own files, your results and copies. Add a hillshade or a slope map, copy a layer, blend layers together, or put them in another order.'} onClick={() => (s.layersOpen.value = !open)}>
           <Icon name="layers" /> Layers {n > 0 && <span class="count">{n}</span>}
         </Button>
       )}

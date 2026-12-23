@@ -120,7 +120,8 @@ export function invert(mask: Uint8Array): Uint8Array {
   return out;
 }
 
-function paintScore(out: Uint8ClampedArray, v: Float32Array, [lo, hi]: [number, number], ramp: string[], brightness = 0, hideOutside = false): void {
+/** Colours one value per pixel along a ramp, from the first of two limits to the second. */
+export function paintScore(out: Uint8ClampedArray, v: Float32Array, [lo, hi]: [number, number], ramp: string[], brightness = 0, hideOutside = false): void {
   const table = rampTable(ramp);
   const span = hi > lo ? hi - lo : 1;
   const gamma = 2 ** -brightness;
