@@ -52,6 +52,8 @@ export function whyNotTest({ result: r, topShare }: s.ResultLayer): string | nul
   if (r.method === 'alike') return 'Find alike suggests places, and your Yes and No answers there already say how often it is right.';
   if (r.kind === 'classes' || r.kind === 'outlines') return null;
   if (r.kind === 'shapes') return r.shapes!.form === 'any' ? 'It cuts the picture into shapes without saying which are of interest. Choose a form in Shapes, such as round, and it can be tested.' : null;
+  if (r.mixture && r.mixture.shown !== 'misfit' && r.kind === 'colour') return 'It gives shares of several materials, not a map with classes. Show one material by itself and move the slider beside it, and the places with most of it can be tested.';
+  if (r.mixture?.shown === 'misfit') return 'It shows how well the materials explain the image, and not what is there.';
   if (r.kind === 'colour') return 'It is a picture in three colours, not a map with classes.';
   return topShare < 1 ? null : 'It is a score that runs from low to high, not a map with classes. Show only its strongest part, with the slider beside its result, and that part can be tested.';
 }

@@ -290,6 +290,7 @@ function chip(l: s.Layer): string {
     return `linear-gradient(90deg, ${r.classes!.map((c, i) => `${c.color} ${i * share}% ${(i + 1) * share}%`).join(', ')})`;
   }
   if (r.kind === 'score' && topShare >= 1) return `linear-gradient(90deg, ${stopsFor(r.ramp!, s.styleOf(l)).join(', ')})`;
+  if (r.mixture && r.kind === 'colour') return `linear-gradient(90deg, ${r.mixture.materials.map((m) => m.color).join(', ')})`;
   if (r.kind === 'colour') return 'linear-gradient(90deg, #d8514b, #58b368, #4a7fd1)';
   return SPOTLIGHT;
 }

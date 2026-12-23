@@ -1,5 +1,5 @@
 import { batch } from '@preact/signals';
-import { addClass, examplesInside, highlightChoice, showComponent } from '../../actions';
+import { addClass, examplesInside, findSpots, highlightChoice, showComponent } from '../../actions';
 import { wantedInside } from '../../alike';
 import { notice, type Notice } from '../../core/checks';
 import { list, sayShare } from '../../core/describe';
@@ -11,6 +11,7 @@ import { lower, type Mix } from '../../core/views';
 import { capital } from '../../sources/local';
 import { leaning } from '../../core/patterns';
 import { layerOf, openLayer } from '../../layers';
+import { showPart } from '../../spectral';
 import * as s from '../../state';
 import { passOf } from '../../sources/mosaic';
 import { canTest, testIt, ToAccuracy } from '../accuracy/ToAccuracy';
@@ -18,6 +19,7 @@ import { METHODS } from '../methods';
 import { Papers } from '../Papers';
 import { Options, Prompt, type Option } from '../parts';
 import { otherWay, WhichLearner } from './Learner';
+import { MaterialPrompts, SpectralResultPrompts, UnmixPrompts, UnusualPrompts } from './Spectral';
 
 /** The questions a specialist would ask at each point of the Analyse step, each with a short answer. */
 
@@ -81,6 +83,9 @@ export function ChoosingAMethod() {
             <strong>Then see what can be told apart.</strong> Group shows which kinds of ground the image can separate, before you name any.
           </li>
           <li>
+            <strong>Then ask what does not fit.</strong> Find unusual lists the places that differ from the ground around them, whatever they are. It is a quick way to notice what you were not looking for.
+          </li>
+          <li>
             <strong>Then map it.</strong> Teach takes the longest, and gives a map with exactly the classes you need.
           </li>
           <li>
@@ -105,7 +110,10 @@ export function MethodPrompts({ id }: { id: MethodId }) {
       {id === 'teach' && <GoodExamples />}
       {id === 'compare' && <WhichDate />}
       {id === 'compare' && <HowStrict />}
-      {(id === 'group' || id === 'teach' || id === 'shapes') && <WhichBands />}
+      {id === 'unusual' && <UnusualPrompts />}
+      {id === 'material' && <MaterialPrompts />}
+      {id === 'unmix' && <UnmixPrompts />}
+      {(id === 'group' || id === 'teach' || id === 'shapes' || id === 'unusual' || id === 'material' || id === 'unmix') && <WhichBands />}
       {id === 'outline' && <WhatIsTheEdge />}
       {id === 'outline' && <WhichView />}
       {id === 'alike' && <GoodExample />}
@@ -399,7 +407,7 @@ function explain(n: Notice, id: MethodId): { ask: string; say: string; options: 
   switch (n.id) {
     case 'cloud':
       return n.hidden
-        ? { ask: `${sayShare(n.share)} of this image is under cloud. Does that matter?`, say: `Findspot leaves those places blank. Thin edges often slip past, though, and can turn into ${id === 'shapes' ? 'shapes' : id === 'outline' ? 'edges' : id === 'alike' ? 'finds' : id === 'highlight' ? 'high or low scores' : 'classes'} of their own. If your site lies near a gap, a clearer date is safer.`, options: otherPicture }
+        ? { ask: `${sayShare(n.share)} of this image is under cloud. Does that matter?`, say: `Findspot leaves those places blank. Thin edges often slip past, though, and can turn into ${id === 'shapes' ? 'shapes' : id === 'outline' ? 'edges' : id === 'alike' ? 'finds' : id === 'highlight' || id === 'material' ? 'high or low scores' : id === 'unusual' ? 'unusual places' : id === 'unmix' ? 'a material' : 'classes'} of their own. If your site lies near a gap, a clearer date is safer.`, options: otherPicture }
         : { ask: `Cloud is included right now (${sayShare(n.share)}). Is that what you want?`, say: 'The method will treat cloud and its shadow as if they were ground. That is only useful when the cloud map is wrong, for example when it has taken a bright roof for cloud.', options: [{ label: 'Leave cloud out', why: 'Uses the satellite’s own cloud map.', pick: () => void (s.hideCloud.value = true) }] };
     case 'season':
       return { ask: `These dates are about ${Math.round(n.days / 30.4)} months apart in the year. Does that matter?`, say: 'Usually yes. Plants, damp ground and shadows all change with the season, so much of the change you find may only be the time of year. Specialists keep the season the same, unless the season is the point, as with marks in crops.', options: otherSecond };
@@ -456,6 +464,7 @@ export function ResultPrompts({ r }: { r: AnalysisResult }) {
           <p>That is not the same as having found them all. Before you say so, take a site you know and did not mark, and see whether the search found it. If it did not, others are missing too. Then try another example, another view or another date.</p>
         </Prompt>
       )}
+      <SpectralResultPrompts r={r} />
       {r.outlines && <WhatIsTheEdge />}
       {r.outlines && <WhichView />}
       {r.outlines && (
@@ -544,6 +553,27 @@ function NextStep({ r }: { r: AnalysisResult }) {
       { label: 'Trace the right ones', why: 'Outline. It gives each find an edge, a size and a name, which a point does not.', pick: goTo('outline') },
       { label: 'Look for them on another date', why: 'Open another date of this place in Look, then search again. Your examples stay where they are. A find that comes back on a second date is a stronger lead.', pick: () => void (s.step.value = 'look') },
       { label: 'Check them against what is known', why: 'Save the places, and lay them over your site records in QGIS. What you called wrong is saved too, because it says how good the search was.', pick: () => void (s.step.value = 'save') },
+    ],
+    unusual: [
+      { label: 'See whether they come back on another date', why: 'Open another date of this place in Look, then run it again. A thing in the ground is there both times. A vehicle, a glint or a wisp of cloud is not.', pick: () => void (s.step.value = 'look') },
+      { label: 'Look for more of one of them', why: 'Find material. Click the one that interests you, and it marks everywhere that reflects light in the same way.', pick: goTo('material') },
+      { label: 'Trace the ones worth keeping', why: 'Outline. It gives a place an edge, a size and a name to put in your records.', pick: goTo('outline') },
+      ...testIt('Count how many lead somewhere', 'It asks you about places drawn at random, inside and outside the marked part. For a first survey, a few good leads among many false ones can be a fine result.'),
+      save,
+    ],
+    material: [
+      { label: 'Look at the best place you did not click', why: 'List the strongest places below, and see whether the material is really there. If something else scores as high, the image cannot tell the two apart.', pick: () => (findSpots(), void (s.openPrompt.value = null)) },
+      { label: 'Score it the other way', why: 'By amount or by kind. A place that is high in both is a stronger lead.', pick: () => void document.getElementById('again')?.focus() },
+      { label: 'Teach it beside its look-alikes', why: 'Teach. When one other thing keeps scoring high, give each of them a class with examples, and let the method learn what sets them apart.', pick: goTo('teach') },
+      ...testIt('Test it at random places', 'It asks you about places drawn at random, inside and outside the marked part, and counts how often the score is right.'),
+      save,
+    ],
+    unmix: [
+      ...(r.mixture?.from === 'image' ? [{ label: 'Use pure places you know', why: 'Click examples of each kind of ground in Teach, then unmix with those. The shares are then of something you chose, and can be compared between dates.', pick: () => ((s.mixFrom.value = 'examples'), openMethod('teach')) }] : []),
+      { label: 'See what is left unexplained', why: 'A clear shape there is made of something that is not on the list. That can be the most interesting ground in the image.', pick: () => (showPart('misfit'), void (s.openPrompt.value = null)) },
+      { label: 'Find where one of them is purest', why: 'Press the eye beside a material and move the slider. What is left can be listed, saved, and tested with Check accuracy.', pick: () => (showPart(1), void (s.openPrompt.value = null)) },
+      { label: 'Compare it with a plain score', why: 'Highlight. For green plants, plant health shows more and less just as well. What unmixing adds is a percentage, and an answer for soil and other ground.', pick: goTo('highlight') },
+      save,
     ],
   };
   return <Options items={items[r.method]} />;

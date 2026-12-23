@@ -16,6 +16,7 @@ import { addWanted } from '../alike';
 import { liftOf, reliefNow } from '../hillshade';
 import { lookAhead, stopOutliner, traceAt, traceBox, undoOutline } from '../outlining';
 import { HEIGHTS_CREDIT } from '../sources/heights';
+import { addMaterialAt, changePlaces, MATERIAL_COLOUR, materialReadings, undoPlace } from '../spectral';
 import * as s from '../state';
 import { truthClick, truthOnMap } from './accuracy/onMap';
 
@@ -59,6 +60,12 @@ export function flyToPoint(at: LngLat, zoom = 15): void {
   map.easeTo({ center: at, zoom: Math.max(map.getZoom(), zoom), padding: panelPadding(), duration: 700 });
   map.once('moveend', () => map?.setPadding({ left: 0, right: 0, top: 0, bottom: 0 }));
 }
+
+/** Width of a screen pixel at the equator when the whole world is in one tile. */
+const METRES_AT_0 = 78271.5;
+
+/** Comes so close that every pixel of the image can be told from the next, to judge something a few pixels wide. */
+export const flyToPixels = (at: LngLat, metres: number): void => flyToPoint(at, Math.min(19, Math.log2((METRES_AT_0 * Math.cos((at[1] * Math.PI) / 180) * 6) / metres)));
 
 /** Remembers what the map shows now. Calling the answer goes back to it. */
 export function rememberView(): () => void {
@@ -487,9 +494,13 @@ function start(container: HTMLElement): () => void {
     if (truthClick(m, e)) return;
     const at: LngLat = [e.lngLat.lng, e.lngLat.lat];
     if (s.mapMode.value === 'teach' && s.teachActive.value !== null) {
-      const near = nearestExample(e);
+      const near = nearestTo(e, s.examples.value);
       if (near !== null) changeExamples(s.examples.value.filter((x) => x.id !== near));
       else addExampleAt(at);
+    } else if (s.mapMode.value === 'material') {
+      const near = nearestTo(e, s.materialPlaces.value);
+      if (near !== null) changePlaces(s.materialPlaces.value.filter((x) => x.id !== near));
+      else addMaterialAt(at);
     } else if (s.mapMode.value === 'pin') {
       s.pins.value = [...s.pins.value, { id: s.newId(), at, note: '' }];
       s.unsavedPins.value = true;
@@ -498,8 +509,8 @@ function start(container: HTMLElement): () => void {
       readSpot(at);
     }
   });
-  const nearestExample = (e: MapMouseEvent): number | null => {
-    for (const x of s.examples.value) {
+  const nearestTo = (e: MapMouseEvent, places: { id: number; at: LngLat }[]): number | null => {
+    for (const x of places) {
       const p = m.project(x.at);
       if (Math.hypot(p.x - e.point.x, p.y - e.point.y) < 9) return x.id;
     }
@@ -541,14 +552,14 @@ export const SPOT_COLOURS = ['#1668c7', '#c2570c', '#0a8463', '#a02a7a'];
 /** Numbered places from the result, the person's own pins, and the places being read. */
 function markers(): () => void {
   const shown: maplibregl.Marker[] = [];
-  const add = (at: LngLat, className: string, text: string, label: string, colour = '', anchor?: maplibregl.PositionAnchor): void => {
+  const add = (at: LngLat, className: string, text: string, label: string, colour = '', anchor?: maplibregl.PositionAnchor, offset?: maplibregl.PointLike): void => {
     const el = document.createElement('div');
     el.className = className;
     el.textContent = text;
     if (colour) el.style.background = colour;
     el.setAttribute('role', 'img');
     el.setAttribute('aria-label', label);
-    shown.push(new maplibregl.Marker({ element: el, anchor: anchor ?? (className.includes('pin') ? 'bottom' : 'center') }).setLngLat(at).addTo(map!));
+    shown.push(new maplibregl.Marker({ element: el, anchor: anchor ?? (className.includes('pin') ? 'bottom' : 'center'), offset }).setLngLat(at).addTo(map!));
   };
   return effect(() => {
     shown.splice(0).forEach((x) => x.remove());
@@ -556,7 +567,14 @@ function markers(): () => void {
     const judging = s.result.value?.method === 'alike';
     const traced = s.over.value === 'result' && s.results.value.some((l) => l.result.outlines && s.onMap.value.includes(l.id));
     // While another method is being set up, the places on the map would be answers to an older question.
-    if (late && !(judging && s.step.value === 'analyse' && s.openMethod.value !== 'alike')) for (const p of s.spots.value) add(p.lngLat, `spot-mark ${p.verdict ?? ''}`, String(p.id), `Place ${p.id}${p.verdict ? `, ${p.verdict}` : ''}`);
+    if (late && !(judging && s.step.value === 'analyse' && s.openMethod.value !== 'alike')) {
+      for (const p of s.spots.value) {
+        const label = `Place ${p.id}${p.verdict ? `, ${p.verdict}` : ''}`;
+        // The number would hide something small, so there it stands at the upper right.
+        if (p.about) add(p.lngLat, 'spot-mark beside', String(p.id), label, '', 'bottom-left', [4, -4]);
+        else add(p.lngLat, `spot-mark ${p.verdict ?? ''}`, String(p.id), label);
+      }
+    }
     if (late) s.pins.value.forEach((p, i) => add(p.at, 'pin-mark', String.fromCharCode(65 + (i % 26)), `Your pin ${String.fromCharCode(65 + (i % 26))}`));
     if (late && traced) {
       s.outlines.value.forEach((o, i) => {
@@ -566,6 +584,7 @@ function markers(): () => void {
         if (o.id === s.outlineActive.value && s.mapMode.value === 'outline') for (const c of o.clicks) add(place(c.x, c.y), `click-mark ${c.add ? 'more' : 'less'}`, c.add ? '+' : '−', c.add ? 'Added here' : 'Taken away here');
       });
     }
+    if (s.step.value === 'analyse' && s.openMethod.value === 'material' && s.methodFace.value === 'explain') materialReadings.value.list.forEach((x, i) => add(x.at, 'spot-mark small', String(i + 1), `Click ${i + 1} on the material`, MATERIAL_COLOUR));
     if (s.step.value === 'look') s.spotReadings.value.forEach((r, i) => add(r.at, 'spot-mark', LETTERS[i], `Spot ${LETTERS[i]}`, SPOT_COLOURS[i]));
   });
 }
@@ -628,7 +647,7 @@ function drawing(m: MapLibre): () => void {
     if (e.key === 'Escape' && s.mapMode.value !== 'none') s.mapMode.value = 'none';
     if ((e.target as Element).closest?.('input:not([type=range], [type=checkbox]), select, textarea')) return;
     if (e.key.toLowerCase() === 'z' && (e.ctrlKey || e.metaKey) && s.step.value === 'analyse' && !s.busy.value) {
-      const undo = s.openMethod.value === 'teach' && s.methodFace.value === 'explain' ? undoExample : s.openMethod.value === 'outline' && s.methodFace.value === 'result' ? undoOutline : null;
+      const undo = s.openMethod.value === 'teach' && s.methodFace.value === 'explain' ? undoExample : s.openMethod.value === 'material' && s.methodFace.value === 'explain' ? undoPlace : s.openMethod.value === 'outline' && s.methodFace.value === 'result' ? undoOutline : null;
       if (undo) {
         e.preventDefault();
         undo();

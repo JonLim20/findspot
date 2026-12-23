@@ -1,5 +1,6 @@
 import { applyForest, growTrees, unlikeExamples, type Familiar, type Labelled, type Lesson, type TrainingSet, type Trees } from '../core/forest';
 import { applyMachine, fitPair, pairsOf, tryPair, type Fitted, type Machine, type Samples, type Setting, type TrialPlan } from '../core/svm';
+import { oddRows, type OddPlan, type OddRows } from '../core/unusual';
 import { blendRows, type BlendInput, type BlendRows } from './blend';
 
 /**
@@ -15,6 +16,8 @@ export interface Strips {
   fit: { shared: { samples: Samples; setting: Setting }; in: number; out: Fitted };
   divide: { shared: Machine; in: { bands: Float32Array[]; mask: Uint8Array }; out: Labelled };
   unlike: { shared: Familiar; in: { bands: Float32Array[]; mask: Uint8Array }; out: Uint8Array };
+  /** Some rows of the image, once for each size. */
+  odd: { shared: OddPlan; in: OddRows; out: Float32Array[] };
   blend: { shared: null; in: { rows: BlendInput; above: number; below: number }; out: BlendRows };
 }
 
@@ -33,5 +36,6 @@ export const strips: { [K in StripName]: (shared: Strips[K]['shared'], input: St
   },
   divide: (machine, { bands, mask }) => applyMachine(machine, bands, mask),
   unlike: (familiar, { bands, mask }) => unlikeExamples(familiar, bands, mask),
+  odd: oddRows,
   blend: (_, { rows, above, below }) => blendRows(rows, above, below),
 };

@@ -9,13 +9,15 @@ import * as s from './state';
 export const MOST_LAYERS = 12;
 
 /** Two results with the same key answer the same question, so the newer one takes the place of the older. */
-const keyOf = (r: AnalysisResult): string => (r.method === 'highlight' || r.method === 'compare' ? `${r.method} ${r.settings.score}` : r.method === 'teach' ? `teach ${r.settings.learner}` : r.method);
+const keyOf = (r: AnalysisResult): string => (r.method === 'highlight' || r.method === 'compare' ? `${r.method} ${r.settings.score}` : r.method === 'teach' ? `teach ${r.settings.learner}` : r.method === 'material' ? `material ${r.settings.material} ${r.settings.scored_by}` : r.method === 'unusual' ? `unusual ${r.settings.compared_with}` : r.method);
 
 /** What a result is called in a list, where its method cannot be seen beside it. */
 export function nameOf(r: AnalysisResult): string {
   if (r.pca) return r.pca.shown === 'mix' ? 'PCA in colour' : `PCA component ${r.pca.shown}`;
   if (r.outlines) return r.outlines.list.length === 1 ? r.outlines.list[0].name : `${r.outlines.list.length} traced features`;
   if (r.method === 'teach') return `Land cover, ${r.settings.learner}`;
+  if (r.mixture) return `Unmix, ${typeof r.mixture.shown === 'number' ? lowerFirst(r.mixture.materials[r.mixture.shown - 1].name) : r.mixture.shown === 'mix' ? 'all materials' : 'misfit'}`;
+  if (r.method === 'material') return `${r.title}, ${r.settings.scored_by === 'matched filter' ? 'how much' : 'what kind'}`;
   return r.title;
 }
 
@@ -29,6 +31,8 @@ export function layerName(l: s.Layer): string {
 export function sayBlend(l: s.Layer): string {
   return [l.blend === 'normal' ? null : blending(l.blend).name.toLowerCase(), l.opacity < 1 ? `${Math.round(l.opacity * 100)}% strength` : null].filter(Boolean).join(', ');
 }
+
+const lowerFirst = (t: string): string => t.charAt(0).toLowerCase() + t.slice(1);
 
 /**
  * Lays a new result on top. It is shown by itself, because it would otherwise hide or colour what lies below, unless

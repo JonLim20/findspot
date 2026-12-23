@@ -1279,13 +1279,167 @@ const scenarios = {
     assert.deepEqual(await all(), change);
   },
 
+  /** Lists what does not match its surroundings, with what sets each place apart, and does it again another way. */
+  async unusual(t) {
+    await t.practice();
+    await t.method('Find unusual');
+    await tipped(t, 'Find unusual');
+    await t.shot('explain');
+    await answered(t, 'Find unusual');
+    await t.run();
+    // The ten strongest come at once, the strongest first, each with its size and what differs.
+    const places = await t.page.locator('.spots li').allInnerTexts();
+    assert.equal(places.length, 10);
+    const scores = places.map((x) => Number(x.match(/(\d+\.\d+), /)[1]));
+    assert.deepEqual(scores, scores.toSorted((a, b) => b - a), 'the strongest comes first');
+    for (const x of places) assert.match(x, /brighter|darker|higher|lower/, x);
+    assert.equal(await t.page.locator('.spot-mark').count(), 10);
+    await t.shot('places');
+    await tipped(t, 'unusual places');
+    await answered(t, 'unusual places');
+    await t.page.click('summary:has-text("The numbers behind it")');
+    assert.match(await t.panel(), /1 stands for, at 1 px[\s\S]*at 9 px/);
+    await t.page.locator('summary:has-text("The numbers behind it")').scrollIntoViewIfNeeded();
+    await t.shot('numbers');
+    // One size alone, and then the whole image, each kept as a layer of its own.
+    const first = await t.map();
+    await t.page.selectOption('#again', '3');
+    await t.page.waitForFunction(() => /Only one pixel in a hundred/.test(document.querySelector('.panel').innerText));
+    await t.idle();
+    assert.notEqual(await t.map(), first);
+    await t.page.selectOption('#again', 'image');
+    await t.page.waitForSelector('h1:text-is("Unlike the rest of the image")');
+    await t.idle();
+    await t.shot('whole-image');
+    await t.page.click('text=Check and save');
+    const tiff = await t.download('#save-tiff');
+    const [v] = await (await (await fromArrayBuffer(tiff.buffer)).getImage()).readRasters();
+    const all = v.filter((x) => !Number.isNaN(x)).sort();
+    assert.ok(Math.abs(all[Math.floor(all.length * 0.99)] - 1) < 0.02, 'one pixel in a hundred scores above 1');
+    const recipe = JSON.parse((await t.download('#save-recipe')).data);
+    assert.equal(recipe.result.settings.compared_with, 'whole image');
+  },
+
+  /** Clicks on the moat find the moat, by amount and by kind, and the clicks can be taken back. */
+  async material(t) {
+    await t.practice();
+    await t.method('Find material');
+    const run = t.page.locator('#run');
+    assert.equal(await run.getAttribute('aria-disabled'), 'true', 'nothing to look for yet');
+    await t.shot('empty');
+    await t.page.click('#mark-material');
+    assert.match(await t.page.locator('.banner').innerText(), /where the material lies/);
+    for (const [x, y] of LAND.Water.slice(0, 5)) await t.clickImage(x, y);
+    await t.page.waitForFunction(() => document.querySelectorAll('.spot-mark').length === 5);
+    // Clicking a place again takes it away, and that can be taken back too.
+    await t.clickImage(...LAND.Water[4]);
+    assert.equal(await t.page.locator('.spot-mark').count(), 4);
+    await t.page.keyboard.press('Control+z');
+    assert.equal(await t.page.locator('.spot-mark').count(), 5);
+    await t.page.click('.banner >> text=Undo');
+    assert.equal(await t.page.locator('.spot-mark').count(), 4);
+    await t.clickImage(...LAND.Water[4]);
+    await t.page.click('.banner >> text=Done');
+    await t.page.fill('#material-name', 'Open water');
+    assert.match(await t.panel(), /Your clicks on average/);
+    await tipped(t, 'Find material');
+    await t.shot('clicks');
+    await answered(t, 'Find material');
+    await t.run();
+    assert.equal(await t.page.locator('.panel h1').innerText(), 'Find open water');
+    await t.shot('result');
+    await t.page.click('text=Where should I look first?');
+    assert.ok(await t.page.locator('.spots li').count() > 0);
+    await tipped(t, 'the material');
+    await answered(t, 'the material');
+    await t.page.click('summary:has-text("The numbers behind it")');
+    assert.match(await t.panel(), /stands out from the usual ground by \d/);
+    // By kind, as a second layer.
+    await t.page.selectOption('#again', 'kind');
+    await t.page.waitForFunction(() => /ACE/.test(document.querySelector('.panel').innerText));
+    await t.idle();
+    await t.shot('kind');
+    // The file knows water from forest at places that were not clicked.
+    await t.page.click('text=Check and save');
+    const at = async () => {
+      const image = await (await fromArrayBuffer((await t.download('#save-tiff')).buffer)).getImage();
+      const [v] = await image.readRasters();
+      return (spots) => spots.map(([x, y]) => v[Math.floor(y * image.getHeight()) * image.getWidth() + Math.floor(x * image.getWidth())]);
+    };
+    const kind = await at();
+    assert.ok(Math.min(...kind(LAND.Water.slice(5))) > Math.max(...kind(LAND.Forest)), 'water scores above forest');
+    const recipe = JSON.parse((await t.download('#save-recipe')).data);
+    assert.equal(recipe.clicks_on_the_material.length, 5);
+    assert.equal(recipe.result.settings.material, 'Open water');
+  },
+
+  /** Takes the pixels apart, looks at one material alone, renames and recolours it, and saves every share. */
+  async unmix(t) {
+    await t.practice();
+    await t.method('Unmix');
+    await tipped(t, 'Unmix');
+    await t.shot('explain');
+    await answered(t, 'Unmix');
+    await t.run();
+    assert.equal(await t.page.locator('.keys li').count(), 4);
+    await t.shot('mix');
+    await tipped(t, 'the mixture');
+    await answered(t, 'the mixture');
+    const shares = (await t.page.locator('.keys li span[data-tip]').allInnerTexts()).map((x) => Number.parseFloat(x.replace(/[^\d.]/g, '')));
+    assert.ok(Math.abs(shares.reduce((a, b) => a + b, 0) - 100) <= 3, `the shares add up to ${shares}`);
+    const mixed = await t.map();
+    await t.page.locator('.keys input[type=color]').first().fill('#ff00aa');
+    assert.notEqual(await t.map(), mixed, 'the map takes the new colour');
+    await t.page.locator('.keys input[type=text]').first().fill('My ground');
+    await t.page.keyboard.press('Enter');
+    await t.page.locator('.keys .alone').first().click();
+    await t.page.waitForSelector('h1:text-is("Share of my ground")');
+    await t.shot('one');
+    await t.page.click('text=Where should I look first?');
+    assert.ok(await t.page.locator('.spots li').count() > 0);
+    await t.page.click('#mix-misfit');
+    await t.page.waitForSelector('h1:text-is("What the materials do not explain")');
+    await t.shot('misfit');
+    await tipped(t, 'the misfit');
+    await t.page.click('#mix-all');
+    await t.page.click('summary:has-text("The numbers behind it")');
+    await t.page.locator('summary:has-text("The numbers behind it")').scrollIntoViewIfNeeded();
+    await t.shot('numbers');
+    // Whatever the map shows, the file holds each share and the misfit.
+    await t.page.click('text=Check and save');
+    await t.shot('save');
+    const image = await (await fromArrayBuffer((await t.download('#save-tiff')).buffer)).getImage();
+    assert.equal(image.getSamplesPerPixel(), 5);
+    const bands = await image.readRasters();
+    for (const i of [1000, 90_000, 200_000]) assert.ok(Math.abs(bands[0][i] + bands[1][i] + bands[2][i] + bands[3][i] - 1) < 1e-4);
+    assert.match(JSON.stringify([await image.getGDALMetadata(0), await image.getGDALMetadata(4)]), /Share of My ground[\s\S]*Misfit/);
+    const picture = await t.download('#save-picture');
+    writeFileSync(join(shots, 'unmix-picture.png'), picture.data);
+    // Three materials, and then the classes of Teach in place of those that it found.
+    await t.page.click('.steps button:has-text("Analyse")');
+    await t.page.selectOption('#again', '3');
+    await t.page.waitForFunction(() => document.querySelectorAll('.keys li').length === 3);
+    await t.idle();
+    await t.page.click('.back');
+    await t.method('Teach');
+    await openLand(t);
+    await t.page.click('.back');
+    await t.method('Unmix');
+    await t.page.click('text=Change settings');
+    await t.page.click('.choice:has-text("Your examples in Teach")');
+    await t.shot('examples');
+    await t.run();
+    assert.deepEqual((await t.page.locator('.keys input[type=text]').evaluateAll((all) => all.map((e) => e.value))).sort(), ['Fields', 'Forest', 'Water']);
+    await t.shot('from-examples');
+  },
+
   async compare(t) {
     await t.practice();
     assert.equal(await t.page.locator('.methods .tag').count(), 0, 'nothing is suggested until someone asks');
     await t.page.click('text=Which method suits my question?');
     await t.page.click('.goal:has-text("Changes over time")');
     assert.match(await t.page.locator('.methods li:has(strong:text-is("Compare"))').innerText(), /Suits your question/);
-    assert.equal(await t.page.locator('.methods li').count(), 7, 'every method stays open');
+    assert.equal(await t.page.locator('.methods li').count(), 10, 'every method stays open');
     await t.shot('suggestions');
     await t.method('Compare');
     await t.page.click('text=Use the practice image from January 2020');
