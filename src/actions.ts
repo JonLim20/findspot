@@ -450,7 +450,7 @@ export function runHighlight(): Promise<void> {
     const hide = hideMask(scene);
     if (id === 'pca') {
       const bands = analysisBands(scene);
-      const { components, explained, loadings, mean, sd } = await runJob('pca', { bands: bands.map((b) => b.data), hide }, report, signal);
+      const { components, explained, loadings, mean, sd, pattern } = await runJob('pca', { bands: bands.map((b) => b.data), hide, width: scene.grid.width }, report, signal);
       while (components.length < 3) components.push(components[0]);
       const keys = bands.map((b) => b.key);
       showResult(
@@ -461,11 +461,11 @@ export function runHighlight(): Promise<void> {
           grid: scene.grid,
           kind: 'colour',
           rgb: components.slice(0, 3) as [Float32Array, Float32Array, Float32Array],
-          pca: { bands: keys, mean, sd, explained, loadings, shown: 1 },
+          pca: { bands: keys, mean, sd, explained, loadings, pattern, shown: 1 },
           meaning: [],
           checks: [],
           settings: { score: 'pca', bands: keys },
-          figures: { explained, loadings, bands: keys },
+          figures: { explained, loadings, pattern, bands: keys },
         }, 1),
       );
       return;
@@ -620,6 +620,7 @@ export function runGroup(): Promise<void> {
         guessed
           ? 'The names are Findspot’s guesses, which is why they end in a question mark. Rename them once you know better.'
           : 'Findspot cannot guess what these groups are, so you can name them yourself.',
+        ...(names.some((n) => n.shared) ? ['Groups that share a name are numbered from the darkest ground to the brightest, and their colours follow.'] : []),
       ],
       checks: ['One group can mix different things that reflect light in the same way, such as pale soil and rooftops.', 'Check a few places in each group against the picture before you trust its name.'],
       settings: { groups: k, tidy: s.tidy.value, bands: bands.map((b) => b.key) },

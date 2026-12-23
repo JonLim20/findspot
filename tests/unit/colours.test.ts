@@ -44,8 +44,8 @@ describe('ready sets of colours', () => {
     expect(new Set(apart.colours.values()).size).toBe(10);
     expect(classes[0].name).toMatch(/water/);
     expect(apart.colours.get(1)).toBe('#2b7fe1');
-    expect(classes[1].name).toMatch(/plants/i);
-    expect(apart.colours.get(2)).toBe('#155a30');
+    expect(classes[5].name).toBe('Dense plants 1?');
+    expect(apart.colours.get(6)).toBe('#155a30');
   });
 
   it('are not offered where the classes have them already', () => {

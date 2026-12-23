@@ -17,6 +17,8 @@ const INFRARED: BandKey[] = ['rededge', 'nir', 'nir2'];
 const SHORTWAVE: BandKey[] = ['swir1', 'swir2'];
 /** How far apart two kinds of light must lie before it is worth a remark. */
 const APART = 0.35;
+/** The least a band must count to be named as the other side of a contrast. */
+const RIVAL = 0.3;
 
 /** Reads the loadings of one component as a specialist would: which bands count, and which of them pull against each other. */
 export function readPattern(loadings: number[], bands: Pick<Band, 'key' | 'label'>[]): PatternReading {
@@ -26,7 +28,14 @@ export function readPattern(loadings: number[], bands: Pick<Band, 'key' | 'label
     const { name, v } = all[0];
     return { about: `It is nearly all ${name}.`, often: null, low: `${v > 0 ? 'Less' : 'More'} ${name}`, high: `${v > 0 ? 'More' : 'Less'} ${name}` };
   }
-  const counts = all.filter((x) => Math.abs(x.v) >= Math.abs(all[0].v) / 2);
+  let counts = all.filter((x) => Math.abs(x.v) >= Math.abs(all[0].v) / 2);
+  if (counts.length === 1 && all.length > 1) {
+    // One band leads. What pulls hardest against it says more than its name alone.
+    const { name, v } = all[0];
+    const rival = all.find((x) => x.v * v < 0 && Math.abs(x.v) >= RIVAL);
+    if (!rival) return { about: `It is mostly ${name}, with a little of the other bands.`, often: null, low: `${v > 0 ? 'Less' : 'More'} ${name}`, high: `${v > 0 ? 'More' : 'Less'} ${name}` };
+    counts = [all[0], rival];
+  }
   const plus = counts.filter((x) => x.v > 0).map((x) => x.name);
   const minus = counts.filter((x) => x.v < 0).map((x) => x.name);
   if (!plus.length || !minus.length) {
@@ -67,11 +76,12 @@ function whatFollows(loadings: number[], bands: Pick<Band, 'key'>[]): string | n
   return gap(['red', 'yellow'], ['blue', 'coastal']) ? 'This often follows the colour of the soil, or haze.' : null;
 }
 
-/** How many of the first components hold more than an even share, which is what a single band would hold by itself. */
-export function strongOnes(explained: number[]): number {
-  const n = explained.findIndex((e) => e <= 1 / explained.length);
-  return Math.max(1, n < 0 ? explained.length : n);
-}
+/**
+ * The components that show more pattern than grain, counted from 1. The first is always one of them. How much a component
+ * holds does not decide it: six kinds of visible light swell the first component of a PlanetScope image to nine tenths,
+ * and the second, with everything that near-infrared has to say, is just as clear a picture on a twentieth.
+ */
+export const clearOnes = (pattern: number[]): number[] => pattern.flatMap((p, i) => (i === 0 || p >= 0.5 ? [i + 1] : []));
 
 /** The bands that count most in a component, the strongest first. */
 export const leaning = ({ bands, loadings }: Pick<PcaTable, 'bands' | 'loadings'>, component: number, most: number): BandKey[] =>

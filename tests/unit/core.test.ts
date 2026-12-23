@@ -13,6 +13,7 @@ import { openRaster, readOntoGrid } from '../../src/core/raster';
 import { largestPatches } from '../../src/core/spots';
 import { boxMean, percentiles, seededRandom, tidyLabels, validMask } from '../../src/core/stats';
 import { bestMeasure, GOALS, suggestMethods } from '../../src/core/suggest';
+import { hexToRgb } from '../../src/core/render';
 import { terrain } from '../../src/core/terrain';
 import type { Band, Grid } from '../../src/core/types';
 
@@ -151,6 +152,35 @@ describe('methods', () => {
     }
   });
 
+  it('Group does not let bands that repeat each other outvote the rest', () => {
+    // Two kinds of ground of every brightness. Six bands show the brightness and only the seventh tells them apart.
+    const random = seededRandom(5);
+    const n = 4000;
+    const light = Float64Array.from({ length: n }, random);
+    const kind = Uint8Array.from({ length: n }, () => (random() < 0.5 ? 0 : 1));
+    const bands = Array.from({ length: 7 }, (_, b) => Float32Array.from(light, (v, i) => (b < 6 ? 0.1 + 0.1 * v : 0.3 + 0.03 * v + 0.05 * kind[i]) + 0.004 * (random() - 0.5)));
+    const r = kmeans(bands, validMask(bands), 4);
+    const mixed = [1, 2, 3, 4].map((g) => {
+      const of = kind.filter((_, i) => r.labels[i] === g);
+      const share = of.reduce((a, b) => a + b, 0) / of.length;
+      return Math.min(share, 1 - share);
+    });
+    expect(Math.max(...mixed)).toBeLessThan(0.05);
+  });
+
+  it('Group copes with a band that is there twice or never changes, and gives the average of each group', () => {
+    const { bands } = blobs(1000, centres);
+    const all = [...bands, bands[0].slice(), new Float32Array(3000).fill(0.2)];
+    const r = kmeans(all, validMask(all), 3);
+    expect(r.counts.every((c) => c > 900)).toBe(true);
+    r.centres.forEach((c, g) => {
+      const of = all[2].filter((_, i) => r.labels[i] === g + 1);
+      expect(c[2]).toBeCloseTo(of.reduce((a, b) => a + b, 0) / of.length, 5);
+      expect(c[3]).toBe(c[0]);
+      expect(c[4]).toBeCloseTo(0.2, 5);
+    });
+  });
+
   it('Group leaves blank pixels blank', () => {
     const { bands } = blobs(500, centres);
     bands[1][10] = NaN;
@@ -259,7 +289,7 @@ describe('methods', () => {
 
   it('principal components are ordered and account for most of the variation', () => {
     const { bands } = blobs(2000, centres);
-    const r = pca(bands, validMask(bands));
+    const r = pca(bands, validMask(bands), bands[0].length);
     expect(r.explained[0]).toBeGreaterThan(r.explained[1]);
     expect(r.explained.reduce((a, b) => a + b, 0)).toBeCloseTo(1, 3);
   });
@@ -336,6 +366,20 @@ describe('guesses about groups', () => {
     const g = nameGroups(c, bands, 'reflectance');
     expect(new Set(g.map((x) => x.name)).size).toBe(6);
     expect(new Set(g.map((x) => x.color)).size).toBe(6);
+  });
+  it('numbers groups of one name from dark to bright, in the colours of that name', () => {
+    // Five kinds of dry ground, as Group finds them in the dry season. None may look like water.
+    const dry = [0.24, 0.2, 0.28, 0.22, 0.26].map((v) => [v / 3, v / 2, v / 2, v, v]);
+    const g = nameGroups([...dry, [0.03, 0.05, 0.03, 0.4, 0.15]], bands, 'reflectance');
+    expect(g.map((x) => x.name)).toEqual(['Thin or dry plants 3?', 'Thin or dry plants 1?', 'Thin or dry plants 5?', 'Thin or dry plants 2?', 'Thin or dry plants 4?', 'Dense plants?']);
+    expect(g.map((x) => x.shared)).toEqual([true, true, true, true, true, false]);
+    for (const { color } of g.slice(0, 5)) {
+      const [r, , b] = hexToRgb(color);
+      expect(r).toBeGreaterThan(b);
+    }
+    const light = (hex: string) => hexToRgb(hex).reduce((a, b) => a + b);
+    const rising = g.slice(0, 5).sort((a, b) => a.order - b.order).map((x) => light(x.color));
+    expect(rising).toEqual([...rising].sort((a, b) => a - b));
   });
 });
 

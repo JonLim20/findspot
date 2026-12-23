@@ -1,3 +1,4 @@
+import { symmetricEigen } from './pca';
 import { meanAndSd, seededRandom } from './stats';
 
 export interface KMeansResult {
@@ -10,7 +11,8 @@ export interface KMeansResult {
 
 /**
  * K-means with k-means++ starts. Learns the centres on a sample, then assigns every pixel. Bands are put on a
- * common scale first so that a bright band does not outvote the others.
+ * common scale first so that a bright band does not outvote the others, and bands that repeat each other are held back
+ * so that they do not outvote the rest together (see evenOut).
  */
 export function kmeans(
   bands: Float32Array[],
@@ -34,6 +36,12 @@ export function kmeans(
     const i = valid[Math.floor(((s + random()) * valid.length) / m)];
     for (let b = 0; b < d; b++) pts[s * d + b] = (bands[b][i] - stats[b].mean) / stats[b].sd;
   }
+  const turn = evenOut(pts, m, d);
+  const v = new Float64Array(d);
+  for (let s = 0; s < m; s++) {
+    for (let b = 0; b < d; b++) v[b] = pts[s * d + b];
+    turn(v, pts, s * d);
+  }
 
   let best: Float64Array | null = null;
   let bestCost = Infinity;
@@ -49,18 +57,20 @@ export function kmeans(
 
   const labels = new Uint8Array(n);
   const counts = new Array<number>(k).fill(0);
-  const v = new Float64Array(d);
+  const sums = new Float64Array(k * d);
+  const at = new Float64Array(d);
   const report = Math.ceil(n / 10);
   for (let i = 0; i < n; i++) {
     if (i % report === 0) onProgress?.(0.5 + (i / n) * 0.5);
     if (!mask[i]) continue;
     for (let b = 0; b < d; b++) v[b] = (bands[b][i] - stats[b].mean) / stats[b].sd;
+    turn(v, at, 0);
     let near = 0;
     let nearD = Infinity;
     for (let g = 0; g < k; g++) {
       let dist = 0;
       for (let b = 0; b < d; b++) {
-        const t = v[b] - c[g * d + b];
+        const t = at[b] - c[g * d + b];
         dist += t * t;
       }
       if (dist < nearD) {
@@ -70,9 +80,41 @@ export function kmeans(
     }
     labels[i] = near + 1;
     counts[near]++;
+    for (let b = 0; b < d; b++) sums[near * d + b] += bands[b][i];
   }
-  const centres = Array.from({ length: k }, (_, g) => bands.map((_b, b) => c[g * d + b] * stats[b].sd + stats[b].mean));
+  // A group that only the sample had members of has no average of its own. No pixel carries its number.
+  const centres = Array.from({ length: k }, (_, g) => bands.map((_b, b) => (counts[g] ? sums[g * d + b] / counts[g] : stats[b].mean)));
   return { labels, centres, counts };
+}
+
+/** Below this, what is left of a pattern is rounding, as when a file holds the same band twice. */
+const NOTHING = 1e-9;
+
+/**
+ * Turns pixels so that each direction is a pattern of its own (a principal component), and gives every pattern the
+ * square root of its usual spread. Six kinds of visible light mostly say the same thing: how bright a place is. Counted
+ * one by one they drown out the infrared, and the groups come out as steps of brightness. Giving every pattern the same
+ * spread would go too far the other way and let noise in. In our tests on a PlanetScope scene and seven Sentinel-2
+ * pictures, halfway was better than either end.
+ */
+function evenOut(pts: Float64Array, m: number, d: number): (from: Float64Array, to: Float64Array, at: number) => void {
+  const cov = Array.from({ length: d }, () => new Array<number>(d).fill(0));
+  const mean = new Float64Array(d);
+  for (let s = 0; s < m; s++) for (let b = 0; b < d; b++) mean[b] += pts[s * d + b] / m;
+  for (let s = 0; s < m; s++) for (let a = 0; a < d; a++) for (let b = a; b < d; b++) cov[a][b] += ((pts[s * d + a] - mean[a]) * (pts[s * d + b] - mean[b])) / m;
+  for (let a = 0; a < d; a++) for (let b = 0; b < a; b++) cov[a][b] = cov[b][a];
+  const { values, vectors } = symmetricEigen(cov);
+  const turn = new Float64Array(d * d);
+  values.forEach((v, c) => {
+    if (v > NOTHING) for (let b = 0; b < d; b++) turn[c * d + b] = vectors[b][c] / Math.sqrt(Math.sqrt(v));
+  });
+  return (from, to, at) => {
+    for (let c = 0; c < d; c++) {
+      let t = 0;
+      for (let b = 0; b < d; b++) t += turn[c * d + b] * from[b];
+      to[at + c] = t;
+    }
+  };
 }
 
 function lloyd(pts: Float64Array, m: number, d: number, k: number, random: () => number): { centres: Float64Array; cost: number } {

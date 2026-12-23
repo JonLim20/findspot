@@ -548,7 +548,7 @@ function resultFacts(r: AnalysisResult, hide: boolean) {
     settings: r.settings,
     formula: r.settings.score && r.settings.score !== 'pca' ? measureById(String(r.settings.score)).formula : undefined,
     // The table of a principal component analysis: one entry for each component, the strongest first.
-    components: r.pca?.explained.map((share, c) => ({ share: Number(share.toFixed(4)), loadings: Object.fromEntries(r.pca!.bands.map((b, j) => [b, Number(r.pca!.loadings[c][j].toFixed(4))])) })),
+    components: r.pca?.explained.map((share, c) => ({ share: Number(share.toFixed(4)), pattern: Number(r.pca!.pattern[c].toFixed(4)), loadings: Object.fromEntries(r.pca!.bands.map((b, j) => [b, Number(r.pca!.loadings[c][j].toFixed(4))])) })),
     colours: r.kind === 'score' ? layerFacts(formulaOf(s.scoreOf(r)), s.styleOf(s.scoreOf(r)) ? limits(r.values!, s.styleOf(s.scoreOf(r))) : r.range!) : undefined,
     classes: r.classes?.map((c) => ({ value: c.value, name: c.name, color: c.color, share: Number(c.share.toFixed(4)), area_m2: Math.round(c.areaM2) })),
     unreliable_share: r.unreliableShare,

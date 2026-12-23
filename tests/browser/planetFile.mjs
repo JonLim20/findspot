@@ -23,11 +23,13 @@ export async function makePlanetFile(from, to) {
     }
   }
   const [left, top] = image.getOrigin();
-  writeFileSync(to, tiff({ width, height, pixels, left, top, size: SIZE, epsg: image.getGeoKeys().ProjectedCSTypeGeoKey }));
+  // Real files name their bands like this.
+  const names = ['coastal_blue', 'blue', 'green_i', 'green', 'yellow', 'red', 'rededge', 'nir'];
+  writeFileSync(to, tiff({ width, height, pixels, left, top, size: SIZE, epsg: image.getGeoKeys().ProjectedCSTypeGeoKey, names }));
 }
 
 /** The smallest valid GeoTIFF: one uncompressed strip per 64 rows, bands side by side. Pixels are 16-bit whole numbers. */
-export function tiff({ width, height, pixels, left, top, size, epsg }) {
+export function tiff({ width, height, pixels, left, top, size, epsg, names }) {
   const bands = pixels.length / (width * height);
   const rows = 64;
   const strips = Math.ceil(height / rows);
@@ -37,9 +39,9 @@ export function tiff({ width, height, pixels, left, top, size, epsg }) {
   let at = 8 + total;
   const tags = [];
   const put = (tag, type, values) => {
-    const size = { 3: 2, 4: 4, 12: 8 }[type];
+    const size = { 2: 1, 3: 2, 4: 4, 12: 8 }[type];
     const b = Buffer.alloc(Math.max(4, size * values.length));
-    values.forEach((v, i) => (type === 3 ? b.writeUInt16LE(v, i * 2) : type === 4 ? b.writeUInt32LE(v, i * 4) : b.writeDoubleLE(v, i * 8)));
+    values.forEach((v, i) => (type === 2 ? b.writeUInt8(v, i) : type === 3 ? b.writeUInt16LE(v, i * 2) : type === 4 ? b.writeUInt32LE(v, i * 4) : b.writeDoubleLE(v, i * 8)));
     const entry = Buffer.alloc(12);
     entry.writeUInt16LE(tag, 0);
     entry.writeUInt16LE(type, 2);
@@ -66,6 +68,8 @@ export function tiff({ width, height, pixels, left, top, size, epsg }) {
   put(33550, 12, [size, size, 0]);
   put(33922, 12, [0, 0, 0, left, top, 0]);
   put(34735, 3, [1, 1, 0, 3, 1024, 0, 1, 1, 1025, 0, 1, 1, 3072, 0, 1, epsg]);
+  // Where GDAL keeps the names of the bands.
+  if (names) put(42112, 2, [...Buffer.from(`<GDALMetadata>${names.map((n, i) => `<Item name="DESCRIPTION" sample="${i}" role="description">${n}</Item>`).join('')}</GDALMetadata>\0`)]);
   const head = Buffer.alloc(8);
   head.write('II');
   head.writeUInt16LE(42, 2);

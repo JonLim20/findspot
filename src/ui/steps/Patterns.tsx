@@ -1,7 +1,7 @@
 import { useState } from 'preact/hooks';
 import { showComponent } from '../../actions';
-import { sayShare } from '../../core/describe';
-import { finely, readPattern, strongOnes } from '../../core/patterns';
+import { list, sayShare } from '../../core/describe';
+import { clearOnes, finely, readPattern } from '../../core/patterns';
 import type { PcaTable } from '../../core/types';
 import { lower } from '../../core/views';
 import * as s from '../../state';
@@ -16,15 +16,13 @@ const bandOf = (key: string) => s.scene.value!.bands.find((b) => b.key === key)!
 /** One bar per component, as tall as its share. Clicking a bar puts that component on the map by itself. */
 export function Components({ p }: { p: PcaTable }) {
   const n = p.explained.length;
-  const strong = strongOnes(p.explained);
-  // With a decimal where it has one, or 13% would be said to be more than 13%.
-  const even = `${Number((100 / n).toFixed(1))}%`;
+  const clear = clearOnes(p.pattern);
   const { shown } = p;
   const reading = shown === 'mix' ? null : readPattern(p.loadings[shown - 1], p.bands.map(bandOf));
   return (
     <section class="components">
       <h2>Look at the strongest by itself first</h2>
-      <p>{advice(p, strong)}</p>
+      <p>{advice(p, clear)}</p>
       <div class="bars" role="radiogroup" aria-label="Component on the map" style={{ gridTemplateColumns: `repeat(${Math.min(n, 9)}, 1fr)` }}>
         {p.explained.map((e, i) => (
           <button
@@ -33,8 +31,8 @@ export function Components({ p }: { p: PcaTable }) {
             id={`component-${i + 1}`}
             role="radio"
             aria-checked={shown === i + 1}
-            class={`${shown === i + 1 ? 'on' : ''} ${i < strong ? 'strong' : ''}`}
-            data-tip={`Shows component ${i + 1} by itself. It holds ${finely(e)} of all the differences in the image${i === 0 ? ', more than any other. Start here.' : i < strong ? '. That is more than a single band would, so look at it by itself too.' : '. That is less than a single band would, so expect some noise.'}`}
+            class={`${shown === i + 1 ? 'on' : ''} ${clear.includes(i + 1) ? 'strong' : ''}`}
+            data-tip={`Shows component ${i + 1} by itself. It holds ${finely(e)} of all the differences in the image${i === 0 ? ', more than any other. Start here.' : clear.includes(i + 1) ? '. It shows more pattern than grain, so look at it by itself too.' : '. It is mostly grain, though a faint feature can still sit in it.'}`}
             onClick={() => showComponent(i + 1)}
           >
             <span class="bar-space">
@@ -47,7 +45,7 @@ export function Components({ p }: { p: PcaTable }) {
       </div>
       <p class="row between small muted">
         <span class="key strong-key">
-          Holds more than {even} <Hint tip={`With ${n} bands, each would hold ${even} if they shared the differences evenly. A component above that says more than any one band could, so it is worth a look by itself.`} />
+          More pattern than grain <Hint tip="On the ground, places close together look alike. Grain jumps from pixel to pixel. A component can hold very little and still be a clear picture, so go by the colour of the bars and not only by their height." />
         </span>
         {n > 1 && (
           <button type="button" id="component-mix" class={`btn small ${shown === 'mix' ? 'on' : ''}`} aria-pressed={shown === 'mix'} data-tip="Shows the first three components together, as red, green and blue. Good for an overview once you have seen them one by one." onClick={() => showComponent(shown === 'mix' ? 1 : 'mix')}>
@@ -69,15 +67,18 @@ export function Components({ p }: { p: PcaTable }) {
 }
 
 /** What to look at next, in the light of what is on the map. */
-function advice({ shown, explained }: PcaTable, strong: number): string {
+function advice({ shown, explained }: PcaTable, clear: number[]): string {
   const share = (c: number): string => finely(explained[c - 1]);
   if (shown === 'mix') return `The first ones are on the map together. If you have not done so yet, look at the strongest by itself. It holds ${share(1)} of all the differences in this image.`;
   if (shown === 1) {
-    const others = strong > 1 ? ` Then do the same with ${strong === 2 ? 'component 2' : `components 2 to ${strong}`}.` : explained.length > 2 ? ' The others are weak, but a faint feature can still sit in one of them.' : explained.length > 1 ? ' The other one is weak, but a faint feature can still sit in it.' : '';
+    const next = clear.slice(1);
+    const run = next.length > 2 && next.at(-1)! - next[0] === next.length - 1;
+    const which = next.length === 1 ? `component ${next[0]}, which is a clear picture too` : `components ${run ? `${next[0]} to ${next.at(-1)}` : list(next.map(String))}, which are clear pictures too`;
+    const others = next.length ? ` Then do the same with ${which}.` : explained.length > 2 ? ' The others are mostly grain, but a faint feature can still sit in one of them.' : explained.length > 1 ? ' The other one is mostly grain, but a faint feature can still sit in it.' : '';
     return `Component 1 holds ${share(1)} of all the differences in this image, and it is on the map now. Look for shapes and edges that you had not seen before.${others}`;
   }
-  if (shown <= strong) return `Component ${shown} is on the map now. It holds ${share(shown)}, more than a single band would by itself. Look for what was not in the one before.`;
-  return `Component ${shown} is on the map now. It holds only ${share(shown)}, so much of it may be noise. Still, a feature that shows in just one or two bands can sit here.`;
+  if (clear.includes(shown)) return `Component ${shown} is on the map now. It holds ${share(shown)}, and it shows more pattern than grain. Look for what was not in the one before.`;
+  return `Component ${shown} is on the map now. It holds ${share(shown)} and is mostly grain. Still, a feature that shows in just one or two bands can sit here.`;
 }
 
 /** Columns that fit beside the band names. */
@@ -129,9 +130,19 @@ export function PatternTable({ p }: { p: PcaTable }) {
                 </td>
               ))}
             </tr>
+            <tr>
+              <th scope="row">
+                <Mark is="C" /> Pattern
+              </th>
+              {columns.map((c) => (
+                <td key={c} class={p.shown === c + 1 ? 'on' : ''}>
+                  {Math.round(p.pattern[c] * 100)}%
+                </td>
+              ))}
+            </tr>
             <tr class="between-rows">
               <th scope="rowgroup" colSpan={columns.length + 1}>
-                <Mark is="C" /> <Mark is="D" /> How much of each band goes in
+                <Mark is="D" /> <Mark is="E" /> How much of each band goes in
               </th>
             </tr>
             {p.bands.map((b, j) => (
@@ -159,7 +170,7 @@ export function PatternTable({ p }: { p: PcaTable }) {
       )}
       <More name="read-table" open title="What the numbers mean" tip="What each part of the table says, with examples from your own image. If you close it, it stays closed.">
         <Notes p={p} sums={sums} />
-        <Papers list={[{ id: 'cerra', on: 'crop marks that showed in the first component, and again in the fourth' }, { id: 'agapiou', on: 'the first three turned into axes for crop marks, plants and soil' }]} />
+        <Papers list={[{ id: 'green', on: 'why a component that holds little can still be a clear picture' }, { id: 'cerra', on: 'crop marks that showed in the first component, and again in the fourth' }, { id: 'agapiou', on: 'the first three turned into axes for crop marks, plants and soil' }]} />
       </More>
     </section>
   );
@@ -188,6 +199,8 @@ function Notes({ p, sums }: { p: PcaTable; sums: number[] }) {
   const strongest = (c: number): number => p.loadings[c].reduce((best, v, j, w) => (Math.abs(v) > Math.abs(w[best]) ? j : best), 0);
   const most = strongest(here);
   const enough = Math.max(1, sums.findIndex((x) => x >= 0.9) + 1);
+  // The best example of a small share that is a clear picture.
+  const small = p.pattern.findIndex((x, c) => c > 0 && x >= 0.5 && p.explained[c] < 1 / n);
   const ends = mixed < 0 ? null : [p.loadings[mixed].indexOf(Math.max(...p.loadings[mixed])), p.loadings[mixed].indexOf(Math.min(...p.loadings[mixed]))];
   return (
     <ul class="notes">
@@ -202,18 +215,24 @@ function Notes({ p, sums }: { p: PcaTable; sums: number[] }) {
           <Mark is="B" />
           <p>
             <strong>So far</strong> adds the shares up. {enough === 1 ? `The first alone already holds ${sayShare(sums[0])}` : `The first ${enough} together hold ${sayShare(sums[enough - 1])}`}
-            {enough < n ? `, so what is left in the other ${n - enough === 1 ? 'one' : n - enough} is mostly noise, with now and then a faint feature in it.` : '.'}
+            {enough < n ? `, and the other ${n - enough === 1 ? 'one holds' : `${n - enough} share`} what is left.` : '.'}
           </p>
         </li>
       )}
       <li>
         <Mark is="C" />
         <p>
-          <strong>The size of a band’s number</strong> says how much of that band goes into the component. Near 0 it hardly counts. The further from 0, the more it counts, and the deeper the colour. In component {here + 1}, {label(most)} counts most, with {signed(p.loadings[here][most])}. <span class="muted">Also called loadings, or eigenvectors.</span>
+          <strong>Pattern</strong> says how much of the picture is pattern on the ground and not grain. {small < 0 ? `Component 1 is ${sayShare(p.pattern[0])} pattern.` : `Component ${small + 1} holds only ${finely(p.explained[small])}, yet it is ${sayShare(p.pattern[small])} pattern, so a small share need not mean a poor picture.`} It compares pixels two apart, which look alike where there is a pattern. <span class="muted">Also called spatial autocorrelation.</span>
         </p>
       </li>
       <li>
         <Mark is="D" />
+        <p>
+          <strong>The size of a band’s number</strong> says how much of that band goes into the component. Near 0 it hardly counts. The further from 0, the more it counts, and the deeper the colour. In component {here + 1}, {label(most)} counts most, with {signed(p.loadings[here][most])}. <span class="muted">Also called loadings, or eigenvectors.</span>
+        </p>
+      </li>
+      <li>
+        <Mark is="E" />
         <p>
           <strong>Plus and minus</strong> pull against each other. {ends ? `Component ${mixed + 1} is bright where ${label(ends[0])} is high and ${label(ends[1])} is low, and dark where it is the other way round.` : 'Here all the bands pull the same way, so bright means high in every band.'} Only the contrast matters. Bright and dark could change places, and it would say the same.
         </p>

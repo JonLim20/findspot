@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { paintComponent, pca } from '../../src/core/pca';
-import { finely, leaders, leaning, readPattern, strongOnes } from '../../src/core/patterns';
+import { clearOnes, finely, leaders, leaning, readPattern } from '../../src/core/patterns';
 import { renderResult } from '../../src/core/render';
 import { pcaFirst, suggestMethods } from '../../src/core/suggest';
 import type { AnalysisResult, Band, BandKey, Scene } from '../../src/core/types';
@@ -19,7 +19,7 @@ function mixture(size = 5000) {
 describe('all components of a PCA', () => {
   const bands = mixture();
   const mask = new Uint8Array(bands[0].length).fill(1);
-  const r = pca(bands, mask);
+  const r = pca(bands, mask, 100);
 
   it('has a share and a row of loadings for every component, the strongest first', () => {
     expect(r.explained).toHaveLength(4);
@@ -44,6 +44,34 @@ describe('all components of a PCA', () => {
   });
 });
 
+describe('pattern and grain', () => {
+  const [width, height] = [80, 60];
+  let seed = 3;
+  const random = () => ((seed = (seed * 16807) % 2147483647) / 2147483647) - 0.5;
+  const at = (f: (x: number, y: number) => number) => Float32Array.from({ length: width * height }, (_, i) => f(i % width, Math.floor(i / width)));
+  // Strong grain in two bands at once, and a faint but smooth picture in a third.
+  const grain = at(random);
+  const bands = [grain, grain.map((v) => v + 0.05 * random()), at((x, y) => Math.sin(x / 9) * Math.cos(y / 7))];
+  const mask = new Uint8Array(width * height).fill(1);
+
+  it('are told apart whichever holds more', () => {
+    const { explained, pattern, loadings } = pca(bands, mask, width);
+    expect(explained[0]).toBeGreaterThan(0.6);
+    expect(Math.abs(loadings[1][2])).toBeGreaterThan(0.9);
+    expect(pattern[0]).toBeLessThan(0.1);
+    expect(pattern[1]).toBeGreaterThan(0.9);
+    expect(pattern[2]).toBeLessThan(0.1);
+  });
+
+  it('are judged only on pixels that can be seen, and nothing is made of a band that is there twice', () => {
+    const holed = bands.map((b) => b.slice());
+    const some = mask.map((_, i) => (i % width < 40 ? 1 : 0));
+    for (const b of holed) for (let i = 0; i < b.length; i++) if (!some[i]) b[i] = NaN;
+    expect(pca(holed, some, width).pattern[1]).toBeGreaterThan(0.9);
+    expect(pca([bands[2], bands[2].slice()], mask, width).pattern).toEqual([expect.closeTo(0.97, 1), 0]);
+  });
+});
+
 describe('reading a component', () => {
   it('calls even amounts of all bands brightness', () => {
     const p = readPattern([0.5, 0.5, 0.5, 0.5], named('blue', 'green', 'red', 'nir'));
@@ -64,10 +92,17 @@ describe('reading a component', () => {
     expect(readPattern([0.5, 0.5, -0.7], named('blue', 'red', 'nir')).often).toMatch(/^Low values/);
   });
 
-  it('counts a component as strong when it says more than one band could', () => {
-    expect(strongOnes([0.76, 0.15, 0.07, 0.01, 0.005, 0.003, 0.002])).toBe(2);
-    expect(strongOnes([0.25, 0.25, 0.25, 0.25])).toBe(1);
-    expect(strongOnes([1])).toBe(1);
+  it('names what pulls against a band that leads, and says no more than that when nothing does', () => {
+    // The third component of a real PlanetScope image.
+    const p = readPattern([0.82, 0.03, -0.1, -0.17, -0.22, -0.37, -0.16, 0.28], named('coastal', 'blue', 'greenI', 'green', 'yellow', 'red', 'rededge', 'nir'));
+    expect(p).toMatchObject({ about: 'It sets coastal against red.', low: 'More red', high: 'More coastal' });
+    expect(readPattern([0.8, 0.3, 0.3, 0.25, 0.2, 0.28], named('blue', 'green', 'red', 'nir', 'swir1', 'swir2')).about).toBe('It is mostly blue, with a little of the other bands.');
+  });
+
+  it('counts a component as clear by its pattern, and the first in any case', () => {
+    expect(clearOnes([0.96, 0.94, 0.75, 0.64, 0.35, 0.38, 0.21, 0.48])).toEqual([1, 2, 3, 4]);
+    expect(clearOnes([0.3, 0.2])).toEqual([1]);
+    expect(clearOnes([0.9, 0.4, 0.6])).toEqual([1, 3]);
   });
 
   it('picks one band for each of the first components, never the same one twice', () => {
