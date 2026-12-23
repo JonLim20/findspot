@@ -17,7 +17,9 @@ import { lookAhead, stopOutliner, traceAt, traceBox, undoOutline } from '../outl
 import { HEIGHTS_CREDIT } from '../sources/heights';
 import { addMaterialAt, awaitingMaterial, changePlaces, MATERIAL_COLOUR, materialReadings, undoPlace } from '../spectral';
 import { readingSeason } from '../season';
+import * as a from '../accuracy';
 import * as s from '../state';
+import { docked, dockWidth } from './dock';
 import { truthClick, truthOnMap } from './accuracy/onMap';
 
 maplibregl.setWorkerUrl(workerUrl);
@@ -47,19 +49,28 @@ function panelPadding(): { left: number; right: number; top: number; bottom: num
   const p = document.querySelector('.panel')?.getBoundingClientRect();
   if (!p) return { left: 24, right: 24, top: 24, bottom: 24 };
   const narrow = p.width > window.innerWidth * 0.8;
-  // The window that checks accuracy covers the right side, unless it was moved elsewhere or leaves too little of the map.
-  const w = document.querySelector('.accuracy')?.getBoundingClientRect();
-  const taken = w && w.left - p.right > 240 && window.innerWidth - w.right < 60 ? window.innerWidth - w.left + 24 : 0;
+  // The window that checks accuracy covers the right side, unless it was moved elsewhere or leaves too little of the map. Otherwise the list of layers may stand there.
+  const w = a.open.peek() ? document.querySelector('.accuracy')?.getBoundingClientRect() : undefined;
+  const taken = w && w.left - p.right > 240 && window.innerWidth - w.right < 60 ? window.innerWidth - w.left + 24 : docked.peek() ? dockWidth.peek() + 24 : 0;
   return narrow ? { left: 16, right: 16, top: 64, bottom: Math.min(window.innerHeight - p.top + 12, window.innerHeight * 0.7) } : { left: p.right + 24, right: Math.max(64, taken), top: 76, bottom: 40 };
 }
 
+/** What the map was last made to fit, for as long as the user leaves it like that. */
+let fitted: LngLatBox | null = null;
+/** True while the map begins to move because of `flyTo`, and not because of the user. */
+let fitting = false;
+
 export function flyTo(box: LngLatBox, animate = true): void {
   const calm = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  fitting = true;
   map?.fitBounds(box, { padding: panelPadding(), duration: animate && !calm ? 900 : 0, maxZoom: 19 });
+  fitting = false;
+  fitted = box;
 }
 
 export function flyToPoint(at: LngLat, zoom = 15): void {
   if (!map) return;
+  fitted = null;
   map.easeTo({ center: at, zoom: Math.max(map.getZoom(), zoom), padding: panelPadding(), duration: 700 });
   map.once('moveend', () => map?.setPadding({ left: 0, right: 0, top: 0, bottom: 0 }));
 }
@@ -75,6 +86,7 @@ export function rememberView(): () => void {
   const m = map;
   const was = m && { center: m.getCenter(), zoom: m.getZoom() };
   return () => {
+    fitted = null;
     if (map === m && was) m!.easeTo({ ...was, duration: 500 });
   };
 }
@@ -83,6 +95,7 @@ let zoomGoal: number | null = null;
 /** Quick clicks add up, because each starts from where the last one was heading. */
 export function zoomBy(d: number): void {
   if (!map) return;
+  fitted = null;
   const goal = Math.min(map.getMaxZoom(), Math.max(map.getMinZoom(), (zoomGoal ?? map.getZoom()) + d));
   map.easeTo({ zoom: goal, duration: 200 });
   zoomGoal = goal;
@@ -481,6 +494,11 @@ function start(container: HTMLElement): () => void {
         if (!near) flyTo(box);
         last = box;
       }),
+      effect(() => {
+        // The list of layers takes room from the map or gives it back. A place that the user went to stays where it is.
+        void docked.value;
+        if (fitted && !a.open.peek()) flyTo(fitted);
+      }),
     );
   });
   let soon = 0;
@@ -488,6 +506,13 @@ function start(container: HTMLElement): () => void {
     window.clearTimeout(soon);
     if (s.mapMode.peek() === 'outline') soon = window.setTimeout(() => lookAhead(visibleBox()), 500);
   };
+  // From here on the user decides what the map shows. A window that changes its size also moves the map, and does not count.
+  const letGo = (): void => {
+    if (!fitting) fitted = null;
+  };
+  m.on('zoomstart', letGo);
+  m.on('dragstart', letGo);
+  m.getCanvas().addEventListener('keydown', (e) => e.key.startsWith('Arrow') && letGo());
   m.on('move', () => {
     if (s.divider.peek() === null) return;
     image.cut(lineX());
@@ -546,7 +571,7 @@ function lineX(): number | null {
 /** Splits the screen in the middle of what can be seen of the map. */
 export function middleOfMap(): number {
   const { left } = panelPadding();
-  return (left + window.innerWidth) / 2 / window.innerWidth;
+  return (left + window.innerWidth - dockWidth.peek()) / 2 / window.innerWidth;
 }
 
 /** Letters and colours for the places being read. The colours stay apart for colour-blind readers, and the letters say the same. */

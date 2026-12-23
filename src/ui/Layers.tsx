@@ -11,6 +11,7 @@ import { bringBack, copyLayer, copyPicture, hiddenBy, isFull, isOn, isTrial, kee
 import { liftOf, readRelief, reliefNow, steepestOf, turnRelief } from '../relief';
 import * as s from '../state';
 import { AddLayer, FULL, viewShelves } from './AddLayer';
+import { layersShown, listable } from './dock';
 import { METHODS } from './methods';
 import { AddFiles, OwnLayers } from './OwnLayers';
 import { Papers } from './Papers';
@@ -29,12 +30,6 @@ const goTo = (id: number): void =>
     openLayer(id);
   });
 
-/** Whether the window with the layers is open. By itself it opens once there are two results, because only then is there an order to choose. */
-export const layersShown = (): boolean => {
-  const all = s.layers.value.filter((l) => !isTrial(l));
-  return s.layersOpen.value ?? (all.length > 1 || all.some((l) => !s.isResult(l)) || s.ownLayers.value.length > 0);
-};
-
 /** The user's own points, lines and areas, and under them everything that lies over the picture, the topmost first. */
 export function Layers() {
   const list = listed();
@@ -44,8 +39,8 @@ export function Layers() {
   const [held, setHeld] = useState<number | null>(null);
   const holding = useRef<(() => void) | null>(null);
   useEffect(() => () => holding.current?.(), []);
-  // The Place step lists the user's own files in the panel, where there is more room for them.
-  if (!(s.scene.value || (own && s.step.value !== 'place')) || !layersShown()) return null;
+  if (!listable.value) return null;
+  if (!layersShown.value) return <Folded n={list.length + s.ownLayers.value.length} />;
 
   /** The row follows the pointer from place to place. The page listens, because moving a row takes the pointer away from it. */
   const grab = (e: PointerEvent, id: number): void => {
@@ -83,8 +78,8 @@ export function Layers() {
         <h2>
           Layers <Hint tip="What lies over the picture, from the top down. Click a name to see that one by itself, and a result with its settings too. Open more than one eye to lay them over each other." />
         </h2>
-        <Button kind="quiet" id="close-layers" tip="Close this window. “Layers” above the map opens it again." onClick={() => (s.layersOpen.value = false)}>
-          ×
+        <Button kind="quiet" id="close-layers" tip="Folds this list up, and gives its room to the map. Click “Layers” in the same place to open it again." onClick={() => (s.layersOpen.value = false)}>
+          Hide
         </Button>
       </header>
       <AddLayer />
@@ -139,6 +134,15 @@ export function Layers() {
       {reliefNow() && list.some((l) => l.kind === 'relief' && l.shows === 'hillshade') && <ReadHillshade />}
       {reliefNow() && list.some((l) => l.kind === 'relief' && l.shows === 'slope') && <ReadSlope />}
     </section>
+  );
+}
+
+/** What is left of the list while it is hidden, in the same corner. */
+function Folded({ n }: { n: number }) {
+  return (
+    <button type="button" id="layers" class="btn layers-folded" data-tip="Lists what you kept and everything else that lies over the picture. Look at one again, add another, blend them together, or put them in another order." onClick={() => (s.layersOpen.value = true)}>
+      <Icon name="layers" /> Layers {n > 0 && <span class="count">{n}</span>}
+    </button>
   );
 }
 

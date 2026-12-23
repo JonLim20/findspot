@@ -139,7 +139,7 @@ function nthOf(l: s.Layer): number | undefined {
 export const isTrial = (l: s.Layer): boolean => s.isResult(l) && l.trial;
 
 /** The window opens the first time, so that the user sees where a layer went. Someone who closed it has seen it. */
-const showWhere = (): void => void (s.layersOpen.value ??= true);
+export const showWhere = (): void => void (s.layersOpen.value ??= true);
 
 /** Keeps what the user is trying out. From then on it only changes when the user changes it. */
 export function keepLayer(id: number): void {
