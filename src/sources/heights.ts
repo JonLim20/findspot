@@ -80,8 +80,8 @@ const TOGETHER = 6;
  */
 export type Detail = 'national' | 'satellite' | 'enough';
 
-/** Reads the heights under an image, about as far apart as its pixels, or as close together as anyone has published them. */
-export async function readHeights(grid: Grid, signal: AbortSignal, onProgress: (p: number) => void): Promise<{ heights: Heights; detail: Detail }> {
+/** Reads the heights under an image, about as far apart as its pixels, or as close together as anyone has published them. They are "stepped" when the archive's rounding is still in them. */
+export async function readHeights(grid: Grid, signal: AbortSignal, onProgress: (p: number) => void): Promise<{ heights: Heights; detail: Detail; stepped: boolean }> {
   try {
     const wanted = zoomFor(grid, FINEST);
     const most = wanted + extraFor(windowAt(grid, wanted), FINEST);
@@ -107,7 +107,7 @@ export async function readHeights(grid: Grid, signal: AbortSignal, onProgress: (
           if (above) return layTile(out, above, x, y, up);
         }
       });
-      return { heights: averaged(out, by), detail: z > EVERYWHERE ? 'national' : most > EVERYWHERE ? 'satellite' : 'enough' };
+      return { heights: averaged(out, by), stepped: by === 0, detail: z > EVERYWHERE ? 'national' : most > EVERYWHERE ? 'satellite' : 'enough' };
     }
   } catch (e) {
     signal.throwIfAborted();

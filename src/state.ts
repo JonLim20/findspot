@@ -4,7 +4,8 @@ import type { BlendMode } from './core/blend';
 import type { BlendId } from './core/composite';
 import type { Correction, Frame, PixelBox } from './core/outline';
 import type { AnalysisResult, BandKey, Grid, Learner, LngLat, LngLatBox, MethodId, OutlinedFeature, Scene, Spot } from './core/types';
-import type { Light, Relief } from './core/hillshade';
+import type { Light } from './core/hillshade';
+import type { Ground, SlopeColours } from './core/slope';
 import type { ResampleId } from './core/resample';
 import type { Form } from './core/shapes';
 import type { MatchBy } from './core/material';
@@ -365,29 +366,34 @@ export interface PictureLayer extends LayerBase {
   clip: number;
   brightness: number;
 }
-/** The lie of the land in light and shade, from open heights. */
-export interface HillshadeLayer extends LayerBase {
-  kind: 'hillshade';
+/** The lie of the land, from open heights: in light and shade, or as a map of how steep it is. It keeps the settings of both, so that going from one to the other loses nothing. */
+export interface ReliefLayer extends LayerBase {
+  kind: 'relief';
+  shows: 'hillshade' | 'slope';
+  /** Where the light of the hillshade comes from. */
   light: Light;
-  /** How many times the heights are multiplied. Null takes what suits the ground. */
+  /** How many times the hillshade multiplies the heights. Null takes what suits the ground. */
   lift: number | null;
+  /** Degrees from which the slope map has its darkest colour. Null takes what suits the ground. */
+  steepest: number | null;
+  colours: SlopeColours;
 }
-export type Layer = ResultLayer | PictureLayer | HillshadeLayer;
+export type Layer = ResultLayer | PictureLayer | ReliefLayer;
 export const isResult = (l: Layer): l is ResultLayer => l.kind === 'result';
-/** Everything over the picture: results made from the open image, copies of the picture, and the hillshade. The first lies on top. */
+/** Everything over the picture: results made from the open image, copies of the picture, the hillshade and the slope map. The first lies on top. */
 export const layers = signal<Layer[]>([]);
 /** The results alone, in the same order. */
 export const results = computed(() => layers.value.filter(isResult));
 /** The one being worked on. Its card is open, and the files are made from it. */
 export const layerId = signal<number | null>(null);
 export const layer = computed(() => results.value.find((l) => l.id === layerId.value) ?? null);
-export function changeLayer(id: number | null, part: Partial<Omit<ResultLayer, 'id' | 'kind'>> | Partial<Omit<PictureLayer, 'id' | 'kind'>> | Partial<Omit<HillshadeLayer, 'id' | 'kind'>>): void {
+export function changeLayer(id: number | null, part: Partial<Omit<ResultLayer, 'id' | 'kind'>> | Partial<Omit<PictureLayer, 'id' | 'kind'>> | Partial<Omit<ReliefLayer, 'id' | 'kind'>>): void {
   if (layers.peek().some((l) => l.id === id)) layers.value = layers.peek().map((l) => (l.id === id ? ({ ...l, ...part } as Layer) : l));
 }
 
-/** How steep the ground under the open image is, once a hillshade has asked for it, and how good its heights are. */
-export const relief = signal<(Relief & { detail: Detail }) | null>(null);
-/** Why the hillshade cannot be seen yet: its heights are being read, or could not be. */
+/** How steep the ground under the open image is, once a hillshade or slope map has asked for it, and how good its heights are. */
+export const relief = signal<(Ground & { detail: Detail }) | null>(null);
+/** Why neither can be seen yet: its heights are being read, or could not be. */
 export const reliefWait = signal<{ progress: number } | { failed: string } | null>(null);
 /** One property of the layer being worked on, to read and write like a signal. */
 function ofLayer<K extends keyof Omit<ResultLayer, 'id' | 'kind'>, None>(key: K, none: None) {
@@ -479,7 +485,7 @@ export const faces = computed((): { left: Face; right: Face } | null => {
   const v = view.value;
   if (!v) return null;
   const stack = peeking.value ? [] : layers.value.filter((l) => l.shown);
-  // The hillshade and copies of the picture belong to the picture, so they stay when the results are off.
+  // Relief and copies of the picture belong to the picture, so they stay when the results are off.
   const bare: Face = { picture: 'main', view: v, layers: stack.filter((l) => !isResult(l)), unsure: false, base: null };
   if (!split.value) {
     const what = late.value ? showing.value : 'picture';
@@ -525,14 +531,14 @@ export const reachable = computed<Record<StepId, boolean>>(() => ({
   save: scene.value !== null,
 }));
 
-/** A copy of the picture can move to another date of the same satellite, and a hillshade to any picture of ground whose heights were read already. */
+/** A copy of the picture can move to another date of the same satellite, and a hillshade or slope map to any picture of ground whose heights were read already. */
 function staysWith(next: Scene, before: Scene | null) {
   const box = gridBox(next.grid);
   const old = before && gridBox(before.grid);
   // A little beyond the edge is still the same ground. Asking for heights further away would tell the archive about a new place.
   const inside = old !== null && box.every((v, i) => (i < 2 ? old[i] - v : v - old[i]) < (old[i % 2 ? 3 : 2] - old[i % 2 ? 1 : 0]) * 0.03);
   const alike = before?.sensorId === next.sensorId && before.units === next.units;
-  return (l: Layer): boolean => (l.kind === 'hillshade' ? inside : l.kind === 'picture' && alike && viewOn(next, l.view) === l.view);
+  return (l: Layer): boolean => (l.kind === 'relief' ? inside : l.kind === 'picture' && alike && viewOn(next, l.view) === l.view);
 }
 
 /** Shows a scene. Anything tied to the old picture is cleared; the user's examples and pins stay. */

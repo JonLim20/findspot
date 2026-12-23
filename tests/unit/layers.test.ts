@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { AnalysisResult, MethodId } from '../../src/core/types';
-import { addHillshade } from '../../src/hillshade';
+import { addRelief, turnRelief } from '../../src/relief';
 import { addLayer, chooseSide, copyLayer, copyPicture, isFull, layerName, MOST_LAYERS, moveLayer, openLayer, removeLayer, sayBlend, splitScreen, toggleLayer } from '../../src/layers';
 import * as s from '../../src/state';
 
@@ -195,7 +195,7 @@ describe('copies, a hillshade and blending', () => {
   });
 
   it('puts a hillshade on top, and lets nobody add one layer too many', () => {
-    addHillshade();
+    addRelief('hillshade');
     expect(names()[0]).toBe('Hillshade');
     addLayer(result('shapes'));
     expect(names().slice(0, 2), 'a new result goes above it').toEqual(['shapes', 'Hillshade']);
@@ -203,12 +203,35 @@ describe('copies, a hillshade and blending', () => {
     while (!isFull()) copyLayer(idOf('Hillshade'));
     copyLayer(idOf('Hillshade'));
     copyPicture();
-    addHillshade();
+    addRelief('hillshade');
     expect(s.layers.value).toHaveLength(MOST_LAYERS);
   });
 
+  it('puts a slope map in the place of a hillshade and back, with the settings of both', () => {
+    addRelief('hillshade');
+    const first = of('Hillshade') as s.ReliefLayer;
+    s.changeLayer(first.id, { light: 90 });
+    const turn = (name: string, shows: s.ReliefLayer['shows']) => turnRelief(of(name) as s.ReliefLayer, shows);
+    turn('Hillshade', 'slope');
+    expect(names()).not.toContain('Hillshade');
+    // Each begins with a look that leaves level ground alone.
+    expect(of('Slope map')).toMatchObject({ id: first.id, blend: 'multiply' });
+    s.changeLayer(first.id, { colours: 'warm' });
+    turn('Slope map', 'hillshade');
+    expect(of('Hillshade')).toMatchObject({ blend: first.blend, opacity: first.opacity, light: 90 });
+    // A way of blending that the user chose stays.
+    s.changeLayer(first.id, { blend: 'normal', opacity: 1 });
+    turn('Hillshade', 'slope');
+    expect(of('Slope map')).toMatchObject({ blend: 'normal', opacity: 1, colours: 'warm' });
+    // Both can be there, and no two layers have the same name.
+    addRelief('hillshade');
+    expect(names().slice(0, 2)).toEqual(['Hillshade', 'Slope map']);
+    turn('Hillshade', 'slope');
+    expect(names().slice(0, 2)).toEqual(['Slope map, copy', 'Slope map']);
+  });
+
   it('puts a hillshade beside the picture without it', () => {
-    addHillshade();
+    addRelief('hillshade');
     copyPicture();
     const shows = (side: 'left' | 'right') => s.faces.value![side].layers.map(layerName);
     splitScreen(0.5);
@@ -226,13 +249,13 @@ describe('copies, a hillshade and blending', () => {
   });
 
   it('keeps the hillshade on another date of the same ground, and drops it when the place changes', () => {
-    addHillshade();
+    addRelief('hillshade');
     copyPicture();
     s.showScene(scene(grid(103.8, 13.5), { date: '2026-02-02' }), null);
-    expect(s.layers.value.map((l) => l.kind)).toEqual(['hillshade', 'picture']);
+    expect(s.layers.value.map((l) => l.kind)).toEqual(['relief', 'picture']);
     s.showScene(scene(grid(103.82, 13.48, 300)), null);
-    expect(s.layers.value.map((l) => l.kind), 'a part of it').toEqual(['hillshade', 'picture']);
+    expect(s.layers.value.map((l) => l.kind), 'a part of it').toEqual(['relief', 'picture']);
     s.showScene(scene(grid(104.8, 13.5)), null);
-    expect(s.layers.value.some((l) => l.kind === 'hillshade'), 'the archive is not told about a new place').toBe(false);
+    expect(s.layers.value.some((l) => l.kind === 'relief'), 'the archive is not told about a new place').toBe(false);
   });
 });

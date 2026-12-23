@@ -27,6 +27,7 @@ import { readVectorFiles } from './sources/vectors';
 import { choosePictures, expectLooks, glanceAt, judge, likeliest, loadMosaic, megabytes, passOf, usualBlend, type Choosing, type Glance, type MosaicSettings } from './sources/mosaic';
 import { readToMatch, type ReadPart, type RunResample } from './sources/resampled';
 import { addLayer, layerName, revealLayer } from './layers';
+import { saySteepness } from './relief';
 import * as s from './state';
 import { isOutOfDate } from './version';
 import { runJob } from './worker/client';
@@ -1060,7 +1061,8 @@ function aboutOdd(r: AnalysisResult, at: { col: number; row: number }): string {
 export function describeAt(at: LngLat, layers: s.Layer[]): string[] {
   const said = layers.filter(s.isResult).map((l) => ({ l, text: describe(l.result, at) })).filter((x) => x.text !== null);
   // With several results, a class or a size alone would not say which one it is from.
-  return said.map(({ l, text }) => (said.length > 1 && l.result.kind !== 'score' ? `${layerName(l)}: ${text}` : text!));
+  const steep = layers.some((l) => l.kind === 'relief' && l.shows === 'slope') ? saySteepness(at) : null;
+  return [...said.map(({ l, text }) => (said.length > 1 && l.result.kind !== 'score' ? `${layerName(l)}: ${text}` : text!)), ...(steep ? [steep] : [])];
 }
 
 function describe(r: AnalysisResult, at: LngLat): string | null {

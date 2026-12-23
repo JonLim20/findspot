@@ -1,12 +1,13 @@
 import { describePlaces } from '../core/alike';
 import { findChange } from '../core/change';
 import { familiarGround, joinLessons, type Labelled, type Lesson, type TrainingSet } from '../core/forest';
-import { reliefOnto, type Heights, type Relief } from '../core/hillshade';
+import type { Heights } from '../core/hillshade';
 import { kmeans } from '../core/kmeans';
 import { matchMaterial, oddClicks, standsOut, type MatchBy, type MaterialClick } from '../core/material';
 import { pca, type PcaResult } from '../core/pca';
 import { resampleRows, type NewRows } from '../core/resample';
 import { buildShapes, type ShapeTree } from '../core/shapes';
+import { groundOnto, type Ground } from '../core/slope';
 import { measureSpread } from '../core/spread';
 import { tidyLabels, validMask } from '../core/stats';
 import { assemble, COSTS, GAMMAS, judgeTrials, pairsOf, prepareSamples, type Fitted, type Setting, type TrialPlan } from '../core/svm';
@@ -51,7 +52,7 @@ export interface Jobs {
   score: { in: ScoreInput; out: ScoreOutput };
   follow: { in: FollowInput; out: FollowOutput };
   resample: { in: ResampleJob; out: NewRows };
-  relief: { in: { grid: Grid; heights: Heights }; out: Relief };
+  relief: { in: { grid: Grid; heights: Heights; stepped: boolean }; out: Ground };
   unusual: {
     /** Without sizes, every pixel is compared with the whole image. */
     in: { bands: Float32Array[]; hide: Uint8Array | null; sizes: number[] | null; ring: number; width: number; height: number };
@@ -233,8 +234,8 @@ export const runners: { [K in JobName]: (input: Jobs[K]['in'], report: Report) =
   resample({ old, from, to, method, rows, decibels }, report) {
     return resampleRows(old, from, to, method, rows, { decibels, onProgress: (p) => report(p, 'Working out the new pixels') });
   },
-  relief({ grid, heights }, report) {
-    return reliefOnto(grid, heights, (p) => report(p, 'Shading the ground'));
+  relief({ grid, heights, stepped }, report) {
+    return groundOnto(grid, heights, stepped, (p) => report(p, 'Shading the ground'));
   },
   async unusual({ bands, hide, sizes, ring, width, height }, report) {
     const mask = validMask(bands, hide);

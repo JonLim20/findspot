@@ -30,9 +30,11 @@ export function nameOf(r: AnalysisResult): string {
   return r.title;
 }
 
+export const RELIEF_NAMES = { hillshade: 'Hillshade', slope: 'Slope map' };
+
 /** What a layer is called in a list. */
 export function layerName(l: s.Layer): string {
-  const name = l.kind === 'result' ? nameOf(l.result) : l.kind === 'picture' ? l.view.name : 'Hillshade';
+  const name = l.kind === 'result' ? nameOf(l.result) : l.kind === 'picture' ? l.view.name : RELIEF_NAMES[l.shows];
   return l.copy ? `${name}, copy${l.copy > 1 ? ` ${l.copy}` : ''}` : name;
 }
 
@@ -139,7 +141,7 @@ export function revealLayer(id: number): void {
   });
 }
 
-/** Whether the eye beside a layer is open. The hillshade and copies of the picture show whenever the picture does. */
+/** Whether the eye beside a layer is open. Relief and copies of the picture show whenever the picture does. */
 export const isOn = (l: s.Layer): boolean => (s.isResult(l) ? s.onMap.value.includes(l.id) : l.shown);
 
 /** Puts a layer on the map or takes it off. */
