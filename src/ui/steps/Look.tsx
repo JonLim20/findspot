@@ -45,7 +45,7 @@ export function LookStep() {
           {scene.kind !== 'elevation' && ' It can also find differences that no single view shows.'}
         </p>
       )}
-      <p class={s.prompts.value ? 'small muted' : 'lead'}>
+      <p id="image-when" class={s.prompts.value ? 'small muted' : 'lead'}>
         {scene.date ? `${sayWhen(scene)}. ` : ''}
         {sayDetail(size)}.
       </p>
