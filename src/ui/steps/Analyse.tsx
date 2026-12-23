@@ -60,7 +60,7 @@ function MethodList() {
                   {!first && goal !== 'unsure' && x.start && <span class="tag">Suits your question</span>}
                 </span>
                 <span class="technical">{capital(m.technical)}</span>
-                <span class={`small ${first ? '' : 'muted'}`}>{goal === 'unsure' && !first ? m.question : x.reason}</span>
+                <span class="small muted">{goal === 'unsure' && !first ? m.question : x.reason}</span>
               </button>
             </li>
           );
