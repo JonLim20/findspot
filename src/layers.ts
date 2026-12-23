@@ -40,9 +40,12 @@ export function addLayer(r: AnalysisResult): void {
     s.layers.value = next;
     s.layerId.value = fresh.id;
     const { left, right } = s.sides.peek();
-    if (left !== 'results' && right !== 'results' && left !== `layer ${fresh.id}`) s.sides.value = { left, right: 'results' };
+    if (left !== 'results' && right !== 'results' && left !== `layer ${fresh.id}`) s.sides.value = withResults({ left, right });
   });
 }
+
+/** Gives the right side to the results, or the left one if the user chose a basemap to compare them with on the right. */
+const withResults = ({ left, right }: { left: s.Side; right: s.Side }): { left: s.Side; right: s.Side } => (s.isBase(right) && !s.isBase(left) ? { left: 'results', right } : { left, right: 'results' });
 
 /** Whether the user put work into it that a new run would not bring back. */
 export const madeByHand = (l: s.Layer): boolean => l.result.method === 'outline' || l.spots.some((p) => p.verdict);
@@ -57,7 +60,7 @@ export function revealLayer(id: number): void {
     const { left, right } = s.sidesNow.value;
     const alone = s.divider.value === null && s.showing.value !== 'result';
     if (s.divider.value === null) s.showing.value = 'result';
-    else if (left !== 'results' && right !== 'results') s.sides.value = { left, right: 'results' };
+    else if (left !== 'results' && right !== 'results') s.sides.value = withResults({ left, right });
     s.layers.value = s.layers.value.map((l) => (l.id === id ? { ...l, shown: true } : alone ? { ...l, shown: false } : l));
   });
 }
@@ -131,7 +134,7 @@ function pickSides(): void {
   if (late && s.openMethod.value === 'compare' && other && s.result.value?.method !== 'compare') {
     s.sides.value = (other.date ?? '') < (s.scene.value!.date ?? '') ? { left: 'second', right: 'picture' } : { left: 'picture', right: 'second' };
   } else if (late && s.layers.value.length && !showsResult(left) && !showsResult(right)) {
-    s.sides.value = { left: 'picture', right: 'results' };
+    s.sides.value = withResults({ left: s.isBase(left) ? left : 'picture', right });
   }
   const now = s.sidesNow.value;
   if ((now.left === 'results' || now.right === 'results') && !s.layers.value.some((l) => l.shown)) s.changeLayer(s.layerId.value, { shown: true });

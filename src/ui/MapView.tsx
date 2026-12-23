@@ -4,6 +4,7 @@ import { type CanvasSource, type GeoJSONSource, type Map as MapLibre, type MapMo
 import 'maplibre-gl/dist/maplibre-gl.css';
 import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url';
 import { useEffect, useRef, useState } from 'preact/hooks';
+import { BASEMAPS } from '../basemaps';
 import { addExampleAt, changeExamples, describeAt, focusOn, readSpot, sayOnMap, setArea, undoExample } from '../actions';
 import { converter, gridBox, gridCorners, sharedBox } from '../core/geo';
 import { renderResult, renderView, SPOTLIGHT } from '../core/render';
@@ -272,20 +273,10 @@ function start(container: HTMLElement): () => void {
     attributionControl: false,
     style: {
       version: 8,
-      sources: {
-        streets: { type: 'raster', tiles: ['https://tile.openstreetmap.org/{z}/{x}/{y}.png'], tileSize: 256, maxzoom: 19, attribution: '© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors' },
-        satellite: {
-          type: 'raster',
-          tiles: ['https://tiles.maps.eox.at/wmts/1.0.0/s2cloudless-2020_3857/default/g/{z}/{y}/{x}.jpg'],
-          tileSize: 256,
-          maxzoom: 14,
-          attribution: '<a href="https://cloudless.eox.at">EOxCloudless</a> by EOX IT Services GmbH (contains modified Copernicus Sentinel data 2020)',
-        },
-      },
+      sources: Object.fromEntries(BASEMAPS.map((b) => [`base ${b.id}`, { type: 'raster', tiles: [b.tiles], tileSize: 256, maxzoom: b.maxzoom, attribution: b.credit }])),
       layers: [
         { id: 'ground', type: 'background', paint: { 'background-color': '#e9efee' } },
-        { id: 'streets', type: 'raster', source: 'streets', paint: { 'raster-saturation': -0.65, 'raster-contrast': -0.12, 'raster-brightness-min': 0.1 } },
-        { id: 'satellite', type: 'raster', source: 'satellite', layout: { visibility: 'none' } },
+        ...BASEMAPS.map((b): maplibregl.LayerSpecification => ({ id: `base ${b.id}`, type: 'raster', source: `base ${b.id}`, layout: { visibility: b.id === s.background.peek() ? 'visible' : 'none' }, paint: b.paint })),
       ],
     },
   });
@@ -302,7 +293,23 @@ function start(container: HTMLElement): () => void {
   const image = new Overlay('image', ['result', 'own']);
   const found = new Overlay('result', ['own']);
 
+  const topmost = BASEMAPS[BASEMAPS.length - 1].id;
+  /** The side of the line that keeps the topmost basemap, or null while both sides have the same one. */
+  let keep: 'left' | 'right' | null = null;
+
   m.on('load', () => {
+    // MapLibre cannot cut a layer in two, so one step before the topmost basemap closes half of the screen to drawing, and one step after it opens that half again.
+    const step = (id: string, render: (gl: WebGLRenderingContext | WebGL2RenderingContext) => void): maplibregl.CustomLayerInterface => ({ id, type: 'custom', render });
+    m.addLayer(step('cut', (gl) => {
+      const line = lineX();
+      if (!keep || line === null) return;
+      const [w, h] = [gl.drawingBufferWidth, gl.drawingBufferHeight];
+      const at = Math.min(w, Math.max(0, Math.round((line / m.getContainer().clientWidth) * w)));
+      gl.enable(gl.SCISSOR_TEST);
+      if (keep === 'left') gl.scissor(0, 0, at, h);
+      else gl.scissor(at, 0, w - at, h);
+    }), `base ${topmost}`);
+    m.addLayer(step('whole', (gl) => gl.disable(gl.SCISSOR_TEST)));
     m.addSource('area', { type: 'geojson', data: EMPTY });
     // Draws nothing. It marks the place between the pictures below and the user's own layers above.
     m.addLayer({ id: 'own', type: 'line', source: 'area', layout: { visibility: 'none' } });
@@ -328,8 +335,11 @@ function start(container: HTMLElement): () => void {
         (m.getSource('area') as GeoJSONSource).setData({ type: 'FeatureCollection', features: [...(box ? [box] : []), ...(areas.length ? [outline] : [])] });
       }),
       effect(() => {
-        m.setLayoutProperty('streets', 'visibility', s.background.value === 'map' ? 'visible' : 'none');
-        m.setLayoutProperty('satellite', 'visibility', s.background.value === 'satellite' ? 'visible' : 'none');
+        const { left, right } = s.behind.value;
+        for (const { id } of BASEMAPS) m.setLayoutProperty(`base ${id}`, 'visibility', id === left || id === right ? 'visible' : 'none');
+        // The upper of two basemaps is cut at the line, so that the lower one shows on the other side.
+        keep = left === right ? null : left === topmost ? 'left' : 'right';
+        m.triggerRepaint();
       }),
       effect(() => {
         const scene = s.scene.value;
@@ -340,8 +350,10 @@ function start(container: HTMLElement): () => void {
           const shown = picture === 'second' ? s.second.value!.scene : scene;
           return pictures.get(side, scene.grid, [shown, viewKey(view), s.brightness.value, s.hideCloud.value, s.clip.value], () => renderView(shown, viewOn(shown, view), s.brightness.value, s.hideCloud.value, s.clip.value));
         };
-        const alike = f.left.picture === f.right.picture && viewKey(f.left.view) === viewKey(f.right.view);
-        image.set(scene.grid, alike ? [{ picture: paint('left'), opacity: 1, side: 'both' }] : [{ picture: paint('left'), opacity: 1, side: 'left' }, { picture: paint('right'), opacity: 1, side: 'right' }], lineX());
+        const alike = !f.left.base && !f.right.base && f.left.picture === f.right.picture && viewKey(f.left.view) === viewKey(f.right.view);
+        // Where a side shows a basemap, no picture lies over it.
+        const sides = (['left', 'right'] as const).filter((x) => !f[x].base);
+        image.set(scene.grid, alike ? [{ picture: paint('left'), opacity: 1, side: 'both' }] : sides.map((side) => ({ picture: paint(side), opacity: 1, side })), lineX());
         image.opacity(s.imageOpacity.peek());
       }),
       effect(() => image.opacity(s.imageOpacity.value)),
@@ -372,6 +384,7 @@ function start(container: HTMLElement): () => void {
         void s.divider.value;
         image.cut(lineX());
         found.cut(lineX());
+        if (keep) m.triggerRepaint();
       }),
       effect(() => {
         const colours = new Map(s.teachClasses.value.map((c) => [c.id, c.color]));

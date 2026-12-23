@@ -1,4 +1,5 @@
 import { batch, computed, effect, signal, type Signal } from '@preact/signals';
+import type { BasemapId } from './basemaps';
 import type { BlendId } from './core/composite';
 import type { Correction, Frame, PixelBox } from './core/outline';
 import type { AnalysisResult, BandKey, Grid, Learner, LngLat, LngLatBox, MethodId, OutlinedFeature, Scene, Spot } from './core/types';
@@ -100,7 +101,8 @@ export const openPrompt = signal<string | null>(null);
 
 export const step = signal<StepId>('place');
 export const mapMode = signal<MapMode>('none');
-export const background = signal<'map' | 'satellite'>('map');
+/** The basemap behind the image. A side of the split screen can show another one. */
+export const background = signal<BasemapId>('map');
 
 export const area = signal<LngLatBox | null>(null);
 export const placeName = signal('');
@@ -346,8 +348,9 @@ export const spots = ofLayer('spots', [] as Spot[]);
 
 /** Position of the line of the split screen across the map, 0 to 1, or null when the screen is not split. */
 export const divider = signal<number | null>(null);
-/** What one side of the split screen shows: the picture, the second date, the results as they are stacked, the doubtful places, another view of the picture or a single result. */
-export type Side = 'picture' | 'second' | 'results' | 'unsure' | `view ${string}` | `layer ${number}`;
+/** What one side of the split screen shows: the picture, the second date, the results as they are stacked, the doubtful places, another view of the picture, a single result or a basemap. */
+export type Side = 'picture' | 'second' | 'results' | 'unsure' | `view ${string}` | `layer ${number}` | `base ${BasemapId}`;
+export const isBase = (x: Side): x is `base ${BasemapId}` => x.startsWith('base ');
 export const sides = signal<{ left: Side; right: Side }>({ left: 'picture', right: 'results' });
 /** Whether the window with the results is open. Null leaves it to open by itself once there are two. */
 export const layersOpen = signal<boolean | null>(null);
@@ -384,6 +387,8 @@ export interface Face {
   layers: Layer[];
   /** Whether only the doubtful places of the result are marked. */
   unsure: boolean;
+  /** The basemap that takes the place of the picture. */
+  base: BasemapId | null;
 }
 
 /** Whether the screen is split. Moving the line does not change this. */
@@ -393,6 +398,7 @@ export const split = computed(() => divider.value !== null);
 export const sidesNow = computed((): { left: Side; right: Side } => {
   const all = layers.value;
   const there = (x: Side): Side => {
+    if (isBase(x)) return x;
     if (x === 'second') return second.value ? x : 'picture';
     if (x.startsWith('view ')) return views.value.some((v) => `view ${v.id}` === x) ? x : 'picture';
     if (x === 'picture' || !all.length) return 'picture';
@@ -407,7 +413,7 @@ export const sidesNow = computed((): { left: Side; right: Side } => {
 export const faces = computed((): { left: Face; right: Face } | null => {
   const v = view.value;
   if (!v) return null;
-  const plain: Face = { picture: 'main', view: v, layers: [], unsure: false };
+  const plain: Face = { picture: 'main', view: v, layers: [], unsure: false, base: null };
   const stack = peeking.value ? [] : layers.value.filter((l) => l.shown);
   if (!split.value) {
     const what = late.value ? showing.value : 'picture';
@@ -415,6 +421,7 @@ export const faces = computed((): { left: Face; right: Face } | null => {
     return { left: whole, right: whole };
   }
   const face = (x: Side): Face => {
+    if (isBase(x)) return { ...plain, base: x.slice(5) as BasemapId };
     if (x === 'second') return { ...plain, picture: 'second' };
     if (x === 'results') return { ...plain, layers: stack };
     if (x === 'unsure') return { ...plain, layers: layer.value && !peeking.value ? [layer.value] : [], unsure: true };
@@ -425,6 +432,8 @@ export const faces = computed((): { left: Face; right: Face } | null => {
   return { left: face(sidesNow.value.left), right: face(sidesNow.value.right) };
 });
 
+/** The basemap behind each side. */
+export const behind = computed((): { left: BasemapId; right: BasemapId } => ({ left: faces.value?.left.base ?? background.value, right: faces.value?.right.base ?? background.value }));
 /** Which date is on the map, when only one is. */
 export const under = computed((): 'main' | 'second' => faces.value?.left.picture ?? 'main');
 /** What lies over the picture somewhere on the map. */

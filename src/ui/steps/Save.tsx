@@ -34,7 +34,7 @@ export function SaveStep() {
       <h1>Check it, then keep it</h1>
       {r ? (
         <>
-          <p>{s.split.value ? 'Drag the line on the map to see the picture and the result side by side.' : 'Split screen, above the map, puts the picture and the result side by side.'}</p>
+          <p>{s.split.value ? 'Drag the line on the map to compare its two sides. Above the map you choose what each side shows.' : 'Split screen, above the map, puts the picture and the result side by side.'}</p>
           {several && (
             <div class="field">
               <label for="which-result">
