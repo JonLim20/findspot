@@ -454,13 +454,16 @@ export const faces = computed((): { left: Face; right: Face } | null => {
   if (!v) return null;
   const stack = peeking.value ? [] : layers.value.filter((l) => l.shown);
   // The hillshade and copies of the picture belong to the picture, so they stay when the results are off.
-  const plain: Face = { picture: 'main', view: v, layers: stack.filter((l) => !isResult(l)), unsure: false, base: null };
+  const bare: Face = { picture: 'main', view: v, layers: stack.filter((l) => !isResult(l)), unsure: false, base: null };
   if (!split.value) {
     const what = late.value ? showing.value : 'picture';
-    const whole: Face = what === 'second' && second.value ? { ...plain, picture: 'second' } : what === 'result' ? { ...plain, layers: stack } : what === 'unsure' && layer.value?.result.unreliable && !peeking.value ? { ...plain, layers: [layer.value, ...plain.layers], unsure: true } : plain;
+    const whole: Face = what === 'second' && second.value ? { ...bare, picture: 'second' } : what === 'result' ? { ...bare, layers: stack } : what === 'unsure' && layer.value?.result.unreliable && !peeking.value ? { ...bare, layers: [layer.value, ...bare.layers], unsure: true } : bare;
     return { left: whole, right: whole };
   }
-  const face = (x: Side): Face => {
+  const { left, right } = sidesNow.value;
+  const face = (x: Side, other: Side): Face => {
+    // What the other side shows alone is there to be compared, so the picture on this side goes without it.
+    const plain: Face = { ...bare, layers: bare.layers.filter((l) => other !== `layer ${l.id}`) };
     if (isBase(x)) return { ...plain, layers: [], base: x.slice(5) as BasemapId };
     if (x === 'second') return { ...plain, picture: 'second' };
     if (x === 'results') return { ...plain, layers: stack };
@@ -469,7 +472,7 @@ export const faces = computed((): { left: Face; right: Face } | null => {
     if (x.startsWith('view ')) return { ...plain, view: styled(views.value.find((o) => x === `view ${o.id}`) ?? null) ?? v };
     return plain;
   };
-  return { left: face(sidesNow.value.left), right: face(sidesNow.value.right) };
+  return { left: face(left, right), right: face(right, left) };
 });
 
 /** The basemap behind each side. */

@@ -207,6 +207,24 @@ describe('copies, a hillshade and blending', () => {
     expect(s.layers.value).toHaveLength(MOST_LAYERS);
   });
 
+  it('puts a hillshade beside the picture without it', () => {
+    addHillshade();
+    copyPicture();
+    const shows = (side: 'left' | 'right') => s.faces.value![side].layers.map(layerName);
+    splitScreen(0.5);
+    chooseSide('left', 'picture');
+    chooseSide('right', 'results');
+    expect(shows('left')).toEqual(['Hillshade', 'Natural colour, copy']);
+    expect(shows('right')).toEqual(['Hillshade', 'group', 'Natural colour, copy']);
+    chooseSide('right', `layer ${idOf('Hillshade')}`);
+    expect(shows('left')).not.toContain('Hillshade');
+    expect(shows('left')).toHaveLength(1);
+    expect(shows('right')).toEqual(['Hillshade']);
+    // The stack stays as the user laid it.
+    chooseSide('left', 'results');
+    expect(shows('left')).toContain('Hillshade');
+  });
+
   it('keeps the hillshade on another date of the same ground, and drops it when the place changes', () => {
     addHillshade();
     copyPicture();
