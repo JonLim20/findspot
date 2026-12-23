@@ -111,10 +111,10 @@
 /* What else stands at the right of the map makes room */
 .workspace.checking .maplibregl-ctrl-bottom-right { right: 460px; }
 .workspace.checking .layers-window { right: 476px; }
-.workspace:has(> .accuracy-button) .layers-window { max-height: calc(100% - 330px); }
+.workspace:has(> .accuracy-button) .layers-window { max-height: calc(100% - 350px); }
 @media (max-height: 780px) {
   .accuracy { right: 12px; bottom: 12px; max-height: calc(100% - 190px); }
   .accuracy > .body { gap: 11px; }
-  .workspace:has(> .accuracy-button) .layers-window { max-height: calc(100% - 314px); }
+  .workspace:has(> .accuracy-button) .layers-window { max-height: calc(100% - 346px); }
 }
 @media (max-width: 1180px) { .accuracy { width: 400px; } .accuracy .parts button { font-size: 12.5px; gap: 3px; } }

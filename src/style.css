@@ -490,7 +490,7 @@ td.none { color: #8a999c; }
 .map-bar .count { min-width: 20px; padding: 0 6px; border-radius: 10px; background: #dbe6e5; font-size: 12px; text-align: center; font-variant-numeric: tabular-nums; }
 .side-choice { display: flex; align-items: center; gap: 2px; padding-left: 9px; color: var(--muted); font-size: 14px; }
 .side-choice select { max-width: 190px; color: var(--ink); text-overflow: ellipsis; }
-.layers-window { position: absolute; right: 20px; top: 208px; width: 326px; max-height: calc(100% - 300px); overflow-y: auto; display: flex; flex-direction: column; gap: 8px; padding: 10px 12px 12px; border-radius: 18px; background: var(--paper); box-shadow: var(--shadow); font-size: 15px; scrollbar-width: thin; z-index: 3; }
+.layers-window { position: absolute; right: 20px; top: 208px; width: 326px; max-height: calc(100% - 262px); overflow-y: auto; display: flex; flex-direction: column; gap: 8px; padding: 10px 12px 12px; border-radius: 18px; background: var(--paper); box-shadow: var(--shadow); font-size: 15px; scrollbar-width: thin; z-index: 3; }
 .layers-window > * { flex: none; }
 .layers-window .prompt { scroll-margin-top: 48px; }
 .layers-window > header { position: sticky; top: -10px; z-index: 2; margin: -10px -12px 0; padding: 10px 12px 4px; background: var(--paper); }
@@ -679,7 +679,7 @@ kbd { padding: 1px 7px; border: 1px solid #c5d5d3; border-bottom-width: 2px; bor
   .picture figcaption { gap: 8px; margin-top: 5px; font-size: 13px; }
   .steps button { padding: 4px 0 2px; }
   .spot-card { bottom: 12px; padding: 10px 14px 12px; gap: 6px; }
-  .layers-window { top: 204px; max-height: calc(100% - 295px); }
+  .layers-window { top: 204px; max-height: calc(100% - 257px); }
   .bar-space { height: 40px; }
 }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { transition: none !important; animation: none !important; } }
