@@ -1,10 +1,10 @@
 import type { ComponentChildren } from 'preact';
-import { useState } from 'preact/hooks';
+import { useRef, useState } from 'preact/hooks';
 import { addComponent, analysed } from '../actions';
 import { finely } from '../core/patterns';
 import type { Scene } from '../core/types';
 import { bandView, lower, type View } from '../core/views';
-import { addView, isFull, isOn, isTrial, keepLayer, keptView, layerName, MOST_LAYERS, RELIEF_NAMES, showPicture } from '../layers';
+import { addView, buildsOn, isFull, isOn, isTrial, keepLayer, keptView, layerName, MOST_LAYERS, RELIEF_NAMES, showPicture } from '../layers';
 import { addRelief } from '../relief';
 import * as s from '../state';
 import { Button, Hint, Icon } from './parts';
@@ -42,12 +42,15 @@ export function AddLayer() {
   const late = s.step.value === 'analyse' || s.step.value === 'save';
   const pca = late ? analysed()?.pca : null;
   const ground = missingRelief();
+  const box = useRef<HTMLDivElement>(null);
   const add = (run: () => void) => (): void => {
     run();
     setOpen(false);
+    // The new layer lies on top, and what was clicked can stand far down the list.
+    box.current?.closest('.layers-window')?.scrollTo(0, 0);
   };
   return (
-    <div class="add-layer">
+    <div class="add-layer" ref={box}>
       <Button id="add-layer" pressed={open} disabled={full} tip={full ? FULL : 'Lay something else over what is on the map: one band, another view, an index, a hillshade or a slope map. What you have stays below it.'} onClick={() => setOpen(!open)}>
         <Icon name="plus" /> Add a layer
       </Button>
@@ -132,9 +135,9 @@ export function AddRelief() {
 }
 
 /** Says that something is in Layers, and leads there. */
-function Kept() {
+function Kept({ grows = false }: { grows?: boolean }) {
   return (
-    <button type="button" id="kept" class="btn in-layers" data-tip="It is in Layers, so you can look at it again at any time. Click to see the list." onClick={() => (s.layersOpen.value = true)}>
+    <button type="button" id="kept" class="btn in-layers" data-tip={grows ? 'It is in Layers, so you can look at it again at any time. A new run brings it up to date. To keep both, copy it there first. Click to see the list.' : 'It is in Layers, so you can look at it again at any time. Click to see the list.'} onClick={() => (s.layersOpen.value = true)}>
       <Icon name="check" /> Kept in Layers
     </button>
   );
@@ -144,7 +147,7 @@ function Kept() {
 export function KeepResult() {
   const l = s.layer.value;
   if (!l) return null;
-  if (!isTrial(l)) return <Kept />;
+  if (!isTrial(l)) return <Kept grows={buildsOn(l.result) && !l.copy} />;
   const full = isFull();
   return (
     <Button kind="main" id="keep" disabled={full} tip={full ? FULL : 'Puts this in Layers as it looks now. It stays like that whatever you try next.'} onClick={() => keepLayer(l.id)}>
@@ -160,9 +163,12 @@ export function KeepView() {
   if (keptView(v)) return <Kept />;
   const full = isFull();
   return (
-    <Button id="keep" disabled={full} tip={full ? FULL : 'Puts this view in Layers as it looks now. You can then choose another view, and compare or blend the two.'} onClick={() => addView(v)}>
-      <Icon name="layers" /> Keep in Layers
-    </Button>
+    <div class="keep-view">
+      <Button id="keep" disabled={full} tip={full ? FULL : 'Puts this view in Layers as it looks now. You can then choose another view, and compare or blend the two.'} onClick={() => addView(v)}>
+        <Icon name="layers" /> Keep in Layers
+      </Button>
+      {s.prompts.value && <p class="small muted">Keep a view to come back to it, or to lay it over another one.</p>}
+    </div>
   );
 }
 

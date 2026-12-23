@@ -95,7 +95,7 @@ function PlaceSearch() {
     const size = boxSizeKm(p.box);
     // A whole country is too much to analyse at once, and a single house too little.
     const box = size.width > 25 || size.height > 25 ? boxAround(p.centre, 12) : size.width < 2 && size.height < 2 ? boxAround(p.centre, 5) : p.box;
-    setArea(box, p.name);
+    setArea(box, p.name, null, p.centre);
     flyTo(box);
   };
   return (

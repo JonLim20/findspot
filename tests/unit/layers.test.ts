@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { AnalysisResult, MethodId } from '../../src/core/types';
 import { addRelief, turnRelief } from '../../src/relief';
-import { addKept, addLayer, addView, bringBack, chooseSide, copyLayer, copyPicture, isFull, isTrial, keepLayer, keptView, layerName, MOST_LAYERS, moveLayer, openLayer, removeLayer, sayBlend, showAlone, showPicture, splitScreen, toggleLayer, waiting } from '../../src/layers';
+import { addKept, addLayer, addView, bringBack, chooseSide, copyLayer, copyPicture, hiddenBy, isFull, isTrial, keepLayer, keptView, layerName, letShow, MOST_LAYERS, moveLayer, openLayer, removeLayer, sayBlend, showAlone, showPicture, splitScreen, toggleLayer, waiting } from '../../src/layers';
 import { bandView } from '../../src/core/views';
 import * as s from '../../src/state';
 
@@ -40,7 +40,8 @@ describe('several results on one image', () => {
   });
 
   it('replaces a result of the same method, but keeps different scores apart', () => {
-    addLayer(result('group'));
+    // The same settings on other pixels, such as with the clouds left in.
+    addLayer({ ...result('group'), labels: new Uint8Array([1]) });
     addLayer(result('highlight', 'ndwi'));
     expect(titles()).toEqual(['ndwi', 'group', 'shapes', 'ndvi']);
   });
@@ -95,6 +96,53 @@ describe('several results on one image', () => {
     expect(titles()).toContain('outline');
     expect(titles()).toContain('ndvi');
     expect(titles()).not.toContain('run 0');
+  });
+
+  it('says which ones had to go', () => {
+    s.layers.value = [];
+    for (let i = 0; i < MOST_LAYERS; i++) addLayer({ ...result('compare'), title: `run ${i}`, settings: { score: i } } as unknown as AnalysisResult);
+    expect(s.madeRoom.value).toEqual([]);
+    addLayer(result('group'));
+    expect(s.madeRoom.value).toEqual(['run 0']);
+    addLayer(result('group'));
+    expect(s.madeRoom.value).toEqual([]);
+  });
+
+  it('gives a run with other settings a row of its own, and goes back to one that is there already', () => {
+    const groups = (n: number) => ({ ...result('group', `${n} groups`), settings: { groups: n, bands: ['red'] }, labels: new Uint8Array([n]) }) as AnalysisResult;
+    s.layers.value = [];
+    addLayer(groups(6));
+    const six = s.layerId.value;
+    addLayer(groups(8));
+    expect(titles()).toEqual(['8 groups', '6 groups']);
+    expect(onMap()).toEqual(['8 groups']);
+    addLayer(groups(6));
+    expect(titles()).toEqual(['8 groups', '6 groups']);
+    expect(s.layerId.value).toBe(six);
+    expect(onMap()).toEqual(['6 groups']);
+    // The same number from other bands would have the same name.
+    addLayer({ ...groups(6), settings: { groups: 6, bands: ['nir'] } });
+    expect(s.layers.value.map(layerName)).toEqual(['6 groups (2)', '8 groups', '6 groups']);
+    // Examples are added bit by bit, so there the map is brought up to date.
+    const map = (n: number) => ({ ...result('teach', `map ${n}`), settings: { learner: 'random forest', trees: n } }) as AnalysisResult;
+    addLayer(map(1));
+    addLayer(map(2));
+    expect(titles().filter((x) => x.startsWith('map'))).toEqual(['map 2']);
+  });
+
+  it('knows what a layer is hidden by, and lets it show through', () => {
+    toggleLayer(idOf('group'));
+    toggleLayer(idOf('ndvi'));
+    const at = (title: string) => s.results.value.find((l) => l.result.title === title)!;
+    const over = (title: string) => hiddenBy(at(title)).map(layerName);
+    expect(over('shapes')).toEqual([]);
+    expect(over('group')).toEqual(at('shapes').result.kind === 'shapes' ? [] : ['shapes']);
+    expect(over('ndvi')).toContain('group');
+    letShow(at('ndvi'));
+    expect(over('ndvi')).toEqual([]);
+    expect(at('group').opacity).toBe(0.5);
+    s.changeLayer(at('group').id, { opacity: 1, blend: 'multiply' });
+    expect(over('ndvi')).toEqual([]);
   });
 
   it('puts one try in Highlight in the place of the other, until one is kept', () => {

@@ -1,11 +1,13 @@
+import type { ComponentChildren } from 'preact';
+import { batch } from '@preact/signals';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { BLENDINGS, BLEND_GROUPS, blending, type BlendMode } from '../core/blend';
 import { LIGHTS, MOST_LIFT, type Light } from '../core/hillshade';
 import { LEAST_STEEP, MOST_STEEP, SLOPE_COLOURS, type SlopeColours } from '../core/slope';
 import { RAMP_IDS, RAMPS, stopsFor, type RampId } from '../core/ramps';
 import { layerStops, SPOTLIGHT } from '../core/render';
-import { isLayer, lower, type View } from '../core/views';
-import { bringBack, copyLayer, copyPicture, isFull, isOn, isTrial, keepLayer, layerName, madeByHand, moveLayer, openLayer, pictureAlone, RELIEF_NAMES, removeLayer, showAlone, showPicture, toggleLayer, waiting } from '../layers';
+import { isLayer, type View } from '../core/views';
+import { bringBack, copyLayer, copyPicture, hiddenBy, isFull, isOn, isTrial, keepLayer, layerName, letShow, madeByHand, moveLayer, openLayer, pictureAlone, RELIEF_NAMES, removeLayer, showAlone, showPicture, toggleLayer, waiting } from '../layers';
 import { liftOf, readRelief, reliefNow, steepestOf, turnRelief } from '../relief';
 import * as s from '../state';
 import { AddLayer, FULL, viewShelves } from './AddLayer';
@@ -16,8 +18,16 @@ import { Button, Hint, Icon, More, Options, Prompt, type Option } from './parts'
 
 const late = (): boolean => s.step.value === 'analyse' || s.step.value === 'save';
 
-/** The layers that the present step can show, without the one that the user is only trying out. Results wait for the steps that are about them. */
-export const listed = (): s.Layer[] => s.layers.value.filter((l) => !isTrial(l) && (late() || !s.isResult(l)));
+/** Every layer but the one that the user is only trying out. */
+export const listed = (): s.Layer[] => s.layers.value.filter((l) => !isTrial(l));
+
+/** Results wait for the steps that are about them. Their rows stand in the list on every step, so that nothing the user kept seems to be gone. */
+const waits = (l: s.Layer): boolean => s.isResult(l) && !late();
+const goTo = (id: number): void =>
+  batch(() => {
+    s.step.value = 'analyse';
+    openLayer(id);
+  });
 
 /** Whether the window with the layers is open. By itself it opens once there are two results, because only then is there an order to choose. */
 export const layersShown = (): boolean => {
@@ -65,7 +75,7 @@ export function Layers() {
   };
   const full = isFull();
   const trial = late() ? s.results.value.find((l) => l.trial) : undefined;
-  const elsewhere = late() ? 0 : s.results.value.filter((l) => !l.trial).length;
+  const elsewhere = late() ? 0 : results.length;
   const away = waiting().filter((l) => late() || !s.isResult(l)).length;
   return (
     <section class="layers-window" aria-label="Layers">
@@ -92,9 +102,12 @@ export function Layers() {
       </ol>}
       {s.view.value && (
         <div class="layer-base small">
-          <button type="button" id="picture-alone" class="layer-name" data-tip="The picture itself, below everything else. Click to see it without the layers that hide it." onClick={showPicture}>
+          <button type="button" id="picture-alone" class="layer-name" data-tip="The image you opened, below everything else, in the view that Look gives it. Click to see it without the layers that hide it." onClick={showPicture}>
             <i class="chip picture-chip" />
-            <span>Picture, {lower(s.view.value.name)}</span>
+            <span>
+              <strong>The open image</strong>
+              <span class="small">{s.view.value.name}</span>
+            </span>
           </button>
           <button type="button" id="copy-picture" aria-label="Copy the picture" aria-disabled={full || undefined} data-tip={full ? FULL : 'Lay a copy of the picture over it. The copy keeps its view, contrast and brightness, so you can change the picture below and blend the two.'} onClick={copyPicture}>
             <Icon name="copy" />
@@ -111,17 +124,18 @@ export function Layers() {
       )}
       {elsewhere > 0 && (
         <p class="small">
-          {elsewhere === 1 ? 'Your result is' : `Your ${elsewhere} results are`} in{' '}
+          {elsewhere === 1 ? 'Your result shows' : 'Your results show'} in{' '}
           <button type="button" id="to-results" class="link" data-tip="Goes to Analyse, where the results are on the map again." onClick={() => (s.step.value = 'analyse')}>
             Analyse
           </button>
-          .
+          , and a click on {elsewhere === 1 ? 'its' : 'a'} name takes you there.
         </p>
       )}
-      {!list.length && !trial && !elsewhere && <p class="small muted">Nothing lies over the picture yet. Add a layer here, or press “Keep in Layers” on a view or a result that you want to see again.</p>}
-      {list.length > 0 && !away && <p class="small muted">Click a name to see it by itself. Open more than one eye to lay them over each other.</p>}
-      {results.length > 1 && <WhatOnTop />}
-      {list.length > 0 && <HowToBlend list={list} />}
+      {s.madeRoom.value.length > 0 && <p class="note small">Layers was full, so {s.madeRoom.value.map((x) => `“${x}”`).join(' and ')} had to go. Run it again to get it back.</p>}
+      {!list.length && !trial && <p class="small muted">Nothing lies over the picture yet. Add a layer here, or press “Keep in Layers” on a view or a result that you want to see again.</p>}
+      {list.length > elsewhere && !away && <p class="small muted">Click a name to see it by itself. Open more than one eye to lay them over each other.</p>}
+      {results.length > 1 && !elsewhere && <WhatOnTop />}
+      {list.length > elsewhere && <HowToBlend list={list} />}
       {reliefNow() && list.some((l) => l.kind === 'relief' && l.shows === 'hillshade') && <ReadHillshade />}
       {reliefNow() && list.some((l) => l.kind === 'relief' && l.shows === 'slope') && <ReadSlope />}
     </section>
@@ -157,6 +171,7 @@ function Row({ l, i, last, held, onGrab }: { l: s.Layer; i: number; last: boolea
   const active = s.layerId.value === l.id;
   const kind = s.isResult(l) ? METHODS[l.result.method].name : l.kind === 'picture' ? kindOf(l.view) : reliefText();
   const move = (to: number): void => moveLayer(l.id, to, listed());
+  const hidden = hiddenBy(l);
   const label = (
     <>
       <i class="chip" style={{ background: chip(l) }} />
@@ -187,15 +202,15 @@ function Row({ l, i, last, held, onGrab }: { l: s.Layer; i: number; last: boolea
       >
         <Icon name="grip" />
       </button>
-      <button type="button" class="eye" aria-pressed={on} aria-label={`Show ${name}`} data-tip={on ? 'On the map. Click to take it off.' : 'Not on the map. Click to put it there, over or under the others.'} onClick={() => toggleLayer(l.id)}>
+      <button type="button" class="eye" aria-pressed={on} aria-label={`Show ${name}`} data-tip={on ? 'On the map. Click to take it off.' : waits(l) ? 'Results show in Analyse. Click to see it there.' : 'Not on the map. Click to put it there, over or under the others.'} onClick={() => (waits(l) ? goTo(l.id) : toggleLayer(l.id))}>
         <Icon name={on ? 'eye' : 'closed'} />
       </button>
       <button
         type="button"
         class="layer-name"
         aria-current={active || undefined}
-        data-tip={s.isResult(l) ? 'See it by itself, with its key, numbers and settings on the left.' : l.kind === 'relief' && reliefNow() ? `See it over the picture alone. ${DETAIL[s.relief.value!.detail]}` : 'See it by itself.'}
-        onClick={() => (s.isResult(l) ? openLayer(l.id) : showAlone(l.id))}
+        data-tip={waits(l) ? 'See it in Analyse, with its key, numbers and settings.' : s.isResult(l) ? 'See it by itself, with its key, numbers and settings on the left.' : l.kind === 'relief' && reliefNow() ? `See it over the picture alone. ${DETAIL[s.relief.value!.detail]}` : 'See it by itself.'}
+        onClick={() => (waits(l) ? goTo(l.id) : s.isResult(l) ? openLayer(l.id) : showAlone(l.id))}
       >
         {label}
       </button>
@@ -222,18 +237,46 @@ function Row({ l, i, last, held, onGrab }: { l: s.Layer; i: number; last: boolea
       >
         ×
       </button>
+      {hidden.length > 0 && (
+        <p class="hidden-by small">
+          Hidden by {hidden.length > 1 ? `${hidden.length} layers above it` : `“${layerName(hidden[0])}”`}.{' '}
+          <button type="button" class="link" data-tip={`Fades ${hidden.length > 1 ? 'them' : 'it'} to half strength, so that you see both at once.`} onClick={() => letShow(l)}>
+            Let it show through
+          </button>
+        </p>
+      )}
       {on && (
         <div class="look">
-          <Blend l={l} name={name} />
-          <input type="range" class="layer-fade" aria-label={`Strength of ${name}`} data-tip="How strongly it covers or blends with what lies below. Slide left to let that show through." min={0} max={1} step={0.05} value={l.opacity} onInput={(e) => s.changeLayer(l.id, { opacity: Number(e.currentTarget.value) })} />
+          <Named is="Blend">
+            <Blend l={l} name={name} />
+          </Named>
+          <Named is="Strength">
+            <input type="range" class="layer-fade" aria-label={`Strength of ${name}`} data-tip="How strongly it covers or blends with what lies below. Slide left to let that show through." min={0} max={1} step={0.05} value={l.opacity} onInput={(e) => s.changeLayer(l.id, { opacity: Number(e.currentTarget.value) })} />
+          </Named>
           {l.kind === 'relief' && <ReliefLook l={l} name={name} />}
-          {l.kind === 'picture' && <OtherView l={l} name={name} />}
-          {l.kind === 'picture' && isLayer(l.view) && <BandColours l={l} name={name} />}
+          {l.kind === 'picture' && (
+            <Named is="Shows" wide={!isLayer(l.view)}>
+              <OtherView l={l} name={name} />
+            </Named>
+          )}
+          {l.kind === 'picture' && isLayer(l.view) && (
+            <Named is="Colours">
+              <BandColours l={l} name={name} />
+            </Named>
+          )}
         </div>
       )}
     </li>
   );
 }
+
+/** A short name over a control, because a row holds several that look alike. */
+const Named = ({ is, wide = false, children }: { is: string; wide?: boolean; children: ComponentChildren }) => (
+  <label class={`named ${wide ? 'wide' : ''}`}>
+    <span>{is}</span>
+    {children}
+  </label>
+);
 
 function Blend({ l, name }: { l: s.Layer; name: string }) {
   return (
@@ -292,13 +335,15 @@ function ReliefLook({ l, name }: { l: s.ReliefLayer; name: string }) {
   return (
     <>
       {s.relief.value!.detail !== 'national' && <p class="small muted treetops">Treetops count as ground here, so {l.shows === 'slope' ? 'the edge of a wood looks steep' : 'a wood looks like a raised step'}.</p>}
-      <select class="slim shows" aria-label={`What ${name} shows`} data-tip="Light and shade, or how steep the ground is. Both come from the same heights, so you can go back and forth." value={l.shows} onChange={(e) => turnRelief(l, e.currentTarget.value as s.ReliefLayer['shows'])}>
-        {(['hillshade', 'slope'] as const).map((id) => (
-          <option key={id} value={id}>
-            {RELIEF_NAMES[id]}
-          </option>
-        ))}
-      </select>
+      <Named is="Shows">
+        <select class="slim shows" aria-label={`What ${name} shows`} data-tip="Light and shade, or how steep the ground is. Both come from the same heights, so you can go back and forth." value={l.shows} onChange={(e) => turnRelief(l, e.currentTarget.value as s.ReliefLayer['shows'])}>
+          {(['hillshade', 'slope'] as const).map((id) => (
+            <option key={id} value={id}>
+              {RELIEF_NAMES[id]}
+            </option>
+          ))}
+        </select>
+      </Named>
       {l.shows === 'slope' ? <Steepness l={l} name={name} /> : <Shading l={l} name={name} />}
     </>
   );
@@ -308,15 +353,15 @@ function Shading({ l, name }: { l: s.ReliefLayer; name: string }) {
   const lift = liftOf(l);
   return (
     <>
-      <select class="slim light" aria-label={`Light on ${name}`} data-tip="Where the light comes from. A bank that runs towards the light hardly shows, so try another side, or make a copy and light that one from elsewhere." value={String(l.light)} onChange={(e) => s.changeLayer(l.id, { light: e.currentTarget.value === 'several' ? 'several' : (Number(e.currentTarget.value) as Light) })}>
-        <optgroup label="Light from">
+      <Named is="Light from">
+        <select class="slim light" aria-label={`Light on ${name}`} data-tip="Where the light comes from. A bank that runs towards the light hardly shows, so try another side, or make a copy and light that one from elsewhere." value={String(l.light)} onChange={(e) => s.changeLayer(l.id, { light: e.currentTarget.value === 'several' ? 'several' : (Number(e.currentTarget.value) as Light) })}>
           {LIGHTS.map((x) => (
             <option key={x.name} value={String(x.light)}>
               {x.name}
             </option>
           ))}
-        </optgroup>
-      </select>
+        </select>
+      </Named>
       <label class="lift small">
         <span>
           Heights × {lift}
@@ -339,13 +384,15 @@ function Steepness({ l, name }: { l: s.ReliefLayer; name: string }) {
   const steepest = steepestOf(l);
   return (
     <>
-      <select class="slim slope-colours" aria-label={`Colours of ${name}`} data-tip="Level ground is white in both. Multiply then leaves the picture as it is there, and darkens it where the ground is steep." value={l.colours} onChange={(e) => s.changeLayer(l.id, { colours: e.currentTarget.value as SlopeColours })}>
-        {(Object.keys(SLOPE_COLOURS) as SlopeColours[]).map((id) => (
-          <option key={id} value={id}>
-            {SLOPE_COLOURS[id].name}
-          </option>
-        ))}
-      </select>
+      <Named is="Colours">
+        <select class="slim slope-colours" aria-label={`Colours of ${name}`} data-tip="Level ground is white in both. Multiply then leaves the picture as it is there, and darkens it where the ground is steep." value={l.colours} onChange={(e) => s.changeLayer(l.id, { colours: e.currentTarget.value as SlopeColours })}>
+          {(Object.keys(SLOPE_COLOURS) as SlopeColours[]).map((id) => (
+            <option key={id} value={id}>
+              {SLOPE_COLOURS[id].name}
+            </option>
+          ))}
+        </select>
+      </Named>
       <p class="slope-key">
         0° <i style={{ background: `linear-gradient(90deg, ${SLOPE_COLOURS[l.colours].stops.join(', ')})` }} /> {steepest}° or steeper
       </p>
@@ -540,7 +587,8 @@ function HowToBlend({ list }: { list: s.Layer[] }) {
   offer(slope, 'normal', 1, 'See the slope map by itself', 'Normal, at full strength. Its colours then match its key.');
   offer(map, 'color', 1, `Tint the picture with “${map && layerName(map)}”`, 'Colour. The picture keeps its light and dark, so roads and field edges still show through the classes.');
   offer(score, 'multiply', 1, `See the picture through “${score && layerName(score)}”`, 'Multiply. High and low values colour the picture, and its dark lines stay.');
-  offer(copy, 'difference', 1, `See where “${copy && layerName(copy)}” differs from what lies below`, 'Difference. Black means the same. Give the copy another view first.');
+  offer(copy, 'normal', 0.5, `See “${copy && layerName(copy)}” and what lies below at once`, 'Normal, at half strength.');
+  offer(copy, 'difference', 1, `See where “${copy && layerName(copy)}” differs from what lies below`, `Difference. Black means the same.${copy?.copy ? ' Give the copy another view first.' : ''}`);
   return (
     <div class="prompts">
       <Prompt id="how-blend" ask="How should layers blend?">

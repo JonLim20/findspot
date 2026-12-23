@@ -16,8 +16,18 @@ const MOST_BYTES = 700e6;
 const bytesOf = (list: s.Layer[]): number => [...new Set(list.map(seasonOf))].reduce((n, x) => n + (x?.values.reduce((m, v) => m + v.byteLength, 0) ?? 0), 0);
 const seasonOf = (l: s.Layer): Season | undefined => (s.isResult(l) ? l.result.season : undefined);
 
-/** Two results with the same key answer the same question, so the newer one takes the place of the older. */
-const keyOf = (r: AnalysisResult): string => (r.season ? `season ${r.season.measure} ${r.settings.from} ${r.settings.to}` : r.method === 'highlight' || r.method === 'compare' ? `${r.method} ${r.settings.score}` : r.method === 'teach' ? `teach ${r.settings.learner}` : r.method === 'material' ? `material ${r.settings.material} ${r.settings.scored_by}` : r.method === 'unusual' ? `unusual ${r.settings.compared_with}` : r.method);
+/** Whether the user works on one result bit by bit, such as by adding examples or moving a slider. A new run then brings the same one up to date. */
+export const buildsOn = (r: AnalysisResult): boolean => r.season !== undefined || r.method === 'teach' || r.method === 'material' || r.method === 'alike' || r.method === 'outline' || r.method === 'shapes';
+
+/** Two results with the same key answer the same question, so the newer one takes the place of the older. Other settings ask another question. */
+function keyOf(r: AnalysisResult): string {
+  if (r.season) return `season ${r.season.measure} ${r.settings.from} ${r.settings.to}`;
+  if (r.method === 'teach') return `teach ${r.settings.learner}`;
+  if (r.method === 'material') return `material ${r.settings.material} ${r.settings.scored_by}`;
+  if (buildsOn(r)) return r.method;
+  // Which part of it is on the map is not a setting of the run.
+  return JSON.stringify([r.method, { ...r.settings, shown: undefined }, r.inside?.name]);
+}
 
 /** What a result is called in a list, where its method cannot be seen beside it. */
 export function nameOf(r: AnalysisResult): string {
@@ -25,7 +35,7 @@ export function nameOf(r: AnalysisResult): string {
   if (r.outlines) return r.outlines.list.length === 1 ? r.outlines.list[0].name : `${r.outlines.list.length} traced features`;
   if (r.method === 'teach') return `Land cover, ${r.settings.learner}`;
   if (r.mixture) return `Unmix, ${typeof r.mixture.shown === 'number' ? lowerFirst(r.mixture.materials[r.mixture.shown - 1].name) : r.mixture.shown === 'mix' ? 'all materials' : 'misfit'}`;
-  if (r.method === 'material') return `${r.title}, ${r.settings.scored_by === 'matched filter' ? 'how much' : 'what kind'}`;
+  if (r.method === 'material') return `${r.title}, ${r.settings.scored_by === 'matched filter' ? 'how much' : 'how closely'}`;
   // Another year of the same place would otherwise have the same name.
   if (r.season && r.season.shown !== 'date') return `${r.title}, ${[...new Set([r.settings.from, r.settings.to].map((d) => String(d).slice(0, 4)))].join(' to ')}`;
   return r.title;
@@ -49,12 +59,32 @@ const lowerFirst = (t: string): string => t.charAt(0).toLowerCase() + t.slice(1)
 /** Whether two results show the same thing. The settings alone do not say so, because the bands, the cloud or the study area can have changed since. */
 function same(a: AnalysisResult, b: AnalysisResult): boolean {
   if (nameOf(a) !== nameOf(b)) return false;
-  const [x, y] = [a, b].map((r) => r.values ?? r.rgb?.[0]);
+  const [x, y] = [a, b].map((r) => r.values ?? r.labels ?? r.rgb?.[0]);
   return x === y || (x?.length === y?.length && x!.every((v, i) => v === y![i] || (v !== v && y![i] !== y![i])));
 }
 
 /** Whether a layer hides, colours or replaces what lies below. A hillshade or slope map usually only shades it. */
 const fills = (l: s.Layer): boolean => l.kind !== 'relief' || (l.blend === 'normal' && l.opacity === 1);
+
+/** Whether nothing at all can be seen through a layer. Strongest places, single classes and outlines leave the rest open. */
+function hides(l: s.Layer): boolean {
+  if (l.blend !== 'normal' || l.opacity < 1) return false;
+  if (!s.isResult(l)) return true;
+  return l.result.kind === 'score' ? l.topShare >= 1 : (l.result.kind === 'classes' && !l.result.dim && l.onlyClass === null) || l.result.kind === 'colour';
+}
+
+/** The layers on the map that lie over this one and leave nothing of it to see. A split screen can show them side by side, so there it is not said. */
+export function hiddenBy(l: s.Layer): s.Layer[] {
+  if (s.split.value || !isOn(l)) return [];
+  const all = s.layers.value;
+  return all.slice(0, all.indexOf(l)).filter((x) => isOn(x) && hides(x));
+}
+
+/** Makes everything that hides a layer half see-through. */
+export function letShow(l: s.Layer): void {
+  const over = hiddenBy(l).map((x) => x.id);
+  s.layers.value = s.layers.value.map((x) => (over.includes(x.id) ? { ...x, opacity: 0.5 } : x));
+}
 
 /** What would stand in the way of something new. A faint copy of the picture belongs to the picture. */
 const inTheWay = (l: s.Layer): boolean => l.shown && (s.isResult(l) || s.covers(l));
@@ -65,6 +95,7 @@ const inTheWay = (l: s.Layer): boolean => l.shown && (s.isResult(l) || s.covers(
  * so it only waits there until the user keeps it or tries something else.
  */
 export function addLayer(r: AnalysisResult): void {
+  s.madeRoom.value = [];
   const trial = r.method === 'highlight';
   const results = s.results.peek();
   const last = results.find((l) => l.trial);
@@ -79,13 +110,18 @@ export function addLayer(r: AnalysisResult): void {
   // A copy was made to be kept, so a new run leaves it alone.
   const old = trial ? last : results.find((l) => !l.copy && keyOf(l.result) === keyOf(r));
   const stacked = all.filter(inTheWay).length > 1;
+  // The same again is what the user has already, with the names and colours they gave it.
+  if (old && !trial && !buildsOn(r) && same(old.result, r)) return openLayer(old.id, !stacked);
   const look = stacked && old ? { opacity: old.opacity, blend: old.blend } : { opacity: 1, blend: 'normal' as const };
   const fresh: s.ResultLayer = { kind: 'result', id: old?.id ?? s.newId(), result: r, trial, shown: true, ...look, copy: 0, onlyClass: null, topShare: 1, showUnreliable: true, spots: [] };
+  if (!trial && !old) fresh.nth = nthOf(fresh);
   const rest = all.filter((l) => l !== old).map((l) => (stacked || !inTheWay(l) ? l : { ...l, shown: false }));
   // In a stack, a result that is worked out again stays where the user put it.
   const at = stacked && old?.shown ? all.indexOf(old) : 0;
   batch(() => {
-    s.layers.value = withRoom([...rest.slice(0, at), fresh, ...rest.slice(at)], fresh);
+    const list = [...rest.slice(0, at), fresh, ...rest.slice(at)];
+    s.layers.value = withRoom([...list], fresh);
+    s.madeRoom.value = list.filter((l) => !s.layers.value.includes(l)).map(layerName);
     s.layerId.value = fresh.id;
     s.aside.value = [];
     const { left, right } = s.sides.peek();
@@ -339,6 +375,7 @@ export function removeLayer(id: number): void {
     const all = s.results.value;
     const at = all.findIndex((l) => l.id === id);
     const next = all.filter((l) => l.id !== id);
+    s.madeRoom.value = [];
     s.layers.value = s.layers.value.filter((l) => l.id !== id);
     if (s.layerId.value !== id) return;
     const heir = next[Math.min(at, next.length - 1)] ?? null;

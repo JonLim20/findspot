@@ -9,7 +9,7 @@ import { sayResampled } from '../../core/resample';
 import { isLayer, layerKey, layerValues, type View } from '../../core/views';
 import { cloudOf, type Candidate } from '../../sources/catalogue';
 import * as s from '../../state';
-import { focusOnView } from '../MapView';
+import { focusOnView, placeInView } from '../MapView';
 import { LayerControls, unitOf } from '../LayerControls';
 import { AddRelief, Covered, KeepView } from '../AddLayer';
 import { Menu } from '../Menu';
@@ -49,11 +49,13 @@ export function LookStep() {
           {n}
         </p>
       ))}
+      <div class="prompts">
+        <WhatIsABand />
+      </div>
       <WaysToSee />
       <Covered />
       <KeepView />
       <div class="prompts">
-        <WhatIsABand />
         <GoodEnough cloudy={cloudy} />
       </div>
       {s.spotReadings.value.length === 0 && (
@@ -110,6 +112,7 @@ export function LookStep() {
       )}
       <Slider id="brightness" label="Brightness" tip="Changes only how the picture looks. It never affects the analysis." value={s.brightness.value} min={-1} max={1} step={0.05} low="Darker" high="Brighter" onInput={(v) => (s.brightness.value = v)} />
       <Slider id="fade" label="Fade to the map" tip="Fades the image so that you can see the map and its place names underneath." value={s.imageOpacity.value} min={0} max={1} step={0.05} low="Map" high="Image" onInput={(v) => (s.imageOpacity.value = v)} />
+      {placeInView() && <Toggle id="mark-place" label={`Mark ${s.foundPlace.value!.name}`} tip="Shows on the map where the place you searched for is. The mark is not part of your files." on={s.markPlace.value} onChange={(v) => (s.markPlace.value = v)} />}
       {((!single && s.clip.value !== 0.02) || s.brightness.value !== 0 || s.imageOpacity.value !== 1) && (
         <button type="button" class="link small" data-tip="Puts contrast, brightness and fading back to where they began." onClick={() => batch(() => ((s.clip.value = 0.02), (s.brightness.value = 0), (s.imageOpacity.value = 1)))}>
           Put these back

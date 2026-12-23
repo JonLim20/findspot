@@ -25,7 +25,7 @@ export function MapBar() {
   if (!scene && !own) return null;
   const split = s.split.value;
   // What the user is only trying out is not on the list yet.
-  const n = s.layers.value.filter((l) => !isTrial(l) && (late || !s.isResult(l))).length + own;
+  const n = s.layers.value.filter((l) => !isTrial(l)).length + own;
   const open = layersShown();
   return (
     <div class="map-bar">

@@ -712,7 +712,7 @@ function TryAnother() {
     return (
       <label class="row small again" for="again">
         Try another number
-        <select id="again" class="slim" disabled={busy} value={s.groupCount.value} data-tip="Sorts the image again at once, into this many groups. Names you typed are lost." onChange={(e) => ((s.groupCount.value = Number(e.currentTarget.value)), void runGroup())}>
+        <select id="again" class="slim" disabled={busy} value={Number(r.settings.groups)} data-tip="Sorts the image again at once, into this many groups. The result you have stays in Layers, so you can compare the two." onChange={(e) => ((s.groupCount.value = Number(e.currentTarget.value)), void runGroup())}>
           {[2, 3, 4, 5, 6, 7, 8, 9, 10].map((n) => (
             <option key={n} value={n}>
               {n} groups

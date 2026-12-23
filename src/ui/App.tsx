@@ -456,12 +456,16 @@ function Help() {
   const ref = useRef<HTMLDialogElement>(null);
   const open = s.helpOpen.value;
   useEffect(() => {
-    if (open) ref.current?.showModal();
-    else ref.current?.close();
+    const box = ref.current;
+    if (!open) return box?.close();
+    box?.showModal();
+    // The browser goes to the first link or button, which stands far down, and a beginner would start at the end.
+    box?.querySelector('h1')?.focus();
+    box?.scrollTo(0, 0);
   }, [open]);
   return (
     <dialog ref={ref} class="help" onClose={() => (s.helpOpen.value = false)} aria-label="Help">
-      <h1>How Findspot works</h1>
+      <h1 tabIndex={-1}>How Findspot works</h1>
       <ol>
         {s.STEPS.map((x) => (
           <li key={x.id}>
