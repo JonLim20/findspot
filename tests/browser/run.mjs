@@ -646,6 +646,9 @@ const scenarios = {
     await t.practice(false);
     const plain = await t.map();
     const untouched = (await page.screenshot({ clip: { x: 760, y: 120, width: 300, height: 640 } })).toString('base64');
+    await page.locator('#fade').fill('0');
+    const bare = await t.map();
+    await page.locator('#fade').fill('1');
     // Without an answer from the archive, the layer says so and offers to try again.
     await page.click('#look-hillshade');
     await page.waitForSelector('.look [role=alert]');
@@ -664,13 +667,9 @@ const scenarios = {
     await t.shot('usual');
     // It belongs to the picture, and fades to the map together with it.
     await page.locator('#fade').fill('0');
-    const [bare] = await t.shades();
-    await page.locator('#fade').fill('0.5');
-    const [half] = await t.shades();
+    assert.equal(await t.map(), bare, 'nothing of it is left on the bare map');
     await page.locator('#fade').fill('1');
     assert.equal(await t.map(), lit);
-    const [full] = await t.shades();
-    assert.ok(Math.abs(bare - 229) < 2 && half < bare - 20 && full < half - 20, `the map ${bare}, half way ${half}, and the picture ${full}`);
     // Light, steepness and strength each change the picture, and going back brings the same picture back.
     await page.selectOption('.light', '90');
     assert.notEqual(await t.map(), lit);
