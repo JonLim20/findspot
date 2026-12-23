@@ -45,6 +45,9 @@ function png(size, colours) {
   return Buffer.concat([Buffer.from('89504e470d0a1a0a', 'hex'), chunk('IHDR', head), chunk('IDAT', deflateSync(Buffer.concat(rows))), chunk('IEND', Buffer.alloc(0))]);
 }
 
+/** The part of the screen where only the map is. The layers stand further right, and their shadow begins at about 1060. */
+const MIDDLE = { x: 760, y: 120, width: 280, height: 640 };
+
 /** Every control must explain itself, and nothing may be wider than the panel. */
 async function tipped(t, screen) {
   const bare = await t.page.evaluate(() =>
@@ -645,7 +648,7 @@ const scenarios = {
     const { page } = t;
     await t.practice(false);
     const plain = await t.map();
-    const untouched = (await page.screenshot({ clip: { x: 760, y: 120, width: 300, height: 640 } })).toString('base64');
+    const untouched = (await page.screenshot({ clip: MIDDLE })).toString('base64');
     await page.locator('#fade').fill('0');
     const bare = await t.map();
     await page.locator('#fade').fill('1');
@@ -659,7 +662,8 @@ const scenarios = {
     await page.waitForSelector('.light');
     assert.ok(asked.some((n) => /^6-50-29/.test(n)), 'it asks for finer heights first');
     assert.match(await page.locator('.stack li').innerText(), /Hillshade\s*Satellite heights, every 30 m/);
-    assert.match(await page.locator('.maplibregl-ctrl-attrib').innerText(), /Heights: Mapterhorn/);
+    // The map changes its credits when it draws the next frame.
+    await page.waitForFunction(() => /Heights: Mapterhorn/.test(document.querySelector('.maplibregl-ctrl-attrib').textContent));
     assert.equal(await page.locator('#look-hillshade').count(), 0, 'one is enough');
     const lit = await t.map();
     assert.notEqual(lit, plain);
@@ -2448,13 +2452,13 @@ async function tools(browser, name, address) {
     async map() {
       await t.settle();
       await page.waitForTimeout(150);
-      return createHash('sha1').update(await page.screenshot({ clip: { x: 760, y: 120, width: 300, height: 640 } })).digest('hex');
+      return createHash('sha1').update(await page.screenshot({ clip: MIDDLE })).digest('hex');
     },
     /** The mean shade of the map, 0 to 255, and how far it is on average from an earlier one. */
     async shades(before) {
       await t.settle();
       await page.waitForTimeout(150);
-      const now = (await page.screenshot({ clip: { x: 760, y: 120, width: 300, height: 640 } })).toString('base64');
+      const now = (await page.screenshot({ clip: MIDDLE })).toString('base64');
       return page.evaluate(
         async (pictures) => {
           const [a, b] = await Promise.all(
