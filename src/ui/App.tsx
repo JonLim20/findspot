@@ -13,6 +13,7 @@ import { canUndoPlace, materialReadings, undoPlace } from '../spectral';
 import * as s from '../state';
 import { splitToCheck } from '../layers';
 import { AccuracyButton, AccuracyWindow } from './accuracy/Accuracy';
+import { docked, dockWidth, LIST, reachable } from './dock';
 import { Layers } from './Layers';
 import { MapBar, sideName } from './MapBar';
 import { flyTo, MapView, middleOfMap, zoomBy } from './MapView';
@@ -81,7 +82,8 @@ function Workspace() {
   }, []);
   return (
     <div
-      class={`workspace ${dropping ? 'dropping' : ''} ${a.open.value && s.scene.value ? 'checking' : ''}`}
+      class={`workspace ${dropping ? 'dropping' : ''} ${a.open.value && s.scene.value ? 'checking' : ''} ${docked.value ? 'docked' : ''}`}
+      style={{ '--dock': `${dockWidth.value}px`, '--list': `${LIST.width}px` }}
       onDragOver={(e) => {
         // Text and links can be dragged too, and mean nothing here.
         if (!e.dataTransfer?.types.includes('Files')) return;
@@ -124,10 +126,13 @@ function Workspace() {
         <MapBar />
         <ModeBanner />
       </div>
-      <SpotCard />
-      <SeasonCard />
       <MapButtons />
-      <Layers />
+      {/* On a wide window these stand under each other beside the map. */}
+      <div class="column">
+        <Layers />
+        <SpotCard />
+        <SeasonCard />
+      </div>
       <AccuracyButton />
       <AccuracyWindow />
       <Divider />
@@ -420,11 +425,7 @@ function Moving() {
 function Divider() {
   const d = s.divider.value;
   if (d === null || !s.faces.value) return null;
-  // Behind the panel, no one could take hold of it again.
-  const move = (x: number): void => {
-    const edge = document.querySelector('.panel')?.getBoundingClientRect().right ?? 0;
-    s.divider.value = Math.min(0.98, Math.max((edge + 30) / window.innerWidth, x / window.innerWidth));
-  };
+  const move = (x: number): void => void (s.divider.value = reachable(x / window.innerWidth));
   return (
     <div class="divider" style={{ left: `${d * 100}%` }}>
       <span class="side left">{sideName('left')}</span>

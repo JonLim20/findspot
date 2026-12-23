@@ -2,7 +2,7 @@ import { useLayoutEffect, useState } from 'preact/hooks';
 import { compareReadings } from '../core/separate';
 import * as s from '../state';
 import { shortBand } from './bandNames';
-import { layersShown } from './Layers';
+import { docked, layersShown, NARROW } from './dock';
 import { LETTERS, onMap, SPOT_COLOURS } from './MapView';
 import { Papers } from './Papers';
 import { Button, Hint, More, Prompt } from './parts';
@@ -16,7 +16,6 @@ const WHAT = {
 
 /** The width of the card. */
 const CARD = 364;
-const W = 332;
 const H = 132;
 const LEFT = 34;
 const TOP = 8;
@@ -34,7 +33,7 @@ export function SpotCard() {
     /** How many places would lie under the card, which is about 440 pixels high. */
     const covered = (from: number, to: number, foot: number): number => at.filter((p) => p.x > from && p.x < to && p.y > window.innerHeight - foot - 440 && p.y < window.innerHeight - foot).length;
     const right = window.innerWidth - 80;
-    const roomy = right - left > 2 * CARD + 40 && !layersShown();
+    const roomy = right - left > 2 * CARD + 40 && !layersShown.value;
     setAside(roomy && covered(left, left + CARD + 24, 20) > covered(right - CARD, right, 144));
   }, [spots]);
   if (!scene || !spots.length || s.step.value !== 'look') return null;
@@ -126,6 +125,8 @@ function sayLooks(spots: s.SpotReading[]): string {
 /** Reflectance across the bands, one line for each spot. */
 function Profile({ show }: { show: (v: number) => string }) {
   const spots = s.spotReadings.value;
+  // Drawn for the width it has, so that its letters keep their size.
+  const W = docked.value ? NARROW : 332;
   const n = spots[0].values.length;
   const top = nice(Math.max(...spots.flatMap((x) => x.values.map((v) => v.value)), 1e-6));
   const x = (i: number): number => LEFT + 10 + (i / (n - 1)) * (W - LEFT - 34);

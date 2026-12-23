@@ -1,8 +1,7 @@
 import { BASEMAPS, basemapById, type BasemapId } from '../basemaps';
 import { sayDate, sayWhen } from '../core/describe';
 import type { Scene } from '../core/types';
-import { chooseSide, isTrial, layerName, showResults, splitScreen } from '../layers';
-import { layersShown } from './Layers';
+import { chooseSide, layerName, showResults, splitScreen } from '../layers';
 import * as s from '../state';
 import { middleOfMap } from './MapView';
 import { Button, Icon } from './parts';
@@ -15,21 +14,17 @@ export function shortWhen(scene: Scene): string {
 }
 
 /**
- * Switches between the picture and whatever was made from it, splits the screen, and opens the list of results. It sits
+ * Switches between the picture and whatever was made from it, and splits the screen. It sits
  * on the map, because comparing by eye is something to do over and over at every point of the work.
  */
 export function MapBar() {
   const scene = s.scene.value;
   const late = s.step.value === 'analyse' || s.step.value === 'save';
-  const own = s.step.value === 'place' ? 0 : s.ownLayers.value.length;
-  if (!scene && !own) return null;
+  if (!scene) return null;
   const split = s.split.value;
-  // What the user is only trying out is not on the list yet.
-  const n = s.layers.value.filter((l) => !isTrial(l)).length + own;
-  const open = layersShown();
   return (
     <div class="map-bar">
-      {!scene ? null : split ? (
+      {split ? (
         <>
           <SideChoice side="left" />
           <SideChoice side="right" />
@@ -48,14 +43,9 @@ export function MapBar() {
           </>
         )
       )}
-      {scene && <Button kind="quiet" id="split" pressed={split} tip={split ? 'Shows one picture over the whole map again.' : 'Puts two things side by side with a line that you can drag: two views, two dates, a result and the picture, or any of them and a basemap.'} onClick={() => splitScreen(split ? null : middleOfMap())}>
+      <Button kind="quiet" id="split" pressed={split} tip={split ? 'Shows one picture over the whole map again.' : 'Puts two things side by side with a line that you can drag: two views, two dates, a result and the picture, or any of them and a basemap.'} onClick={() => splitScreen(split ? null : middleOfMap())}>
         <Icon name="split" /> Split screen
-      </Button>}
-      {(n > 0 || scene) && (
-        <Button kind="quiet" id="layers" pressed={open} tip={open ? 'Hides the list of layers.' : 'Lists what you kept and everything else that lies over the picture. Look at one again, add another, blend them together, or put them in another order.'} onClick={() => (s.layersOpen.value = !open)}>
-          <Icon name="layers" /> Layers {n > 0 && <span class="count">{n}</span>}
-        </Button>
-      )}
+      </Button>
     </div>
   );
 }

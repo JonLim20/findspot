@@ -4,7 +4,7 @@ import { lngLatToPixel } from './core/geo';
 import { levelGrey, paintShade, usualLift } from './core/hillshade';
 import { paintSlope, usualSteepest, type Ground } from './core/slope';
 import type { Grid, LngLat } from './core/types';
-import { isFull, layerName } from './layers';
+import { isFull, layerName, showWhere } from './layers';
 import { readHeights } from './sources/heights';
 import * as s from './state';
 import { runJob } from './worker/client';
@@ -26,7 +26,7 @@ export function addRelief(shows: Shows): void {
   if (isFull()) return;
   batch(() => {
     s.layers.value = [numbered({ kind: 'relief', id: s.newId(), shows, light: 315, lift: null, steepest: null, colours: 'grey', shown: true, ...USUAL[shows], copy: 0 }), ...s.layers.peek()];
-    s.layersOpen.value = true;
+    showWhere();
   });
 }
 

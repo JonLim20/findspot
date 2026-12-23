@@ -5,6 +5,7 @@ import { dayOf, FAINT, type PlaceCourse, type Season } from '../core/season';
 import { courseAt, curvesFile, mostApart, readingSeason, sayMark, showSeason } from '../season';
 import * as s from '../state';
 import { fileStem, saveFile } from './export';
+import { docked, NARROW } from './dock';
 import { LETTERS, SPOT_COLOURS } from './MapView';
 import { Button, Hint } from './parts';
 import { ticks } from './Timeline';
@@ -15,10 +16,8 @@ const APART = 1.5;
 /** Whether the card lies open. Someone who puts it away wants to see the map. */
 const open = signal(true);
 
-const W = 400;
 const H = 168;
 const LEFT = 34;
-const RIGHT = W - 16;
 const TOP = 12;
 const BASE = H - 22;
 
@@ -101,6 +100,9 @@ interface Place {
 const say = (v: number): string => (v === v ? v.toFixed(2).replace('-', '−') : 'hidden');
 
 function Chart({ x, name, places }: { x: Season; name: string; places: Place[] }) {
+  // Drawn for the width it has, so that its letters keep their size.
+  const W = docked.value ? NARROW : 400;
+  const RIGHT = W - 16;
   const days = x.looks.map((l) => dayOf(l.date));
   const from = days[0];
   const to = Math.max(days.at(-1)!, from + 1);

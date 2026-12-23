@@ -1,6 +1,7 @@
 import type { ComponentChildren } from 'preact';
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import * as s from '../state';
+import { roomy } from './dock';
 
 /** Every control carries a tip. The type makes forgetting one a build error. */
 interface Tipped {
@@ -207,7 +208,7 @@ export function TipLayer() {
       // Beside the panel, so that a tip never covers the choices it is about.
       const panel = el.closest('.panel')?.getBoundingClientRect();
       if (panel) return setTip({ text, x: panel.right + 10, y: middle, side: 'right' });
-      const aside = el.closest('.accuracy')?.getBoundingClientRect() ?? (el.closest('.map-buttons, .accuracy-button') ? r : null);
+      const aside = el.closest('.accuracy, .layers-window, .docked .column')?.getBoundingClientRect() ?? (el.closest(roomy.peek() ? '.accuracy-button' : '.map-buttons, .accuracy-button') ? r : null);
       // Unless the window was moved to where nothing fits beside it.
       if (aside && aside.left > 300) return setTip({ text, x: aside.left - 10, y: middle, side: 'left' });
       const below = r.top < 90;

@@ -45,8 +45,8 @@ function png(size, colours) {
   return Buffer.concat([Buffer.from('89504e470d0a1a0a', 'hex'), chunk('IHDR', head), chunk('IDAT', deflateSync(Buffer.concat(rows))), chunk('IEND', Buffer.alloc(0))]);
 }
 
-/** The part of the screen where only the map is. The layers stand further right, and their shadow begins at about 1060. */
-const MIDDLE = { x: 760, y: 120, width: 280, height: 640 };
+/** The part of the screen where only the image is, between the panel and the list of layers. */
+const MIDDLE = { x: 760, y: 190, width: 280, height: 510 };
 
 /** Every control must explain itself, and nothing may be wider than the panel. */
 async function tipped(t, screen) {
@@ -541,7 +541,7 @@ const scenarios = {
     await t.page.click('.steps button:has-text("Look")');
     await t.page.fill('#pixel-size', '1');
     assert.match(await t.panel(), /Findspot can hold about 5 million/);
-    for (let i = 0; i < 2; i++) await t.page.click('.map-buttons button >> nth=0');
+    for (let i = 0; i < 3; i++) await t.page.click('.map-buttons button >> nth=0');
     await t.settle();
     await t.page.click('#resample-focus');
     await t.page.waitForSelector('text=Each pixel is 3 m');
@@ -722,7 +722,7 @@ const scenarios = {
     await t.method('Highlight');
     await t.run();
     assert.match(await page.locator('.trial').innerText(), /PCA component 1\s*Not kept yet/);
-    assert.match(await page.locator('#layers').innerText(), /Layers\s*2/, 'a try does not count');
+    assert.deepEqual(await names(), ['Near-infrared', 'Natural colour'], 'a try has no fixed place yet');
     const first = await t.map();
     await tipped(t, 'a try');
     await page.click('#keep');
@@ -768,6 +768,76 @@ const scenarios = {
     assert.equal(await t.map(), second);
   },
 
+  /** The list of layers stands open beside the image, gives its room back when it is hidden, and stays the way the user left it. */
+  async dock(t) {
+    const { page } = t;
+    /** Where the image and the list are, from left to right. */
+    const where = async () => {
+      await t.settle();
+      return page.evaluate(() => {
+        const m = window.findspotMap;
+        const [a, , b] = m.getSource('image').coordinates.map((c) => m.project(c));
+        return { left: Math.round(a.x), right: Math.round(b.x), width: Math.round(b.x - a.x), list: document.querySelector('.layers-window')?.getBoundingClientRect().left ?? null, panel: document.querySelector('.panel').getBoundingClientRect().right };
+      });
+    };
+    // A narrower window keeps its room for the map until there is something to list.
+    await page.setViewportSize({ width: 1100, height: 860 });
+    assert.equal(await page.locator('#layers, .layers-window').count(), 0, 'nothing to list without an image');
+    await t.practice(false);
+    assert.equal(await page.locator('.layers-window').count(), 0);
+    assert.equal(await page.locator('#layers').innerText(), 'Layers');
+    await page.setViewportSize({ width: 1440, height: 860 });
+    await page.waitForSelector('.layers-window');
+    await page.click('#whole');
+    const open = await where();
+    assert.ok(open.left > open.panel && open.right < open.list, `the image lies between the panel and the list: ${JSON.stringify(open)}`);
+    const beside = await t.map();
+    await tipped(t, 'the list from the start');
+    await t.shot('open');
+    // Hidden, it leaves a button in the same corner, and the image grows into the room.
+    await page.click('#close-layers');
+    const hidden = await where();
+    assert.equal(hidden.list, null);
+    assert.ok(hidden.width > open.width * 1.2, `${hidden.width} is more than ${open.width}`);
+    await tipped(t, 'the hidden list');
+    await t.shot('hidden');
+    // It stays hidden whatever is added, and only counts.
+    await page.click('#keep');
+    await page.click('#next');
+    await t.method('Group');
+    await t.run();
+    assert.equal((await where()).list, null);
+    assert.match(await page.locator('#layers').innerText(), /Layers\s*2/);
+    await page.click('.segments >> text=Picture');
+    await page.click('#layers');
+    assert.equal((await where()).width, open.width);
+    assert.equal(await t.map(), beside, 'and everything is back where it was');
+    // The line of a split screen cannot be lost under it.
+    await page.click('#split');
+    const handle = await page.locator('.divider [role=slider]').boundingBox();
+    await page.mouse.move(handle.x + handle.width / 2, handle.y + handle.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(1300, 430, { steps: 6 });
+    await page.mouse.up();
+    const line = await page.locator('.divider [role=slider]').boundingBox();
+    assert.ok(line.x + line.width <= open.list, 'the handle stays beside the list');
+    await page.click('#split');
+    // The accuracy window takes its place for a while.
+    await page.click('#open-accuracy');
+    assert.equal(await page.locator('.layers-window').count(), 0);
+    await page.click('#close-accuracy');
+    assert.deepEqual(await where(), open);
+    // A place that the user went to stays where it is.
+    await page.mouse.move(700, 430);
+    const zoom = await page.evaluate(() => window.findspotMap.getZoom());
+    await page.mouse.wheel(0, -300);
+    await page.waitForFunction((z) => window.findspotMap.getZoom() > z + 0.2 && !window.findspotMap.isMoving(), zoom);
+    const near = await where();
+    assert.ok(near.width > open.width);
+    await page.click('#close-layers');
+    assert.equal((await where()).left, near.left);
+  },
+
   /** What a beginner stumbled over: Help, a layer under another one, numbered places without their result, and names of files. */
   async stumbles(t) {
     const { page } = t;
@@ -780,7 +850,6 @@ const scenarios = {
       await page.click('#add-layer');
       await page.locator('.shelves button', { hasText: what }).last().click();
     };
-    await page.click('#layers');
     await add('Plants glow red');
     await add('Shortwave infrared 2');
     assert.equal(await page.locator('.layers-window').evaluate((d) => d.scrollTop), 0, 'the new layer can be seen');
@@ -813,10 +882,10 @@ const scenarios = {
     await t.practice();
     await t.score('Plant health');
     await t.run();
-    assert.equal(await t.page.locator('.layers-window').count(), 0, 'nothing opens before something is kept');
-    await t.page.click('#keep');
     const names = () => t.page.locator('.layers-window li strong').allInnerTexts();
-    assert.deepEqual(await names(), ['Plant health'], 'the list opens to show where it went');
+    assert.deepEqual(await names(), [], 'nothing is kept yet');
+    await t.page.click('#keep');
+    assert.deepEqual(await names(), ['Plant health']);
     await t.page.click('.back');
     await t.method('Group');
     await t.run();
@@ -873,7 +942,7 @@ const scenarios = {
     await t.page.click('.steps button:has-text("Analyse")');
     await t.page.click('[aria-label="Remove 6 groups"]');
     await t.page.waitForSelector('.methods');
-    assert.match(await t.page.locator('#layers').innerText(), /Layers\s*1/);
+    assert.deepEqual(await names(), ['Plant health']);
     // A run with other settings gets a row of its own, and the first one stays as it was.
     await t.method('Group');
     await t.run();
@@ -1263,7 +1332,7 @@ const scenarios = {
     // A second example starts a new search, and the answers given so far still count.
     await t.page.click('.steps >> text=Analyse');
     await t.page.click('text=Change the examples');
-    await t.zoomTo(0.5, 0.5, -1.5);
+    await t.zoomTo(0.7, 0.5, -1.5);
     await t.page.click('#mark');
     await t.dragImage([0.862, 0.316], [0.892, 0.352]);
     await t.page.waitForFunction(() => document.querySelectorAll('.examples canvas').length === 2);
@@ -1296,20 +1365,27 @@ const scenarios = {
     assert.equal(await t.page.locator('.spot-mark').count(), 3);
     // A click beside the image says why nothing happened.
     await t.page.evaluate(() => window.findspotMap.zoomTo(window.findspotMap.getZoom() - 1, { duration: 0 }));
-    await t.page.mouse.click(1300, 120);
+    await t.page.mouse.click(1060, 150);
     await t.page.waitForSelector('.banner:has-text("outside your image")');
-    await t.page.click('.spot-card >> text=Clear');
-    await t.clickImage(0.55, 0.745);
-    await t.clickImage(0.72, 0.4);
-    // With its help open the card is tall, and still leaves the spots and its own buttons in sight.
-    await t.page.click('.spot-card .ask');
-    const tall = await t.page.locator('.spot-card').boundingBox();
-    for (const mark of await t.page.locator('.spot-mark').all()) {
-      const m = await mark.boundingBox();
-      const [x, y] = [m.x + m.width / 2, m.y + m.height / 2];
-      assert.ok(x < tall.x || x > tall.x + tall.width || y < tall.y || y > tall.y + tall.height, 'the card covers a spot');
+    // With its help open the card is tall, and still leaves the spots in sight, under the list of layers and without it.
+    for (const list of ['shown', 'hidden']) {
+      await t.page.click('.spot-card >> text=Clear');
+      if (list === 'hidden') await t.page.click('#close-layers');
+      await t.page.click('#whole');
+      await t.settle();
+      await t.clickImage(0.55, 0.745);
+      await t.clickImage(0.72, 0.4);
+      await t.page.click('.spot-card .ask');
+      const tall = await t.page.locator('.spot-card').boundingBox();
+      if (list === 'shown') assert.ok(tall.x > (await t.onScreen(1, 0.5))[0], 'under the list, the card leaves the whole image free');
+      for (const mark of await t.page.locator('.spot-mark').all()) {
+        const m = await mark.boundingBox();
+        const [x, y] = [m.x + m.width / 2, m.y + m.height / 2];
+        assert.ok(x < tall.x || x > tall.x + tall.width || y < tall.y || y > tall.y + tall.height, `the card covers a spot with the list ${list}`);
+      }
+      await t.shot(`list-${list}`);
+      await t.page.click('.spot-card .ask');
     }
-    await t.page.click('.spot-card .ask');
     await t.page.click('text=Try it in Highlight');
     assert.match(await t.page.locator('.choice.on').innerText(), /Open water/);
     await t.page.click('text=Which score suits my question?');

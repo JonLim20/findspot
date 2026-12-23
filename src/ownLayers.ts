@@ -1,5 +1,6 @@
 import { batch } from '@preact/signals';
 import { sayOnMap, setArea, whileBusy, pickFile } from './actions';
+import { showWhere } from './layers';
 import { gridBox, sharedBox } from './core/geo';
 import { PlainError } from './core/raster';
 import { areasOf, boxOf, roomAround, type VectorLayer } from './core/vectors';
@@ -70,7 +71,7 @@ function add(layers: VectorLayer[]): LngLatBox | null {
   const near = grid && sharedBox(box, gridBox(grid));
   batch(() => {
     s.ownLayers.value = all;
-    s.layersOpen.value = true;
+    showWhere();
   });
   if (!grid) return box;
   if (!near) sayOnMap('This lies outside your image. Click its name to go there');
