@@ -11,7 +11,7 @@ import { cloudOf, type Candidate } from '../../sources/catalogue';
 import * as s from '../../state';
 import { focusOnView } from '../MapView';
 import { LayerControls, unitOf } from '../LayerControls';
-import { AddHillshade, KeepView } from '../AddLayer';
+import { AddRelief, Covered, KeepView } from '../AddLayer';
 import { Menu } from '../Menu';
 import { OnHills, ScorePapers } from '../OnHills';
 import { Papers } from '../Papers';
@@ -50,6 +50,7 @@ export function LookStep() {
         </p>
       ))}
       <WaysToSee />
+      <Covered />
       <KeepView />
       <div class="prompts">
         <WhatIsABand />
@@ -114,7 +115,7 @@ export function LookStep() {
           Put these back
         </button>
       )}
-      <AddHillshade />
+      <AddRelief />
       <PixelSize />
       <More title="About this image" tip="Where the image came from and what is in it.">
         <dl>

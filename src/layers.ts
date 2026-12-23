@@ -31,9 +31,11 @@ export function nameOf(r: AnalysisResult): string {
   return r.title;
 }
 
+export const RELIEF_NAMES = { hillshade: 'Hillshade', slope: 'Slope map' };
+
 /** What a layer is called in a list. */
 export function layerName(l: s.Layer): string {
-  const name = `${l.kind === 'result' ? nameOf(l.result) : l.kind === 'picture' ? l.view.name : 'Hillshade'}${l.nth ? ` (${l.nth})` : ''}`;
+  const name = `${l.kind === 'result' ? nameOf(l.result) : l.kind === 'picture' ? l.view.name : RELIEF_NAMES[l.shows]}${l.nth ? ` (${l.nth})` : ''}`;
   return l.copy ? `${name}, copy${l.copy > 1 ? ` ${l.copy}` : ''}` : name;
 }
 
@@ -51,8 +53,8 @@ function same(a: AnalysisResult, b: AnalysisResult): boolean {
   return x === y || (x?.length === y?.length && x!.every((v, i) => v === y![i] || (v !== v && y![i] !== y![i])));
 }
 
-/** Whether a layer hides, colours or replaces what lies below. A hillshade usually only lights it. */
-const fills = (l: s.Layer): boolean => l.kind !== 'hillshade' || (l.blend === 'normal' && l.opacity === 1);
+/** Whether a layer hides, colours or replaces what lies below. A hillshade or slope map usually only shades it. */
+const fills = (l: s.Layer): boolean => l.kind !== 'relief' || (l.blend === 'normal' && l.opacity === 1);
 
 /** What would stand in the way of something new. A faint copy of the picture belongs to the picture. */
 const inTheWay = (l: s.Layer): boolean => l.shown && (s.isResult(l) || s.covers(l));
@@ -231,7 +233,7 @@ export function revealLayer(id: number): void {
   });
 }
 
-/** Whether the eye beside a layer is open. The hillshade and faint copies of the picture show whenever the picture does. */
+/** Whether the eye beside a layer is open. Relief and faint copies of the picture show whenever the picture does. */
 export const isOn = (l: s.Layer): boolean => (s.isResult(l) || s.covers(l) ? s.onMap.value.includes(l.id) : l.shown);
 
 /** Puts a layer on the map or takes it off. */
@@ -255,7 +257,7 @@ function setAside(but: number | null): void {
   s.layers.value = s.layers.value.map((l) => (l.id === but ? { ...l, shown: true } : fills(l) && l.shown ? { ...l, shown: false } : l));
 }
 
-/** Shows one layer by itself. The hillshade stays, because it only lights the ground. */
+/** Shows one layer by itself. A hillshade or slope map stays, because it only shades the ground. */
 export function showAlone(id: number): void {
   batch(() => {
     setAside(id);
@@ -270,6 +272,9 @@ export function showPicture(): void {
 
 /** What waits off the map since the user asked for one layer by itself. */
 export const waiting = (): s.Layer[] => s.layers.value.filter((l) => s.aside.value.includes(l.id) && !isOn(l));
+
+/** Whether the picture can be seen, with nothing over it but shade. */
+export const pictureAlone = (): boolean => !s.layers.value.some((l) => fills(l) && isOn(l));
 
 /** Puts them back over and under it. */
 export function bringBack(): void {

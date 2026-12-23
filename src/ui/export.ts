@@ -13,9 +13,10 @@ import type { AnalysisResult, Grid, LngLat, Scene } from '../core/types';
 import { sayContents, type Shape } from '../core/vectors';
 import { isLayer, layerKey, PAIRS, type View } from '../core/views';
 import { blending } from '../core/blend';
-import { LIGHTS, levelGrey, paintShade } from '../core/hillshade';
-import { liftOf, reliefNow } from '../hillshade';
+import { LIGHTS } from '../core/hillshade';
+import { SLOPE_COLOURS } from '../core/slope';
 import { layerName, nameOf, sayBlend } from '../layers';
+import { liftOf, reliefNow, reliefPainting, steepestOf } from '../relief';
 import { HEIGHTS_CREDIT } from '../sources/heights';
 import { accuracyFacts, outcome } from '../matrix';
 import * as s from '../state';
@@ -80,12 +81,12 @@ function layerFacts(name: string, [low, high]: [number, number]) {
  */
 export const inPicture = (): s.ResultLayer[] => s.results.value.filter((l) => l.shown && (l.result.method !== 'alike' || s.onMap.value.includes(l.id)));
 
-/** One layer as finished pixels. Null while the heights of a hillshade are missing. */
+/** One layer as finished pixels. Null while the heights that relief needs are missing. */
 function paintLayer(l: s.Layer, scene: Scene, noShade: boolean): Uint8ClampedArray<ArrayBuffer> | null {
   if (l.kind === 'picture') return renderView(scene, l.view, l.brightness, s.hideCloud.value, l.clip);
   if (l.kind === 'result') return renderResult(l.result, { only: l.onlyClass, topShare: l.topShare, showUnreliable: l.showUnreliable, layer: s.styleOf(l), noShade });
   const relief = reliefNow();
-  return relief && paintShade(relief, l.light, liftOf(l), levelGrey(l.blend));
+  return relief && reliefPainting(l, relief).paint();
 }
 
 /** The picture with everything on it, blended as on the map. */
@@ -103,12 +104,15 @@ function blended(scene: Scene, all: s.Layer[]): HTMLCanvasElement {
   return out;
 }
 
-const sayLight = (l: s.HillshadeLayer): string => (l.light === 'several' ? 'light from several sides' : `light from the ${LIGHTS.find((x) => x.light === l.light)!.name.toLowerCase()}`);
+const sayLight = (l: s.ReliefLayer): string => (l.light === 'several' ? 'light from several sides' : `light from the ${LIGHTS.find((x) => x.light === l.light)!.name.toLowerCase()}`);
 
-/** The hillshade and the copies of the picture, for the recipe, and how every layer joins the ones below. */
+/** The hillshade, the slope map and the copies of the picture, for the recipe, and how every layer joins the ones below. */
 function layerFactsFor(l: s.Layer) {
   const base = { layer: layerName(l), on_the_map: l.shown, blend: blending(l.blend).name, strength: l.opacity };
-  if (l.kind === 'hillshade') return { ...base, light: l.light === 'several' ? 'several sides' : `${l.light}°`, heights_multiplied_by: liftOf(l), heights_from: `${HEIGHTS_CREDIT.name}, ${HEIGHTS_CREDIT.url}`, metres_between_heights: reliefNow() ? Number(reliefNow()!.spacing.toFixed(1)) : undefined };
+  if (l.kind === 'relief') {
+    const shown = l.shows === 'slope' ? { colours: `${SLOPE_COLOURS[l.colours].name.toLowerCase()}, white where level`, darkest_from_degrees: steepestOf(l) } : { light: l.light === 'several' ? 'several sides' : `${l.light}°`, heights_multiplied_by: liftOf(l) };
+    return { ...base, ...shown, heights_from: `${HEIGHTS_CREDIT.name}, ${HEIGHTS_CREDIT.url}`, metres_between_heights: reliefNow() ? Number(reliefNow()!.spacing.toFixed(1)) : undefined };
+  }
   return l.kind === 'picture' ? { ...base, view: l.view.name, bands: l.view.measure ? undefined : l.view.bands, formula: l.view.measure && measureById(l.view.measure).formula, clipped_at_each_end: l.clip, brightness: l.brightness } : base;
 }
 
@@ -152,8 +156,8 @@ export async function makePicture(): Promise<Blob> {
   await document.fonts.ready;
   const scene = s.scene.value!;
   const stack = inPicture();
-  /** Results, the hillshade and copies of the picture. */
-  const everything = s.layers.value.filter((l) => (s.isResult(l) ? stack.includes(l) : l.shown && (l.kind !== 'hillshade' || reliefNow() !== null)));
+  /** Results, relief and copies of the picture. */
+  const everything = s.layers.value.filter((l) => (s.isResult(l) ? stack.includes(l) : l.shown && (l.kind !== 'relief' || reliefNow() !== null)));
   const alike = s.result.value?.method === 'alike';
   /** What the picture is about, and whether it is a list of places. */
   const r = stack[0]?.result ?? (alike ? s.result.value : null);
@@ -178,13 +182,15 @@ export async function makePicture(): Promise<Blob> {
   c.textBaseline = 'alphabetic';
   font(u * 1.9, 650);
   const place = s.hideLocation.value ? '' : s.placeName.value;
-  const title = stack.length > 1 ? stack.map(layerName).join(' over ') : r ? (r.pca ? nameOf(r) : r.title) : view.name;
+  /** What hides the picture completely, so that the title is about that instead. */
+  const cover = r ? undefined : everything.find((l) => l.blend === 'normal' && l.opacity === 1);
+  const title = cover ? layerName({ ...cover, copy: 0 }) : stack.length > 1 ? stack.map(layerName).join(' over ') : r ? (r.pca ? nameOf(r) : r.title) : view.name;
   c.fillText(fit(c, place ? `${title}, ${place}` : title, canvas.width - pad * 2), pad, pad + u * 1.6);
   c.fillStyle = '#55686d';
   font(u * 1.05);
   const pair = stack.some((l) => l.result.method === 'compare') && s.second.value ? [s.second.value.scene, scene].sort((a, b) => (a.date ?? '').localeCompare(b.date ?? '')) : [scene];
   const dates = pair.map(sayWhen).join(pair.some((x) => x.mosaic) ? ' and ' : ' to ');
-  c.fillText([dates, scene.sensorName, stack.length > 1 ? [...new Set(stack.map((l) => l.result.technical))].join(' and ') : r ? r.technical : view.measure ? view.technical : null, r?.inside && stack.every((l) => l.result.inside?.name === r.inside!.name) && !s.hideLocation.value ? `inside ${r.inside.name}` : null].filter(Boolean).join('  ·  '), pad, pad + u * 3.4);
+  c.fillText(cover?.kind === 'relief' ? `Worked out from open heights (${HEIGHTS_CREDIT.name})` : [dates, scene.sensorName, stack.length > 1 ? [...new Set(stack.map((l) => l.result.technical))].join(' and ') : r ? r.technical : view.measure ? view.technical : null, r?.inside && stack.every((l) => l.result.inside?.name === r.inside!.name) && !s.hideLocation.value ? `inside ${r.inside.name}` : null].filter(Boolean).join('  ·  '), pad, pad + u * 3.4);
 
   const top = pad + u * 4.6;
   c.imageSmoothingEnabled = false;
@@ -373,11 +379,13 @@ export async function makePicture(): Promise<Blob> {
       font(u * 0.95, 600);
       y = wrap(c, layerName(l), x, y, room, u * 1.25);
       font(u * 0.9);
-      const more = [l.kind === 'hillshade' ? sayLight(l) : l.kind === 'picture' ? 'copy of the picture' : null, how].filter(Boolean).join(', ');
+      const slope = l.kind === 'relief' && l.shows === 'slope';
+      const more = [l.kind === 'picture' ? 'copy of the picture' : l.kind === 'relief' && !slope ? sayLight(l) : null, how].filter(Boolean).join(', ');
       if (more) y = wrap(c, capital(more), x, y, room, u * 1.2);
-      y += s.isResult(l) ? u * 0.9 : -u * 0.3;
+      y += s.isResult(l) || slope ? u * 0.9 : -u * 0.3;
     }
     if (s.isResult(l)) drawKey(l);
+    else if (l.kind === 'relief' && l.shows === 'slope') ramp(SLOPE_COLOURS[l.colours].stops, '0°: level', `${steepestOf(l)}° or steeper`);
     y += u * 1.6;
   }
   if (alike && !stack.some((l) => l.result.method === 'alike')) {
@@ -411,7 +419,7 @@ export async function makePicture(): Promise<Blob> {
   c.fillText(sayKm(len / 1000), pad + len / metresPerPx + u * 0.6, base + u * 0.45);
   c.fillStyle = '#55686d';
   font(u * 0.82);
-  c.fillText(fit(c, [...new Set([scene.credit, ...stack.map((l) => l.result.season?.credit)]), everything.some((l) => l.kind === 'hillshade') && `Heights: ${HEIGHTS_CREDIT.name} (${HEIGHTS_CREDIT.url.replace('https://', '')})`, 'Made with Findspot. Results are leads to check on the ground.'].filter(Boolean).join('. '), canvas.width - pad * 2), pad, base + u * 2);
+  c.fillText(fit(c, [...new Set([scene.credit, ...stack.map((l) => l.result.season?.credit)]), everything.some((l) => l.kind === 'relief') && `Heights: ${HEIGHTS_CREDIT.name} (${HEIGHTS_CREDIT.url.replace('https://', '')})`, 'Made with Findspot. Results are leads to check on the ground.'].filter(Boolean).join('. '), canvas.width - pad * 2), pad, base + u * 2);
   return new Promise((done, fail) => canvas.toBlob((b) => (b ? done(b) : fail(new Error('The picture could not be made.'))), 'image/png'));
 }
 

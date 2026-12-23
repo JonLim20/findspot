@@ -858,6 +858,86 @@ const scenarios = {
     await page.waitForSelector('.light');
     assert.equal(asked.length, before, 'heights are read once for each image');
   },
+
+  /** Steepness in degrees, from the same heights as the hillshade and in its place. */
+  async slope(t) {
+    const { page } = t;
+    await t.practice(false);
+    const plain = await t.map();
+    const asked = await hillyArchive(page);
+    await page.click('#look-slope');
+    await page.waitForSelector('.slope-colours');
+    const names = () => page.locator('.layers-window li strong').allInnerTexts();
+    const look = () => page.evaluate(() => ['.blend', '.layer-fade', '.shows'].map((q) => document.querySelector(`.look ${q}`).value));
+    const key = async () => Number((await page.locator('.slope-key').innerText()).match(/([\d.]+)° or steeper/)[1]);
+    assert.deepEqual(await names(), ['Slope map']);
+    assert.deepEqual(await look(), ['multiply', '0.7', 'slope']);
+    const steep = await t.map();
+    assert.notEqual(steep, plain);
+    await tipped(t, 'A slope map');
+    await t.shot('usual');
+    // The steepest sides of these hills rise 25 m times pi / 32 on every 18.6 m, which is 7.5 degrees.
+    const usual = await key();
+    assert.ok(usual >= 6 && usual <= 8, `the darkest colour begins at ${usual} degrees`);
+    const read = [];
+    for (let x = 700; x < 980; x += 5) {
+      await page.mouse.move(x, 440);
+      read.push(Number((await page.locator('.under-pointer').innerText()).match(/^Slope about (\d+)°$/)[1]));
+    }
+    assert.ok(Math.min(...read) <= 2 && Math.max(...read) >= 4 && Math.max(...read) <= 8, `the pointer reads ${read}`);
+    // Colours and the limit change the picture, and the key follows.
+    await page.selectOption('.slope-colours', 'warm');
+    assert.notEqual(await t.map(), steep);
+    await page.selectOption('.slope-colours', 'grey');
+    await page.locator('.steepest input').fill('0.9');
+    assert.ok((await key()) > 40);
+    const pale = await t.map();
+    assert.notEqual(pale, steep);
+    await page.locator('.steepest input').dblclick();
+    assert.equal(await key(), usual);
+    assert.equal(await t.map(), steep);
+    // One menu puts a hillshade in its place, and brings it back as it was.
+    const before = asked.length;
+    await page.selectOption('.shows', 'hillshade');
+    assert.deepEqual(await names(), ['Hillshade']);
+    assert.deepEqual(await look(), ['hard-light', '0.6', 'hillshade']);
+    const lit = await t.map();
+    assert.notEqual(lit, steep);
+    await page.selectOption('.shows', 'slope');
+    assert.equal(await t.map(), steep);
+    // Both fit together, from heights that were read once.
+    await page.click('#add-hillshade');
+    assert.deepEqual(await names(), ['Hillshade', 'Slope map']);
+    assert.equal(await page.locator('.add-relief').count(), 0);
+    assert.equal(asked.length, before, 'heights are read once for each image');
+    await page.click('.ask:has-text("read a slope map")');
+    await tipped(t, 'How do I read a slope map?');
+    const [seen, edge] = await page.evaluate(() => ['.layers-window .answer', '.layers-window'].map((q) => document.querySelector(q).getBoundingClientRect()));
+    assert.ok(seen.top < edge.top + 120, 'the answer comes into view');
+    await t.shot('read');
+    await page.click('.ask:has-text("read a slope map")');
+    await page.click('[aria-label="Show Slope map"]');
+    assert.equal(await t.map(), lit);
+    await page.click('[aria-label="Show Slope map"]');
+    // Side by side, and then by itself, where its colours match its key.
+    await page.click('#split');
+    await page.selectOption('#side-left', { label: 'Slope map' });
+    await page.selectOption('#side-right', { label: 'Hillshade' });
+    assert.deepEqual([await page.locator('.divider .left').innerText(), await page.locator('.divider .right').innerText()], ['Slope map', 'Hillshade']);
+    await t.shot('beside');
+    await page.click('#split');
+    await page.click('[aria-label="Remove Hillshade"]');
+    await page.click('.layers-window .ask:has-text("blend")');
+    await page.click('.layers-window .options button:has-text("by itself")');
+    assert.deepEqual(await look(), ['normal', '1', 'slope']);
+    await page.click('.layers-window .ask:has-text("blend")');
+    await t.shot('alone');
+    await page.click('.steps button:has-text("Save")');
+    const [saved] = JSON.parse((await t.download('#save-recipe')).data).layers_from_top;
+    assert.deepEqual([saved.layer, saved.blend, saved.strength, saved.darkest_from_degrees], ['Slope map', 'Normal', 1, usual]);
+    assert.match(saved.heights_from, /Mapterhorn/);
+    writeFileSync(join(shots, 'slope-saved.png'), (await t.download('#save-picture')).data);
+  },
   async outline(t) {
     await t.practice();
     await t.method('Outline');

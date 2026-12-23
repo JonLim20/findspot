@@ -8,12 +8,11 @@ import { BASEMAPS } from '../basemaps';
 import { addExampleAt, changeExamples, describeAt, focusOn, readSpot, sayOnMap, setArea, undoExample } from '../actions';
 import { converter, gridBox, gridCorners, sharedBox } from '../core/geo';
 import { blending, type BlendMode } from '../core/blend';
-import { levelGrey, paintShade } from '../core/hillshade';
 import { renderResult, renderView, SPOTLIGHT } from '../core/render';
 import type { Grid, LngLat, LngLatBox, Scene } from '../core/types';
 import { viewOn, type View } from '../core/views';
 import { addWanted } from '../alike';
-import { liftOf, reliefNow } from '../hillshade';
+import { reliefNow, reliefPainting } from '../relief';
 import { lookAhead, stopOutliner, traceAt, traceBox, undoOutline } from '../outlining';
 import { HEIGHTS_CREDIT } from '../sources/heights';
 import { addMaterialAt, awaitingMaterial, changePlaces, MATERIAL_COLOUR, materialReadings, undoPlace } from '../spectral';
@@ -395,12 +394,12 @@ function start(container: HTMLElement): () => void {
         const relief = reliefNow();
         const piece = (l: s.Layer, { picture, unsure }: s.Face, side: Piece['side'], noShade: boolean): Piece | null => {
           const { blend } = l;
-          // The hillshade and copies of the picture belong to the picture, so they fade to the map with it.
+          // Relief and copies of the picture belong to the picture, so they fade to the map with it.
           const opacity = s.isResult(l) ? l.opacity : l.opacity * s.imageOpacity.value;
-          if (l.kind === 'hillshade') {
+          if (l.kind === 'relief') {
             if (!relief) return null;
-            const [lift, flat] = [liftOf(l), levelGrey(blend)];
-            return { picture: results.get(l.id, scene.grid, [relief, l.light, lift, flat], () => paintShade(relief, l.light, lift, flat)), opacity, blend, side };
+            const { from, paint } = reliefPainting(l, relief);
+            return { picture: results.get(l.id, scene.grid, from, paint), opacity, blend, side };
           }
           if (l.kind === 'picture') {
             const shown = picture === 'second' ? s.second.value!.scene : scene;
@@ -425,7 +424,7 @@ function start(container: HTMLElement): () => void {
       }),
       effect(() => {
         // The map names those whose work is on it.
-        const wanted = s.layers.value.some((l) => l.kind === 'hillshade' && l.shown) && reliefNow() !== null;
+        const wanted = s.layers.value.some((l) => l.kind === 'relief' && l.shown) && reliefNow() !== null;
         if (wanted === Boolean(m.getSource('heights'))) return;
         if (wanted) {
           m.addSource('heights', { type: 'geojson', data: EMPTY, attribution: `Heights: <a href="${HEIGHTS_CREDIT.url}">${HEIGHTS_CREDIT.name}</a>` });
@@ -533,7 +532,7 @@ function start(container: HTMLElement): () => void {
 }
 
 /** Whether anything on the map blends with what lies below it. */
-const blends = ({ left, right }: { left: s.Face; right: s.Face }): boolean => [...left.layers, ...right.layers].some((l) => l.blend !== 'normal' && (l.kind !== 'hillshade' || reliefNow() !== null));
+const blends = ({ left, right }: { left: s.Face; right: s.Face }): boolean => [...left.layers, ...right.layers].some((l) => l.blend !== 'normal' && (l.kind !== 'relief' || reliefNow() !== null));
 
 /** Everything about a view that changes its picture. */
 const viewKey = (v: View): string => JSON.stringify([v.id, v.bands, v.pair, v.measure, v.looks, v.style]);

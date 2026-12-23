@@ -4,8 +4,8 @@ import { addComponent, analysed } from '../actions';
 import { finely } from '../core/patterns';
 import type { Scene } from '../core/types';
 import { bandView, lower, type View } from '../core/views';
-import { addHillshade } from '../hillshade';
-import { addView, isFull, isTrial, keepLayer, keptView, MOST_LAYERS } from '../layers';
+import { addView, isFull, isOn, isTrial, keepLayer, keptView, layerName, MOST_LAYERS, RELIEF_NAMES, showPicture } from '../layers';
+import { addRelief } from '../relief';
 import * as s from '../state';
 import { Button, Hint, Icon } from './parts';
 import { SHOWS } from './bandNames';
@@ -41,13 +41,14 @@ export function AddLayer() {
   const full = isFull();
   const late = s.step.value === 'analyse' || s.step.value === 'save';
   const pca = late ? analysed()?.pca : null;
+  const ground = missingRelief();
   const add = (run: () => void) => (): void => {
     run();
     setOpen(false);
   };
   return (
     <div class="add-layer">
-      <Button id="add-layer" pressed={open} disabled={full} tip={full ? FULL : 'Lay something else over what is on the map: one band, another view, an index or a hillshade. What you have stays below it.'} onClick={() => setOpen(!open)}>
+      <Button id="add-layer" pressed={open} disabled={full} tip={full ? FULL : 'Lay something else over what is on the map: one band, another view, an index, a hillshade or a slope map. What you have stays below it.'} onClick={() => setOpen(!open)}>
         <Icon name="plus" /> Add a layer
       </Button>
       {open && !full && (
@@ -75,11 +76,13 @@ export function AddLayer() {
               )}
             </Shelf>
           )}
-          {!s.layers.value.some((l) => l.kind === 'hillshade') && (
+          {ground.length > 0 && (
             <Shelf title="The ground" tip="The lie of the land, from open heights of the whole world.">
-              <button type="button" id="add-hillshade" data-tip={HILLSHADE} onClick={add(addHillshade)}>
-                Hillshade
-              </button>
+              {ground.map((shows) => (
+                <button type="button" key={shows} id={`add-${shows}`} data-tip={sayRelief(shows)} onClick={add(() => addRelief(shows))}>
+                  {RELIEF_NAMES[shows]}
+                </button>
+              ))}
             </Shelf>
           )}
         </div>
@@ -104,16 +107,27 @@ function sayView(scene: Scene, v: View): string {
   return shows ? `Only ${lower(v.name)}. ${shows}.` : v.tip;
 }
 
-const HILLSHADE = 'Shows hills, banks and hollows in light and shade, from open heights of the whole world. Findspot asks a public archive for the heights of this area. Your image is not sent anywhere.';
+type Relief = s.ReliefLayer['shows'];
+const RELIEF_TIPS: Record<Relief, string> = {
+  hillshade: 'Shows hills, banks and hollows in light and shade, from open heights of the whole world.',
+  slope: 'Shows how steep the ground is, in degrees, from open heights of the whole world. Edges of banks and terraces stand out whichever way they run.',
+};
+const sayRelief = (shows: Relief): string => `${RELIEF_TIPS[shows]} Findspot asks a public archive for the heights of this area. Your image is not sent anywhere.`;
+const missingRelief = (): Relief[] => (['hillshade', 'slope'] as const).filter((shows) => !s.layers.value.some((l) => l.kind === 'relief' && l.shows === shows));
 
-/** The way to a hillshade from the Look step, until there is one. */
-export function AddHillshade() {
-  if (!s.scene.value || s.layers.value.some((l) => l.kind === 'hillshade')) return null;
+/** The way to a hillshade or a slope map from the Look step, until both are there. */
+export function AddRelief() {
+  const missing = missingRelief();
+  if (!s.scene.value || !missing.length) return null;
   const full = isFull();
   return (
-    <Button kind="quiet" id="look-hillshade" disabled={full} tip={full ? FULL : HILLSHADE} onClick={addHillshade}>
-      <Icon name="plus" /> Add a hillshade
-    </Button>
+    <div class="add-relief">
+      {missing.map((shows) => (
+        <Button key={shows} kind="quiet" id={`look-${shows}`} disabled={full} tip={full ? FULL : sayRelief(shows)} onClick={() => addRelief(shows)}>
+          <Icon name="plus" /> Add a {RELIEF_NAMES[shows].toLowerCase()}
+        </Button>
+      ))}
+    </div>
   );
 }
 
@@ -149,5 +163,20 @@ export function KeepView() {
     <Button id="keep" disabled={full} tip={full ? FULL : 'Puts this view in Layers as it looks now. You can then choose another view, and compare or blend the two.'} onClick={() => addView(v)}>
       <Icon name="layers" /> Keep in Layers
     </Button>
+  );
+}
+
+/** On the Look step: says why the map does not show the view that the panel is about. */
+export function Covered() {
+  const v = s.view.value;
+  const top = s.split.value ? undefined : s.layers.value.find((l) => s.covers(l) && isOn(l));
+  if (!v || !top || top === keptView(v)) return null;
+  return (
+    <p id="covered" class="note">
+      {layerName(top)}, from Layers, lies over this view.{' '}
+      <button type="button" class="link" data-tip="Takes what covers the picture off the map. It stays in Layers." onClick={showPicture}>
+        Show {lower(v.name)}
+      </button>
+    </p>
   );
 }

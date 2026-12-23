@@ -92,10 +92,13 @@ export function More({ title, tip, name, open = false, children }: Tipped & { ti
  * would decide. It never opens by itself, only one is open at a time, and all of them can be switched off.
  */
 export function Prompt({ id, ask, children }: { id: string; ask: string; children: ComponentChildren }) {
-  if (!s.prompts.value) return null;
+  const box = useRef<HTMLDivElement>(null);
   const open = s.openPrompt.value === id;
+  // Questions often stand at the end of a full panel, and an answer below its edge would go unseen.
+  useLayoutEffect(() => void (open && box.current?.scrollIntoView({ block: 'nearest' })), [open]);
+  if (!s.prompts.value) return null;
   return (
-    <div class={`prompt ${open ? 'open' : ''}`}>
+    <div ref={box} class={`prompt ${open ? 'open' : ''}`}>
       <button type="button" class="ask" aria-expanded={open} data-tip={open ? 'Close this answer.' : 'Opens a short answer here. Nothing changes until you choose something.'} onClick={() => (s.openPrompt.value = open ? null : id)}>
         <span class="mark" aria-hidden="true">?</span> {ask}
       </button>
