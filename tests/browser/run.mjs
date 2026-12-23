@@ -666,16 +666,115 @@ const scenarios = {
     assert.ok(!red(await colour(right, 300)), 'and it goes when the screen is joined');
   },
 
+  /** Views and Highlight results that the user keeps, one band laid over a picture, and each of them looked at again by itself. */
+  async keep(t) {
+    const { page } = t;
+    await t.practice(false);
+    const names = () => page.locator('.layers-window li strong').allInnerTexts();
+    const name = (n) => page.locator('.layers-window .layer-name').filter({ has: page.locator(`strong:text-is("${n}")`) });
+    const add = async (what) => {
+      await page.click('#add-layer');
+      await page.click(`.shelf button:text-is("${what}")`);
+    };
+    // A picture of three bands is kept, and one band goes over it in two clicks.
+    const natural = await t.map();
+    await page.click('#keep');
+    assert.deepEqual(await names(), ['Natural colour']);
+    assert.equal(await t.map(), natural);
+    assert.equal(await page.locator('#kept').count(), 1);
+    await page.click('#add-layer');
+    await tipped(t, 'Add a layer');
+    await t.shot('add');
+    await page.click('.shelf button:text-is("Near-infrared")');
+    assert.deepEqual(await names(), ['Near-infrared', 'Natural colour']);
+    const band = await t.map();
+    assert.notEqual(band, natural);
+    assert.match(await page.locator('#covered').innerText(), /Near-infrared, from Layers, lies over this view/);
+    await page.selectOption('.ramp-of', { index: 2 });
+    assert.notEqual(await t.map(), band);
+    await page.selectOption('.ramp-of', 'usual');
+    assert.equal(await t.map(), band);
+    await tipped(t, 'a band in Layers');
+    await t.shot('band');
+    // A name shows one by itself, and the others come back together.
+    await page.locator('[aria-label="Strength of Near-infrared"]').fill('0.5');
+    const both = await t.map();
+    assert.ok(both !== band && both !== natural);
+    await name('Natural colour').click();
+    assert.equal(await t.map(), natural);
+    await page.click('#bring-back');
+    assert.equal(await t.map(), both);
+    await page.locator('[aria-label="Strength of Near-infrared"]').fill('1');
+    await page.click('#covered button');
+    assert.equal(await t.map(), natural);
+    assert.equal(await page.locator('#covered').count(), 0);
+    // Another view shows at once, whatever covered the picture before.
+    await name('Near-infrared').click();
+    assert.equal(await t.map(), band);
+    await page.click('text=Mix your own bands');
+    await page.click('text=2 bands');
+    assert.notEqual(await t.map(), band);
+    assert.match(await page.locator('.layers-window').innerText(), /You are looking at the picture by itself/);
+    await page.click('text=Suggested views');
+
+    // A result is only a try until it is kept, and what is kept does not change with the next try.
+    await page.click('#next');
+    await t.method('Highlight');
+    await t.run();
+    assert.match(await page.locator('.trial').innerText(), /PCA component 1\s*Not kept yet/);
+    assert.match(await page.locator('#layers').innerText(), /Layers\s*2/, 'a try does not count');
+    const first = await t.map();
+    await tipped(t, 'a try');
+    await page.click('#keep');
+    assert.equal(await page.locator('.trial').count(), 0);
+    assert.deepEqual(await names(), ['PCA component 1', 'Near-infrared', 'Natural colour']);
+    await page.click('#component-2');
+    const second = await t.map();
+    assert.notEqual(second, first);
+    assert.match(await page.locator('.trial').innerText(), /PCA component 2/);
+    assert.deepEqual(await names(), ['PCA component 1', 'Near-infrared', 'Natural colour']);
+    await t.shot('try');
+    await page.click('.trial .keep-it');
+    await name('PCA component 1').click();
+    assert.equal(await t.map(), first);
+    assert.equal(await page.locator('#component-1').getAttribute('aria-checked'), 'true', 'the panel follows');
+    // What was kept can be found again from the panel too, and is not listed twice.
+    await page.click('#component-2');
+    assert.equal(await t.map(), second);
+    assert.equal(await page.locator('#kept').count(), 1);
+    await add('3');
+    assert.deepEqual((await names()).slice(0, 3), ['PCA component 3', 'PCA component 2', 'PCA component 1']);
+    await page.click('text=Change settings');
+    await page.click('.choice:has-text("Open water")');
+    await t.run();
+    await page.selectOption('#again', 'ndmi');
+    await page.waitForSelector('h1:text-is("Moisture")');
+    assert.match(await page.locator('.trial').innerText(), /Moisture/);
+    assert.equal((await names()).length, 5);
+    // The picture is one click away, below everything.
+    await page.click('#picture-alone');
+    assert.equal(await t.map(), natural);
+    await page.click('#bring-back');
+    await t.shot('all');
+    await page.click('.steps button:has-text("Look")');
+    assert.deepEqual(await names(), ['Near-infrared', 'Natural colour']);
+    assert.match(await page.locator('.layers-window').innerText(), /Your 3 results are in Analyse/);
+    await page.click('#to-results');
+    await page.waitForSelector('.trial');
+  },
+
   /** Several results on one image: their order, which of them show, and what the files take over. */
   async layers(t) {
     await t.practice();
     await t.score('Plant health');
     await t.run();
-    assert.equal(await t.page.locator('.layers-window').count(), 0, 'one result needs no order');
+    assert.equal(await t.page.locator('.layers-window').count(), 0, 'nothing opens before something is kept');
+    await t.page.click('#keep');
+    const names = () => t.page.locator('.layers-window li strong').allInnerTexts();
+    assert.deepEqual(await names(), ['Plant health'], 'the list opens to show where it went');
     await t.page.click('.back');
     await t.method('Group');
     await t.run();
-    const names = () => t.page.locator('.layers-window li strong').allInnerTexts();
     assert.deepEqual(await names(), ['6 groups', 'Plant health']);
     const groups = await t.map();
     // The older one comes on under the groups, so nothing changes until the order does.
@@ -906,6 +1005,8 @@ const scenarios = {
     await page.selectOption('.shows', 'slope');
     assert.equal(await t.map(), steep);
     // Both fit together, from heights that were read once.
+    await page.click('#add-layer');
+    assert.equal(await page.locator('#add-slope').count(), 0, 'one is enough');
     await page.click('#add-hillshade');
     assert.deepEqual(await names(), ['Hillshade', 'Slope map']);
     assert.equal(await page.locator('.add-relief').count(), 0);
@@ -932,7 +1033,7 @@ const scenarios = {
     assert.deepEqual(await look(), ['normal', '1', 'slope']);
     await page.click('.layers-window .ask:has-text("blend")');
     await t.shot('alone');
-    await page.click('.steps button:has-text("Save")');
+    await page.click('.steps button:has-text("Download")');
     const [saved] = JSON.parse((await t.download('#save-recipe')).data).layers_from_top;
     assert.deepEqual([saved.layer, saved.blend, saved.strength, saved.darkest_from_degrees], ['Slope map', 'Normal', 1, usual]);
     assert.match(saved.heights_from, /Mapterhorn/);
@@ -1367,7 +1468,7 @@ const scenarios = {
     await t.page.selectOption('#again', 'forest');
     await t.page.waitForSelector('.panel >> text=Random forest classification');
     await t.idle();
-    assert.equal(await t.page.locator('.layer-name').count(), 2, 'the new forest takes the place of the old one');
+    assert.equal(await t.page.locator('.stack .layer-name').count(), 2, 'the new forest takes the place of the old one');
   },
 
   /** The colours of classes: one by one, as a set, back again, and in everything that is saved. */
@@ -2262,6 +2363,7 @@ const scenarios = {
     // A season and its copy can show different things of the same dates, under a hillshade and beside a basemap.
     const names = () => t.page.locator('.layers-window li strong').allInnerTexts();
     await hillyArchive(t.page);
+    await t.page.click('#add-layer');
     await t.page.click('#add-hillshade');
     await t.page.waitForSelector('.light');
     const [, season] = await names();
