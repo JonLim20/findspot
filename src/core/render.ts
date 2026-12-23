@@ -168,6 +168,7 @@ export function renderResult(r: AnalysisResult, style: ResultStyle): Uint8Clampe
     // A table of finished pixels keeps up with a colour that is being dragged. Values without a class stay clear.
     const table = new Uint8ClampedArray(256 * 4);
     for (const c of r.classes) if (!style.only || style.only === c.value) table.set([...hexToRgb(c.color), 255], c.value * 4);
+    if (r.dim && !style.noShade) table.set(SHADE, 0);
     const pixels = new Uint32Array(out.buffer);
     const colours = new Uint32Array(table.buffer);
     for (let i = 0; i < n; i++) pixels[i] = colours[r.labels[i]];
@@ -205,6 +206,8 @@ export function renderResult(r: AnalysisResult, style: ResultStyle): Uint8Clampe
 
 /** Bright enough to find on dark forest and pale soil alike. */
 export const SPOTLIGHT = '#ffe14d';
+/** A thin shade, through which the picture still shows. */
+const SHADE = [10, 24, 28, 105];
 
 /** Lights up the highest scores and lays a thin shade over the rest, so the picture still shows. */
 function spotlight(out: Uint8ClampedArray, v: Float32Array, from: number, shade: boolean): void {
@@ -212,7 +215,7 @@ function spotlight(out: Uint8ClampedArray, v: Float32Array, from: number, shade:
   for (let i = 0; i < v.length; i++) {
     if (v[i] !== v[i]) continue;
     if (v[i] >= from) out.set([c[0], c[1], c[2], 255], i * 4);
-    else if (shade) out.set([10, 24, 28, 105], i * 4);
+    else if (shade) out.set(SHADE, i * 4);
   }
 }
 
@@ -228,7 +231,7 @@ function drawShapes(out: Uint8ClampedArray, { ids, form, match }: ShapeCut, widt
     if (form === 'any') {
       if (start && i >= width) out.set([r, g, b, 255], i * 4);
     } else if (!match[l]) {
-      if (shade) out.set([10, 24, 28, 105], i * 4);
+      if (shade) out.set(SHADE, i * 4);
     } else out.set([r, g, b, start || ids[i + 1] !== l || ids[i + width] !== l ? 255 : 90], i * 4);
   }
 }

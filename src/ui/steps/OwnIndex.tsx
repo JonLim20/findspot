@@ -72,7 +72,7 @@ const ABOUT: { id: Measure['about']; title: string }[] = [
 ];
 
 /** Every published index, sorted by what it is about. Those this image cannot support stay in sight and say why. */
-export function publishedIndices(scene: Scene, list: Measure[]): { title: string; items: MenuItem[] }[] {
+export function publishedIndices(scene: Pick<Scene, 'bands' | 'units' | 'kind'>, list: Measure[]): { title: string; items: MenuItem[] }[] {
   return ABOUT.map((g) => ({
     title: g.title,
     items: list

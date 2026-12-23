@@ -1,4 +1,5 @@
 import { seasonGap } from './describe';
+import { longestGap } from './season';
 import type { MethodId, Scene } from './types';
 
 /**
@@ -14,7 +15,9 @@ export type Notice =
   | { id: 'uneven'; most: { name: string; n: number }; least: { name: string; n: number } }
   | { id: 'corner'; name: string }
   | { id: 'water'; share: number }
-  | { id: 'tiny'; pixels: number };
+  | { id: 'tiny'; pixels: number }
+  | { id: 'few'; dates: number }
+  | { id: 'gap'; from: string; to: string; days: number };
 
 export interface ClassPoints {
   name: string;
@@ -33,10 +36,17 @@ export interface Situation {
   texture?: boolean;
   /** Side of the smallest example for Find alike, in pixels. */
   example?: number;
+  /** The dates that Seasonal change would follow. */
+  dates?: string[];
 }
 
 /** Below this many pixels across, an example has too little in it to be recognised. */
 const TINY = 8;
+
+/** With fewer dates than this, a single odd one can make or hide a mark. */
+const FEW = 8;
+/** Days without a clear date in which a mark could come and go unseen. */
+const LONG_GAP = 40;
 
 const shareOf = (mask: Uint8Array | null): number => (mask ? mask.reduce((a, b) => a + (b ? 1 : 0), 0) / mask.length : 0);
 
@@ -46,6 +56,14 @@ const ONE_PART = 0.3;
 export function notice(x: Situation): Notice[] {
   const { method, scene } = x;
   const out: Notice[] = [];
+  if (method === 'season') {
+    // The open image is only the place. What counts here are the dates.
+    const dates = x.dates ?? [];
+    const gap = longestGap(dates);
+    if (dates.length < FEW) out.push({ id: 'few', dates: dates.length });
+    if (gap && gap.days > LONG_GAP) out.push({ id: 'gap', ...gap });
+    return out;
+  }
   const cloud = shareOf(scene.cloud);
   if (method === 'compare') {
     const { second } = x;

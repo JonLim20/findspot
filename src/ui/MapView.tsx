@@ -11,6 +11,7 @@ import type { Grid, LngLat, LngLatBox } from '../core/types';
 import { viewOn, type View } from '../core/views';
 import { addWanted } from '../alike';
 import { lookAhead, stopOutliner, traceAt, traceBox, undoOutline } from '../outlining';
+import { readingSeason } from '../season';
 import * as s from '../state';
 import { truthClick, truthOnMap } from './accuracy/onMap';
 
@@ -437,7 +438,7 @@ function start(container: HTMLElement): () => void {
       s.pins.value = [...s.pins.value, { id: s.newId(), at, note: '' }];
       s.unsavedPins.value = true;
       s.mapMode.value = 'none';
-    } else if (s.step.value === 'look') {
+    } else if (s.step.value === 'look' || readingSeason()) {
       readSpot(at);
     }
   });
@@ -506,7 +507,7 @@ function markers(): () => void {
         if (o.id === s.outlineActive.value && s.mapMode.value === 'outline') for (const c of o.clicks) add(place(c.x, c.y), `click-mark ${c.add ? 'more' : 'less'}`, c.add ? '+' : '−', c.add ? 'Added here' : 'Taken away here');
       });
     }
-    if (s.step.value === 'look') s.spotReadings.value.forEach((r, i) => add(r.at, 'spot-mark', LETTERS[i], `Spot ${LETTERS[i]}`, SPOT_COLOURS[i]));
+    if (s.step.value === 'look' || readingSeason()) s.spotReadings.value.forEach((r, i) => add(r.at, 'spot-mark', LETTERS[i], `Spot ${LETTERS[i]}`, SPOT_COLOURS[i]));
   });
 }
 
@@ -554,7 +555,7 @@ function drawing(m: MapLibre): () => void {
   const stop = effect(() => {
     if (!tracing()) s.outlineMoving.value = false;
     const on = boxing();
-    m.getCanvas().style.cursor = s.outlineMoving.value ? 'grab' : s.mapMode.value !== 'none' ? 'crosshair' : s.step.value === 'look' ? 'help' : '';
+    m.getCanvas().style.cursor = s.outlineMoving.value ? 'grab' : s.mapMode.value !== 'none' ? 'crosshair' : s.step.value === 'look' || readingSeason() ? 'help' : '';
     if (on) m.dragPan.disable();
     else m.dragPan.enable();
     if (!on) {

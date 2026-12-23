@@ -1,5 +1,6 @@
 import type { Piece } from './outline';
 import type { ResampleId } from './resample';
+import type { Season } from './season';
 import type { Form, Shape, ShapeTree } from './shapes';
 
 /** Names Findspot uses for bands, whichever satellite or file they came from. */
@@ -98,7 +99,7 @@ export type LngLat = [number, number];
 /** How Teach learns from the examples. */
 export type Learner = 'forest' | 'svm';
 
-export type MethodId = 'highlight' | 'group' | 'teach' | 'compare' | 'shapes' | 'outline' | 'alike';
+export type MethodId = 'highlight' | 'group' | 'teach' | 'compare' | 'shapes' | 'outline' | 'alike' | 'season';
 
 export interface ClassInfo {
   /** Value in the label raster, from 1. */
@@ -182,9 +183,12 @@ export interface AnalysisResult {
   /** The first three components for a colour picture. */
   rgb?: [Float32Array, Float32Array, Float32Array];
   pca?: PcaTable;
+  season?: Season;
   shapes?: ShapeCut;
   outlines?: { list: OutlinedFeature[]; /** The one being worked on. */ active: number | null };
   /** 1 where the method itself says not to trust the map. */
+  /** Whether ground without a class is shaded, so that the few places that have one stand out. */
+  dim?: boolean;
   unreliable?: Uint8Array;
   unreliableShare?: number;
   /** Sentences explaining the result. */

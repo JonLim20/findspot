@@ -351,7 +351,7 @@ describe('gentle suggestions', () => {
     for (const scene of Object.values(scenes)) {
       for (const goal of [...GOALS.map((g) => g.id), 'unsure' as const]) {
         const s = suggestMethods(goal, scene);
-        expect(s.map((x) => x.method)).toEqual(['highlight', 'group', 'teach', 'compare', 'shapes', 'outline', 'alike']);
+        expect(s.map((x) => x.method)).toEqual(['highlight', 'group', 'teach', 'compare', 'season', 'shapes', 'outline', 'alike']);
         const marked = s.filter((x) => x.start).length;
         expect(marked).toBeGreaterThanOrEqual(1);
         expect(marked).toBeLessThanOrEqual(2);

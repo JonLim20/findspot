@@ -198,7 +198,7 @@ export const layerStyles = signal<Record<string, LayerStyle>>({});
 /** Colours the user gave to classes that other runs find too, such as “Dropped a lot”. New results take them over. */
 export const classColours = signal<Readonly<Record<string, string>>>({});
 /** What the scores of a result are called, to find the user's colours for them. */
-export const scoreOf = (r: AnalysisResult): string => (r.pca && r.pca.shown !== 'mix' ? `component ${r.pca.shown}` : String(r.settings.score ?? r.method));
+export const scoreOf = (r: AnalysisResult): string => (r.season ? `season ${r.season.shown}${r.season.shown === 'date' ? ` ${r.season.measure}${r.season.beside ? ' beside' : ''}` : ''}` : r.pca && r.pca.shown !== 'mix' ? `component ${r.pca.shown}` : String(r.settings.score ?? r.method));
 /** The user's colours and limits for a score, wherever it is shown. */
 export const styleOf = (score: string): LayerStyle | undefined => layerStyles.value[formulaOf(score)];
 /** Share of the darkest and of the brightest pixels that go fully dark or bright, to stretch the contrast. */

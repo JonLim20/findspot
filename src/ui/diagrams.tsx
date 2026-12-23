@@ -222,6 +222,36 @@ function Pieces({ x, y, fill, line }: { x: number; y: number; fill: string[]; li
   );
 }
 
+/** Three dates of one field. A square shows on the middle date only, and the curves of the square and the field part there. */
+function SeasonPicture() {
+  const field = (c: number, r: number, k: number): string => `hsl(${[96, 88, 50][k]} ${[34, 32, 36][k]}% ${[44, 52, 64][k] + wobble(c, r) * 5}%)`;
+  const date = (k: number) => (
+    <g transform={`translate(${4 + k * 17} ${46 - k * 21}) scale(0.62)`} key={k}>
+      <rect x="-3" y="-3" width="97" height="97" rx="6" fill="#fff" />
+      <Pixels x={0} y={0} fill={(c, r) => (k === 1 && wall(c, r) ? `hsl(56 44% ${68 + wobble(c, r) * 5}%)` : field(c, r, k))} />
+    </g>
+  );
+  const usual = 'M4 60C16 54 20 22 38 20S64 26 74 48S84 66 88 68';
+  const mark = 'M4 61C16 55 18 28 30 26S44 60 54 60S66 42 74 49S84 66 88 69';
+  return (
+    <Frame label="A square shows on only one of three dates. The curve of its pixels falls away from the rest of the field for a while and comes back, and those pixels light up on the map.">
+      {[2, 1, 0].map(date)}
+      <Arrow x={106} />
+      <g transform="translate(134 14)">
+        <rect x="31" y="4" width="37" height="80" rx="4" fill="#ffe14d" fill-opacity="0.35" />
+        <path d={usual} fill="none" stroke="#3f8a55" stroke-width="3" stroke-linecap="round" />
+        <path d={mark} fill="none" stroke="#c2570c" stroke-width="3" stroke-linecap="round" />
+        <path d="M0 84.500h92" stroke="#7d9296" stroke-width="1.500" />
+        <text x="14" y="97">May</text>
+        <text x="49" y="97">July</text>
+        <text x="82" y="97">Sep</text>
+      </g>
+      <Arrow x={236} />
+      <Pixels x={258} y={10} fill={(c, r) => (wall(c, r) ? '#fcb97d' : ['#1d1147', '#2a115c', '#231151'][(c * 5 + r * 3) % 3])} />
+    </Frame>
+  );
+}
+
 function ShapesPicture() {
   const raw = [
     ['#5f8f66', '#588860', '#66966d'],
@@ -343,6 +373,8 @@ export function MethodPicture({ id, patterns, learner }: { id: MethodId; pattern
       return learner === 'svm' ? <GapPicture /> : <TeachPicture />;
     case 'compare':
       return <ComparePicture />;
+    case 'season':
+      return <SeasonPicture />;
     case 'shapes':
       return <ShapesPicture />;
     case 'outline':

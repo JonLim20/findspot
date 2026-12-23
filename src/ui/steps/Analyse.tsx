@@ -10,7 +10,7 @@ import { MEASURES, measureById, measureProblem, MORE_MEASURES, type Measure } fr
 import { stopsFor } from '../../core/ramps';
 import { limits, SPOTLIGHT, topThreshold } from '../../core/render';
 import { bestMeasure, pcaFirst, suggestMethods } from '../../core/suggest';
-import type { AnalysisResult, MethodId } from '../../core/types';
+import type { AnalysisResult, MethodId, Scene } from '../../core/types';
 import type { Candidate } from '../../sources/catalogue';
 import { capital } from '../../sources/local';
 import { VECTOR_FILES } from '../../sources/vectors';
@@ -20,6 +20,7 @@ import { MethodPicture } from '../diagrams';
 import { fileStem, saveFile } from '../export';
 import { LayerControls, unitOf } from '../LayerControls';
 import { runOutline } from '../../outlining';
+import { followed, runSeason, seasonChoice, seasonMeasure, seasonMissing } from '../../season';
 import { flyToPoint, visibleBox } from '../MapView';
 import { StayInside } from '../OwnLayers';
 import { Menu } from '../Menu';
@@ -32,6 +33,7 @@ import { LearnAgain, LearnerChoice, LearnerDetail, MachineSettings, triedLearner
 import { Numbers } from './Numbers';
 import { Components, PatternTable } from './Patterns';
 import { SecondMosaic } from './Mosaic';
+import { SeasonDates, SeasonFine, SeasonLooking, SeasonViews } from './Season';
 import { OutlineControls } from './Outline';
 import { AlikeControls, alikeMissing, AlikeSettings, searchAlike } from './Alike';
 import { publishedIndices } from './OwnIndex';
@@ -89,7 +91,7 @@ function BackToMethods() {
   );
 }
 
-const RUN: Record<MethodId, () => Promise<void>> = { highlight: runHighlight, group: runGroup, teach: runTeach, compare: runCompare, shapes: runShapes, outline: () => runOutline(visibleBox()), alike: searchAlike };
+const RUN: Record<MethodId, () => Promise<void>> = { highlight: runHighlight, group: runGroup, teach: runTeach, compare: runCompare, shapes: runShapes, outline: () => runOutline(visibleBox()), alike: searchAlike, season: runSeason };
 
 function ExplainCard({ id }: { id: MethodId }) {
   const patterns = id === 'highlight' && highlightChoice(s.scene.value!) === 'pca';
@@ -123,6 +125,7 @@ function ExplainCard({ id }: { id: MethodId }) {
         {id === 'compare' && <CompareSettings />}
         {id === 'outline' && <p class="small muted">The first time, your browser fetches the model, about 25 MB, and keeps it. The model runs on this computer, and your image never leaves it.</p>}
         {id === 'alike' && <AlikeSettings />}
+        {id === 'season' && <SeasonSettings />}
         {id !== 'outline' && <StayInside />}
         <MethodPrompts id={id} />
       </section>
@@ -154,6 +157,7 @@ const hasFineSettings = (id: MethodId): boolean => id !== 'outline' && id !== 'a
 
 function FineSettings({ id }: { id: MethodId }) {
   const tidy = s.tidy.value;
+  if (id === 'season') return <SeasonFine />;
   return (
     <>
       {id !== 'compare' && <BandPicker />}
@@ -197,6 +201,7 @@ function BandPicker() {
 function whatIsMissing(id: MethodId): string | null {
   if (id === 'compare' && !s.second.value) return 'Choose a second date above and this will be ready.';
   if (id === 'alike') return alikeMissing();
+  if (id === 'season') return seasonMissing();
   if (id === 'teach') {
     const counts = [...examplesInside(s.scene.value!).values()].map((l) => l.length);
     const ready = counts.filter((n) => n >= MIN_EXAMPLES).length;
@@ -207,7 +212,7 @@ function whatIsMissing(id: MethodId): string | null {
 
 function Detail({ id }: { id: MethodId }) {
   const scene = s.scene.value!;
-  const score = id === 'highlight' ? highlightChoice(scene) : id === 'compare' ? compareChoice(scene) : null;
+  const score = id === 'highlight' ? highlightChoice(scene) : id === 'compare' ? compareChoice(scene) : id === 'season' ? (seasonChoice()?.id ?? null) : null;
   const measure = score && score !== 'pca' ? measureById(score) : null;
   return (
     <>
@@ -246,6 +251,17 @@ function Detail({ id }: { id: MethodId }) {
           </p>
         </>
       )}
+      {id === 'season' && (
+        <>
+          <p>
+            On each date, every pixel is compared with the middle value of the ground around it, in a square twice as wide as the widest mark. What a pixel always has over its surroundings, such as a road beside a field, is taken off. The rest is divided by its ordinary scatter, which is measured for each date and each place, so that hazy dates and restless ground count for less. A run of clear dates in a row is as strong as its weakest date, and the map shows the strongest run of each pixel.
+          </p>
+          <p>The curves, and the maps of the whole period, come from a smooth line through the clear dates (Whittaker smoothing). The line goes no further than the first and last clear date of each place.</p>
+          <p>
+            We tried it on the buried Roman town of Venta Icenorum in Norfolk with 34 Sentinel-2 dates from the dry year of 2018. The street grid came out as places that were lower for a while. Of the pixels on known streets, 56% were among the strongest 5% of the map. Neither the highest value nor the middle value of the year showed them. Some single dates around 3 July do, and the curves tell you which dates to look at. We also hid false marks one pixel wide in real dates. Faint ones that lasted a month were often missed.
+          </p>
+        </>
+      )}
       {id === 'compare' && <p>Later minus earlier. A change counts when it is larger than the ordinary scatter between the dates, measured by the median absolute deviation.</p>}
       <Papers list={[...(measure?.papers ?? []), ...(id === 'highlight' && score !== 'pca' ? [] : id === 'teach' ? LEARNERS[s.teachBy.value].finer : METHODS[id].finer)]} />
     </>
@@ -260,10 +276,13 @@ const SHELVES: { id: Measure['about'] | 'all'; title: string }[] = [
   { id: 'form', title: 'Form' },
 ];
 
+/** What scores need to know about the bands they would be worked out from. */
+type Scored = Pick<Scene, 'bands' | 'units' | 'kind'>;
+
 /** Every score, sorted by what it is about, with its technical name beside it. */
-function Scores({ label, value, withPca, suggested, onChange }: { label: string; value: string; withPca: boolean; suggested: string | null; onChange: (id: string) => void }) {
-  const options = measureOptions(withPca, suggested);
-  const more = moreScores();
+function Scores({ label, value, withPca, suggested, about, onChange }: { label: string; value: string; withPca: boolean; suggested: string | null; about?: Scored; onChange: (id: string) => void }) {
+  const options = measureOptions(withPca, suggested, about);
+  const more = moreScores(about);
   const beyond = more.flatMap((g) => g.items).some((x) => x.id === value);
   return (
     <div class="scores" role="radiogroup" aria-label={label}>
@@ -296,8 +315,7 @@ function Scores({ label, value, withPca, suggested, onChange }: { label: string;
 }
 
 /** Published indices beyond the short list, after the user's own. */
-function moreScores() {
-  const scene = s.scene.value!;
+function moreScores(scene: Scored = s.scene.value!) {
   const mine = [...new Set([...s.keptIndices.value, ...(s.indexId.value ? [s.indexId.value] : [])])].map(measureById).filter((m) => m.kinds.includes(scene.kind));
   return [
     { title: 'Your own', items: mine.map((m) => ({ id: m.id, name: m.name, note: m.formula, about: measureProblem(m, scene) ?? undefined, tip: `${m.what} ${m.formula}`, off: measureProblem(m, scene) !== null })) },
@@ -308,8 +326,7 @@ function moreScores() {
 /** Technical names that are too long to stand beside the plain one. */
 const SHORT_NAMES: Record<string, string> = { redness: 'red ÷ green', clay: 'SWIR ratio', nbr: 'NBR', ndbi: 'NDBI', rvi: 'RVI', rough: 'VV', slope: 'degrees', relief: 'metres' };
 
-function measureOptions(withPca: boolean, suggested: string | null) {
-  const scene = s.scene.value!;
+function measureOptions(withPca: boolean, suggested: string | null, scene: Scored = s.scene.value!) {
   const options = MEASURES.filter((m) => m.kinds.includes(scene.kind)).map((m) => {
     const problem = measureProblem(m, scene);
     return { id: m.id, about: m.about as Measure['about'] | 'all', name: m.name, short: SHORT_NAMES[m.id] ?? m.technical, note: m.technical, tip: problem ?? `${m.what} Good for: ${m.goodFor}`, off: problem !== null, badge: m.id === suggested && s.goal.value !== 'unsure' ? 'Suits your question' : undefined };
@@ -350,6 +367,28 @@ function HighlightSettings() {
           <p>{m.high ? `${m.what} High scores mean ${m.high[0].toLowerCase()}${m.high.slice(1)}.` : `${m.what} ${m.misleads}`}</p>
           <Papers list={m.papers} />
         </div>
+      )}
+    </>
+  );
+}
+
+function SeasonSettings() {
+  const chosen = seasonChoice();
+  return (
+    <>
+      <SeasonDates />
+      {chosen && (
+        <>
+          <p class="label">
+            Score to follow <Hint tip="Worked out for every date. The curve of each place shows how it rose and fell." />
+          </p>
+          <Scores label="Score to follow" value={chosen.id} withPca={false} suggested={bestMeasure(s.goal.value, followed.value)?.id ?? null} about={followed.value} onChange={(id) => (seasonMeasure.value = id)} />
+          <div class="explain">
+            <p>{chosen.what}</p>
+            <Papers list={chosen.papers} />
+          </div>
+          <SeasonLooking />
+        </>
       )}
     </>
   );
@@ -616,6 +655,7 @@ function ResultCard() {
       {r.shapes && <ShapeControls />}
       {r.outlines && <OutlineControls />}
       {alike && <AlikeControls />}
+      {r.season && <SeasonViews x={r.season} />}
       {layer && r.kind !== 'colour' && <Legend />}
       {r.pca && <PatternTable p={r.pca} />}
       {r.pca && <TryAnother />}
@@ -625,7 +665,7 @@ function ResultCard() {
         <ul class="plain">{r.meaning.map((t) => <li key={t}>{t}</li>)}</ul>
       </section>}
       <ResultPrompts r={r} />
-      {((r.kind === 'score' && !alike && !r.pca) || r.method === 'compare' || (r.shapes?.form !== 'any' && r.shapes?.match.some((m) => m > 0))) && <SpotList />}
+      {((r.kind === 'score' && !alike && !r.pca && (!r.season || ['either', 'up', 'down'].includes(r.season.shown))) || r.method === 'compare' || (r.shapes?.form !== 'any' && r.shapes?.match.some((m) => m > 0))) && <SpotList />}
       {layer && <Slider id="result-fade" label="Fade the result" tip="Fades the result so you can see the picture underneath." value={s.resultOpacity.value} min={0} max={1} step={0.05} low="Picture" high="Result" onInput={(v) => (s.resultOpacity.value = v)} />}
       <Numbers r={r} />
       <div class="run">
@@ -666,22 +706,21 @@ function TryAnother() {
     );
   }
   if (r.method === 'teach') return <LearnAgain />;
-  if (r.method !== 'highlight' && r.method !== 'compare') return null;
-  const compare = r.method === 'compare';
-  const options = [...measureOptions(!compare, null), ...moreScores().flatMap((g) => g.items.map((x) => ({ ...x, short: x.note })))].filter((o) => !o.off);
+  if (r.method !== 'highlight' && r.method !== 'compare' && r.method !== 'season') return null;
+  const [about, choice, run] = r.method === 'season' ? [followed.value, seasonMeasure, runSeason] : [s.scene.value!, r.method === 'compare' ? s.compareMeasure : s.highlightMeasure, r.method === 'compare' ? runCompare : runHighlight];
+  const options = [...measureOptions(r.method === 'highlight', null, about), ...moreScores(about).flatMap((g) => g.items.map((x) => ({ ...x, short: x.note })))].filter((o) => !o.off);
   return (
     <label class="row small again" for="again">
       Try another score
       <select
         id="again"
         class="slim"
-        disabled={busy}
+        disabled={busy || (r.method === 'season' && seasonMissing() !== null)}
         value={String(r.settings.score)}
         data-tip="Works it out again at once with this score. A feature that shows in two different scores is less likely to be chance."
         onChange={(e) => {
-          if (compare) s.compareMeasure.value = e.currentTarget.value;
-          else s.highlightMeasure.value = e.currentTarget.value;
-          void (compare ? runCompare() : runHighlight());
+          choice.value = e.currentTarget.value;
+          void run();
         }}
       >
         {options.map((o) => (
@@ -780,6 +819,7 @@ export function Legend() {
       </p>
     );
   }
+  if (r.kind === 'colour' && r.season) return <p class="explain">{r.meaning[0]}</p>;
   if (r.kind === 'colour') return <p class="explain">Similar colours mean similar ground. Look for edges, lines and shapes.</p>;
   return <ClassKeys r={r} />;
 }
@@ -829,7 +869,7 @@ function ClassKeys({ r }: { r: AnalysisResult }) {
           Put the usual colours back
         </button>
       )}
-      {s.step.value === 'analyse' && <WhichColours r={r} />}
+      {s.step.value === 'analyse' && !r.season && <WhichColours r={r} />}
       {r.unreliable && (
         <Toggle id="unreliable" label={`Stripe the unreliable places (${sayShare(r.unreliableShare ?? 0)})`} tip="Stripes mark ground unlike your examples, or where the method was torn between classes. Do not rely on the map there." on={s.showUnreliable.value} onChange={(v) => (s.showUnreliable.value = v)} />
       )}

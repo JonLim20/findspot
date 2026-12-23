@@ -50,6 +50,7 @@ export interface TestedMap {
 /** Why a result cannot be tested as a map of classes, or null when it can. */
 export function whyNotTest({ result: r, topShare }: s.Layer): string | null {
   if (r.method === 'alike') return 'Find alike suggests places, and your Yes and No answers there already say how often it is right.';
+  if (r.season && r.kind === 'classes') return 'It says when something happened, and no one can check that by looking at a place. Show Higher or Lower instead, and only its strongest part.';
   if (r.kind === 'classes' || r.kind === 'outlines') return null;
   if (r.kind === 'shapes') return r.shapes!.form === 'any' ? 'It cuts the picture into shapes without saying which are of interest. Choose a form in Shapes, such as round, and it can be tested.' : null;
   if (r.kind === 'colour') return 'It is a picture in three colours, not a map with classes.';

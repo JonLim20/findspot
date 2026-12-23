@@ -1,9 +1,10 @@
 import { useState } from 'preact/hooks';
 import { nameOf, openLayer } from '../../layers';
+import { curvesFile } from '../../season';
 import * as s from '../../state';
 import { ToAccuracy } from '../accuracy/ToAccuracy';
-import { featuresFile, fileStem, makeBandsFile, makeGeoTiff, makePicture, placesFile, recipe, saveFile, shapesFile } from '../export';
-import { flyToPoint } from '../MapView';
+import { featuresFile, fileStem, makeBandsFile, makeGeoTiff, makePicture, makeSeasonStack, placesFile, recipe, saveFile, shapesFile } from '../export';
+import { flyToPoint, LETTERS } from '../MapView';
 import { Button, Hint, Icon, Prompt, Toggle } from '../parts';
 import { sayTally } from './Alike';
 import { Legend } from './Analyse';
@@ -73,6 +74,22 @@ export function SaveStep() {
             </Button>
             <span class="small muted">For QGIS and ArcGIS (GeoTIFF)</span>
           </li>
+          {r?.season && (
+            <li>
+              <Button id="save-stack" disabled={hide} tip={hide ? 'Switched off while the exact location is hidden.' : 'The score on every date, as one GeoTIFF with a band for each. For your own work on the season in QGIS, R or Python.'} onClick={() => void save('-dates.tif', 'The file with all dates', makeSeasonStack)}>
+                <Icon name="download" /> All dates
+              </Button>
+              <span class="small muted">One band per date (GeoTIFF)</span>
+            </li>
+          )}
+          {r?.season && (
+            <li>
+              <Button id="save-season-curves" tip="The score of the whole area on every date, and of each place you clicked, as a table for a spreadsheet. It holds no positions." onClick={() => void save('-curves.csv', 'The curves', () => curvesFile(r.season!, LETTERS))}>
+                <Icon name="download" /> Curves
+              </Button>
+              <span class="small muted">For a spreadsheet (CSV)</span>
+            </li>
+          )}
           {r?.outlines && (
             <li>
               <Button id="save-outlines" disabled={hide || !r.outlines.list.length} tip={hide ? 'Switched off while the exact location is hidden.' : r.outlines.list.length ? 'Your traced features with their names, areas, lengths and widths, as GeoJSON.' : 'Trace a feature first.'} onClick={() => void save('-outlines.geojson', 'The outlines', featuresFile)}>

@@ -11,6 +11,7 @@ import { paintComponent } from './core/pca';
 import { covers } from './core/outline';
 import { RAMPS } from './core/ramps';
 import { PlainError } from './core/raster';
+import { sayPixel } from './core/season';
 import { largestPatches } from './core/spots';
 import { percentiles } from './core/stats';
 import { bestMeasure, pcaFirst } from './core/suggest';
@@ -375,7 +376,7 @@ export function readerOf(source: s.Source, signal: AbortSignal, report: (p: numb
 }
 
 /** Opens a picture to compare with the one on the map, with the same pixels. */
-async function showSecond(source: s.Source, signal: AbortSignal, report: (p: number | null, label: string) => void): Promise<void> {
+export async function showSecond(source: s.Source, signal: AbortSignal, report: (p: number | null, label: string) => void): Promise<void> {
   const main = s.scene.value!;
   const { scene, plain } = await readToMatch(main, s.opened.value?.scene ?? main, readerOf(source, signal, report), { run: resampler(signal), signal, onProgress: (p) => report(p, 'Giving it the same pixels as the first') });
   batch(() => {
@@ -416,7 +417,7 @@ const cloudMask = (scene: Scene): Uint8Array | null => (s.hideCloud.value ? scen
 const hideMask = (scene: Scene): Uint8Array | null => combine(cloudMask(scene), s.outside.value);
 
 /** Adds up how much ground each class holds. Classes that the user has coloured before get the same colour again. */
-function classTable(labels: Uint8Array, grid: Grid, names: (Omit<ClassInfo, 'usual' | 'share' | 'areaM2'> & { usual?: string })[]): ClassInfo[] {
+export function classTable(labels: Uint8Array, grid: Grid, names: (Omit<ClassInfo, 'usual' | 'share' | 'areaM2'> & { usual?: string })[]): ClassInfo[] {
   const counts = new Array<number>(256).fill(0);
   for (const l of labels) counts[l]++;
   const total = labels.length - counts[0] || 1;
@@ -1048,6 +1049,7 @@ function describe(r: AnalysisResult, at: LngLat): string | null {
     const hit = r.outlines.list.filter((o) => covers(o.piece, p.col, p.row)).sort((a, b) => a.size.pixels - b.size.pixels)[0];
     return hit ? `${hit.name}, ${sayArea(hit.size.areaM2)}` : null;
   }
+  if (r.season && r.kind === 'score') return sayPixel(r.season, r.values![i], Math.floor(p.row / r.season.by) * r.season.grid.width + Math.floor(p.col / r.season.by)) ?? `${r.title}: ${r.values![i].toFixed(2).replace('-', '−')}`;
   if (r.kind === 'score') {
     const v = r.values![i];
     // Places outside the part that was searched have no score either.

@@ -94,19 +94,19 @@ function photograph(year, month, asset) {
   return tiff({ width: across, height: across, pixels, left, top, size, epsg: 32648 });
 }
 
-/** A stand-in archive with one picture a month, which serves whole files in the pieces that are asked for. */
-async function cloudyArchive(page) {
-  const months = [2024, 2025].flatMap((year) => Array.from({ length: 12 }, (_, i) => ({ year, month: i + 1, day: `${year}-${String(i + 1).padStart(2, '0')}-10T03:44:00Z` })));
+/** A stand-in archive with one picture for each day, which serves whole files in the pieces that are asked for. */
+async function archive(page, days, make) {
   await page.route('**/earth-search.aws.element84.com/**', (r) => {
     if (r.request().method() === 'OPTIONS') return r.fulfill({ status: 204, headers: CORS });
     const [from, to] = JSON.parse(r.request().postData()).datetime.split('/').map((d) => Date.parse(d));
-    const features = months
-      .filter((m) => Date.parse(m.day) >= from && Date.parse(m.day) <= to)
-      .map(({ year, month, day }) => ({
-        id: `S2B_48PUV_${year}_${month}`,
+    const features = days
+      .map((day) => ({ day, taken: `${day}T03:44:00Z` }))
+      .filter((x) => Date.parse(x.taken) >= from && Date.parse(x.taken) <= to)
+      .map(({ day, taken }) => ({
+        id: `S2B_48PUV_${day}`,
         geometry: { type: 'Polygon', coordinates: [[[103, 13], [105, 13], [105, 14], [103, 14], [103, 13]]] },
-        assets: Object.fromEntries([...Object.keys(SHADES), 'scl'].map((k) => [k, { href: `https://files.test/${year}/${month}/${k}.tif` }])),
-        properties: { datetime: day, platform: 'sentinel-2b', 'grid:code': 'MGRS-48PUV', 'proj:epsg': 32648, 'eo:cloud_cover': 20, 'earthsearch:boa_offset_applied': true },
+        assets: Object.fromEntries([...Object.keys(SHADES), 'scl'].map((k) => [k, { href: `https://files.test/${day}/${k}.tif` }])),
+        properties: { datetime: taken, platform: 'sentinel-2b', 'grid:code': 'MGRS-48PUV', 'proj:epsg': 32648, 'eo:cloud_cover': 20, 'earthsearch:boa_offset_applied': true },
       }));
     return r.fulfill({ json: { features, links: [] }, headers: CORS });
   });
@@ -114,14 +114,108 @@ async function cloudyArchive(page) {
   await page.route('https://files.test/**', (r) => {
     if (r.request().method() === 'OPTIONS') return r.fulfill({ status: 204, headers: CORS });
     const { pathname } = new URL(r.request().url());
-    const [, year, month, asset] = pathname.match(/^\/(\d+)\/(\d+)\/(\w+)\.tif$/);
-    if (!made.has(pathname)) made.set(pathname, photograph(Number(year), Number(month), asset));
+    const [, day, asset] = pathname.match(/^\/([\d-]+)\/(\w+)\.tif$/);
+    if (!made.has(pathname)) made.set(pathname, make(day, asset));
     const all = made.get(pathname);
     const [, a, b] = (r.request().headers().range ?? '').match(/bytes=(\d+)-(\d*)/) ?? [];
     if (a === undefined) return r.fulfill({ body: all, headers: CORS });
     const end = Math.min(all.length - 1, b ? Number(b) : all.length - 1);
     return r.fulfill({ status: 206, body: all.subarray(Number(a), end + 1), headers: { ...CORS, 'content-range': `bytes ${a}-${end}/${all.length}` } });
   });
+}
+
+/** One picture a month for two years. */
+const cloudyArchive = (page) =>
+  archive(page, [2024, 2025].flatMap((year) => Array.from({ length: 12 }, (_, i) => `${year}-${String(i + 1).padStart(2, '0')}-10`)), (day, asset) => photograph(Number(day.slice(0, 4)), Number(day.slice(5, 7)), asset));
+
+/** A picture every ten days from March to October 2025, for the season scenario. */
+const GROWING = Array.from({ length: 25 }, (_, i) => new Date(Date.UTC(2025, 2, 1 + i * 10)).toISOString().slice(0, 10));
+const dayOfYear = (day) => (Date.parse(day) - Date.UTC(2025, 0, 1)) / 86_400_000;
+
+/**
+ * Plant health of a made-up farm. Fields peak at different times. The buried road shows only from 20 June to 29 July,
+ * the farm track all year, and the mown strip on a single date.
+ */
+const LINES = { road: 330, track: 345, strip: 352 };
+const inLine = (x) => x >= 300 && x < 440;
+function growth(x, y, day) {
+  const n = dayOfYear(day);
+  const peak = [130, 160, 190][(Math.floor(x / 40) + 2 * Math.floor(y / 40)) % 3];
+  const noise = ((Math.imul(x * 73_856_093 + y * 19_349_663 + n * 83_492_791, 2_654_435_761) >>> 16) / 65_536 - 0.5) * 0.03;
+  let v = 0.25 + 0.5 * Math.exp(-(((n - peak) / 45) ** 2)) + noise;
+  if (inLine(x)) {
+    if (y === LINES.road && day >= '2025-06-20' && day < '2025-07-30') v -= 0.12;
+    if (y === LINES.track) v -= 0.15;
+    if (y === LINES.strip && day === GROWING[8]) v -= 0.3;
+  }
+  return v;
+}
+
+/** One band of the farm. Every fifth date has a cloud over the north, and one date is all cloud. */
+function farm(day, asset) {
+  const { across, left, top, size } = GROUND;
+  const k = GROWING.indexOf(day);
+  const pixels = new Uint16Array(across * across);
+  for (let y = 0, i = 0; y < across; y++) {
+    for (let x = 0; x < across; x++, i++) {
+      const cloud = k === 11 || (k % 5 === 2 && y < 230);
+      const v = growth(x, y, day);
+      if (asset === 'scl') pixels[i] = cloud ? 9 : 4;
+      else pixels[i] = cloud ? 7000 : asset === 'nir' ? Math.round((800 * (1 + v)) / (1 - v)) : asset === 'red' ? 800 : SHADES[asset][0];
+    }
+  }
+  return tiff({ width: across, height: across, pixels, left, top, size, epsg: 32648 });
+}
+
+/** The same farm as PlanetScope would deliver it: eight bands at 3 m around the lines, and a mask with a cloud in one corner. */
+function planetFarm(day) {
+  const [width, height, size] = [360, 300, 3];
+  const [left, top] = [GROUND.left + 330 * GROUND.size, GROUND.top - 322 * GROUND.size];
+  const at = (px, from) => Math.floor((from + (px + 0.5) * size) / GROUND.size);
+  const pixels = new Uint16Array(width * height * 8);
+  const mask = new Uint16Array(width * height * 8);
+  for (let y = 0, i = 0; y < height; y++) {
+    for (let x = 0; x < width; x++, i++) {
+      const v = growth(330 + at(x, 0), 322 + at(y, 0), day);
+      const cloud = GROWING.indexOf(day) % 2 === 0 && x < 60 && y < 60;
+      const nir = Math.round((800 * (1 + v)) / (1 - v));
+      pixels.set(cloud ? Array(8).fill(6500) : [400, 500, 700, 700, 750, 800, 1500, nir], i * 8);
+      mask.set(cloud ? [0, 0, 0, 0, 0, 1, 90, 0] : [1, 0, 0, 0, 0, 0, 95, 0], i * 8);
+    }
+  }
+  const common = { width, height, left, top, size, epsg: 32648 };
+  const name = `${day.replaceAll('-', '')}_031500_12_24a5_3B`;
+  return [
+    { name: `${name}_AnalyticMS_SR_8b.tif`, mimeType: 'image/tiff', buffer: tiff({ ...common, pixels }) },
+    { name: `${name}_udm2.tif`, mimeType: 'image/tiff', buffer: tiff({ ...common, pixels: mask }) },
+  ];
+}
+
+const groundAt = (x, y) => proj4('+proj=utm +zone=48 +datum=WGS84').inverse([GROUND.left + (x + 0.5) * GROUND.size, GROUND.top - (y + 0.5) * GROUND.size]);
+
+/** Clicks the map at a pixel of the made-up land. */
+async function clickGround(t, x, y) {
+  const p = await t.page.evaluate((c) => window.findspotMap.project(c), groundAt(x, y));
+  await t.page.mouse.click(p.x, p.y);
+}
+
+/** The middle value of a map file along each of the three lines, by name. */
+async function alongLines(buffer, from = 300, to = 440) {
+  const image = await (await fromArrayBuffer(buffer)).getImage();
+  const [left, top] = image.getOrigin();
+  const [step] = image.getResolution();
+  const [v] = await image.readRasters();
+  return Object.fromEntries(
+    Object.entries({ ...LINES, field: 337 }).map(([name, y]) => {
+      const row = Math.floor((top - (GROUND.top - (y + 0.5) * GROUND.size)) / step);
+      const list = [];
+      for (let x = from; x < to; x++) {
+        const col = Math.floor((GROUND.left + (x + 0.5) * GROUND.size - left) / step);
+        if (col >= 0 && col < image.getWidth()) list.push(v[row * image.getWidth() + col]);
+      }
+      return [name, list.sort((a, b) => a - b)[list.length >> 1]];
+    }),
+  );
 }
 
 /** A survey as Google Earth would keep it, over the practice image: the moat of Angkor Wat, a city, a walk and a hill. */
@@ -1060,7 +1154,7 @@ const scenarios = {
     await t.page.click('text=Which method suits my question?');
     await t.page.click('.goal:has-text("Changes over time")');
     assert.match(await t.page.locator('.methods li:has(strong:text-is("Compare"))').innerText(), /Suits your question/);
-    assert.equal(await t.page.locator('.methods li').count(), 7, 'every method stays open');
+    assert.equal(await t.page.locator('.methods li').count(), 8, 'every method stays open');
     await t.shot('suggestions');
     await t.method('Compare');
     await t.page.click('text=Use the practice image from January 2020');
@@ -1567,6 +1661,161 @@ const scenarios = {
     await t.page.setInputFiles('#own-image-2', { name: file.name, mimeType: 'image/tiff', buffer: file.data });
     await t.page.waitForSelector('text=Is this right?');
     await t.shot('again');
+  },
+
+  /** A road under the crops shows for five weeks. The track beside it is always there, and a mown strip shows once. */
+  async season(t) {
+    await archive(t.page, GROWING, farm);
+    await t.page.fill('#place', '13.41, 103.87');
+    await t.page.click('.found button');
+    await t.page.click('#next');
+    await t.page.click('[data-source=sentinel2]');
+    await t.page.fill('#date-from', '2025-08-01');
+    await t.page.fill('#date-to', '2025-08-31');
+    await t.page.click('.pictures button >> nth=0');
+    await t.page.waitForSelector('text=Take a look around');
+    await t.idle();
+    await t.page.click('#next');
+    await t.method('Seasonal change');
+    await t.shot('explain');
+    await t.page.fill('#season-from', '2025-03-01');
+    await t.page.fill('#season-to', '2025-10-31');
+    const ready = t.page.locator('#run:not([aria-disabled])');
+    await ready.waitFor();
+    assert.match(await t.panel(), /24 used/, 'the date that is all cloud is skipped');
+    assert.match(await t.panel(), /Must show on 3 clear dates in a row/);
+    await t.page.click('text=Fine settings');
+    await t.page.click('text=What exactly is calculated');
+    await tipped(t, 'Season');
+    await answered(t, 'Season');
+
+    // Fewer dates than it needs, and a gap, are pointed out before anything is run.
+    await t.page.fill('#season-from', '2025-09-25');
+    await t.page.waitForFunction(() => /Must show on 1|any 1 clear date/.test(document.querySelector('.panel').innerText) && !document.querySelector('#run[aria-disabled]'));
+    assert.match(await t.panel(), /Only 4 dates. Is that enough\?/);
+    await t.page.fill('#season-from', '2025-10-15');
+    await t.page.waitForSelector('text=it takes at least 4');
+    await t.page.fill('#season-from', '2025-03-01');
+    await ready.waitFor();
+    await t.shot('dates');
+
+    await t.run();
+    assert.equal(await t.page.locator('.panel h1').innerText(), 'Brief marks in plant health');
+    await tipped(t, 'Season result');
+    await answered(t, 'Season result');
+    await t.shot('either');
+    await t.page.click('#season-down');
+    const map = async () => {
+      await t.page.click('.steps button:has-text("Save")');
+      const file = await t.download('#save-tiff');
+      await t.page.click('.steps button:has-text("Analyse")');
+      return alongLines(file.buffer);
+    };
+    const down = await map();
+    assert.ok(down.road > 2.5, `the buried road stands out: ${JSON.stringify(down)}`);
+    for (const k of ['track', 'strip', 'field']) assert.ok(down[k] < 1.2, `${k} does not: ${JSON.stringify(down)}`);
+    await t.page.click('#season-up');
+    assert.ok((await map()).road < 1.2, 'nothing on the road was higher');
+    await t.page.click('#season-when');
+    await t.shot('when');
+    assert.match(await t.page.locator('.keys').innerText(), /July/);
+
+    // Two clicks give two curves, which part while the road shows.
+    await t.page.evaluate((center) => window.findspotMap.jumpTo({ center, zoom: 15 }), groundAt(370, LINES.road + 8));
+    await t.settle();
+    await clickGround(t, 380, LINES.road);
+    await clickGround(t, 380, LINES.road + 5);
+    const card = t.page.locator('.season-card');
+    assert.match(await card.innerText(), /from (19|29) June 2025 to (19|29) July 2025, lower than the ground beside it/);
+    assert.match(await card.innerText(), /Never clearly stood out/);
+    await tipped(t, 'Season curves');
+    await t.shot('curves');
+    const csv = (await t.download('#save-curves')).data.toString().trim().split('\n');
+    assert.equal(csv.length, 25);
+    assert.equal(csv[0], 'date,area_lower_quarter,area_middle,area_upper_quarter,A,A_times_usual_scatter,B,B_times_usual_scatter');
+    await t.page.click('#most-apart');
+    assert.match(await t.page.locator('.panel h1').innerText(), /^Plant health on \d+ (June|July) 2025$/);
+    await t.shot('apart');
+    const said = () => t.page.locator('.one-date strong').innerText();
+    const day = await said();
+    await t.page.click('#day-after');
+    assert.notEqual(await said(), day);
+    await t.page.fill('#season-day', '0');
+    await t.page.waitForFunction(() => document.querySelector('.one-date strong').textContent === '1 March 2025');
+    await t.page.locator('.season-card .pick').nth(12).click();
+    await tipped(t, 'Season, one date');
+    // The picture of that day comes up beside the map.
+    await t.page.click('#see-day');
+    await t.idle();
+    await t.page.waitForSelector('.divider, .split-line, [role=slider]');
+    await t.shot('picture');
+    await t.page.click('#hide-curves');
+    await t.page.click('#show-curves');
+    for (const v of ['swing', 'high', 'low', 'parts']) {
+      await t.page.click(`#season-${v}`);
+      await tipped(t, `Season, ${v}`);
+      await t.shot(v);
+    }
+
+    // Everything can be kept, and nothing gives the place away once it is hidden.
+    await t.page.click('.steps button:has-text("Save")');
+    await t.shot('save');
+    const colours = await (await fromArrayBuffer((await t.download('#save-tiff')).buffer)).getImage();
+    assert.equal(colours.getSamplesPerPixel(), 3);
+    const stack = await (await fromArrayBuffer((await t.download('#save-stack')).buffer)).getImage();
+    assert.equal(stack.getSamplesPerPixel(), 24);
+    assert.match((await t.download('#save-picture')).name, /\.png$/);
+    const recipe = JSON.parse((await t.download('#save-recipe')).data);
+    assert.equal(recipe.result.settings.dates_in_a_row, 3);
+    assert.equal(recipe.result.figures.sources.length, 24);
+    await t.page.click('label:has(#hide-location), #hide-location');
+    assert.ok(!/48PUV/.test((await t.download('#save-recipe')).data.toString()), 'no tile names once the place is hidden');
+
+    // Another score needs little more from the archive, and both results stay.
+    await t.page.click('.steps button:has-text("Analyse")');
+    await t.page.selectOption('#again', { label: 'Moisture (NDMI)' });
+    await t.page.waitForFunction(() => /moisture/i.test(document.querySelector('.panel h1').textContent));
+    await t.idle();
+    await t.shot('layers');
+    assert.match(await t.page.locator('.layers-window').innerText(), /plant health[\s\S]*2025/i);
+  },
+
+  /** The same farm in the user's own PlanetScope files, each with its mask. */
+  async seasonfiles(t) {
+    const files = [6, 8, 10, 12, 13, 14, 16, 18, 20].map((k) => planetFarm(GROWING[k]));
+    await t.page.setInputFiles('#own-image', files[3][0]);
+    await t.page.waitForSelector('text=Is this right?');
+    await t.page.click('#confirm-bands');
+    await t.page.waitForSelector('text=Take a look around');
+    await t.page.click('#next');
+    await t.method('Seasonal change');
+    assert.match(await t.panel(), /You have 1/);
+    await t.page.setInputFiles('#season-files', files.flat());
+    await t.idle();
+    await t.page.waitForSelector('#run:not([aria-disabled])');
+    assert.equal(await t.page.locator('.season-files li').count(), 9, 'the open image is not counted twice');
+    assert.equal(await t.page.locator('.season-files li:has-text("with its cloud mask")').count(), 9);
+    await tipped(t, 'Season with own files');
+    await answered(t, 'Season with own files');
+    // A date is needed, and can be typed.
+    const first = t.page.locator('.season-files li').first();
+    await first.locator('input').fill('');
+    assert.match(await t.page.locator('.season-files').innerText(), /Type its date/);
+    await t.page.locator('.season-files li:has-text("Type its date") input').fill(GROWING[6]);
+    // The road is 20 m wide, and that is seven of these pixels.
+    await t.page.fill('#season-width', '7');
+    await t.page.fill('#season-row', '3');
+    await t.shot('files');
+    await t.run();
+    await t.page.click('#season-down');
+    await t.shot('down');
+    await t.page.click('.steps button:has-text("Save")');
+    const lines = await alongLines((await t.download('#save-tiff')).buffer, 335, 380);
+    assert.ok(lines.road > 2.5 && lines.track < 1.2 && lines.field < 1.2, JSON.stringify(lines));
+    const stack = await (await fromArrayBuffer((await t.download('#save-stack')).buffer)).getImage();
+    assert.equal(stack.getSamplesPerPixel(), 9);
+    const all = await stack.readRasters();
+    assert.ok(Number.isNaN(all[0][20 * stack.getWidth() + 20]) && !Number.isNaN(all[0][100 * stack.getWidth() + 100]), 'the mask takes the cloud out');
   },
 
   /** Someone who knows the field: prompts off, own bands, own settings, and the figures behind the map. */
@@ -2174,6 +2423,40 @@ const online = {
     await t.page.waitForSelector('text=Choose another date', { timeout: 90_000 });
     await t.run();
     await t.shot('change');
+  },
+
+  /** The streets of the Roman town of Venta Icenorum, which showed in the crops of the dry summer of 2018. */
+  async venta(t) {
+    await t.page.fill('#place', '52.583, 1.291');
+    await t.page.click('.found button');
+    await t.page.click('#next');
+    await t.page.click('[data-source=sentinel2]');
+    await t.page.fill('#date-from', '2018-06-20');
+    await t.page.fill('#date-to', '2018-07-15');
+    await t.page.waitForSelector('.thumb.ready');
+    await t.page.click('.pictures button >> nth=0');
+    await t.page.waitForSelector('text=Take a look around', { timeout: 90_000 });
+    await t.idle();
+    await t.page.click('#next');
+    await t.method('Seasonal change');
+    await t.shot('explain');
+    await t.page.fill('#season-from', '2018-03-01');
+    await t.page.fill('#season-to', '2018-10-31');
+    await t.page.waitForSelector('#run:not([aria-disabled])', { timeout: 120_000 });
+    await t.shot('dates');
+    await t.page.click('#run');
+    await t.page.waitForSelector('text=What it shows', { timeout: 300_000 });
+    await t.idle();
+    await t.page.evaluate(() => window.findspotMap.jumpTo({ center: [1.2905, 52.583], zoom: 15.6 }));
+    await t.page.click('#season-down');
+    await t.settle();
+    // A street that runs from north to south, and the field beside it.
+    await t.page.mouse.click(734, 418);
+    await t.page.mouse.click(786, 418);
+    await t.shot('streets');
+    const card = await t.page.locator('.season-card').innerText();
+    assert.match(card, /A\s+Stood out clearly from 2\d June 2018 to \d August 2018, lower than the ground beside it/);
+    assert.match(card, /B\s+Never clearly stood out/);
   },
 };
 

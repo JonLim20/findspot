@@ -1,5 +1,8 @@
 import type { AnalysisResult, Units } from '../../core/types';
-import { sayShare } from '../../core/describe';
+import { sayDate, sayShare } from '../../core/describe';
+import type { Season } from '../../core/season';
+import { percentiles } from '../../core/stats';
+import { showSeason } from '../../season';
 import * as s from '../../state';
 import type { MachineFacts } from '../../worker/jobs';
 import { ToAccuracy } from '../accuracy/ToAccuracy';
@@ -39,9 +42,66 @@ function numbersFor(r: AnalysisResult) {
           </dd>
         </dl>
       );
+    case 'season':
+      return <Dates x={r.season!} />;
     default:
       return null;
   }
+}
+
+/** Every date behind a season, with what it was like. */
+function Dates({ x }: { x: Season }) {
+  const seen = percentiles(Float32Array.from(x.clear), [0.05, 0.5]);
+  return (
+    <>
+      <dl>
+        <dt>Clear dates behind a place</dt>
+        <dd>
+          {seen[1]} of {x.looks.length} <Hint tip={`Half of all places were clear on at least this many dates. One place in twenty has only ${seen[0]} or fewer, and the result is weaker there.`} />
+        </dd>
+        <dt>Cloud found by comparing dates</dt>
+        <dd>
+          {sayShare(x.missed)} <Hint tip="Share of all looks that were left out because they were far brighter than usual, although the satellite’s own cloud map called them clear." />
+        </dd>
+        <dt>Curves are smoothed over</dt>
+        <dd>
+          about {Math.round(x.steps.shortest)} days <Hint tip="Rises and falls shorter than this are flattened in the smooth curves. The marks that came and went are found in the dates themselves, without any smoothing." />
+        </dd>
+      </dl>
+      <div class="scroll tall">
+        <table>
+          <thead>
+            <tr>
+              <th scope="col">Date</th>
+              <th scope="col">
+                Clear <Hint tip="Share of the area that was not under cloud on this date." />
+              </th>
+              <th scope="col">
+                Middle <Hint tip="The middle value of the score over the whole area." />
+              </th>
+              <th scope="col">
+                Scatter <Hint tip="How far pixels ordinarily stray from what is expected of them on this date. A hazy or noisy date has a larger one, and counts for less." />
+              </th>
+            </tr>
+          </thead>
+          <tbody>
+            {x.looks.map((l, d) => (
+              <tr key={l.id} class={x.shown === 'date' && x.day === d ? 'on' : ''}>
+                <th scope="row">
+                  <button type="button" class="link" data-tip="Shows this date on the map." onClick={() => showSeason({ shown: 'date', day: d })}>
+                    {sayDate(l.date)}
+                  </button>
+                </th>
+                <td>{sayShare(x.values[d].reduce((n, v) => n + (v === v ? 1 : 0), 0) / x.values[d].length)}</td>
+                <td>{x.typical[d][1] === x.typical[d][1] ? x.typical[d][1].toFixed(2).replace('-', '−') : '–'}</td>
+                <td>{x.ordinary.scatter[d] < 1e6 ? x.ordinary.scatter[d].toFixed(3) : '–'}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </>
+  );
 }
 
 const signed = (v: number): string => `${v > 0 ? '+' : v < 0 ? '−' : ''}${Math.abs(v).toFixed(3)}`;

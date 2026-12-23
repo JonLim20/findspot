@@ -16,6 +16,7 @@ import { MapView, middleOfMap, zoomBy } from './MapView';
 import { openAndGo } from './OwnLayers';
 import { Button, Icon, Logo, More, Problem, TipLayer, Working } from './parts';
 import { SpotCard } from './SpotCard';
+import { SeasonCard } from './SeasonCard';
 import { AnalyseStep } from './steps/Analyse';
 import { ImageStep } from './steps/Image';
 import { LookStep } from './steps/Look';
@@ -121,6 +122,7 @@ function Workspace() {
         <ModeBanner />
       </div>
       <SpotCard />
+      <SeasonCard />
       <MapButtons />
       <Layers />
       <AccuracyButton />

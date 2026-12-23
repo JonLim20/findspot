@@ -2,7 +2,7 @@ import { batch } from '@preact/signals';
 import { addClass, examplesInside, highlightChoice, showComponent } from '../../actions';
 import { wantedInside } from '../../alike';
 import { notice, type Notice } from '../../core/checks';
-import { list, sayShare } from '../../core/describe';
+import { list, sayDate, sayShare } from '../../core/describe';
 import { GOALS, suggestMethods } from '../../core/suggest';
 import { measureById, measureProblem } from '../../core/measures';
 import { compareReadings } from '../../core/separate';
@@ -11,6 +11,7 @@ import { lower, type Mix } from '../../core/views';
 import { capital } from '../../sources/local';
 import { leaning } from '../../core/patterns';
 import { layerOf, openLayer } from '../../layers';
+import { openDay, seasonChoosing, seasonPlan, sourceNow } from '../../season';
 import * as s from '../../state';
 import { passOf } from '../../sources/mosaic';
 import { canTest, testIt, ToAccuracy } from '../accuracy/ToAccuracy';
@@ -18,6 +19,7 @@ import { METHODS } from '../methods';
 import { Papers } from '../Papers';
 import { Options, Prompt, type Option } from '../parts';
 import { otherWay, WhichLearner } from './Learner';
+import { SeasonPrompts, SeasonResultPrompts } from './Season';
 
 /** The questions a specialist would ask at each point of the Analyse step, each with a short answer. */
 
@@ -110,6 +112,7 @@ export function MethodPrompts({ id }: { id: MethodId }) {
       {id === 'outline' && <WhichView />}
       {id === 'alike' && <GoodExample />}
       {id === 'alike' && <WhichPicture />}
+      {id === 'season' && <SeasonPrompts />}
       <WhenToUse id={id} />
     </div>
   );
@@ -372,6 +375,7 @@ export function Noticed({ id }: { id: MethodId }) {
     classes: inside ? s.teachClasses.value.map((c) => ({ name: c.name, at: inside.get(c.id) ?? [] })) : undefined,
     texture: s.teachTexture.value,
     example: id === 'alike' ? exampleSize(scene) : undefined,
+    dates: id === 'season' ? seasonPlan.value?.dates : undefined,
   }).slice(0, 2);
   if (!found.length || !s.prompts.value) return null;
   return (
@@ -387,6 +391,17 @@ export function Noticed({ id }: { id: MethodId }) {
       })}
     </div>
   );
+}
+
+/** Ways to get more dates out of an archive. */
+function moreDates(): Option[] {
+  const plan = seasonPlan.value;
+  const c = seasonChoosing.value;
+  if (plan?.from !== 'online') return [];
+  const out: Option[] = [];
+  if (c.maxCloud < 100 && plan.passed.length < plan.judged.length) out.push({ label: `Allow up to ${Math.min(100, c.maxCloud + 20)}% cloud`, why: 'Adds dates that are partly clear. Cloud is still taken out pixel by pixel.', pick: () => void (seasonChoosing.value = { ...c, maxCloud: Math.min(100, c.maxCloud + 20) }) });
+  if (plan.chosen.length < plan.passed.length) out.push({ label: 'Use more dates', why: `Up to ${c.most + 30}. It takes longer to download.`, pick: () => void (seasonChoosing.value = { ...c, most: c.most + 30 }) });
+  return out;
 }
 
 function explain(n: Notice, id: MethodId): { ask: string; say: string; options: Option[] } {
@@ -417,6 +432,10 @@ function explain(n: Notice, id: MethodId): { ask: string; say: string; options: 
     }
     case 'tiny':
       return { ask: `This example is only ${Math.max(1, Math.round(n.pixels))} pixels across. Is that enough?`, say: 'Probably not. With so few pixels, a mound, a tree and a lorry can all look like the same pale dot. Look for a sharper image, in which it is at least 10 pixels across.', options: otherPicture };
+    case 'few':
+      return { ask: `Only ${n.dates} dates. Is that enough?`, say: 'It can show how fields differ, but a short-lived mark is hard to believe with so few. One odd date can make or hide it. Specialists like to have 20 or more, spread over the growing season.', options: moreDates() };
+    case 'gap':
+      return { ask: `Nothing between ${sayDate(n.from)} and ${sayDate(n.to)}. Does that matter?`, say: `It does if marks could have shown then, because these ${n.days} days leave no trace. In winter, with bare fields, it matters little.`, options: moreDates() };
     case 'joins':
       return { ask: 'This mosaic has joins between dates. Could they pass for real edges?', say: 'They can. Where one date meets another, the light and the season jump. If a straight edge follows nothing you can see in the picture, suspect a join. An average or a middle-value mosaic avoids most of them.', options: [] };
   }
@@ -476,6 +495,7 @@ export function ResultPrompts({ r }: { r: AnalysisResult }) {
           </ul>
         </Prompt>
       )}
+      {r.season && <SeasonResultPrompts />}
       <Prompt id="how-far-trust" ask="How far can I trust this?">
         <ul class="plain">{r.checks.map((t) => <li key={t}>{t}</li>)}</ul>
         {canTest() && (
@@ -538,6 +558,14 @@ function NextStep({ r }: { r: AnalysisResult }) {
       { label: 'Look for others like it', why: 'Find alike. Mark this one as the example, and it lists the places that look most like it.', pick: goTo('alike') },
       { label: 'Look for others by their form', why: 'Shapes. You now know how large the feature is and how round or rectangular, so set the size and form to match.', pick: goTo('shapes') },
       ...testIt('Test the outlines against a survey', 'Open areas from a survey as ground truth, or draw them, and see how far the two agree.'),
+      save,
+    ],
+    season: [
+      { label: 'Click a mark, and then the ground beside it', why: 'Two curves say more than any map. Look for the weeks in which they part and come together again.', pick: () => void (s.openPrompt.value = null) },
+      { label: 'See the picture from that time', why: 'Opens the date that is chosen under “Step through the dates”, next to the map.', pick: () => void openDay(r.season!, r.season!.day, () => (s.showing.value = 'second')) },
+      { label: 'Follow another year', why: 'Change the dates and run it again. Both results stay in Layers. A buried feature can come back in the same place, and this year’s farming does not.', pick: () => (again(), void (s.openPrompt.value = sourceNow.value === 'online' ? 'season-period' : null)) },
+      { label: 'Look for its form', why: 'Open the best date as your image first, and then run Shapes on it. Straight sides and right angles say more about people than any score.', pick: goTo('shapes') },
+      ...testIt('Test its strongest places', 'It asks you about places drawn at random, inside and outside the marked part, and counts how often the marks are right.'),
       save,
     ],
     alike: [

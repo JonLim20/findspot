@@ -7,14 +7,20 @@ import * as s from './state';
 /** Enough to look back on, and little enough for the memory of an ordinary laptop. */
 export const MOST_LAYERS = 12;
 
+/** Bytes that the dates behind all seasons may take up together. */
+const MOST_BYTES = 700e6;
+const bytesOf = (l: s.Layer): number => l.result.season?.values.reduce((n, v) => n + v.byteLength, 0) ?? 0;
+
 /** Two results with the same key answer the same question, so the newer one takes the place of the older. */
-const keyOf = (r: AnalysisResult): string => (r.method === 'highlight' || r.method === 'compare' ? `${r.method} ${r.settings.score}` : r.method === 'teach' ? `teach ${r.settings.learner}` : r.method);
+const keyOf = (r: AnalysisResult): string => (r.season ? `season ${r.season.measure} ${r.settings.from} ${r.settings.to}` : r.method === 'highlight' || r.method === 'compare' ? `${r.method} ${r.settings.score}` : r.method === 'teach' ? `teach ${r.settings.learner}` : r.method);
 
 /** What a result is called in a list, where its method cannot be seen beside it. */
 export function nameOf(r: AnalysisResult): string {
   if (r.pca) return r.pca.shown === 'mix' ? 'PCA in colour' : `PCA component ${r.pca.shown}`;
   if (r.outlines) return r.outlines.list.length === 1 ? r.outlines.list[0].name : `${r.outlines.list.length} traced features`;
   if (r.method === 'teach') return `Land cover, ${r.settings.learner}`;
+  // Another year of the same place would otherwise have the same name.
+  if (r.season && r.season.shown !== 'date') return `${r.title}, ${[...new Set([r.settings.from, r.settings.to].map((d) => String(d).slice(0, 4)))].join(' to ')}`;
   return r.title;
 }
 
@@ -35,6 +41,12 @@ export function addLayer(r: AnalysisResult): void {
     const last = next.findLastIndex((l) => l !== fresh && !madeByHand(l));
     if (last < 0) break;
     next.splice(last, 1);
+  }
+  // A season holds every date it was made from. The oldest one goes when they no longer fit together.
+  for (let bytes = next.reduce((n, l) => n + bytesOf(l), 0); bytes > MOST_BYTES; ) {
+    const last = next.findLastIndex((l) => l !== fresh && bytesOf(l) > 0);
+    if (last < 0) break;
+    bytes -= bytesOf(next.splice(last, 1)[0]);
   }
   batch(() => {
     s.layers.value = next;

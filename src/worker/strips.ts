@@ -1,6 +1,7 @@
 import { applyForest, growTrees, unlikeExamples, type Familiar, type Labelled, type Lesson, type TrainingSet, type Trees } from '../core/forest';
 import { applyMachine, fitPair, pairsOf, tryPair, type Fitted, type Machine, type Samples, type Setting, type TrialPlan } from '../core/svm';
 import { blendRows, type BlendInput, type BlendRows } from './blend';
+import { followRows, scoreRows, type FollowRows, type FollowShared, type ScoreInput, type ScoreRows } from './seasonRows';
 
 /**
  * Work that can be cut into pieces, so that every processor core takes some. "shared" goes to each core once, and
@@ -16,6 +17,8 @@ export interface Strips {
   divide: { shared: Machine; in: { bands: Float32Array[]; mask: Uint8Array }; out: Labelled };
   unlike: { shared: Familiar; in: { bands: Float32Array[]; mask: Uint8Array }; out: Uint8Array };
   blend: { shared: null; in: { rows: BlendInput; above: number; below: number }; out: BlendRows };
+  score: { shared: null; in: { rows: ScoreInput; above: number; below: number }; out: ScoreRows };
+  follow: { shared: FollowShared; in: { values: Float32Array[]; above: number; below: number }; out: FollowRows };
 }
 
 export type StripName = keyof Strips;
@@ -34,4 +37,6 @@ export const strips: { [K in StripName]: (shared: Strips[K]['shared'], input: St
   divide: (machine, { bands, mask }) => applyMachine(machine, bands, mask),
   unlike: (familiar, { bands, mask }) => unlikeExamples(familiar, bands, mask),
   blend: (_, { rows, above, below }) => blendRows(rows, above, below),
+  score: (_, { rows, above, below }) => scoreRows(rows, above, below),
+  follow: (shared, { values, above, below }) => followRows(shared, values, above, below),
 };

@@ -138,6 +138,12 @@ export const PAPERS = {
   dikshit: { authors: 'Dikshit, O. and Roy, D. P.', year: 1996, title: 'An empirical investigation of image resampling effects upon the spectral and textural supervised classification of a high spatial resolution multispectral image', where: 'Photogrammetric Engineering and Remote Sensing 62(9), 1085–1092', url: 'https://asprs.org/wp-content/uploads/pers/1996journal/sep/1996_sep_1085-1092.pdf', free: true },
   gann: { authors: 'Gann, D. and Richards, J.', year: 2023, title: 'Scaling of classification systems: effects of class precision on detection accuracy from medium resolution multispectral data', where: 'Landscape Ecology 38, 659–687', url: 'https://par.nsf.gov/biblio/10468726', free: true },
   gdal: { authors: 'GDAL contributors', year: 2026, title: 'gdalwarp', where: 'GDAL documentation', url: 'https://gdal.org/en/stable/programs/gdalwarp.html', free: true },
+  // Many dates
+  agapiouSeason: { authors: 'Agapiou, A., Hadjimitsis, D. G., Sarris, A., Georgopoulos, A. and Alexakis, D. D.', year: 2013, title: 'Optimum temporal and spectral window for monitoring crop marks over archaeological remains in the Mediterranean region', where: 'Journal of Archaeological Science 40(3), 1479–1492', url: doi('10.1016/j.jas.2012.10.036') },
+  abate: { authors: 'Abate, N., Elfadaly, A., Masini, N. and Lasaponara, R.', year: 2020, title: 'Multitemporal 2016-2018 Sentinel-2 data enhancement for landscape archaeology: the case study of the Foggia province, southern Italy', where: 'Remote Sensing 12(8), 1309', url: doi('10.3390/rs12081309'), free: true },
+  agapiouPhenology: { authors: 'Agapiou, A., Hegyi, A. and Stavilă, A.', year: 2023, title: 'Observations of archaeological proxies through phenological analysis over the megafort of Csanádpalota-Juhász T. tanya in Hungary using Sentinel-2 images', where: 'Remote Sensing 15(2), 464', url: doi('10.3390/rs15020464'), free: true },
+  timesat: { authors: 'Jönsson, P. and Eklundh, L.', year: 2004, title: 'TIMESAT: a program for analyzing time-series of satellite sensor data', where: 'Computers & Geosciences 30(8), 833–845', url: doi('10.1016/j.cageo.2004.05.006') },
+  eilers: { authors: 'Eilers, P. H. C.', year: 2003, title: 'A perfect smoother', where: 'Analytical Chemistry 75(14), 3631–3636', url: doi('10.1021/ac034173t') },
 } satisfies Record<string, Paper>;
 
 export type PaperId = keyof typeof PAPERS;
