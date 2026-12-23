@@ -9,10 +9,18 @@ export interface PcaResult {
   loadings: number[][];
   mean: number[];
   sd: number[];
+  /**
+   * How much of each component's picture is pattern on the ground rather than grain, from 0 to 1: how alike pixels two
+   * apart are. Neighbours are no use for this, because resampling makes them alike whatever they show.
+   */
+  pattern: number[];
 }
 
+/** Distance between the pixels that are compared to tell pattern from grain. */
+const APART = 2;
+
 /** Principal components of standardised bands. Only the first few are painted, because any other can be made later with paintComponent. */
-export function pca(bands: Float32Array[], mask: Uint8Array, keep = 3): PcaResult {
+export function pca(bands: Float32Array[], mask: Uint8Array, width: number, keep = 3): PcaResult {
   const d = bands.length;
   const n = mask.length;
   const stats = bands.map((b) => meanAndSd(b, mask));
@@ -20,11 +28,23 @@ export function pca(bands: Float32Array[], mask: Uint8Array, keep = 3): PcaResul
   const step = Math.max(1, Math.floor(n / 200_000));
   let count = 0;
   const v = new Float64Array(d);
+  // The same sums between each pixel and the ones a little to the right and below. Those of a component follow from them.
+  const near = Array.from({ length: d }, () => new Array<number>(d).fill(0));
+  let pairs = 0;
+  const w = new Float64Array(d);
+  const pair = (j: number): void => {
+    if (!mask[j]) return;
+    pairs++;
+    for (let b = 0; b < d; b++) w[b] = (bands[b][j] - stats[b].mean) / stats[b].sd;
+    for (let a = 0; a < d; a++) for (let b = 0; b < d; b++) near[a][b] += v[a] * w[b];
+  };
   for (let i = 0; i < n; i += step) {
     if (!mask[i]) continue;
     count++;
     for (let b = 0; b < d; b++) v[b] = (bands[b][i] - stats[b].mean) / stats[b].sd;
     for (let a = 0; a < d; a++) for (let b = a; b < d; b++) cov[a][b] += v[a] * v[b];
+    if ((i % width) + APART < width) pair(i + APART);
+    if (i + APART * width < n) pair(i + APART * width);
   }
   if (count < 2) throw new Error('There are too few pixels with data.');
   for (let a = 0; a < d; a++) for (let b = a; b < d; b++) cov[b][a] = cov[a][b] = cov[a][b] / count;
@@ -37,12 +57,15 @@ export function pca(bands: Float32Array[], mask: Uint8Array, keep = 3): PcaResul
     // The sign of a component is arbitrary; make the total positive so repeat runs look alike.
     return w.reduce((s, x) => s + x, 0) < 0 ? w.map((x) => -x) : w;
   });
+  const alike = (w: number[]): number => w.reduce((sum, x, a) => sum + x * near[a].reduce((s, y, b) => s + y * w[b], 0), 0) / (pairs || 1);
   const scale = { mean: stats.map((s) => s.mean), sd: stats.map((s) => s.sd) };
   return {
     components: loadings.slice(0, keep).map((w) => paintComponent(bands, scale, w, (i) => mask[i] === 1)),
     explained: order.map((c) => Math.max(0, values[c]) / total),
     loadings,
     ...scale,
+    // A component that holds nothing shows nothing.
+    pattern: order.map((c, i) => (values[c] > 1e-9 ? Math.min(1, Math.max(0, alike(loadings[i]) / values[c])) : 0)),
   };
 }
 

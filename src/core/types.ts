@@ -161,6 +161,8 @@ export interface PcaTable {
   explained: number[];
   /** loadings[c][b]: how much of band b goes into component c. */
   loadings: number[][];
+  /** How much of each component's picture is pattern rather than grain, from 0 to 1. */
+  pattern: number[];
   /** The component on the map, from 1, or the first three in colour. */
   shown: number | 'mix';
 }

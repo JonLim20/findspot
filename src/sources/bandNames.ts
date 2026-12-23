@@ -69,7 +69,12 @@ export function guessBands(name: string, r: Pick<OpenRaster, 'bandCount' | 'desc
   let sure = true;
   const named = r.descriptions.slice(0, count).map(readName);
   const recognised = named.filter(Boolean).length;
-  if (count >= 1 && recognised === count && new Set(named).size === count) {
+  // Planet's own order says more than the names alone: which satellite it is, and what B1, B2 and so on mean.
+  const known = planet ? LAYOUTS.find((l) => l.id.startsWith('planet') && l.bands.length === count && l.bands.every((k, i) => k === named[i])) : undefined;
+  if (known) {
+    layout = known;
+    because = 'the file names its bands, and they are Planet’s';
+  } else if (count >= 1 && recognised === count && new Set(named).size === count) {
     layout = { id: 'named', label: 'Names from the file', tip: 'The file itself says what each band is.', bands: named as BandKey[], kind: named.includes('vv') ? 'radar' : 'optical' };
     because = 'the file names its own bands';
   } else if (planet && count === 8) {

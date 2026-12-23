@@ -44,6 +44,7 @@ Bands mostly repeat each other. A principal component analysis mixes them into n
 
 - **One component at a time.** The strongest opens by itself, and each of the others is one click away. A line under the bars says which bands make it up.
 - **The table of results.** It shows how much of the differences each component holds and how much of each band goes into it. Notes below it explain every number with examples from your own image. The recipe file keeps the whole table.
+- **Pattern or grain.** A component can hold very little and still be a clear picture. In an eight-band PlanetScope image the visible bands mostly repeat each other, so the first component can hold nine tenths of the differences and the second, with what near-infrared adds, only a twentieth. Findspot therefore measures how much of each component is pattern on the ground and how much is grain, by comparing pixels two apart, and suggests looking at every one that shows more pattern than grain.
 - **From there to a band mix.** Mix your own bands offers the three bands that count most in the first three components.
 
 ## Compare on the map
@@ -71,6 +72,10 @@ Bands mostly repeat each other. A principal component analysis mixes them into n
 **Download the points and areas you made** as GeoJSON or KML. Both open in QGIS, the KML in Google Earth too, and Findspot opens either again with its classes and its split.
 
 The sums follow [Olofsson and others (2014)](https://doi.org/10.1016/j.rse.2014.02.015) and [Stehman (2014)](https://doi.org/10.1080/01431161.2014.930207), and the tests repeat the worked examples of both papers. Areas and overall accuracy are weighted by how much of the map each class covers. Kappa is there for those who must report it, with the reasons why many specialists no longer do.
+
+### How Group weighs the bands
+
+Group first turns the bands into patterns that do not repeat each other, and gives each the square root of its usual spread. Counted one by one, six visible bands that all say how bright a place is would outvote the infrared, and the groups would come out as steps of brightness. In our tests on a PlanetScope scene, with places labelled by eye, and on seven Sentinel-2 pictures, against ESA WorldCover, the groups then matched the kinds of ground better in six of the eight and about as well as before in the other two. Groups that share a guessed name are numbered from the darkest to the brightest, and stay within the colours of that name.
 
 ## Colours of a map
 

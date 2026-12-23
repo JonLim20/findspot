@@ -25,6 +25,17 @@ describe('recognising files', () => {
     const g = guessBands('x.tif', file(8, { descriptions: ['coastal_blue', 'blue', 'green_i', 'green', 'yellow', 'red', 'rededge', 'nir'] }));
     expect(g.layout.bands).toEqual(['coastal', 'blue', 'greenI', 'green', 'yellow', 'red', 'rededge', 'nir']);
   });
+  it('knows a real PlanetScope file by the names of its bands and what the file says about itself', () => {
+    const descriptions = ['coastal_blue', 'blue', 'green_i', 'green', 'yellow', 'red', 'rededge', 'nir'];
+    const tags = { ImageDescription: '{"atmospheric_correction": {"aerosol_model": "continental"}}', DateTime: '2023:04:15 03:15:22' };
+    const real = guessBands('20230415_031522_12_2489_3B_AnalyticMS_SR_8b_clip.tif', file(8, { descriptions, tags }));
+    expect(real).toMatchObject({ sure: true, units: 'reflectance', date: '2023-04-15' });
+    expect(real.layout.id).toBe('planet8');
+    // The names win over Planet's usual order.
+    const turned = guessBands('20230415_031522_12_2489_3B_AnalyticMS_SR_8b_clip.tif', file(8, { descriptions: descriptions.toReversed(), tags }));
+    expect(turned.layout.id).toBe('named');
+    expect(turned.layout.bands[0]).toBe('nir');
+  });
   it('admits doubt', () => {
     expect(guessBands('mystery.tif', file(8)).sure).toBe(false);
     expect(guessBands('mystery.tif', file(5)).layout.id).toBe('unknown');

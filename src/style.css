@@ -303,9 +303,9 @@ dt { color: var(--muted); }
 .methods button:hover { background: var(--wash); }
 .methods strong { font-size: 18px; font-weight: 640; }
 .methods .first { padding: 10px 0; }
-.methods .first button { background: var(--accent-soft); }
-.methods .first button:hover { background: #cfe9e8; }
-.methods .first strong { color: var(--accent-deep); }
+/* Its name already says where to begin, so the tint only has to hint at it. */
+.methods .first button { background: #f8fbfb; }
+.methods .first button:hover { background: var(--wash); }
 .technical { font-size: 15px; }
 .picture { padding: 14px 14px 12px; border-radius: 16px; background: var(--wash); }
 .diagram { display: block; width: 100%; height: auto; }

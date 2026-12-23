@@ -1313,13 +1313,19 @@ const scenarios = {
     await makePlanetFile(join(root, 'public/practice/angkor-2026-01-02.tif'), file);
     await t.page.setInputFiles('#own-image', file);
     await t.page.waitForSelector('text=Is this right?');
-    assert.match(await t.panel(), /PlanetScope, 8 bands/);
+    assert.match(await t.panel(), /This looks like PlanetScope, 8 bands, because the file names its bands/);
     await t.shot('confirm');
     await t.page.click('#confirm-bands');
     await t.page.waitForSelector('text=Take a look around');
     await t.see('Plants glow red');
     await t.shot('look');
     assert.match(await t.panel(), /2 January 2026/);
+    // Planet's own numbers for the bands work in a formula.
+    await t.page.click('text=Make your own index');
+    await t.page.click('text=Type any formula');
+    await t.page.fill('#formula', '(B8 - B6) / (B8 + B6)');
+    await t.page.waitForSelector('text=This is plant health (NDVI)');
+    await t.page.click('text=Suggested views');
     // The whole scene is read coarsely at first, then a part of it in full detail.
     const zoom = () => t.page.evaluate(() => window.findspotMap.getZoom());
     const before = await zoom();
