@@ -506,6 +506,68 @@ const scenarios = {
     await t.shot('narrow');
   },
 
+  /** A basemap on one side of the line, two different ones side by side, and what happens to it when a result comes. */
+  async basemap(t) {
+    const [streets, satellite] = [plainPng(256, [70, 90, 210]), plainPng(256, [200, 60, 50])];
+    const serve = (body) => (r) => r.fulfill({ contentType: 'image/png', body, headers: { 'access-control-allow-origin': '*' } });
+    await t.page.route('https://tile.openstreetmap.org/**', serve(streets));
+    await t.page.route('https://tiles.maps.eox.at/**', serve(satellite));
+    await t.practice(false);
+    const canvas = await t.page.locator('.maplibregl-canvas').boundingBox();
+    /** The colour of the map at a place on the screen, taken as an average so that one pixel cannot decide. */
+    const colour = async (x, y) => {
+      await t.settle();
+      await t.page.waitForTimeout(400);
+      const png = (await t.page.screenshot({ clip: { x: canvas.x + x, y: canvas.y + y, width: 8, height: 8 } })).toString('base64');
+      return t.page.evaluate(async (data) => {
+        const image = await createImageBitmap(await (await fetch(`data:image/png;base64,${data}`)).blob());
+        const c = new OffscreenCanvas(1, 1).getContext('2d');
+        c.drawImage(image, 0, 0, 1, 1);
+        return [...c.getImageData(0, 0, 1, 1).data].slice(0, 3);
+      }, png);
+    };
+    const red = ([r, g, b]) => r > 150 && g < 100 && b < 100;
+    const blue = ([r, , b]) => b > r + 15;
+    await t.page.click('#split');
+    const middle = Number(await t.page.locator('.divider [role=slider]').getAttribute('aria-valuenow')) * 14.4;
+    const [left, right] = [middle - 120, middle + 120];
+    const picture = await colour(left, 300);
+    await t.page.selectOption('#side-right', { label: 'Satellite, 2020' });
+    assert.ok(red(await colour(right, 300)), 'the basemap lies bare on the right');
+    assert.deepEqual(await colour(left, 300), picture, 'and the picture stays on the left');
+    assert.equal(await t.page.locator('.divider .right').innerText(), 'Satellite basemap, 2020');
+    assert.match(await t.page.locator('#side-right').getAttribute('data-tip'), /10 m/);
+    await tipped(t, 'split with a basemap');
+    await t.shot('satellite');
+    // The basemap of the other side is its own.
+    await t.page.selectOption('#side-left', { label: 'Street map' });
+    assert.ok(blue(await colour(left, 300)) && red(await colour(right, 300)), 'two basemaps side by side');
+    await t.shot('two-basemaps');
+    const handle = t.page.locator('.divider [role=slider]');
+    await handle.focus();
+    for (let i = 0; i < 6; i++) await t.page.keyboard.press('ArrowRight');
+    assert.ok(blue(await colour(right, 300)), 'the cut follows the line');
+    for (let i = 0; i < 12; i++) await t.page.keyboard.press('ArrowLeft');
+    assert.ok(red(await colour(left, 300)), 'both ways');
+    for (let i = 0; i < 6; i++) await t.page.keyboard.press('ArrowRight');
+    await t.page.selectOption('#side-left', { label: 'Satellite, 2020' });
+    await t.page.selectOption('#side-right', { label: 'Street map' });
+    assert.ok(red(await colour(left, 300)) && blue(await colour(right, 300)), 'and the other way round');
+    // A result goes to the side without the basemap.
+    await t.page.selectOption('#side-right', { label: 'Satellite, 2020' });
+    await t.page.selectOption('#side-left', { index: 0 });
+    await t.page.click('#next');
+    await t.method('Group');
+    await t.run();
+    assert.match(await t.page.locator('.divider .left').innerText(), /6 groups/);
+    assert.ok(red(await colour(right, 300)), 'the basemap stays');
+    await t.shot('result');
+    await t.page.click('.steps button:has-text("Save")');
+    assert.ok(red(await colour(right, 300)), 'also on Save');
+    await t.page.click('#split');
+    assert.ok(!red(await colour(right, 300)), 'and it goes when the screen is joined');
+  },
+
   /** Several results on one image: their order, which of them show, and what the files take over. */
   async layers(t) {
     await t.practice();

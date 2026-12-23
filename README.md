@@ -49,9 +49,9 @@ Bands mostly repeat each other. A principal component analysis mixes them into n
 
 ## Compare on the map
 
-- **Split screen** stands above the map at every step. Each side shows a view, a date or a result, and you drag the line between them.
+- **Split screen** stands above the map at every step. Each side shows a view, a date, a result or a basemap, and you drag the line between them. The basemaps are a street map and a cloud-free satellite picture of 2020 with 10 m pixels.
 - **Layers** lists your own files and everything that lies over the picture. Drag layers into another order, switch them on and off, and fade one to see the next. The saved picture shows them as you stacked them.
-- **Hillshade.** One click lays light and shade over the open image, from any side or several, to show hills, banks and hollows. The heights are [Mapterhorn](https://mapterhorn.com): 30 m satellite heights for the whole world, and finer surveys, mostly 0.5 to 10 m, where a country publishes them. Findspot reads only the part under your image, straight from the [copy on AWS Open Data](https://source.coop/mapterhorn/mapterhorn), and works out the shade in the browser. It suggests how much to raise the heights, so that a bank on a plain shows as well as a mountain.
+- **Hillshade.** One click lays light and shade over the open image, from any side or several, to show hills, banks and hollows. The heights are [Mapterhorn](https://mapterhorn.com): 30 m satellite heights for the whole world, and finer surveys, mostly 0.5 to 10 m, where a country publishes them. Findspot reads only the part under your image, straight from the [copy on Source Cooperative](https://source.coop/mapterhorn/mapterhorn), and works out the shade in the browser. It suggests how much to raise the heights, so that a bank on a plain shows as well as a mountain.
 - **Blending.** Every layer has a menu with 14 ways to join it to those below, such as Multiply, Overlay and Colour. A prompt offers what a specialist would do with the layers you have, and shows what each way does. Only the look changes, never the values.
 - **Copies.** Copy any layer and change the look of each copy by itself, for example to light one hillshade from two sides. Copy the picture too, to blend two views of it. The recipe file lists every layer with its blending and strength.
 
@@ -179,7 +179,7 @@ At Cahokia the mounds can hardly be seen in the picture, and the search all but 
 
 ## Your images stay with you
 
-Files you open are read and analysed on your own computer. They are never uploaded. When you search for satellite pictures or places, the services that answer can see which area you asked about. For a sensitive site, open your own file and skip the search.
+Files you open are read and analysed on your own computer. They are never uploaded. When you search for satellite pictures or places, the services that answer can see which area you asked about. For a sensitive site, open your own file and skip the search. The basemap around it still comes from [OpenStreetMap](https://www.openstreetmap.org) or [EOX](https://cloudless.eox.at), whose servers can see which part of the world is on your screen.
 
 ## It uses your whole computer
 
@@ -242,7 +242,7 @@ Every push to `main` is tested, built and published to GitHub Pages by `.github/
 
 - Practice images: contains modified Copernicus Sentinel data 2020 and 2026, read from the [Sentinel-2 Cloud-Optimized GeoTIFFs](https://registry.opendata.aws/sentinel-2-l2a-cogs/) on AWS.
 - Map: © [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors.
-- Satellite background: [EOxCloudless](https://cloudless.eox.at) by EOX IT Services GmbH (contains modified Copernicus Sentinel data 2020). It is free for **non-commercial** use under CC BY-NC-SA 4.0. Replace it before any commercial use.
+- Satellite basemap: [EOxCloudless](https://cloudless.eox.at) by EOX IT Services GmbH (contains modified Copernicus Sentinel data 2020). It is free for **non-commercial** use under CC BY-NC-SA 4.0. Replace it before any commercial use.
 - Heights under the hillshade: [Mapterhorn](https://mapterhorn.com/attribution), which joins the Copernicus DEM (© DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018, provided under Copernicus by the European Union and ESA) with open national surveys, read from [Source Cooperative](https://source.coop/mapterhorn/mapterhorn).
 - Place search: [Nominatim](https://nominatim.org), with [Photon](https://photon.komoot.io) in reserve. Both use OpenStreetMap data.
 - Built with [MapLibre GL JS](https://maplibre.org), [geotiff.js](https://geotiffjs.github.io), [Proj4js](http://proj4js.org), [PMTiles](https://github.com/protomaps/PMTiles), [Preact](https://preactjs.com), [ONNX Runtime Web](https://onnxruntime.ai), [toGeoJSON](https://github.com/placemark/togeojson), [shpjs](https://github.com/calvinmetcalf/shapefile-js), [sql.js](https://sql.js.org), [fflate](https://github.com/101arrowz/fflate) and the [Figtree](https://github.com/erikdkennedy/figtree) typeface.

@@ -100,6 +100,34 @@ describe('several results on one image', () => {
     splitScreen(null);
     expect(s.split.value).toBe(false);
   });
+
+  it('puts a basemap on one side, with no picture or result over it', () => {
+    splitScreen(0.5);
+    chooseSide('right', 'base satellite');
+    expect(s.behind.value).toEqual({ left: 'map', right: 'satellite' });
+    expect(s.faces.value?.right).toMatchObject({ base: 'satellite', layers: [] });
+    expect(s.faces.value?.left.base).toBeNull();
+    // Joined again, the map has the background that it had before.
+    splitScreen(null);
+    expect(s.behind.value).toEqual({ left: 'map', right: 'map' });
+  });
+
+  it('brings a new result to the side without the basemap', () => {
+    splitScreen(0.5);
+    chooseSide('left', 'picture');
+    chooseSide('right', 'base satellite');
+    addLayer(result('teach'));
+    expect(s.sidesNow.value).toEqual({ left: 'results', right: 'base satellite' });
+    chooseSide('left', 'base map');
+    chooseSide('right', 'picture');
+    openLayer(idOf('group'));
+    expect(s.sidesNow.value).toEqual({ left: 'base map', right: 'results' });
+    // The basemap also stays while the screen is joined for a moment.
+    chooseSide('right', 'picture');
+    splitScreen(null);
+    splitScreen(0.5);
+    expect(s.sidesNow.value).toEqual({ left: 'base map', right: 'results' });
+  });
 });
 
 describe('copies, a hillshade and blending', () => {

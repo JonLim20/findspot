@@ -1,3 +1,4 @@
+import { BASEMAPS, basemapById, type BasemapId } from '../basemaps';
 import { sayDate, sayWhen } from '../core/describe';
 import type { Scene } from '../core/types';
 import { chooseSide, layerName, showResults, splitScreen } from '../layers';
@@ -46,7 +47,7 @@ export function MapBar() {
           </>
         )
       )}
-      {scene && <Button kind="quiet" id="split" pressed={split} tip={split ? 'Shows one picture over the whole map again.' : 'Puts two things side by side with a line that you can drag: two views, two dates, or the picture and a result.'} onClick={() => splitScreen(split ? null : middleOfMap())}>
+      {scene && <Button kind="quiet" id="split" pressed={split} tip={split ? 'Shows one picture over the whole map again.' : 'Puts two things side by side with a line that you can drag: two views, two dates, a result and the picture, or any of them and a basemap.'} onClick={() => splitScreen(split ? null : middleOfMap())}>
         <Icon name="split" /> Split screen
       </Button>}
       {(n > 0 || scene) && (
@@ -98,11 +99,12 @@ function SideChoice({ side }: { side: 'left' | 'right' }) {
   const list = s.results.value;
   const rest = s.layers.value.filter((l) => !s.isResult(l));
   const other = s.second.value?.scene;
+  const base = s.isBase(what) ? basemapById(what.slice(5) as BasemapId) : null;
   const value = what === 'picture' ? `view ${s.view.value?.id}` : what;
   return (
     <label class="side-choice" for={`side-${side}`}>
       {side === 'left' ? 'Left' : 'Right'}
-      <select id={`side-${side}`} class="slim" data-tip={`What the ${side} side of the line shows. Pick another view, another date or a result.`} value={value} onChange={(e) => chooseSide(side, e.currentTarget.value as s.Side)}>
+      <select id={`side-${side}`} class="slim" data-tip={base ? `${base.label}. ${base.about}` : `What the ${side} side of the line shows. Pick another view, another date, a result or a basemap.`} value={value} onChange={(e) => chooseSide(side, e.currentTarget.value as s.Side)}>
         <optgroup label={other ? `Picture from ${shortWhen(s.scene.value!)}` : 'Picture'}>
           {s.views.value.map((v) => (
             <option key={v.id} value={`view ${v.id}`}>
@@ -137,6 +139,13 @@ function SideChoice({ side }: { side: 'left' | 'right' }) {
             ))}
           </optgroup>
         )}
+        <optgroup label="Basemap">
+          {BASEMAPS.map((b) => (
+            <option key={b.id} value={`base ${b.id}`}>
+              {b.label}
+            </option>
+          ))}
+        </optgroup>
       </select>
     </label>
   );
@@ -145,6 +154,7 @@ function SideChoice({ side }: { side: 'left' | 'right' }) {
 /** A name for one side, short enough to stand beside the line. */
 export function sideName(side: 'left' | 'right'): string {
   const face = s.faces.value![side];
+  if (face.base) return basemapById(face.base).name;
   if (face.unsure) return 'Unsure places';
   const seen = face.layers.filter(s.isResult);
   if (seen.length > 1) return `${seen.length} results`;
