@@ -2,6 +2,8 @@ import type { Scene } from './types';
 
 /** Turns numbers into words a newcomer can use. */
 
+export const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+
 export function sayDate(iso: string | null): string {
   if (!iso) return 'Date unknown';
   const [y, m, d] = iso.split('-').map(Number);

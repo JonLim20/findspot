@@ -50,6 +50,7 @@ export function suggestMethods(goal: GoalId, scene: SceneFacts): Suggestion[] {
     group: 'A fast overview, with nothing to prepare.',
     teach: 'Takes a few minutes of clicking examples, and gives you classes you named yourself.',
     compare: 'Worth trying once you have a second date in mind.',
+    season: 'Reads many dates of this place, so it takes a few minutes of downloading and shows what no single date can.',
     shapes: 'Picks out whole features by their form, with nothing to prepare.',
     outline: 'For something you can already see. It traces the edge so that you can measure it and take it to QGIS.',
     alike: 'For when you have found one and want to know where the others are.',
@@ -61,6 +62,7 @@ export function suggestMethods(goal: GoalId, scene: SceneFacts): Suggestion[] {
     case 'faint':
       start.highlight = highlight('Faint traces often show up as small differences in plants or soil.');
       also.compare = 'Marks can appear in one season and vanish in another, so a second date may help.';
+      start.season = 'Marks in crops may show for only a few weeks. It follows every place through the year and picks out those that stood out for a while.';
       also.group = 'Can separate slightly different ground, but faint traces may get lost inside a bigger group.';
       also.shapes = 'Works best on features with a clear edge, so very faint ones may be missed.';
       also.outline = 'Useful once you have found a trace. The model needs an edge that you can see too.';
@@ -91,11 +93,13 @@ export function suggestMethods(goal: GoalId, scene: SceneFacts): Suggestion[] {
       break;
     case 'change':
       start.compare = 'It lines up two dates and marks where they differ.';
+      also.season = 'Where Compare sets one date against another, this follows every date in between and says when something happened.';
       start.highlight = highlight('That is a good way to get to know one date before you compare two.');
       break;
     case 'water':
       start.highlight = directly('water and damp ground');
       also.compare = 'Shows where water has come or gone between two dates.';
+      also.season = 'Shows when each place was at its wettest and its driest.';
       also.group = 'Usually puts open water in a group of its own.';
       also.shapes = 'Outlines ponds, moats and channels as whole pieces.';
       also.outline = 'Water has a clear edge, so a single pond or moat is quick to trace and measure.';
@@ -108,6 +112,7 @@ export function suggestMethods(goal: GoalId, scene: SceneFacts): Suggestion[] {
       also.unusual = 'Fresh digging and spoil often differ from everything around them.';
       also.material = 'Click the soil that was dug up, and see where else it lies.';
       also.unmix = 'Shows how much bare soil there is between the plants, pixel by pixel.';
+      also.season = 'Shows when the ground was bare, which is when marks in the soil itself can be seen.';
       also.shapes = 'Outlines clearings and pits as whole pieces, if their edges are clear.';
       also.alike = 'Mark one pit or clearing, and it lists the others that look like it.';
       break;
@@ -119,7 +124,7 @@ export function suggestMethods(goal: GoalId, scene: SceneFacts): Suggestion[] {
     also.group = 'Works, though this image has few bands, so groups may be coarse.';
     also.teach = 'Works, though more bands would help it tell classes apart.';
   }
-  return (['highlight', 'group', 'unusual', 'material', 'unmix', 'teach', 'compare', 'shapes', 'outline', 'alike'] as const).map((method) => ({
+  return (['highlight', 'group', 'unusual', 'material', 'unmix', 'teach', 'compare', 'season', 'shapes', 'outline', 'alike'] as const).map((method) => ({
     method,
     start: method in start,
     reason: start[method] ?? also[method],

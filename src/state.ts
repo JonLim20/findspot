@@ -205,7 +205,7 @@ export const layerStyles = signal<Record<string, LayerStyle>>({});
 /** Colours the user gave to classes that other runs find too, such as “Dropped a lot”. New results take them over. */
 export const classColours = signal<Readonly<Record<string, string>>>({});
 /** What the scores of a result are called, to find the user's colours for them. */
-export const scoreOf = (r: AnalysisResult): string => (r.pca && r.pca.shown !== 'mix' ? `component ${r.pca.shown}` : r.mixture ? `unmix ${r.mixture.shown}` : String(r.settings.score ?? r.method));
+export const scoreOf = (r: AnalysisResult): string => (r.season ? `season ${r.season.shown}${r.season.shown === 'date' ? ` ${r.season.measure}${r.season.beside ? ' beside' : ''}` : ''}` : r.pca && r.pca.shown !== 'mix' ? `component ${r.pca.shown}` : r.mixture ? `unmix ${r.mixture.shown}` : String(r.settings.score ?? r.method));
 /** What the colours and limits of a result are kept under. A score has the same ones wherever it is shown, but a copy has its own. */
 export const styleName = (l: ResultLayer): string => (l.copy ? `copy ${l.id}` : formulaOf(scoreOf(l.result)));
 /** The user's colours and limits for a result. */

@@ -1,7 +1,7 @@
 import type { ComponentChildren } from 'preact';
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { checkInView, chooseSource, currentRange, forgetSearch, openCandidate, pickFile, search, setDate, today } from '../../actions';
-import { list as sayList, sayCloud, sayDate, sayKm, sayShare } from '../../core/describe';
+import { list as sayList, sayCloud, sayDate, sayKm, sayShare, MONTHS } from '../../core/describe';
 import type { LngLatBox, SensorKind } from '../../core/types';
 import { areaThumbnail, bandNames, clearByMonth, narrow, previewUrl, reaches, sceneFacts, SENSORS, sensorById, yearsOf, type Candidate, type Sensor, type SensorId, type SortBy } from '../../sources/catalogue';
 import * as s from '../../state';
@@ -290,8 +290,6 @@ export const UNITS: Record<Sensor['units'], string> = {
   decibels: 'Radar echo in decibels',
   metres: 'Metres above sea level',
 };
-
-const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 
 /** Twelve switches that double as a small chart of when this place is usually clear. */
 function Months() {

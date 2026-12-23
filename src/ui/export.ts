@@ -341,7 +341,7 @@ export async function makePicture(): Promise<Blob> {
     } else if (r.kind === 'colour') {
       c.fillStyle = '#55686d';
       font(u * 0.95);
-      y = wrap(c, 'Components 1, 2 and 3 as red, green and blue. Similar colours mean similar ground.', x, y, room, u * 1.25);
+      y = wrap(c, r.season ? r.meaning[0] : 'Components 1, 2 and 3 as red, green and blue. Similar colours mean similar ground.', x, y, room, u * 1.25);
     } else {
       const score = s.scoreOf(r);
       if (l.topShare < 1) {
@@ -411,7 +411,7 @@ export async function makePicture(): Promise<Blob> {
   c.fillText(sayKm(len / 1000), pad + len / metresPerPx + u * 0.6, base + u * 0.45);
   c.fillStyle = '#55686d';
   font(u * 0.82);
-  c.fillText(fit(c, [scene.credit, everything.some((l) => l.kind === 'hillshade') && `Heights: ${HEIGHTS_CREDIT.name} (${HEIGHTS_CREDIT.url.replace('https://', '')})`, 'Made with Findspot. Results are leads to check on the ground.'].filter(Boolean).join('. '), canvas.width - pad * 2), pad, base + u * 2);
+  c.fillText(fit(c, [...new Set([scene.credit, ...stack.map((l) => l.result.season?.credit)]), everything.some((l) => l.kind === 'hillshade') && `Heights: ${HEIGHTS_CREDIT.name} (${HEIGHTS_CREDIT.url.replace('https://', '')})`, 'Made with Findspot. Results are leads to check on the ground.'].filter(Boolean).join('. '), canvas.width - pad * 2), pad, base + u * 2);
   return new Promise((done, fail) => canvas.toBlob((b) => (b ? done(b) : fail(new Error('The picture could not be made.'))), 'image/png'));
 }
 
@@ -458,15 +458,28 @@ function wrap(c: CanvasRenderingContext2D, text: string, x: number, y: number, r
 export async function makeGeoTiff(): Promise<Blob> {
   const r = s.result.value!;
   // Shapes and outlines are saved as their numbers, which match the numbers in the outlines file.
-  const data = r.outlines ? numbersOf(r) : r.shapes ? Float32Array.from(r.shapes.ids, (l) => (r.shapes!.match[l] > 0 || (r.shapes!.form === 'any' && l > 0) ? l : NaN)) : r.kind === 'classes' ? r.labels! : r.mixture ? [...r.mixture.shares, r.mixture.misfit] : r.kind === 'score' ? r.values! : r.rgb!.slice(0, r.pca!.explained.length);
+  const data = r.outlines ? numbersOf(r) : r.shapes ? Float32Array.from(r.shapes.ids, (l) => (r.shapes!.match[l] > 0 || (r.shapes!.form === 'any' && l > 0) ? l : NaN)) : r.kind === 'classes' ? r.labels! : r.mixture ? [...r.mixture.shares, r.mixture.misfit] : r.kind === 'score' ? r.values! : r.rgb!.slice(0, r.pca?.explained.length ?? 3);
   const key = r.classes?.map((c) => `${c.value} = ${c.name}`).join('; ') ?? r.outlines?.list.map((o, i) => `${i + 1} = ${o.name}`).join('; ');
   const bytes = await writeGeoTiff({
     grid: r.grid,
     data,
     // Whatever part of it the map shows, the file holds every share, because they only mean something together.
-    names: r.mixture ? [...r.mixture.materials.map((m) => `Share of ${m.name}`), 'Misfit'] : r.kind === 'colour' ? ['Component 1', 'Component 2', 'Component 3'].slice(0, r.pca!.explained.length) : undefined,
+    names: r.mixture ? [...r.mixture.materials.map((m) => `Share of ${m.name}`), 'Misfit'] : r.kind === 'colour' ? (r.season ? ['Early', 'Middle', 'Late'] : ['Component 1', 'Component 2', 'Component 3'].slice(0, r.pca!.explained.length)) : undefined,
     colours: r.kind === 'classes' ? new Map(r.classes!.map((c) => [c.value, c.color])) : undefined,
     description: `${nameOf(r)} (${r.technical}). ${key ?? ''} Image: ${s.scene.value!.sensorName} ${period(s.scene.value)}. Made with Findspot ${VERSION}.`,
+  });
+  return new Blob([bytes], { type: 'image/tiff' });
+}
+
+/** Every date that a season was made from, as one band each. */
+export async function makeSeasonStack(): Promise<Blob> {
+  const x = s.result.value!.season!;
+  const m = measureById(x.measure);
+  const bytes = await writeGeoTiff({
+    grid: x.grid,
+    data: x.values,
+    names: x.looks.map((l) => l.date),
+    description: `${m.name} (${m.technical}) on ${x.looks.length} dates, one band each. Cloud is left empty. ${x.credit}. Made with Findspot ${VERSION}.`,
   });
   return new Blob([bytes], { type: 'image/tiff' });
 }
@@ -608,7 +621,7 @@ function resultFacts(l: s.ResultLayer, hide: boolean) {
     classes: r.classes?.map((c) => ({ value: c.value, name: c.name, color: c.color, share: Number(c.share.toFixed(4)), area_m2: Math.round(c.areaM2) })),
     unreliable_share: r.unreliableShare,
     only_inside: r.inside && (hide ? 'an outline that is left out here to protect the location' : { name: r.inside.name, outline: outlineFacts(r.inside.areas) }),
-    figures: hide && r.method === 'compare' ? { ...r.figures, earlier: undefined, later: undefined } : r.method === 'alike' ? alikeFigures(hide) : r.figures,
+    figures: hide && r.method === 'compare' ? { ...r.figures, earlier: undefined, later: undefined } : hide && r.season ? { ...r.figures, sources: undefined } : r.method === 'alike' ? alikeFigures(hide) : r.figures,
     notes: [...r.meaning, ...(r.warning ? [r.warning] : []), ...r.checks],
   };
 }

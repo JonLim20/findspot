@@ -18,6 +18,8 @@ import type { Grid } from '../core/types';
 import { reachOf, type BlendInput, type BlendOutput } from './blend';
 import { Cores, piecesOf, type Piece } from './cores';
 import { graphicsHelper } from './graphics';
+import type { ScoreInput } from './seasonRows';
+import { followSeason, scoreSeason, type FollowInput, type FollowOutput, type ScoreOutput } from './seasonWork';
 
 /** How Teach is to learn. Without a setting, the support vector machine finds its own by testing. */
 export type LearnBy = { learner: 'forest'; trees: number } | { learner: 'svm'; setting: Setting | null };
@@ -46,6 +48,8 @@ export interface Jobs {
     out: { difference: Float32Array; labels: Uint8Array; shift: number; threshold: number };
   };
   mosaic: { in: BlendInput; out: BlendOutput };
+  score: { in: ScoreInput; out: ScoreOutput };
+  follow: { in: FollowInput; out: FollowOutput };
   resample: { in: ResampleJob; out: NewRows };
   relief: { in: { grid: Grid; heights: Heights }; out: Relief };
   unusual: {
@@ -208,6 +212,23 @@ export const runners: { [K in JobName]: (input: Jobs[K]['in'], report: Report) =
       cores.close();
     }
     return { ...out, missed: dropped / (looked || 1) };
+  },
+  async score(input, report) {
+    const cores = new Cores(input.width * input.height * input.bands[0].length * input.bands.length > WORTH_SHARING);
+    try {
+      return await scoreSeason(input, cores, report);
+    } finally {
+      cores.close();
+    }
+  },
+  async follow(input, report) {
+    // Each value is compared with some 25 others.
+    const cores = new Cores(input.width * input.height * input.values.length * 10 > WORTH_SHARING);
+    try {
+      return await followSeason(input, cores, report);
+    } finally {
+      cores.close();
+    }
   },
   resample({ old, from, to, method, rows, decibels }, report) {
     return resampleRows(old, from, to, method, rows, { decibels, onProgress: (p) => report(p, 'Working out the new pixels') });

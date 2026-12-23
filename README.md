@@ -23,6 +23,7 @@ Every option is on the screen. Beside the choices sit small questions, such as â
 | Unmix | How much plant, soil and water is in each pixel? | Linear spectral unmixing |
 | Teach | Can I map land cover? | Random forest or support vector machine, with unreliable places marked |
 | Compare | What has changed? | Index difference |
+| Seasonal change | What shows for only part of the year? | Time series analysis |
 | Shapes | Is anything here a regular shape? | Superpixels and region merging, with form measures |
 | Outline | Where exactly is the edge of this feature? | Segment Anything, a deep learning model |
 | Find alike | Where else is there something like this? | Similarity search with a deep learning model |
@@ -167,6 +168,21 @@ We compared the share of green plants in 10 m pixels of Sentinel-2 with what aer
 
 The two figures are for five and for ten bands. Plant health (NDVI) showed where there is more and where there is less just as well. What unmixing adds is a percentage, and an answer for soil and other ground as well. Shade counts as dark ground or water, so forests seem to hold more of those than they do.
 
+## Seasonal change, and how far to trust it
+
+Marks in crops may show for a few weeks in a dry summer and then be gone. Seasonal change reads the same place on many dates, follows one score such as plant health at every pixel, and picks out the places that stood out from the ground beside them for a while. Click any place to see its whole season as a curve, and click the ground beside it to compare the two.
+
+- **Where the dates come from.** Sentinel-2, Landsat or Sentinel-1, found for you, or several images of your own. PlanetScope suits it well, because it comes by almost every day. Pick its UDM2 masks together with the images, and cloud and haze are left out.
+- **What to look for.** Narrow marks, up to a width that you set, or places of any size, such as floods and burnt ground. You also say on how many clear dates in a row a mark must show.
+- **What you see.** Marks that were higher, lower or either, and when. How much each place changed, and when it was at its highest and lowest. Every single date, with the picture of that day beside it.
+- **What you can save.** The map, every date as one band of a GeoTIFF, and the curves as a table.
+
+On each date a pixel is compared with the middle value of the ground around it. What it always has over its surroundings is taken off, and the rest is divided by its ordinary scatter. A run of dates is as strong as its weakest date, so one odd date counts for nothing.
+
+We tried it on the buried Roman town of Venta Icenorum in Norfolk, with 34 Sentinel-2 dates from March to October 2018, a very dry year. The street grid shows in the map of places that were lower for a while. Of the pixels on known streets, 56% were among the strongest 5% of that map. The highest and the middle value of the year did not show the streets. Some single dates around 3 July do, once you know to look there.
+
+It has limits. Field edges, tracks and mown strips come and go too, and they light up as well. A long cloudy spell can hide a mark completely. When we hid faint marks one pixel wide in real Sentinel-2 dates for a month, many of them were missed. It has not been tried on a series of real PlanetScope images yet, only on made-up ones.
+
 ## Teach, and which way to learn
 
 You name classes and click a few examples of each, and Findspot maps the rest. It can learn in two ways, and you can run both on the same examples and lay one map beside the other.
@@ -230,7 +246,7 @@ Files you open are read and analysed on your own computer. They are never upload
 
 ## It uses your whole computer
 
-- **Teach** and **mosaics** share their work between all your processor cores but one, which keeps the map moving.
+- **Teach**, **Seasonal change** and **mosaics** share their work between all your processor cores but one, which keeps the map moving.
 - **Teach** with a random forest also uses your graphics card, if your browser offers one through WebGPU. The card and the processor take pieces from the same pile until it is empty. If the card fails, the processor finishes the work.
 - The result does not depend on your computer. The votes of a random forest are counted in whole numbers, so every processor and graphics card gives the same map from the same examples and settings. A support vector machine needs decimals, which graphics cards round in their own way, so only the processor works on it.
 

@@ -587,7 +587,7 @@ kbd { padding: 1px 7px; border: 1px solid #c5d5d3; border-bottom-width: 2px; bor
 .too-small { min-height: 100%; display: flex; flex-direction: column; justify-content: center; gap: 14px; max-width: 420px; margin: auto; padding: 32px; }
 .too-small .logo { width: 44px; height: 44px; }
 
-@media (max-width: 1080px) { .panel { width: 390px; } .map-top, .spot-card { left: 426px; } .spot-card { width: 330px; } }
+@media (max-width: 1080px) { .panel { width: 390px; } .map-top, .spot-card { left: 426px; } .spot-card { width: 330px; } #show-curves { left: 426px; } }
 /* Laptops: the same things with less air between them. */
 @media (max-height: 780px) {
   .panel { top: 12px; bottom: 12px; left: 12px; }
@@ -633,6 +633,29 @@ kbd { padding: 1px 7px; border: 1px solid #c5d5d3; border-bottom-width: 2px; bor
 .by-hand label:hover { background: var(--wash); }
 .by-hand li + li { border-top: 1px solid var(--line); }
 .by-hand input { width: 17px; height: 17px; margin: 0; accent-color: var(--accent); }
+
+/* Season */
+.season-files li { display: flex; align-items: center; gap: 10px; padding: 7px 8px 7px 12px; }
+.season-files input[type='date'] { width: auto; height: auto; min-height: 32px; padding: 2px 6px; font-size: 14px; }
+.season-files .grow { display: flex; flex-direction: column; line-height: 1.3; }
+.season-files .name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.season-files .bad { color: #a3402f; font-weight: 560; }
+.season-views { display: flex; flex-direction: column; gap: 11px; }
+.season-views .chips { margin-top: 4px; }
+.one-date { display: flex; flex-direction: column; gap: 10px; padding: 11px 13px 13px; border-radius: 12px; background: var(--wash); }
+.season-card { width: 432px; }
+/* Leaves room for the names of the two sides. */
+.season-card.raised { bottom: 76px; }
+#show-curves { position: absolute; left: 456px; bottom: 20px; box-shadow: var(--shadow); }
+.profile .usual { fill: #e3eaea; }
+.profile .usual-line { fill: none; stroke: #8fa3a6; stroke-width: 2; stroke-linejoin: round; }
+.profile .now { stroke: var(--ink); stroke-width: 1.5; stroke-dasharray: 3 3; }
+.profile .pick { cursor: pointer; }
+.season-places { display: flex; flex-direction: column; gap: 6px; }
+.season-places li { display: flex; align-items: flex-start; gap: 9px; }
+.season-places button { flex: none; text-decoration: none; }
+.season-places i { display: grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; color: #fff; font-size: 12px; font-style: normal; font-weight: 700; }
+.scroll.tall { max-height: 300px; overflow-y: auto; }
 
 /* Outline */
 .outlined { display: flex; flex-direction: column; gap: 4px; }

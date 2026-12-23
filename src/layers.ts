@@ -1,6 +1,7 @@
 import { batch } from '@preact/signals';
 import { blending } from './core/blend';
 import type { AnalysisResult, MethodId } from './core/types';
+import type { Season } from './core/season';
 import * as s from './state';
 
 /** What lies over the open image: which layers are on the map, in what order, and which result is being worked on. */
@@ -8,8 +9,14 @@ import * as s from './state';
 /** Enough to look back on, and little enough for the memory of an ordinary laptop. */
 export const MOST_LAYERS = 12;
 
+/** Bytes that the dates behind all seasons may take up together. */
+const MOST_BYTES = 700e6;
+/** What the dates of these layers take up. A copy shares them with the layer it was made from. */
+const bytesOf = (list: s.Layer[]): number => [...new Set(list.map(seasonOf))].reduce((n, x) => n + (x?.values.reduce((m, v) => m + v.byteLength, 0) ?? 0), 0);
+const seasonOf = (l: s.Layer): Season | undefined => (s.isResult(l) ? l.result.season : undefined);
+
 /** Two results with the same key answer the same question, so the newer one takes the place of the older. */
-const keyOf = (r: AnalysisResult): string => (r.method === 'highlight' || r.method === 'compare' ? `${r.method} ${r.settings.score}` : r.method === 'teach' ? `teach ${r.settings.learner}` : r.method === 'material' ? `material ${r.settings.material} ${r.settings.scored_by}` : r.method === 'unusual' ? `unusual ${r.settings.compared_with}` : r.method);
+const keyOf = (r: AnalysisResult): string => (r.season ? `season ${r.season.measure} ${r.settings.from} ${r.settings.to}` : r.method === 'highlight' || r.method === 'compare' ? `${r.method} ${r.settings.score}` : r.method === 'teach' ? `teach ${r.settings.learner}` : r.method === 'material' ? `material ${r.settings.material} ${r.settings.scored_by}` : r.method === 'unusual' ? `unusual ${r.settings.compared_with}` : r.method);
 
 /** What a result is called in a list, where its method cannot be seen beside it. */
 export function nameOf(r: AnalysisResult): string {
@@ -18,6 +25,8 @@ export function nameOf(r: AnalysisResult): string {
   if (r.method === 'teach') return `Land cover, ${r.settings.learner}`;
   if (r.mixture) return `Unmix, ${typeof r.mixture.shown === 'number' ? lowerFirst(r.mixture.materials[r.mixture.shown - 1].name) : r.mixture.shown === 'mix' ? 'all materials' : 'misfit'}`;
   if (r.method === 'material') return `${r.title}, ${r.settings.scored_by === 'matched filter' ? 'how much' : 'what kind'}`;
+  // Another year of the same place would otherwise have the same name.
+  if (r.season && r.season.shown !== 'date') return `${r.title}, ${[...new Set([r.settings.from, r.settings.to].map((d) => String(d).slice(0, 4)))].join(' to ')}`;
   return r.title;
 }
 
@@ -59,6 +68,12 @@ export function addLayer(r: AnalysisResult): void {
 function withRoom(list: s.Layer[], fresh: s.Layer): s.Layer[] {
   while (list.length > MOST_LAYERS) {
     const last = list.findLastIndex((l) => l !== fresh && !madeByHand(l));
+    if (last < 0) break;
+    list.splice(last, 1);
+  }
+  // A season holds every date it was made from. The lowest ones go when they no longer fit together.
+  while (bytesOf(list) > MOST_BYTES) {
+    const last = list.findLastIndex((l) => l !== fresh && seasonOf(l) && seasonOf(l) !== seasonOf(fresh));
     if (last < 0) break;
     list.splice(last, 1);
   }

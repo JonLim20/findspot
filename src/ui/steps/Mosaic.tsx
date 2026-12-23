@@ -1,20 +1,19 @@
 import { useEffect, useState } from 'preact/hooks';
 import { currentRange, mosaicPlan, mosaicPool, openMosaic, openSecondMosaic, readGlances, today } from '../../actions';
 import type { BlendId, Cover } from '../../core/composite';
-import { list, sayDate, sayDetail } from '../../core/describe';
+import { list, MONTHS, sayDate, sayDetail } from '../../core/describe';
 import type { Sensor } from '../../sources/catalogue';
 import { pixelOf, usualBlend, type Judged, type PickId } from '../../sources/mosaic';
 import * as s from '../../state';
 import { MosaicPicture } from '../diagrams';
 import { Papers } from '../Papers';
 import { Button, Choice, Hint, More, Options, Prompt, Slider, Toggle } from '../parts';
+import { ByHand, Timeline } from '../Timeline';
 
 type Plan = NonNullable<typeof mosaicPlan.value>;
 
 const set = (part: Partial<typeof s.mosaicSettings.value>): void => void (s.mosaicSettings.value = { ...s.mosaicSettings.value, ...part });
 const choose = (part: Partial<typeof s.mosaicChoosing.value>): void => void (s.mosaicChoosing.value = { ...s.mosaicChoosing.value, ...part });
-
-const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 
 const BLENDS: { id: BlendId; name: string; note: string; tip: string; why: string }[] = [
   { id: 'mean', name: 'Average', note: 'mean', tip: 'Adds up the clear dates at each pixel and divides by how many there are.', why: 'The smoothest. It evens out the seasons and calms speckle. Best with plenty of clear dates.' },
@@ -100,7 +99,7 @@ function Dates({ plan }: { plan: Plan }) {
   return (
     <section>
       <h2>Which dates to use</h2>
-      <Timeline plan={plan} />
+      <Timeline judged={plan.judged} chosen={plan.chosen} passed={plan.passed} {...currentRange()} limit={plan.sensor.hasCloud ? c.maxCloud : null} onSwitch={switchDate} />
       {cloudy && (
         <Slider id="mosaic-cloud" label={`Skip dates with more than ${c.maxCloud}% cloud`} tip="Measured over your own area, not the whole satellite scene. Skipped dates are not downloaded. On the dates that stay, cloud is still taken out pixel by pixel." value={c.maxCloud} min={0} max={100} step={5} low="Only clear dates" high="Any date" onInput={(maxCloud) => choose({ maxCloud })} />
       )}
@@ -141,7 +140,7 @@ function Dates({ plan }: { plan: Plan }) {
         </p>
         <Options items={[10, 20, 40].map((n, i) => ({ label: `Up to ${n}`, why: ['Quick to download.', 'Smooth, and still reasonably quick.', 'For very cloudy places and long periods.'][i], on: c.most === n, pick: () => choose({ most: n }) }))} />
       </Prompt>
-      <ByHand plan={plan} />
+      <ByHand judged={plan.judged} chosen={plan.chosen} hasCloud={plan.sensor.hasCloud} byHand={s.mosaicByHand.value} use="in the mosaic" onSwitch={switchDate} onForget={() => (s.mosaicByHand.value = new Map())} />
     </section>
   );
 }
@@ -168,120 +167,8 @@ function clearestMonths(judged: Judged[]): number[] | null {
     .sort((a, b) => a - b);
 }
 
-const W = 372;
-const LEFT = 34;
-const RIGHT = W - 8;
-
-/** Every picture found, by date and by how cloudy it was over the area. Clicking a dot switches it on or off. */
-function Timeline({ plan }: { plan: Plan }) {
-  const { from, to } = currentRange();
-  const start = Date.parse(from);
-  const span = Math.max(1, Date.parse(to) - start);
-  const flat = !plan.sensor.hasCloud;
-  const TOP = 12;
-  const BASE = flat ? 34 : 104;
-  const x = (day: string): number => LEFT + ((Date.parse(day) - start) / span) * (RIGHT - LEFT);
-  const y = (cloud: number): number => (flat ? 24 : BASE - (cloud / 100) * (BASE - TOP));
-  const used = new Set(plan.chosen.map((g) => g.candidate.id));
-  const fits = new Set(plan.passed.map((g) => g.candidate.id));
-  const state = (g: Judged): 'used' | 'spare' | 'out' => (used.has(g.candidate.id) ? 'used' : fits.has(g.candidate.id) ? 'spare' : 'out');
-  const spare = plan.passed.filter((g) => !used.has(g.candidate.id)).length;
-  const limit = s.mosaicChoosing.value.maxCloud;
-  const order = { out: 0, spare: 1, used: 2 };
-  return (
-    <figure class="timeline">
-      {!flat && <p class="small muted">Cloud over your area on each date</p>}
-      <svg viewBox={`0 0 ${W} ${BASE + 20}`} role="img" aria-label={`${plan.judged.length} pictures found, ${plan.chosen.length} used. The list under “Choose dates by hand” holds the same facts.`}>
-        {!flat &&
-          [0, 50, 100].map((v) => (
-            <g key={v}>
-              <line x1={LEFT} x2={RIGHT} y1={y(v)} y2={y(v)} class="grid" />
-              <text x={LEFT - 6} y={y(v) + 3.5} text-anchor="end">
-                {v}%
-              </text>
-            </g>
-          ))}
-        {flat && <line x1={LEFT} x2={RIGHT} y1={24} y2={24} class="grid" />}
-        {ticks(from, to).map((t) => (
-          <text key={t.day} x={x(t.day)} y={BASE + 15} text-anchor="middle">
-            {t.label}
-          </text>
-        ))}
-        {!flat && limit < 100 && <line x1={LEFT} x2={RIGHT} y1={y(limit)} y2={y(limit)} class="limit" />}
-        {[...plan.judged]
-          .sort((a, b) => order[state(a)] - order[state(b)])
-          .map((g) => {
-            const c = g.candidate;
-            const st = state(g);
-            return (
-              <g key={c.id} class={`dot ${st}`} data-tip={`${sayDate(c.date)}${flat ? '' : `, ${Math.round(g.cloudy)}% cloud here`}. ${{ used: 'Used. Click to leave it out.', spare: 'Fits, but not needed. Click to add it.', out: 'Left out. Click to add it anyway.' }[st]}`} onClick={() => switchDate(c.id, st !== 'used')}>
-                <circle cx={x(c.date!)} cy={y(g.cloudy)} r="8" fill="transparent" />
-                <circle cx={x(c.date!)} cy={y(g.cloudy)} r={st === 'out' ? 2.5 : 4} class="mark" />
-              </g>
-            );
-          })}
-      </svg>
-      <figcaption class="small">
-        <span class="key used">{plan.chosen.length} used</span>
-        <span class="key spare">{spare} spare</span>
-        <span class="key out">{plan.judged.length - plan.chosen.length - spare} left out</span>
-        {!flat && <Hint tip="Each dot is one date. Its height shows how much of your area was under cloud, shadow or anything else you leave out. The dashed line is your limit. Click a dot to use that date or leave it out." />}
-      </figcaption>
-    </figure>
-  );
-}
-
 function switchDate(id: string, on: boolean): void {
   s.mosaicByHand.value = new Map([...s.mosaicByHand.value, [id, on]]);
-}
-
-/** Month names for a short period, years for a long one. */
-function ticks(from: string, to: string): { day: string; label: string }[] {
-  const [y0, m0] = from.split('-').map(Number);
-  const [y1, m1] = to.split('-').map(Number);
-  const months = (y1 - y0) * 12 + m1 - m0;
-  const step = [1, 2, 3, 6, 12, 24, 60, 120].find((n) => months / n <= 7) ?? 240;
-  const out: { day: string; label: string }[] = [];
-  for (let k = from.endsWith('-01') ? 0 : 1; k <= months; k++) {
-    const month = (m0 - 1 + k) % 12;
-    const year = y0 + Math.floor((m0 - 1 + k) / 12);
-    const whole = step >= 12 ? month === 0 && year % (step / 12) === 0 : month % step === 0;
-    if (whole) out.push({ day: `${year}-${String(month + 1).padStart(2, '0')}-01`, label: step >= 12 || month === 0 ? String(year) : MONTHS[month].slice(0, 3) });
-  }
-  return out;
-}
-
-function ByHand({ plan }: { plan: Plan }) {
-  const [open, setOpen] = useState(false);
-  const used = new Set(plan.chosen.map((g) => g.candidate.id));
-  const changed = plan.judged.filter((g) => s.mosaicByHand.value.has(g.candidate.id)).length;
-  return (
-    <details class="more" open={open} onToggle={(e) => setOpen(e.currentTarget.open)}>
-      <summary data-tip="Shows every date found, so that you can tick the ones you want.">Choose dates by hand</summary>
-      {open && (
-        <div class="more-body">
-          {changed > 0 && (
-            <Button kind="quiet" tip="Forget the dates you switched on or off, and let the filters decide again." onClick={() => (s.mosaicByHand.value = new Map())}>
-              Undo my {changed === 1 ? 'change' : `${changed} changes`}
-            </Button>
-          )}
-          <ul class="by-hand">
-            {[...plan.judged]
-              .sort((a, b) => (b.candidate.date ?? '').localeCompare(a.candidate.date ?? ''))
-              .map(({ candidate: c, cloudy }) => (
-                <li key={c.id}>
-                  <label>
-                    <input type="checkbox" checked={used.has(c.id)} data-tip={`Use ${sayDate(c.date)} in the mosaic.`} onChange={(e) => switchDate(c.id, e.currentTarget.checked)} />
-                    <span class="grow">{sayDate(c.date)}</span>
-                    <span class="small muted">{[plan.sensor.hasCloud ? `${Math.round(cloudy)}% cloud` : null, c.coverage < 0.97 ? `covers ${Math.round(c.coverage * 100)}%` : null].filter(Boolean).join(', ')}</span>
-                  </label>
-                </li>
-              ))}
-          </ul>
-        </div>
-      )}
-    </details>
-  );
 }
 
 const PASSES: Record<string, string> = { ascending: 'Flying north (ascending)', descending: 'Flying south (descending)' };

@@ -190,12 +190,12 @@ export function pixelOf(sensor: Sensor, area: LngLatBox, coarser: number): numbe
 }
 
 /** Roughly how much must be downloaded. Files are read in whole blocks, so small areas cost more than their size. */
-export function megabytes(chosen: Candidate[], area: LngLatBox, coarser: number): number {
+export function megabytes(chosen: Candidate[], area: LngLatBox, coarser: number, keys = Object.keys(chosen[0].archive.assets) as BandKey[]): number {
   const { sensor, archive } = chosen[0];
   const stored = STORED[archive.collection] ?? { block: 512, reduced: 512, bytes: 1.5 };
   const km = boxSizeKm(area);
   let total = 0;
-  for (const key of Object.keys(archive.assets) as BandKey[]) {
+  for (const key of keys) {
     const own = sensor.id === 'sentinel2' && ['rededge', 'swir1', 'swir2'].includes(key) ? 20 : sensor.res;
     const res = Math.max(own, pixelOf(sensor, area, coarser));
     const block = res > own ? stored.reduced : stored.block;
@@ -206,7 +206,7 @@ export function megabytes(chosen: Candidate[], area: LngLatBox, coarser: number)
 }
 
 /** Stack units in one unit of the finished picture, by kind of picture. */
-const stackScale = (s: Sensor): number => (s.units === 'reflectance' ? 10_000 : s.units === 'decibels' ? 100 : 1);
+export const stackScale = (s: Sensor): number => (s.units === 'reflectance' ? 10_000 : s.units === 'decibels' ? 100 : 1);
 
 export type RunBlend = (input: BlendInput, onProgress: (p: number, label: string) => void) => Promise<BlendOutput>;
 
@@ -223,62 +223,21 @@ export async function loadMosaic(
   const { signal, onProgress, run } = options;
   const { sensor } = chosen[0];
   const optical = sensor.kind === 'optical';
-  // Files are let go as soon as they are read. Hundreds of open ones would fill the computer's memory.
-  const openFor = (c: Candidate) => async (href: string) => openRaster(await signedHref(href, c.archive, signal), signal);
   onProgress?.(0, 'Finding the files');
   const best = chosen.reduce((a, b) => (b.coverage > a.coverage ? b : a));
-  const grid = options.onto ?? coarsen(await gridFor(best, area, openFor(best)), settings.coarser);
+  const grid = options.onto ?? coarsen(await gridFor(best, area, openerOf(best, signal)), settings.coarser);
   const size = grid.width * grid.height;
 
   const keys = Object.keys(chosen[0].archive.assets) as BandKey[];
-  const masked = chosen[0].archive.cloudAsset !== undefined;
-  // One file can hold one band or several, depending on the satellite.
-  const files = new Map<string, BandKey[]>();
-  for (const key of keys) {
-    const name = chosen[0].archive.assets[key]!.split('#')[0];
-    files.set(name, [...(files.get(name) ?? []), key]);
-  }
-  const steps = chosen.length * (files.size + (masked ? 1 : 0));
-  let done = 0;
-  const tick = (what: string): void => onProgress?.((++done / steps) * 0.94, what);
-
-  const lost = new Set<number>();
-  const safely = async (d: number, work: () => Promise<void>, what: string): Promise<void> => {
-    if (!lost.has(d)) {
-      try {
-        await work().catch((e: unknown) => {
-          if (signal?.aborted) throw e;
-          return work();
-        });
-      } catch (e) {
-        if (signal?.aborted) throw e;
-        console.warn('Left out', chosen[d].id, e);
-        lost.add(d);
-      }
-    }
-    tick(what);
-  };
-
-  const cover: Uint8Array[] = chosen.map(() => new Uint8Array(size));
-  const stacks = new Map<BandKey, Int16Array[]>(keys.map((k) => [k, chosen.map(() => new Int16Array(size).fill(EMPTY))]));
-  const jobs = [
-    ...(masked ? chosen.map((c, d) => () => safely(d, async () => void (cover[d] = await readCover(c, grid, openFor(c), signal)), 'Cloud maps')) : []),
-    ...[...files].flatMap(([asset, held]) =>
-      chosen.map((c, d) => () => safely(d, () => readBands(c, asset, held, grid, openFor(c), held.map((k) => stacks.get(k)![d]), signal), capital(BAND_NAMES[held[0]] ?? held[0]))),
-    ),
-  ];
-  await inTurn(AT_ONCE, jobs, (job) => job());
-  signal?.throwIfAborted();
-  if (lost.size * 2 > chosen.length) throw new PlainError('The image archive stopped answering part of the way through. Wait a minute and try again.');
-
-  const used = chosen.map((_, d) => d).filter((d) => !lost.has(d));
+  const { stacks, cover, used } = await readStacks(chosen, grid, keys, { signal, onProgress: (share, what) => onProgress?.(share * 0.94, what) });
+  const lost = chosen.length - used.length;
   const metres = Math.max(pixelSizeM(grid).x, 1);
   const out = await run(
     {
       blend: settings.blend,
       keys,
-      bands: keys.map((k) => used.map((d) => stacks.get(k)![d])),
-      cover: masked ? used.map((d) => cover[d]) : null,
+      bands: stacks,
+      cover,
       width: grid.width,
       height: grid.height,
       mask: { remove: settings.remove, margin: Math.round(settings.margin / metres), specks: settings.keepSpecks ? Math.round(SPECK_RADIUS / metres) : 0 },
@@ -295,8 +254,8 @@ export async function loadMosaic(
   const dates = [...new Set(kept.map((c) => c.date!))].sort();
   const bands: Band[] = keys.map((key, i) => ({ key, label: capital(BAND_NAMES[key] ?? key), data: out.bands[i] }));
   const notes: string[] = [];
-  if (lost.size) notes.push(`${lost.size} of the ${chosen.length} pictures could not be read, so ${lost.size === 1 ? 'it was' : 'they were'} left out.`);
-  if (masked && kept.length > 1) {
+  if (lost) notes.push(sayLost(lost, chosen.length));
+  if (cover && kept.length > 1) {
     const thin = out.looks.reduce((a, n) => a + (n < FEW ? 1 : 0), 0) / size;
     if (thin > 0.01) notes.push(`${sayShare(thin)} of the area had fewer than ${FEW} clear dates, so haze or gaps may remain there. The view “Clear dates” shows where.`);
   }
@@ -319,11 +278,72 @@ export async function loadMosaic(
   };
 }
 
+export const sayLost = (lost: number, of: number): string => `${lost} of the ${of} pictures could not be read, so ${lost === 1 ? 'it was' : 'they were'} left out.`;
+
+/** What was read of several pictures, as whole numbers on one grid. */
+export interface Stacks {
+  /** One stack per band, each holding one array per picture. */
+  stacks: Int16Array[][];
+  /** What covers the ground in each picture. Null when the archive does not say. */
+  cover: Uint8Array[] | null;
+  /** Which of the pictures these are. One that could not be read is left out. */
+  used: number[];
+}
+
+/** Files are let go as soon as they are read. Hundreds of open ones would fill the computer's memory. */
+const openerOf = (c: Candidate, signal?: AbortSignal) => async (href: string) => openRaster(await signedHref(href, c.archive, signal), signal);
+
+/** Reads some bands of every picture onto one grid, a few files at a time, with their cloud maps unless told not to. */
+export async function readStacks(chosen: Candidate[], grid: Grid, keys: BandKey[], { signal, onProgress, withCover = true }: { signal?: AbortSignal; onProgress?: (share: number, what: string) => void; withCover?: boolean }): Promise<Stacks> {
+  const size = grid.width * grid.height;
+  const masked = withCover && chosen[0].archive.cloudAsset !== undefined;
+  // One file can hold one band or several, depending on the satellite.
+  const files = new Map<string, BandKey[]>();
+  for (const key of keys) {
+    const name = chosen[0].archive.assets[key]!.split('#')[0];
+    files.set(name, [...(files.get(name) ?? []), key]);
+  }
+  const steps = chosen.length * (files.size + (masked ? 1 : 0));
+  let done = 0;
+
+  const lost = new Set<number>();
+  const safely = async (d: number, work: () => Promise<void>, what: string): Promise<void> => {
+    if (!lost.has(d)) {
+      try {
+        await work().catch((e: unknown) => {
+          if (signal?.aborted) throw e;
+          return work();
+        });
+      } catch (e) {
+        if (signal?.aborted) throw e;
+        console.warn('Left out', chosen[d].id, e);
+        lost.add(d);
+      }
+    }
+    onProgress?.(++done / steps, what);
+  };
+
+  const cover: Uint8Array[] = chosen.map(() => new Uint8Array(size));
+  const stacks = new Map<BandKey, Int16Array[]>(keys.map((k) => [k, chosen.map(() => new Int16Array(size).fill(EMPTY))]));
+  const jobs = [
+    ...(masked ? chosen.map((c, d) => () => safely(d, async () => void (cover[d] = await readCover(c, grid, openerOf(c, signal), signal)), 'Cloud maps')) : []),
+    ...[...files].flatMap(([asset, held]) =>
+      chosen.map((c, d) => () => safely(d, () => readBands(c, asset, held, grid, openerOf(c, signal), held.map((k) => stacks.get(k)![d]), signal), capital(BAND_NAMES[held[0]] ?? held[0]))),
+    ),
+  ];
+  await inTurn(AT_ONCE, jobs, (job) => job());
+  signal?.throwIfAborted();
+  if (lost.size * 2 > chosen.length) throw new PlainError('The image archive stopped answering part of the way through. Wait a minute and try again.');
+
+  const used = chosen.map((_, d) => d).filter((d) => !lost.has(d));
+  return { stacks: keys.map((k) => used.map((d) => stacks.get(k)![d])), cover: masked ? used.map((d) => cover[d]) : null, used };
+}
+
 /** With fewer clear dates than this, missed cloud cannot be told from ground. */
 const FEW = 4;
 
 /** Roofs up to about 80 m across are kept when the satellite calls them cloud. */
-const SPECK_RADIUS = 40;
+export const SPECK_RADIUS = 40;
 
 /** Reads the bands held in one file. Neighbouring tiles overlap, so later ones are read only where there is a gap. */
 async function readBands(c: Candidate, asset: string, keys: BandKey[], grid: Grid, open: (href: string) => Promise<OpenRaster>, into: Int16Array[], signal?: AbortSignal): Promise<void> {
@@ -358,7 +378,7 @@ export function coarsen(g: Grid, by: number): Grid {
 }
 
 /** Works through a list with a fixed number of jobs under way at once. */
-async function inTurn<T>(atOnce: number, list: T[], work: (item: T) => Promise<void>): Promise<void> {
+export async function inTurn<T>(atOnce: number, list: T[], work: (item: T) => Promise<void>): Promise<void> {
   const queue = [...list];
   await Promise.all(
     Array.from({ length: Math.min(atOnce, queue.length) }, async () => {
