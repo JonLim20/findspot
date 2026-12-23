@@ -6,11 +6,15 @@ import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { addExampleAt, changeExamples, describeAt, focusOn, readSpot, sayOnMap, setArea, undoExample } from '../actions';
 import { converter, gridBox, gridCorners, sharedBox } from '../core/geo';
+import { blending, type BlendMode } from '../core/blend';
+import { levelGrey, paintShade } from '../core/hillshade';
 import { renderResult, renderView, SPOTLIGHT } from '../core/render';
-import type { Grid, LngLat, LngLatBox } from '../core/types';
+import type { Grid, LngLat, LngLatBox, Scene } from '../core/types';
 import { viewOn, type View } from '../core/views';
 import { addWanted } from '../alike';
+import { liftOf, reliefNow } from '../hillshade';
 import { lookAhead, stopOutliner, traceAt, traceBox, undoOutline } from '../outlining';
+import { HEIGHTS_CREDIT } from '../sources/heights';
 import * as s from '../state';
 import { truthClick, truthOnMap } from './accuracy/onMap';
 
@@ -78,6 +82,7 @@ export function zoomBy(d: number): void {
 interface Piece {
   picture: Painting;
   opacity: number;
+  blend: BlendMode;
   side: 'both' | 'left' | 'right';
 }
 /** A finished picture with a number that goes up each time it is painted again. */
@@ -121,7 +126,7 @@ class Overlay {
 
   /** The line is where the screen is split, in pixels from the left. */
   set(grid: Grid, pieces: Piece[], line: number | null): void {
-    const same = this.grid === grid && this.line === line && this.pieces.length === pieces.length && pieces.every((p, i) => p.picture === this.pieces[i].picture && p.opacity === this.pieces[i].opacity && p.side === this.pieces[i].side);
+    const same = this.grid === grid && this.line === line && this.pieces.length === pieces.length && pieces.every((p, i) => p.picture === this.pieces[i].picture && p.opacity === this.pieces[i].opacity && p.blend === this.pieces[i].blend && p.side === this.pieces[i].side);
     if (same) return;
     this.pieces = pieces;
     if (!this.canvas || this.grid !== grid) {
@@ -159,6 +164,7 @@ class Overlay {
       c.save();
       if (p.side !== 'both' && line !== null) this.clip(c, line, p.side);
       c.globalAlpha = p.opacity;
+      c.globalCompositeOperation = blending(p.blend).draw;
       c.drawImage(p.picture.canvas, 0, 0, width, height);
       c.restore();
     }
@@ -299,6 +305,17 @@ function start(container: HTMLElement): () => void {
   const cleanups: (() => void)[] = [];
   const pictures = new Paintings();
   const results = new Paintings();
+  /** The picture itself, or one on each side of a split screen. */
+  const picturePieces = (scene: Scene, f: { left: s.Face; right: s.Face }): Piece[] => {
+    const paint = (side: 'left' | 'right'): Painting => {
+      const { picture, view } = f[side];
+      const shown = picture === 'second' ? s.second.value!.scene : scene;
+      return pictures.get(side, scene.grid, [shown, viewKey(view), s.brightness.value, s.hideCloud.value, s.clip.value], () => renderView(shown, viewOn(shown, view), s.brightness.value, s.hideCloud.value, s.clip.value));
+    };
+    const alike = f.left.picture === f.right.picture && viewKey(f.left.view) === viewKey(f.right.view);
+    const plain = { opacity: 1, blend: 'normal' as const };
+    return alike ? [{ ...plain, picture: paint('left'), side: 'both' }] : [{ ...plain, picture: paint('left'), side: 'left' }, { ...plain, picture: paint('right'), side: 'right' }];
+  };
   const image = new Overlay('image', ['result', 'own']);
   const found = new Overlay('result', ['own']);
 
@@ -335,16 +352,14 @@ function start(container: HTMLElement): () => void {
         const scene = s.scene.value;
         const f = s.faces.value;
         if (!scene || !f) return image.remove();
-        const paint = (side: 'left' | 'right'): Painting => {
-          const { picture, view } = f[side];
-          const shown = picture === 'second' ? s.second.value!.scene : scene;
-          return pictures.get(side, scene.grid, [shown, viewKey(view), s.brightness.value, s.hideCloud.value, s.clip.value], () => renderView(shown, viewOn(shown, view), s.brightness.value, s.hideCloud.value, s.clip.value));
-        };
-        const alike = f.left.picture === f.right.picture && viewKey(f.left.view) === viewKey(f.right.view);
-        image.set(scene.grid, alike ? [{ picture: paint('left'), opacity: 1, side: 'both' }] : [{ picture: paint('left'), opacity: 1, side: 'left' }, { picture: paint('right'), opacity: 1, side: 'right' }], lineX());
+        image.set(scene.grid, picturePieces(scene, f), lineX());
         image.opacity(s.imageOpacity.peek());
       }),
-      effect(() => image.opacity(s.imageOpacity.value)),
+      effect(() => {
+        const f = s.faces.value;
+        // A layer that blends needs the picture on its own canvas, and then this one would only shine through.
+        image.opacity(f && blends(f) ? 0 : s.imageOpacity.value);
+      }),
       effect(() => {
         const scene = s.scene.value;
         const f = s.faces.value;
@@ -353,20 +368,50 @@ function start(container: HTMLElement): () => void {
           return found.remove();
         }
         const { left, right } = f;
-        results.keepOnly(s.layers.value.flatMap((l) => [l.id, `unsure ${l.id}`]));
+        results.keepOnly(s.layers.value.flatMap((l) => [l.id, `unsure ${l.id}`, `main ${l.id}`, `second ${l.id}`]));
         const working = s.step.value === 'analyse';
-        const piece = (l: s.Layer, unsure: boolean, side: Piece['side'], noShade: boolean): Piece => {
-          const layer = s.styleOf(s.scoreOf(l.result));
+        const relief = reliefNow();
+        const piece = (l: s.Layer, { picture, unsure }: s.Face, side: Piece['side'], noShade: boolean): Piece | null => {
+          const { blend } = l;
+          // The hillshade and copies of the picture belong to the picture, so they fade to the map with it.
+          const opacity = s.isResult(l) ? l.opacity : l.opacity * s.imageOpacity.value;
+          if (l.kind === 'hillshade') {
+            if (!relief) return null;
+            const [lift, flat] = [liftOf(l), levelGrey(blend)];
+            return { picture: results.get(l.id, scene.grid, [relief, l.light, lift, flat], () => paintShade(relief, l.light, lift, flat)), opacity, blend, side };
+          }
+          if (l.kind === 'picture') {
+            const shown = picture === 'second' ? s.second.value!.scene : scene;
+            return { picture: results.get(`${picture} ${l.id}`, scene.grid, [shown, l.view, l.brightness, s.hideCloud.value, l.clip], () => renderView(shown, viewOn(shown, l.view), l.brightness, s.hideCloud.value, l.clip)), opacity, blend, side };
+          }
+          const layer = s.styleOf(l);
           const mine = working && Boolean(l.result.outlines);
-          const picture = results.get(unsure ? `unsure ${l.id}` : l.id, l.result.grid, [l.result, l.onlyClass, l.topShare, l.showUnreliable, unsure, layer, mine, noShade], () => renderResult(l.result, { only: l.onlyClass, topShare: l.topShare, showUnreliable: l.showUnreliable, onlyUnreliable: unsure, layer, working: mine, noShade }));
-          return { picture, opacity: l.opacity, side };
+          const painting = results.get(unsure ? `unsure ${l.id}` : l.id, l.result.grid, [l.result, l.onlyClass, l.topShare, l.showUnreliable, unsure, layer, mine, noShade], () => renderResult(l.result, { only: l.onlyClass, topShare: l.topShare, showUnreliable: l.showUnreliable, onlyUnreliable: unsure, layer, working: mine, noShade }));
+          return { picture: painting, opacity, blend, side };
         };
         /** From the lowest to the topmost, because that is the order of painting. */
-        const paint = ({ layers, unsure }: s.Face, side: Piece['side']): Piece[] => [...layers].reverse().map((l, i) => piece(l, unsure, side, i > 0));
-        const same = left.unsure === right.unsure && left.layers.length === right.layers.length && left.layers.every((l, i) => l === right.layers[i]);
+        const paint = (face: s.Face, side: Piece['side']): Piece[] =>
+          face.layers
+            .map((l, i) => piece(l, face, side, face.layers.slice(i + 1).some(s.isResult)))
+            .filter((p) => p !== null)
+            .reverse();
+        const same = left.unsure === right.unsure && left.layers.length === right.layers.length && left.layers.every((l, i) => l === right.layers[i]) && (left.picture === right.picture || !left.layers.some((l) => l.kind === 'picture'));
         const pieces = same ? paint(left, 'both') : [...paint(left, 'left'), ...paint(right, 'right')];
         if (!pieces.length) return found.remove();
-        found.set(scene.grid, pieces, lineX());
+        const base = blends(f) ? picturePieces(scene, f).map((p) => ({ ...p, opacity: s.imageOpacity.value })) : [];
+        found.set(scene.grid, [...base, ...pieces], lineX());
+      }),
+      effect(() => {
+        // The map names those whose work is on it.
+        const wanted = s.layers.value.some((l) => l.kind === 'hillshade' && l.shown) && reliefNow() !== null;
+        if (wanted === Boolean(m.getSource('heights'))) return;
+        if (wanted) {
+          m.addSource('heights', { type: 'geojson', data: EMPTY, attribution: `Heights: <a href="${HEIGHTS_CREDIT.url}">${HEIGHTS_CREDIT.name}</a>` });
+          m.addLayer({ id: 'heights', type: 'line', source: 'heights' }, 'own');
+        } else {
+          m.removeLayer('heights');
+          m.removeSource('heights');
+        }
       }),
       effect(() => {
         void s.divider.value;
@@ -459,6 +504,9 @@ function start(container: HTMLElement): () => void {
   };
 }
 
+/** Whether anything on the map blends with what lies below it. */
+const blends = ({ left, right }: { left: s.Face; right: s.Face }): boolean => [...left.layers, ...right.layers].some((l) => l.blend !== 'normal' && (l.kind !== 'hillshade' || reliefNow() !== null));
+
 /** Everything about a view that changes its picture. */
 const viewKey = (v: View): string => JSON.stringify([v.id, v.bands, v.pair, v.measure, v.looks, v.style]);
 
@@ -494,7 +542,7 @@ function markers(): () => void {
     shown.splice(0).forEach((x) => x.remove());
     const late = s.step.value === 'analyse' || s.step.value === 'save';
     const judging = s.result.value?.method === 'alike';
-    const traced = s.over.value === 'result' && s.layers.value.some((l) => l.result.outlines && s.onMap.value.includes(l.id));
+    const traced = s.over.value === 'result' && s.results.value.some((l) => l.result.outlines && s.onMap.value.includes(l.id));
     // While another method is being set up, the places on the map would be answers to an older question.
     if (late && !(judging && s.step.value === 'analyse' && s.openMethod.value !== 'alike')) for (const p of s.spots.value) add(p.lngLat, `spot-mark ${p.verdict ?? ''}`, String(p.id), `Place ${p.id}${p.verdict ? `, ${p.verdict}` : ''}`);
     if (late) s.pins.value.forEach((p, i) => add(p.at, 'pin-mark', String.fromCharCode(65 + (i % 26)), `Your pin ${String.fromCharCode(65 + (i % 26))}`));

@@ -10,7 +10,7 @@ import type { NamedSample } from './core/samples';
 import { seededRandom } from './core/stats';
 import type { ClassInfo, Grid, LngLat } from './core/types';
 import { areasOf, boxOf, eachRun, type Shape } from './core/vectors';
-import { nameOf, splitScreen } from './layers';
+import { layerName, splitScreen } from './layers';
 import { openLocal, type LocalImage } from './sources/local';
 import * as s from './state';
 
@@ -48,7 +48,7 @@ export interface TestedMap {
 }
 
 /** Why a result cannot be tested as a map of classes, or null when it can. */
-export function whyNotTest({ result: r, topShare }: s.Layer): string | null {
+export function whyNotTest({ result: r, topShare }: s.ResultLayer): string | null {
   if (r.method === 'alike') return 'Find alike suggests places, and your Yes and No answers there already say how often it is right.';
   if (r.kind === 'classes' || r.kind === 'outlines') return null;
   if (r.kind === 'shapes') return r.shapes!.form === 'any' ? 'It cuts the picture into shapes without saying which are of interest. Choose a form in Shapes, such as round, and it can be tested.' : null;
@@ -65,7 +65,7 @@ const MARKED = [
 const made = new WeakMap<object, { share: number; labels: Uint8Array }>();
 
 /** A result as a map of what it marks and what it does not. */
-function markedOnly({ result: r, topShare }: s.Layer): Uint8Array {
+function markedOnly({ result: r, topShare }: s.ResultLayer): Uint8Array {
   const key = r.outlines ?? r.shapes ?? r.values!;
   const old = made.get(key);
   if (old?.share === topShare) return old.labels;
@@ -90,14 +90,14 @@ export const chosenMap = signal<number | null>(null);
 let lastTested: TestedMap | null = null;
 /** The map to test: the one the user picked, or the one they are working on, or else the newest that can be tested. */
 export const tested = computed((): TestedMap | null => {
-  const all = s.layers.value;
+  const all = s.results.value;
   const l = [all.find((x) => x.id === chosenMap.value), s.layer.value, ...all].find((x) => x && !whyNotTest(x));
   if (!l) return (lastTested = null);
   const r = l.result;
   const marks = r.kind !== 'classes';
   const labels = marks ? markedOnly(l) : r.labels!;
   const classes = marks ? MARKED : r.classes!;
-  const name = nameOf(r);
+  const name = layerName(l);
   // Fading a layer or moving it in the stack changes nothing here, and must not start the sums again.
   if (lastTested?.layer === l.id && lastTested.labels === labels && lastTested.classes === classes && lastTested.name === name) return lastTested;
   return (lastTested = { layer: l.id, name, technical: r.technical, grid: r.grid, labels, classes, taught: r.taught ?? [], made: marks });

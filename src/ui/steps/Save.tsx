@@ -1,5 +1,5 @@
 import { useState } from 'preact/hooks';
-import { nameOf, openLayer } from '../../layers';
+import { layerName, openLayer } from '../../layers';
 import * as s from '../../state';
 import { ToAccuracy } from '../accuracy/ToAccuracy';
 import { featuresFile, fileStem, makeBandsFile, makeGeoTiff, makePicture, placesFile, recipe, saveFile, shapesFile } from '../export';
@@ -10,7 +10,7 @@ import { Legend } from './Analyse';
 
 export function SaveStep() {
   const r = s.result.value;
-  const several = s.layers.value.length > 1;
+  const several = s.results.value.length > 1;
   const [saved, setSaved] = useState<string | null>(null);
   const [failed, setFailed] = useState(false);
   const places = s.spots.value.length + s.pins.value.length;
@@ -41,9 +41,9 @@ export function SaveStep() {
                 Result to save <Hint tip="The picture shows every result that is switched on in Layers, in that order. The map file holds one result, the one you pick here." />
               </label>
               <select id="which-result" data-tip="The map file, the outlines and the places are made from this result." value={s.layerId.value ?? undefined} onChange={(e) => openLayer(Number(e.currentTarget.value))}>
-                {s.layers.value.map((l) => (
+                {s.results.value.map((l) => (
                   <option key={l.id} value={l.id}>
-                    {nameOf(l.result)}
+                    {layerName(l)}
                   </option>
                 ))}
               </select>

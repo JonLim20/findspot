@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'preact/hooks';
 import { confirmFile, layoutChoices, studyPart, undoExample } from '../actions';
 import { undoOutline } from '../outlining';
 import { capital } from '../sources/local';
+import { HEIGHTS_CREDIT } from '../sources/heights';
 import { SAY_FORMATS } from '../sources/vectors';
 import { BAND_NAMES } from '../core/measures';
 import { PAPERS, reference, type Paper, type PaperId } from '../core/papers';
@@ -70,7 +71,7 @@ function Workspace() {
   useEffect(() => {
     // Examples, outlines, pins and answers are made by hand, and nothing can bring them back once the page is gone.
     const leaving = (e: BeforeUnloadEvent): void => {
-      if ((s.unsavedExamples.value && s.examples.value.length > 0) || (s.unsavedPins.value && s.pins.value.length > 0) || (s.unsavedVerdicts.value && s.layers.value.some((l) => l.spots.some((p) => p.verdict))) || (s.unsavedOutlines.value && s.outlines.value.length + s.outlinesAway.value.length > 0) || (s.unsavedTruth.value && a.places.value.length + a.answered.value > 0)) e.preventDefault();
+      if ((s.unsavedExamples.value && s.examples.value.length > 0) || (s.unsavedPins.value && s.pins.value.length > 0) || (s.unsavedVerdicts.value && s.results.value.some((l) => l.spots.some((p) => p.verdict))) || (s.unsavedOutlines.value && s.outlines.value.length + s.outlinesAway.value.length > 0) || (s.unsavedTruth.value && a.places.value.length + a.answered.value > 0)) e.preventDefault();
     };
     window.addEventListener('beforeunload', leaving);
     return () => window.removeEventListener('beforeunload', leaving);
@@ -485,7 +486,7 @@ function Help() {
       <h2>Your own points, lines and areas</h2>
       <p>Drop a file anywhere on the page, as {SAY_FORMATS}. It lies over the map at every step, and Layers lists it. Any outline in it can become your study area, and the methods then stay inside it.</p>
       <h2>Your images stay with you</h2>
-      <p>Files you open are read and analysed on this computer. They are never uploaded. When you search for satellite pictures or place names, the services that answer can see which area you asked about. For a sensitive site, work from your own files and skip the search.</p>
+      <p>Files you open are read and analysed on this computer. They are never uploaded. When you search for satellite pictures or place names, the services that answer can see which area you asked about, and so can the archive of heights when you add a hillshade. For a sensitive site, work from your own files, skip the search and leave out the hillshade.</p>
       <h2>Results are leads, not proof</h2>
       <p>Every method shows where ground looks similar, different or changed. Only a visit or other evidence can say what is there. “Check accuracy”, at the bottom right once an image is open, counts how often a map is right.</p>
       <h2>What to read</h2>
@@ -512,7 +513,8 @@ function Help() {
       <p>
         Satellite pictures come from <a href="https://github.com/Element84/earth-search" target="_blank" rel="noreferrer" data-tip="About the Earth Search archive.">Earth Search</a> and{' '}
         <a href="https://planetarycomputer.microsoft.com" target="_blank" rel="noreferrer" data-tip="About Microsoft Planetary Computer.">Microsoft Planetary Computer</a>, which need no account. The Image step lists every source with who made it and which archive it is read from. The map is by{' '}
-        <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer" data-tip="About OpenStreetMap.">OpenStreetMap</a> contributors, and place search is by <a href="https://nominatim.org" target="_blank" rel="noreferrer" data-tip="About the Nominatim place search.">Nominatim</a>. Findspot itself is{' '}
+        <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer" data-tip="About OpenStreetMap.">OpenStreetMap</a> contributors, and place search is by <a href="https://nominatim.org" target="_blank" rel="noreferrer" data-tip="About the Nominatim place search.">Nominatim</a>. The heights under a hillshade are from{' '}
+        <a href={HEIGHTS_CREDIT.url} target="_blank" rel="noreferrer" data-tip="The surveys and agencies that these open heights come from.">{HEIGHTS_CREDIT.name}</a>, which joins the Copernicus DEM with what about 30 countries have published. Findspot itself is{' '}
         <a href="https://github.com/JonLim20/findspot" target="_blank" rel="noreferrer" data-tip="See the code on GitHub.">open source</a>.
       </p>
       <Button kind="main" tip="Close this and carry on." onClick={() => (s.helpOpen.value = false)}>

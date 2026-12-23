@@ -2,17 +2,21 @@ import { wantedInside } from '../alike';
 import { boxesOverlap, converter, gridBox, lngLatToPixel, pixelSizeM } from '../core/geo';
 import { sayArea, sayKm, sayShare, sayWhen } from '../core/describe';
 import { writeGeoTiff } from '../core/geotiffWrite';
-import { formulaOf } from '../core/indices';
 import { measureById } from '../core/measures';
 import { stopsFor } from '../core/ramps';
 import { layerRange, layerStops, limits, renderResult, renderView, SPOTLIGHT, USUAL_CUT } from '../core/render';
 import { toPolygons } from '../core/outline';
 import { outlines } from '../core/shapes';
 import { mapPixel, sayResampled } from '../core/resample';
+import { capital } from '../sources/local';
 import type { AnalysisResult, Grid, LngLat, Scene } from '../core/types';
 import { sayContents, type Shape } from '../core/vectors';
 import { isLayer, layerKey, PAIRS, type View } from '../core/views';
-import { nameOf } from '../layers';
+import { blending } from '../core/blend';
+import { LIGHTS, levelGrey, paintShade } from '../core/hillshade';
+import { liftOf, reliefNow } from '../hillshade';
+import { layerName, nameOf, sayBlend } from '../layers';
+import { HEIGHTS_CREDIT } from '../sources/heights';
 import { accuracyFacts, outcome } from '../matrix';
 import * as s from '../state';
 import { sayValue, unitOf } from './LayerControls';
@@ -74,7 +78,39 @@ function layerFacts(name: string, [low, high]: [number, number]) {
  * The results that belong in the saved picture, the topmost first. What Find alike found are places, and its layer of
  * scores would hide them, so that one joins in only while it is on the map.
  */
-export const inPicture = (): s.Layer[] => s.layers.value.filter((l) => l.shown && (l.result.method !== 'alike' || s.onMap.value.includes(l.id)));
+export const inPicture = (): s.ResultLayer[] => s.results.value.filter((l) => l.shown && (l.result.method !== 'alike' || s.onMap.value.includes(l.id)));
+
+/** One layer as finished pixels. Null while the heights of a hillshade are missing. */
+function paintLayer(l: s.Layer, scene: Scene, noShade: boolean): Uint8ClampedArray<ArrayBuffer> | null {
+  if (l.kind === 'picture') return renderView(scene, l.view, l.brightness, s.hideCloud.value, l.clip);
+  if (l.kind === 'result') return renderResult(l.result, { only: l.onlyClass, topShare: l.topShare, showUnreliable: l.showUnreliable, layer: s.styleOf(l), noShade });
+  const relief = reliefNow();
+  return relief && paintShade(relief, l.light, liftOf(l), levelGrey(l.blend));
+}
+
+/** The picture with everything on it, blended as on the map. */
+function blended(scene: Scene, all: s.Layer[]): HTMLCanvasElement {
+  const { width, height } = scene.grid;
+  const out = layer(width, height, renderView(scene, s.view.value!, s.brightness.value, s.hideCloud.value, s.clip.value));
+  const c = out.getContext('2d')!;
+  for (const [i, l] of [...all.entries()].reverse()) {
+    const pixels = paintLayer(l, scene, all.slice(i + 1).some(s.isResult));
+    if (!pixels) continue;
+    c.globalAlpha = l.opacity;
+    c.globalCompositeOperation = blending(l.blend).draw;
+    c.drawImage(layer(width, height, pixels), 0, 0);
+  }
+  return out;
+}
+
+const sayLight = (l: s.HillshadeLayer): string => (l.light === 'several' ? 'light from several sides' : `light from the ${LIGHTS.find((x) => x.light === l.light)!.name.toLowerCase()}`);
+
+/** The hillshade and the copies of the picture, for the recipe, and how every layer joins the ones below. */
+function layerFactsFor(l: s.Layer) {
+  const base = { layer: layerName(l), on_the_map: l.shown, blend: blending(l.blend).name, strength: l.opacity };
+  if (l.kind === 'hillshade') return { ...base, light: l.light === 'several' ? 'several sides' : `${l.light}°`, heights_multiplied_by: liftOf(l), heights_from: `${HEIGHTS_CREDIT.name}, ${HEIGHTS_CREDIT.url}`, metres_between_heights: reliefNow() ? Number(reliefNow()!.spacing.toFixed(1)) : undefined };
+  return l.kind === 'picture' ? { ...base, view: l.view.name, bands: l.view.measure ? undefined : l.view.bands, formula: l.view.measure && measureById(l.view.measure).formula, clipped_at_each_end: l.clip, brightness: l.brightness } : base;
+}
 
 /** The user's own layers that are switched on and reach into the image, the topmost first. */
 const ownInPicture = (g: Grid): s.OwnLayer[] => s.ownLayers.value.filter((l) => l.shown && boxesOverlap(padded(l.box), gridBox(g))).reverse();
@@ -116,6 +152,8 @@ export async function makePicture(): Promise<Blob> {
   await document.fonts.ready;
   const scene = s.scene.value!;
   const stack = inPicture();
+  /** Results, the hillshade and copies of the picture. */
+  const everything = s.layers.value.filter((l) => (s.isResult(l) ? stack.includes(l) : l.shown && (l.kind !== 'hillshade' || reliefNow() !== null)));
   const alike = s.result.value?.method === 'alike';
   /** What the picture is about, and whether it is a list of places. */
   const r = stack[0]?.result ?? (alike ? s.result.value : null);
@@ -128,7 +166,7 @@ export async function makePicture(): Promise<Blob> {
   const view = s.view.value!;
   const colours = r ? [] : bandColours(scene, view);
   const own = ownInPicture(g);
-  const keyWidth = own.length || (r ? stack.length > 1 || r.kind !== 'colour' : isLayer(view) || colours.length > 0) ? Math.max(u * 18, W * 0.26) : 0;
+  const keyWidth = own.length || everything.length > stack.length || (r ? stack.length > 1 || r.kind !== 'colour' : isLayer(view) || colours.length > 0) ? Math.max(u * 18, W * 0.26) : 0;
   const canvas = document.createElement('canvas');
   canvas.width = Math.round(W + pad * 2 + keyWidth);
   canvas.height = Math.round(H + pad * 2 + u * 7.4);
@@ -140,7 +178,7 @@ export async function makePicture(): Promise<Blob> {
   c.textBaseline = 'alphabetic';
   font(u * 1.9, 650);
   const place = s.hideLocation.value ? '' : s.placeName.value;
-  const title = stack.length > 1 ? stack.map((l) => nameOf(l.result)).join(' over ') : r ? (r.pca ? nameOf(r) : r.title) : view.name;
+  const title = stack.length > 1 ? stack.map(layerName).join(' over ') : r ? (r.pca ? nameOf(r) : r.title) : view.name;
   c.fillText(fit(c, place ? `${title}, ${place}` : title, canvas.width - pad * 2), pad, pad + u * 1.6);
   c.fillStyle = '#55686d';
   font(u * 1.05);
@@ -152,11 +190,8 @@ export async function makePicture(): Promise<Blob> {
   c.imageSmoothingEnabled = false;
   c.fillStyle = '#eef2f1';
   c.fillRect(pad, top, W, H);
-  c.drawImage(layer(g.width, g.height, renderView(scene, view, s.brightness.value, s.hideCloud.value, s.clip.value)), pad, top, W, H);
-  for (const [i, l] of [...stack].reverse().entries()) {
-    c.globalAlpha = l.opacity;
-    c.drawImage(layer(g.width, g.height, renderResult(l.result, { only: l.onlyClass, topShare: l.topShare, showUnreliable: l.showUnreliable, layer: s.styleOf(s.scoreOf(l.result)), noShade: i > 0 })), pad, top, W, H);
-    c.globalAlpha = 1;
+  c.drawImage(blended(scene, everything), pad, top, W, H);
+  for (const l of stack) {
     l.result.outlines?.list.forEach((o, i) => numbered(c, i + 1, pad + (o.piece.left + o.piece.width / 2) * zoom, Math.max(top + u, top + o.piece.top * zoom - u * 1.1), u));
   }
   if (own.length) {
@@ -230,7 +265,7 @@ export async function makePicture(): Promise<Blob> {
     c.fillText(fit(c, k.name, room - u * 2), x + u * 2, y);
     y += u * 2.1;
   }
-  const drawKey = (l: s.Layer): void => {
+  const drawKey = (l: s.ResultLayer): void => {
     const r = l.result;
     if (r.kind === 'classes') {
       for (const k of r.classes!) {
@@ -303,28 +338,33 @@ export async function makePicture(): Promise<Blob> {
         font(u * 0.95);
         y = wrap(c, `The highest ${Math.max(1, Math.round(l.topShare * 100))}%: ${r.highLabel}`, x, y + u * 1.8, room, u * 1.25);
       } else {
-        const style = s.styleOf(score);
+        const style = s.styleOf(l);
         const unit = unitOf(scene, { measure: { id: score } });
         const [lo, hi] = style ? limits(r.values!, style) : r.range!;
         ramp(stopsFor(r.ramp!, style), `${sayValue(lo, unit)}: ${r.lowLabel}`, `${sayValue(hi, unit)}: ${r.highLabel}`);
       }
     }
   };
-  for (const [i, l] of stack.entries()) {
+  for (const [i, l] of everything.entries()) {
     if (!keyWidth) break;
     if (y > top + H - u * 5) {
       c.fillStyle = '#55686d';
       font(u * 0.95);
-      c.fillText(`and ${stack.length - i} more below`, x, y);
+      c.fillText(`and ${everything.length - i} more below`, x, y);
       break;
     }
-    if (stack.length > 1) {
-      // Names say which key belongs to which result.
+    const how = sayBlend(l);
+    if (everything.length > 1 || how || !s.isResult(l)) {
+      // Names say which key belongs to which result. Colours that were blended are no longer those of the key.
       c.fillStyle = '#55686d';
       font(u * 0.95, 600);
-      y = wrap(c, nameOf(l.result), x, y, room, u * 1.25) + u * 0.9;
+      y = wrap(c, layerName(l), x, y, room, u * 1.25);
+      font(u * 0.9);
+      const more = [l.kind === 'hillshade' ? sayLight(l) : l.kind === 'picture' ? 'copy of the picture' : null, how].filter(Boolean).join(', ');
+      if (more) y = wrap(c, capital(more), x, y, room, u * 1.2);
+      y += s.isResult(l) ? u * 0.9 : -u * 0.3;
     }
-    drawKey(l);
+    if (s.isResult(l)) drawKey(l);
     y += u * 1.6;
   }
   if (alike && !stack.some((l) => l.result.method === 'alike')) {
@@ -358,7 +398,7 @@ export async function makePicture(): Promise<Blob> {
   c.fillText(sayKm(len / 1000), pad + len / metresPerPx + u * 0.6, base + u * 0.45);
   c.fillStyle = '#55686d';
   font(u * 0.82);
-  c.fillText(fit(c, [scene.credit, 'Made with Findspot. Results are leads to check on the ground.'].filter(Boolean).join('. '), canvas.width - pad * 2), pad, base + u * 2);
+  c.fillText(fit(c, [scene.credit, everything.some((l) => l.kind === 'hillshade') && `Heights: ${HEIGHTS_CREDIT.name} (${HEIGHTS_CREDIT.url.replace('https://', '')})`, 'Made with Findspot. Results are leads to check on the ground.'].filter(Boolean).join('. '), canvas.width - pad * 2), pad, base + u * 2);
   return new Promise((done, fail) => canvas.toBlob((b) => (b ? done(b) : fail(new Error('The picture could not be made.'))), 'image/png'));
 }
 
@@ -541,7 +581,8 @@ function outlineFacts(areas: LngLat[][][]): unknown {
   return { type: 'MultiPolygon', coordinates: areas.map((rings) => rings.map((r) => r.map((p) => p.map((v) => Number(v.toFixed(6)))))) };
 }
 
-function resultFacts(r: AnalysisResult, hide: boolean) {
+function resultFacts(l: s.ResultLayer, hide: boolean) {
+  const r = l.result;
   return {
     method: r.method,
     technical_name: r.technical,
@@ -549,7 +590,7 @@ function resultFacts(r: AnalysisResult, hide: boolean) {
     formula: r.settings.score && r.settings.score !== 'pca' ? measureById(String(r.settings.score)).formula : undefined,
     // The table of a principal component analysis: one entry for each component, the strongest first.
     components: r.pca?.explained.map((share, c) => ({ share: Number(share.toFixed(4)), loadings: Object.fromEntries(r.pca!.bands.map((b, j) => [b, Number(r.pca!.loadings[c][j].toFixed(4))])) })),
-    colours: r.kind === 'score' ? layerFacts(formulaOf(s.scoreOf(r)), s.styleOf(s.scoreOf(r)) ? limits(r.values!, s.styleOf(s.scoreOf(r))) : r.range!) : undefined,
+    colours: r.kind === 'score' ? layerFacts(s.styleName(l), s.styleOf(l) ? limits(r.values!, s.styleOf(l)) : r.range!) : undefined,
     classes: r.classes?.map((c) => ({ value: c.value, name: c.name, color: c.color, share: Number(c.share.toFixed(4)), area_m2: Math.round(c.areaM2) })),
     unreliable_share: r.unreliableShare,
     only_inside: r.inside && (hide ? 'an outline that is left out here to protect the location' : { name: r.inside.name, outline: outlineFacts(r.inside.areas) }),
@@ -577,9 +618,10 @@ export function recipe(): Blob {
     view: viewFacts(scene, s.view.value!),
     own_layers: s.ownLayers.value.length && !hide ? s.ownLayers.value.map((l) => ({ name: l.name, format: l.format, contents: sayContents(l.features), on_the_map: l.shown })) : undefined,
     second_image: r?.method === 'compare' && s.second.value ? facts(s.second.value.scene) : undefined,
-    result: r && resultFacts(r, hide),
+    result: s.layer.value && resultFacts(s.layer.value, hide),
     // The order on the map, for a picture that shows several.
-    all_results_from_top: s.layers.value.length > 1 ? s.layers.value.map((l) => ({ ...resultFacts(l.result, hide), on_the_map: s.onMap.value.includes(l.id), opacity: l.opacity, only_highest_share: l.topShare < 1 ? l.topShare : undefined })) : undefined,
+    all_results_from_top: s.results.value.length > 1 ? s.results.value.map((l) => ({ ...resultFacts(l, hide), on_the_map: s.onMap.value.includes(l.id), opacity: l.opacity, only_highest_share: l.topShare < 1 ? l.topShare : undefined })) : undefined,
+    layers_from_top: s.layers.value.some((l) => !s.isResult(l) || l.copy || l.blend !== 'normal') ? s.layers.value.map(layerFactsFor) : undefined,
     accuracy_assessment: outcome.value ? accuracyFacts(outcome.value) : undefined,
     examples:
       r?.method === 'teach' && !hide

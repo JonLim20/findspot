@@ -109,7 +109,7 @@ export function OwnMix({ children }: { children?: ComponentChildren }) {
 function PcaFirst() {
   const scene = s.scene.value!;
   if (!s.prompts.value || !pcaFirst(scene)) return null;
-  const done = s.layers.value.find((l) => l.result.pca)?.result.pca;
+  const done = s.results.value.find((l) => l.result.pca)?.result.pca;
   const three = done && leaders(done, 3);
   const now = s.mix.value!;
   if (three?.length === 3) {

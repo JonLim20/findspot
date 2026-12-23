@@ -18,7 +18,7 @@ const wayOf = (r: AnalysisResult): Learner => (r.settings.learner === 'random fo
 export const otherWay = (r: AnalysisResult): (typeof WAYS)[number] => WAYS.find((w) => w.id !== wayOf(r))!;
 
 /** Whether there is a result of the chosen way already. */
-export const triedLearner = (): boolean => s.layers.value.some((l) => l.result.method === 'teach' && wayOf(l.result) === s.teachBy.value);
+export const triedLearner = (): boolean => s.results.value.some((l) => l.result.method === 'teach' && wayOf(l.result) === s.teachBy.value);
 
 export function LearnerChoice() {
   return (

@@ -98,11 +98,11 @@ describe('changing the colour of a class', () => {
     s.teachClasses.value = [{ id: 71, name: 'Forest', color: '#155a30', usual: '#155a30' }, { id: 72, name: 'Water', color: '#2b7fe1', usual: '#2b7fe1' }];
     addLayer(result('teach', made(['#155a30', '#2b7fe1']).map((c, i) => ({ ...c, taught: 71 + i }))));
     addLayer(result('group', made(['#155a30', '#2b7fe1'])));
-    const teach = s.layers.value.find((l) => l.result.method === 'teach')!.id;
+    const teach = s.results.value.find((l) => l.result.method === 'teach')!.id;
     recolour(teach, new Map([[2, '#00ffff']]));
     expect(s.teachClasses.value.map((c) => c.color)).toEqual(['#155a30', '#00ffff']);
     recolourTaught(71, '#ff8000');
-    expect(s.layers.value.find((l) => l.id === teach)!.result.classes!.map((c) => c.color)).toEqual(['#ff8000', '#00ffff']);
+    expect(s.results.value.find((l) => l.id === teach)!.result.classes!.map((c) => c.color)).toEqual(['#ff8000', '#00ffff']);
     expect(colours(), 'another result keeps its own').toEqual(['#155a30', '#2b7fe1']);
   });
 });

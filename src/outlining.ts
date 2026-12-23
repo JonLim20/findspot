@@ -264,7 +264,9 @@ function change(next: s.Outline[], active: number | null): void {
 }
 
 function refresh(): void {
-  if (s.result.value?.method === 'outline') s.result.value = outlineResult(s.scene.value!);
+  // A copy keeps the outlines as they were when it was made.
+  const live = s.results.value.find((l) => l.result.method === 'outline' && !l.copy);
+  if (live) s.changeLayer(live.id, { result: outlineResult(s.scene.value!) });
 }
 
 export function undoOutline(): void {

@@ -86,7 +86,7 @@ interface Field {
 }
 let field: Field | null = null;
 effect(() => {
-  if (!s.layers.value.some((l) => l.result.method === 'alike')) field = null;
+  if (!s.results.value.some((l) => l.result.method === 'alike')) field = null;
 });
 
 export function runAlike(): Promise<void> {

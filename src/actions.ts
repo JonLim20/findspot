@@ -24,7 +24,7 @@ import { loadLocal, openLocal, type LocalImage } from './sources/local';
 import { readVectorFiles } from './sources/vectors';
 import { choosePictures, expectLooks, glanceAt, judge, likeliest, loadMosaic, megabytes, passOf, usualBlend, type Choosing, type Glance, type MosaicSettings } from './sources/mosaic';
 import { readToMatch, type ReadPart, type RunResample } from './sources/resampled';
-import { addLayer, nameOf, revealLayer } from './layers';
+import { addLayer, layerName, revealLayer } from './layers';
 import * as s from './state';
 import { isOutOfDate } from './version';
 import { runJob } from './worker/client';
@@ -567,9 +567,10 @@ export function renameGroup(value: number, name: string): void {
 
 /** Gives classes of a result other colours, by the value of the class. */
 export function recolour(id: number, colours: ReadonlyMap<number, string>): void {
-  const l = s.layers.peek().find((x) => x.id === id);
+  const l = s.results.peek().find((x) => x.id === id);
   if (!l?.result.classes) return;
-  const changed = l.result.classes.filter((c) => colours.has(c.value));
+  // The colours of a copy are its own. They say nothing about later results or about the examples.
+  const changed = l.copy ? [] : l.result.classes.filter((c) => colours.has(c.value));
   const kept = { ...s.classColours.peek() };
   for (const c of changed) {
     if (!c.same) continue;
@@ -589,8 +590,8 @@ export function recolour(id: number, colours: ReadonlyMap<number, string>): void
 export function recolourTaught(id: number, color: string): void {
   batch(() => {
     s.teachClasses.value = s.teachClasses.peek().map((c) => (c.id === id ? { ...c, color } : c));
-    for (const { id: layer, result } of s.layers.peek()) {
-      if (result.classes?.some((c) => c.taught === id && c.color !== color)) s.changeLayer(layer, { result: { ...result, classes: result.classes.map((c) => (c.taught === id ? { ...c, color } : c)) } });
+    for (const { id: layer, result, copy } of s.results.peek()) {
+      if (!copy && result.classes?.some((c) => c.taught === id && c.color !== color)) s.changeLayer(layer, { result: { ...result, classes: result.classes.map((c) => (c.taught === id ? { ...c, color } : c)) } });
     }
   });
 }
@@ -1019,9 +1020,9 @@ export function findSpots(): void {
 
 /** What each result on the map says under a map position, from the top down. */
 export function describeAt(at: LngLat, layers: s.Layer[]): string[] {
-  const said = layers.map((l) => ({ l, text: describe(l.result, at) })).filter((x) => x.text !== null);
+  const said = layers.filter(s.isResult).map((l) => ({ l, text: describe(l.result, at) })).filter((x) => x.text !== null);
   // With several results, a class or a size alone would not say which one it is from.
-  return said.map(({ l, text }) => (said.length > 1 && l.result.kind !== 'score' ? `${nameOf(l.result)}: ${text}` : text!));
+  return said.map(({ l, text }) => (said.length > 1 && l.result.kind !== 'score' ? `${layerName(l)}: ${text}` : text!));
 }
 
 function describe(r: AnalysisResult, at: LngLat): string | null {

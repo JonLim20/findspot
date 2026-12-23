@@ -3,7 +3,7 @@ import type { ComponentChildren } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import * as a from '../../accuracy';
 import { plainName } from '../../core/accuracy';
-import { nameOf } from '../../layers';
+import { layerName } from '../../layers';
 import * as m from '../../matrix';
 import * as s from '../../state';
 import { METHODS } from '../methods';
@@ -115,7 +115,7 @@ export function AccuracyWindow() {
 }
 
 function MapPart() {
-  const all = s.layers.value;
+  const all = s.results.value;
   const t = a.tested.value;
   return (
     <>
@@ -137,7 +137,7 @@ function MapPart() {
             const method = METHODS[l.result.method].name;
             return (
               <button type="button" key={l.id} role="radio" aria-checked={on} class={`choice ${on ? 'on' : ''}`} aria-disabled={why !== null || undefined} data-tip={why ?? (l.result.kind === 'classes' ? `Test all ${l.result.classes!.length} classes of this map.` : 'Test it as a map of two classes: what it marks, and everything else.')} onClick={() => !why && (a.chosenMap.value = l.id)}>
-                <span class="choice-name">{nameOf(l.result)}</span>
+                <span class="choice-name">{layerName(l)}</span>
                 <span class="choice-note">{why ? 'Not a map with classes. Rest the pointer here to see why.' : method}</span>
               </button>
             );

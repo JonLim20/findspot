@@ -24,6 +24,11 @@ mkdirSync(shots, { recursive: true });
 const TILE = plainPng(256, [226, 232, 230]);
 
 function plainPng(size, colour) {
+  return png(size, Buffer.alloc(size * size * 3, Buffer.from(colour)));
+}
+
+/** A square picture from its red, green and blue. */
+function png(size, colours) {
   const chunk = (type, data) => {
     const body = Buffer.concat([Buffer.from(type), data]);
     const out = Buffer.alloc(body.length + 8);
@@ -36,8 +41,8 @@ function plainPng(size, colour) {
   head.writeUInt32BE(size, 0);
   head.writeUInt32BE(size, 4);
   head.set([8, 2, 0, 0, 0], 8);
-  const row = Buffer.from([0, ...Array(size).fill(colour).flat()]);
-  return Buffer.concat([Buffer.from('89504e470d0a1a0a', 'hex'), chunk('IHDR', head), chunk('IDAT', deflateSync(Buffer.concat(Array(size).fill(row)))), chunk('IEND', Buffer.alloc(0))]);
+  const rows = Array.from({ length: size }, (_, y) => [Buffer.from([0]), colours.subarray(y * size * 3, (y + 1) * size * 3)]).flat();
+  return Buffer.concat([Buffer.from('89504e470d0a1a0a', 'hex'), chunk('IHDR', head), chunk('IDAT', deflateSync(Buffer.concat(rows))), chunk('IEND', Buffer.alloc(0))]);
 }
 
 /** Every control must explain itself, and nothing may be wider than the panel. */
@@ -122,6 +127,42 @@ async function cloudyArchive(page) {
     const end = Math.min(all.length - 1, b ? Number(b) : all.length - 1);
     return r.fulfill({ status: 206, body: all.subarray(Number(a), end + 1), headers: { ...CORS, 'content-range': `bytes ${a}-${end}/${all.length}` } });
   });
+}
+
+/** A stand-in for the archive of heights: one PMTiles file of the world, in which the same rolling hills repeat in every tile. */
+async function hillyArchive(page) {
+  const hills = Buffer.alloc(512 * 512 * 3);
+  for (let i = 0; i < 512 * 512; i++) {
+    const [x, y] = [i % 512, Math.floor(i / 512)];
+    const height = 32768 + 60 + 25 * Math.sin((x * Math.PI) / 32) * Math.sin((y * Math.PI) / 64);
+    hills.set([height >> 8, height & 255, Math.round((height % 1) * 2) * 128], i * 3);
+  }
+  const tile = png(512, hills);
+  const number = (n) => {
+    const out = [];
+    for (; n > 127; n = Math.floor(n / 128)) out.push((n % 128) | 128);
+    return [...out, n];
+  };
+  // One entry stands for every tile down to zoom 12: how many entries, the first tile, how many in a row, bytes, and where.
+  const list = Buffer.from([1, 0, ...number((4 ** 13 - 1) / 3), ...number(tile.length), 1]);
+  const head = Buffer.alloc(127);
+  head.write('PMTiles');
+  head[7] = 3;
+  const start = 127 + list.length + 2;
+  [127, list.length, 127 + list.length, 2, 0, 0, start, tile.length, 0, 1, 1].forEach((v, i) => head.writeBigUInt64LE(BigInt(v), 8 + i * 8));
+  head.set([1, 1, 1, 2, 0, 12], 96);
+  const file = Buffer.concat([head, list, Buffer.from('{}'), tile]);
+  const asked = [];
+  await page.route('**/mapterhorn/mapterhorn/*.pmtiles', (r) => {
+    const name = new URL(r.request().url()).pathname.split('/').pop();
+    asked.push(name);
+    if (r.request().method() === 'OPTIONS') return r.fulfill({ status: 204, headers: CORS });
+    if (name !== 'planet.pmtiles') return r.fulfill({ status: 404, headers: CORS });
+    const [, a, b] = r.request().headers().range.match(/bytes=(\d+)-(\d+)/).map(Number);
+    const end = Math.min(file.length - 1, b);
+    return r.fulfill({ status: 206, body: file.subarray(a, end + 1), headers: { ...CORS, 'content-range': `bytes ${a}-${end}/${file.length}` } });
+  });
+  return asked;
 }
 
 /** A survey as Google Earth would keep it, over the practice image: the moat of Angkor Wat, a city, a walk and a hill. */
@@ -538,6 +579,125 @@ const scenarios = {
   },
 
   /** A box, corrections, one click with three sizes, and the files that come out. */
+  async hillshade(t) {
+    const { page } = t;
+    await t.practice(false);
+    const plain = await t.map();
+    const untouched = (await page.screenshot({ clip: { x: 760, y: 120, width: 300, height: 640 } })).toString('base64');
+    // Without an answer from the archive, the layer says so and offers to try again.
+    await page.click('#look-hillshade');
+    await page.waitForSelector('.look [role=alert]');
+    assert.equal(await t.map(), plain);
+    await tipped(t, 'A hillshade without heights');
+    const asked = await hillyArchive(page);
+    await page.click('.look .link');
+    await page.waitForSelector('.light');
+    assert.ok(asked.some((n) => /^6-50-29/.test(n)), 'it asks for finer heights first');
+    assert.match(await page.locator('.stack li').innerText(), /Hillshade\s*Satellite heights, every 30 m/);
+    assert.match(await page.locator('.maplibregl-ctrl-attrib').innerText(), /Heights: Mapterhorn/);
+    assert.equal(await page.locator('#look-hillshade').count(), 0, 'one is enough');
+    const lit = await t.map();
+    assert.notEqual(lit, plain);
+    await tipped(t, 'A hillshade');
+    await t.shot('usual');
+    // It belongs to the picture, and fades to the map together with it.
+    await page.locator('#fade').fill('0');
+    const [bare] = await t.shades();
+    await page.locator('#fade').fill('0.5');
+    const [half] = await t.shades();
+    await page.locator('#fade').fill('1');
+    assert.equal(await t.map(), lit);
+    const [full] = await t.shades();
+    assert.ok(Math.abs(bare - 229) < 2 && half < bare - 20 && full < half - 20, `the map ${bare}, half way ${half}, and the picture ${full}`);
+    // Light, steepness and strength each change the picture, and going back brings the same picture back.
+    await page.selectOption('.light', '90');
+    assert.notEqual(await t.map(), lit);
+    await page.selectOption('.light', '315');
+    await page.locator('.lift input').fill('0.9');
+    assert.notEqual(await t.map(), lit);
+    await page.locator('.lift input').dblclick();
+    assert.match(await page.locator('.lift').innerText(), /suggested/);
+    assert.equal(await t.map(), lit);
+    // Every way of blending looks different, and at no strength at all the picture is as it was.
+    const fade = page.locator('.layer-fade').first();
+    const ways = await page.locator('.blend option').evaluateAll((all) => all.map((o) => o.value));
+    const looks = new Set();
+    for (const way of ways) {
+      await page.locator('.blend').first().selectOption(way);
+      looks.add(await t.map());
+    }
+    assert.equal(looks.size, 14);
+    await page.locator('.blend').first().selectOption('hard-light');
+    assert.equal(await t.map(), lit);
+    await fade.fill('0');
+    const [, apart] = await t.shades(untouched);
+    assert.ok(apart < 1, `blending changes the colours of the picture by ${apart}`);
+    await fade.fill('0.6');
+    await page.click('.layers-window .ask');
+    assert.equal(await page.locator('.blend-kinds li').count(), 14);
+    await page.click('.layers-window summary:has-text("in pictures")');
+    await tipped(t, 'How should layers blend?');
+    await t.shot('ways');
+    await page.click('.layers-window .ask');
+    // A copy lies right above and is lit from elsewhere, while the first one stays as it was.
+    const names = () => page.locator('.layers-window li strong').allInnerTexts();
+    await page.click('[aria-label="Copy Hillshade"]');
+    assert.deepEqual(await names(), ['Hillshade, copy', 'Hillshade']);
+    await page.locator('.light').first().selectOption('45');
+    assert.deepEqual(await page.locator('.light').evaluateAll((all) => all.map((e) => e.value)), ['45', '315']);
+    await page.click('[aria-label="Show Hillshade, copy"]');
+    assert.equal(await t.map(), lit);
+    // A copy of the picture differs from the picture nowhere, until one of them shows another view.
+    await page.click('[aria-label="Show Hillshade"]');
+    await page.click('#copy-picture');
+    assert.deepEqual(await names(), ['Hillshade, copy', 'Hillshade', 'Natural colour, copy']);
+    await page.selectOption('[aria-label="How Natural colour, copy blends"]', 'difference');
+    await page.locator('[aria-label="Strength of Natural colour, copy"]').fill('1');
+    const [dark] = await t.shades();
+    assert.ok(dark < 2, `the same picture twice leaves ${dark}`);
+    await page.selectOption('.other-view', { label: 'Plants glow red' });
+    assert.deepEqual((await names()).at(-1), 'Plants glow red');
+    const [bright] = await t.shades();
+    assert.ok(bright > 15, `two views differ by ${bright}`);
+    // Holding P shows the picture and nothing else.
+    await page.keyboard.down('p');
+    assert.equal(await t.map(), plain);
+    await page.keyboard.up('p');
+    // Results join the same stack, and the saved files say how everything was laid together.
+    await page.click('#next');
+    await t.method('Group');
+    await t.run();
+    assert.deepEqual(await names(), ['6 groups', 'Hillshade, copy', 'Hillshade', 'Plants glow red']);
+    await page.click('[aria-label="Show Plants glow red"]');
+    await page.click('[aria-label="Show Hillshade"]');
+    await page.click('[aria-label="Move 6 groups down"]');
+    await page.click('[aria-label="Move 6 groups down"]');
+    await page.click('.layers-window .ask:has-text("blend")');
+    await page.click('.layers-window .options button:has-text("Tint the picture")');
+    await page.click('.layers-window .ask:has-text("blend")');
+    await t.shot('tinted');
+    await page.click('#split');
+    await page.selectOption('#side-left', { label: 'Hillshade' });
+    assert.equal(await page.locator('.divider .left').innerText(), 'Hillshade');
+    await t.shot('beside');
+    await page.click('#split');
+    await page.click('.steps button:has-text("Save")');
+    const recipe = JSON.parse((await t.download('#save-recipe')).data);
+    assert.deepEqual(
+      recipe.layers_from_top.map((l) => [l.layer, l.on_the_map, l.blend, l.strength]),
+      [['Hillshade, copy', false, 'Hard light', 0.6], ['Hillshade', true, 'Hard light', 0.6], ['6 groups', true, 'Colour', 1], ['Plants glow red', false, 'Difference', 1]],
+    );
+    assert.match(recipe.layers_from_top[1].heights_from, /Mapterhorn/);
+    writeFileSync(join(shots, 'hillshade-saved.png'), (await t.download('#save-picture')).data);
+    // It is gone as soon as nobody wants it, and one click brings it back.
+    await page.click('.steps button:has-text("Look")');
+    for (const n of ['Hillshade, copy', 'Hillshade', 'Plants glow red']) await page.click(`[aria-label="Remove ${n}"]`);
+    assert.equal(await t.map(), plain);
+    const before = asked.length;
+    await page.click('#look-hillshade');
+    await page.waitForSelector('.light');
+    assert.equal(asked.length, before, 'heights are read once for each image');
+  },
   async outline(t) {
     await t.practice();
     await t.method('Outline');
@@ -2222,6 +2382,28 @@ async function tools(browser, name, address) {
       await t.settle();
       await page.waitForTimeout(150);
       return createHash('sha1').update(await page.screenshot({ clip: { x: 760, y: 120, width: 300, height: 640 } })).digest('hex');
+    },
+    /** The mean shade of the map, 0 to 255, and how far it is on average from an earlier one. */
+    async shades(before) {
+      await t.settle();
+      await page.waitForTimeout(150);
+      const now = (await page.screenshot({ clip: { x: 760, y: 120, width: 300, height: 640 } })).toString('base64');
+      return page.evaluate(
+        async (pictures) => {
+          const [a, b] = await Promise.all(
+            pictures.map(async (p) => {
+              const image = await createImageBitmap(await (await fetch(`data:image/png;base64,${p}`)).blob());
+              const c = new OffscreenCanvas(image.width, image.height).getContext('2d');
+              c.drawImage(image, 0, 0);
+              return c.getImageData(0, 0, image.width, image.height).data;
+            }),
+          );
+          let [sum, apart] = [0, 0];
+          for (let i = 0; i < a.length; i++) if (i % 4 < 3) (sum += a[i]), (apart += b ? Math.abs(a[i] - b[i]) : 0);
+          return [(sum / a.length) * (4 / 3), (apart / a.length) * (4 / 3)];
+        },
+        [now, before].filter(Boolean),
+      );
     },
     method: (label) => page.click(`.methods button:has(strong:text-is("${label === 'Highlight' ? 'Suggested start: Highlight' : label}"))`),
     /** Opens Highlight and picks one score, past the strongest patterns that it begins with. */

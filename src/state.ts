@@ -1,7 +1,9 @@
 import { batch, computed, effect, signal, type Signal } from '@preact/signals';
+import type { BlendMode } from './core/blend';
 import type { BlendId } from './core/composite';
 import type { Correction, Frame, PixelBox } from './core/outline';
 import type { AnalysisResult, BandKey, Grid, Learner, LngLat, LngLatBox, MethodId, OutlinedFeature, Scene, Spot } from './core/types';
+import type { Light, Relief } from './core/hillshade';
 import type { ResampleId } from './core/resample';
 import type { Form } from './core/shapes';
 import type { Reading } from './core/separate';
@@ -11,10 +13,11 @@ import { formulaOf, ownIndex } from './core/indices';
 import type { LayerStyle } from './core/ramps';
 import { gridBox, sharedBox } from './core/geo';
 import { outsideMask, type Rings, type VectorLayer } from './core/vectors';
-import { isLayer, layerKey, viewsFor, type Mix, type View } from './core/views';
+import { isLayer, layerKey, viewOn, viewsFor, type Mix, type View } from './core/views';
 import type { BandLayout } from './sources/bandNames';
 import type { Candidate, SensorId, SortBy } from './sources/catalogue';
 import type { LocalImage } from './sources/local';
+import type { Detail } from './sources/heights';
 import type { Choosing, MosaicSettings } from './sources/mosaic';
 
 export const STEPS = [
@@ -199,8 +202,10 @@ export const layerStyles = signal<Record<string, LayerStyle>>({});
 export const classColours = signal<Readonly<Record<string, string>>>({});
 /** What the scores of a result are called, to find the user's colours for them. */
 export const scoreOf = (r: AnalysisResult): string => (r.pca && r.pca.shown !== 'mix' ? `component ${r.pca.shown}` : String(r.settings.score ?? r.method));
-/** The user's colours and limits for a score, wherever it is shown. */
-export const styleOf = (score: string): LayerStyle | undefined => layerStyles.value[formulaOf(score)];
+/** What the colours and limits of a result are kept under. A score has the same ones wherever it is shown, but a copy has its own. */
+export const styleName = (l: ResultLayer): string => (l.copy ? `copy ${l.id}` : formulaOf(scoreOf(l.result)));
+/** The user's colours and limits for a result. */
+export const styleOf = (l: ResultLayer): LayerStyle | undefined => layerStyles.value[styleName(l)];
 /** Share of the darkest and of the brightest pixels that go fully dark or bright, to stretch the contrast. */
 export const clip = signal(0.02);
 export const brightness = signal(0);
@@ -302,13 +307,21 @@ export const unsavedExamples = signal(false);
 export const unsavedPins = signal(false);
 export const unsavedTruth = signal(false);
 
-/** One result and the way it is shown. */
-export interface Layer {
+/** What every layer over the picture has, whatever it shows. */
+interface LayerBase {
   id: number;
-  result: AnalysisResult;
-  /** Whether it is on the map when results are. */
+  /** Whether it is on the map. Results also wait for a step and a side of the map that shows them. */
   shown: boolean;
   opacity: number;
+  /** How its colours join those below. */
+  blend: BlendMode;
+  /** 0 for a layer that was made, 1 for its first copy, and so on. */
+  copy: number;
+}
+/** One result and the way it is shown. */
+export interface ResultLayer extends LayerBase {
+  kind: 'result';
+  result: AnalysisResult;
   /** Shows a single class. */
   onlyClass: number | null;
   /** Shows only the highest scores, 0 to 1. */
@@ -317,22 +330,45 @@ export interface Layer {
   /** Places listed from it. */
   spots: Spot[];
 }
-/** Every result made from the open image. The first lies on top. */
+/** A copy of the picture to lay over the picture. It keeps the view, contrast and brightness that the picture had when it was copied. */
+export interface PictureLayer extends LayerBase {
+  kind: 'picture';
+  view: View;
+  clip: number;
+  brightness: number;
+}
+/** The lie of the land in light and shade, from open heights. */
+export interface HillshadeLayer extends LayerBase {
+  kind: 'hillshade';
+  light: Light;
+  /** How many times the heights are multiplied. Null takes what suits the ground. */
+  lift: number | null;
+}
+export type Layer = ResultLayer | PictureLayer | HillshadeLayer;
+export const isResult = (l: Layer): l is ResultLayer => l.kind === 'result';
+/** Everything over the picture: results made from the open image, copies of the picture, and the hillshade. The first lies on top. */
 export const layers = signal<Layer[]>([]);
+/** The results alone, in the same order. */
+export const results = computed(() => layers.value.filter(isResult));
 /** The one being worked on. Its card is open, and the files are made from it. */
 export const layerId = signal<number | null>(null);
-export const layer = computed(() => layers.value.find((l) => l.id === layerId.value) ?? null);
-export function changeLayer(id: number | null, part: Partial<Omit<Layer, 'id'>>): void {
-  if (layers.peek().some((l) => l.id === id)) layers.value = layers.peek().map((l) => (l.id === id ? { ...l, ...part } : l));
+export const layer = computed(() => results.value.find((l) => l.id === layerId.value) ?? null);
+export function changeLayer(id: number | null, part: Partial<Omit<ResultLayer, 'id' | 'kind'>> | Partial<Omit<PictureLayer, 'id' | 'kind'>> | Partial<Omit<HillshadeLayer, 'id' | 'kind'>>): void {
+  if (layers.peek().some((l) => l.id === id)) layers.value = layers.peek().map((l) => (l.id === id ? ({ ...l, ...part } as Layer) : l));
 }
+
+/** How steep the ground under the open image is, once a hillshade has asked for it, and how good its heights are. */
+export const relief = signal<(Relief & { detail: Detail }) | null>(null);
+/** Why the hillshade cannot be seen yet: its heights are being read, or could not be. */
+export const reliefWait = signal<{ progress: number } | { failed: string } | null>(null);
 /** One property of the layer being worked on, to read and write like a signal. */
-function ofLayer<K extends keyof Omit<Layer, 'id'>, None>(key: K, none: None) {
-  const now = computed((): Layer[K] | None => (layer.value ? layer.value[key] : none));
+function ofLayer<K extends keyof Omit<ResultLayer, 'id' | 'kind'>, None>(key: K, none: None) {
+  const now = computed((): ResultLayer[K] | None => (layer.value ? layer.value[key] : none));
   return {
-    get value(): Layer[K] | None {
+    get value(): ResultLayer[K] | None {
       return now.value;
     },
-    set value(v: Layer[K]) {
+    set value(v: ResultLayer[K]) {
       changeLayer(layerId.peek(), { [key]: v });
     },
   };
@@ -367,6 +403,8 @@ export const problem = signal<Problem | null>(null);
 export const helpOpen = signal(false);
 
 export const views = computed(() => (scene.value ? viewsFor(scene.value, { mix: mix.value, index: indexId.value, kept: keptIndices.value }) : []));
+/** A view with the colours and limits that the user gave it. */
+export const styledView = (v: View): View => styled(v)!;
 const styled = (v: View | null): View | null => {
   const style = v && isLayer(v) ? layerStyles.value[layerKey(v)] : undefined;
   return v && style ? { ...v, style } : v;
@@ -380,7 +418,7 @@ const late = computed(() => step.value === 'analyse' || step.value === 'save');
 export interface Face {
   picture: 'main' | 'second';
   view: View;
-  /** The results over it. The first lies on top. */
+  /** What lies over it. The first lies on top. */
   layers: Layer[];
   /** Whether only the doubtful places of the result are marked. */
   unsure: boolean;
@@ -391,10 +429,11 @@ export const split = computed(() => divider.value !== null);
 
 /** The sides as chosen, with a stand-in for anything that is not there any more. */
 export const sidesNow = computed((): { left: Side; right: Side } => {
-  const all = layers.value;
+  const all = results.value;
   const there = (x: Side): Side => {
     if (x === 'second') return second.value ? x : 'picture';
     if (x.startsWith('view ')) return views.value.some((v) => `view ${v.id}` === x) ? x : 'picture';
+    if (x.startsWith('layer ') && layers.value.some((l) => !isResult(l) && `layer ${l.id}` === x)) return x;
     if (x === 'picture' || !all.length) return 'picture';
     return x === 'results' || (x === 'unsure' ? result.value?.unreliable : all.some((l) => `layer ${l.id}` === x)) ? x : 'results';
   };
@@ -407,17 +446,18 @@ export const sidesNow = computed((): { left: Side; right: Side } => {
 export const faces = computed((): { left: Face; right: Face } | null => {
   const v = view.value;
   if (!v) return null;
-  const plain: Face = { picture: 'main', view: v, layers: [], unsure: false };
   const stack = peeking.value ? [] : layers.value.filter((l) => l.shown);
+  // The hillshade and copies of the picture belong to the picture, so they stay when the results are off.
+  const plain: Face = { picture: 'main', view: v, layers: stack.filter((l) => !isResult(l)), unsure: false };
   if (!split.value) {
     const what = late.value ? showing.value : 'picture';
-    const whole: Face = what === 'second' && second.value ? { ...plain, picture: 'second' } : what === 'result' ? { ...plain, layers: stack } : what === 'unsure' && layer.value?.result.unreliable && !peeking.value ? { ...plain, layers: [layer.value], unsure: true } : plain;
+    const whole: Face = what === 'second' && second.value ? { ...plain, picture: 'second' } : what === 'result' ? { ...plain, layers: stack } : what === 'unsure' && layer.value?.result.unreliable && !peeking.value ? { ...plain, layers: [layer.value, ...plain.layers], unsure: true } : plain;
     return { left: whole, right: whole };
   }
   const face = (x: Side): Face => {
     if (x === 'second') return { ...plain, picture: 'second' };
     if (x === 'results') return { ...plain, layers: stack };
-    if (x === 'unsure') return { ...plain, layers: layer.value && !peeking.value ? [layer.value] : [], unsure: true };
+    if (x === 'unsure') return { ...plain, layers: layer.value && !peeking.value ? [layer.value, ...plain.layers] : [], unsure: true };
     if (x.startsWith('layer ')) return { ...plain, layers: peeking.value ? [] : layers.value.filter((l) => `layer ${l.id}` === x) };
     if (x.startsWith('view ')) return { ...plain, view: styled(views.value.find((o) => x === `view ${o.id}`) ?? null) ?? v };
     return plain;
@@ -427,13 +467,13 @@ export const faces = computed((): { left: Face; right: Face } | null => {
 
 /** Which date is on the map, when only one is. */
 export const under = computed((): 'main' | 'second' => faces.value?.left.picture ?? 'main');
-/** What lies over the picture somewhere on the map. */
+/** What the methods made that lies over the picture somewhere on the map. */
 export const over = computed((): 'none' | 'unsure' | 'result' => {
   const both = faces.value ? [faces.value.left, faces.value.right] : [];
-  if (both.some((f) => f.layers.length && !f.unsure)) return 'result';
-  return both.some((f) => f.layers.length) ? 'unsure' : 'none';
+  if (both.some((f) => f.layers.some(isResult) && !f.unsure)) return 'result';
+  return both.some((f) => f.unsure && f.layers.length) ? 'unsure' : 'none';
 });
-/** The results that can be seen now. */
+/** The layers that can be seen now. */
 export const onMap = computed((): number[] => {
   const f = faces.value;
   return f ? [...new Set([...f.left.layers, ...f.right.layers].map((l) => l.id))] : [];
@@ -447,15 +487,26 @@ export const reachable = computed<Record<StepId, boolean>>(() => ({
   save: scene.value !== null,
 }));
 
+/** A copy of the picture can move to another date of the same satellite, and a hillshade to any picture of ground whose heights were read already. */
+function staysWith(next: Scene, before: Scene | null) {
+  const box = gridBox(next.grid);
+  const old = before && gridBox(before.grid);
+  // A little beyond the edge is still the same ground. Asking for heights further away would tell the archive about a new place.
+  const inside = old !== null && box.every((v, i) => (i < 2 ? old[i] - v : v - old[i]) < (old[i % 2 ? 3 : 2] - old[i % 2 ? 1 : 0]) * 0.03);
+  const alike = before?.sensorId === next.sensorId && before.units === next.units;
+  return (l: Layer): boolean => (l.kind === 'hillshade' ? inside : l.kind === 'picture' && alike && viewOn(next, l.view) === l.view);
+}
+
 /** Shows a scene. Anything tied to the old picture is cleared; the user's examples and pins stay. */
 export function showScene(next: Scene, from: Source | null): void {
   batch(() => {
-    const sameSensor = scene.value?.sensorId === next.sensorId;
+    const before = scene.value;
+    const sameSensor = before?.sensorId === next.sensorId;
     // Limits in one unit mean nothing in another. On the same satellite they stay, so that dates can be compared.
-    if (!sameSensor || scene.value?.units !== next.units) layerStyles.value = {};
+    if (!sameSensor || before?.units !== next.units) layerStyles.value = {};
     scene.value = next;
     source.value = from;
-    layers.value = [];
+    layers.value = layers.value.filter(staysWith(next, before));
     layerId.value = null;
     second.value = null;
     opened.value = null;

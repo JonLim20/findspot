@@ -1,6 +1,7 @@
 import { describePlaces } from '../core/alike';
 import { findChange } from '../core/change';
 import { familiarGround, joinLessons, type Labelled, type Lesson, type TrainingSet } from '../core/forest';
+import { reliefOnto, type Heights, type Relief } from '../core/hillshade';
 import { kmeans } from '../core/kmeans';
 import { pca, type PcaResult } from '../core/pca';
 import { resampleRows, type NewRows } from '../core/resample';
@@ -9,6 +10,7 @@ import { tidyLabels, validMask } from '../core/stats';
 import { assemble, COSTS, GAMMAS, judgeTrials, pairsOf, prepareSamples, type Fitted, type Setting, type TrialPlan } from '../core/svm';
 import { texture } from '../core/texture';
 import type { ResampleJob } from '../sources/resampled';
+import type { Grid } from '../core/types';
 import { reachOf, type BlendInput, type BlendOutput } from './blend';
 import { Cores, piecesOf, type Piece } from './cores';
 import { graphicsHelper } from './graphics';
@@ -41,6 +43,7 @@ export interface Jobs {
   };
   mosaic: { in: BlendInput; out: BlendOutput };
   resample: { in: ResampleJob; out: NewRows };
+  relief: { in: { grid: Grid; heights: Heights }; out: Relief };
   describe: { in: { all: Float32Array<ArrayBuffer>; seen: Uint8Array; cols: number; rows: number }; out: Float32Array<ArrayBuffer> };
 }
 
@@ -194,6 +197,9 @@ export const runners: { [K in JobName]: (input: Jobs[K]['in'], report: Report) =
   },
   resample({ old, from, to, method, rows, decibels }, report) {
     return resampleRows(old, from, to, method, rows, { decibels, onProgress: (p) => report(p, 'Working out the new pixels') });
+  },
+  relief({ grid, heights }, report) {
+    return reliefOnto(grid, heights, (p) => report(p, 'Shading the ground'));
   },
   describe({ all, seen, cols, rows }, report) {
     describePlaces(all, seen, cols, rows, (p) => report(p, 'Comparing every place with your example'));

@@ -5,7 +5,6 @@ import {
 } from '../../actions';
 import { CLASS_IDEAS, colourSets, isUsing, tooAlike } from '../../core/classColours';
 import { sayArea, sayShare, sayWhen } from '../../core/describe';
-import { formulaOf } from '../../core/indices';
 import { MEASURES, measureById, measureProblem, MORE_MEASURES, type Measure } from '../../core/measures';
 import { stopsFor } from '../../core/ramps';
 import { limits, SPOTLIGHT, topThreshold } from '../../core/render';
@@ -720,7 +719,7 @@ export function Legend() {
   if (r.kind === 'score') {
     const share = s.topShare.value;
     const score = s.scoreOf(r);
-    const style = s.styleOf(score);
+    const style = s.styleOf(s.layer.value!);
     const range = style ? limits(r.values!, style) : r.range!;
     return (
       <div class="legend">
@@ -758,7 +757,7 @@ export function Legend() {
         />
         {share >= 1 && s.step.value === 'analyse' && (
           <More name="score-colours" title="Colours and range" tip="Choose the colour ramp and clip the values. It changes only how the result looks, not the values you save.">
-            <LayerControls id="score" name={formulaOf(score)} values={r.values!} usual={r.ramp!} unit={unitOf(s.scene.value!, { measure: { id: score } })} low={r.lowLabel} high={r.highLabel} />
+            <LayerControls id="score" name={s.styleName(s.layer.value!)} values={r.values!} usual={r.ramp!} unit={unitOf(s.scene.value!, { measure: { id: score } })} low={r.lowLabel} high={r.highLabel} />
           </More>
         )}
       </div>

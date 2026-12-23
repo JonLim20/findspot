@@ -49,7 +49,7 @@ export function PixelSize() {
   const now = mapPixel(scene.grid).x;
   const opened = mapPixel(first.grid).x;
   const { resampled } = scene;
-  const results = s.layers.value.length;
+  const results = s.results.value.length;
   return (
     <More name="pixels" title={resampled ? `Resampled to ${sayPixel(now)} pixels` : 'Resample to another pixel size'} tip="Gives the image larger or smaller pixels, by nearest neighbour, bilinear, cubic, average and other methods.">
       <p>

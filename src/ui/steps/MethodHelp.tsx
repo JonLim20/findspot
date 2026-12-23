@@ -35,7 +35,7 @@ export function openMethod(id: MethodId): void {
 
 /** Goes to the principal component analysis: its result if there is one, and otherwise its settings, ready to run. */
 export function openPca(): void {
-  const done = s.layers.value.find((l) => l.result.pca);
+  const done = s.results.value.find((l) => l.result.pca);
   batch(() => {
     s.openPrompt.value = null;
     s.step.value = 'analyse';
@@ -499,7 +499,7 @@ function NextStep({ r }: { r: AnalysisResult }) {
   const save = { label: 'Check it against the picture', why: 'Put the two side by side and look for places where the result is wrong, not only where it is right.', pick: () => void (s.step.value = 'save') };
   const items: Record<MethodId, Option[]> = {
     highlight: r.pca ? afterPca(r.pca, save) : [
-      ...(s.layers.value.some((l) => l.result.pca) ? [] : [{ label: 'See the strongest patterns (PCA)', why: 'A score only answers the question you put to it. The strongest patterns can show what you did not think to ask about.', pick: openPca }]),
+      ...(s.results.value.some((l) => l.result.pca) ? [] : [{ label: 'See the strongest patterns (PCA)', why: 'A score only answers the question you put to it. The strongest patterns can show what you did not think to ask about.', pick: openPca }]),
       { label: 'Try a second score', why: 'Pick one at the top of this result. If the feature shows in two scores that use different bands, it is less likely to be chance.', pick: () => void document.getElementById('again')?.focus() },
       { label: 'Look for it on another date', why: 'Compare. Something buried tends to come back in the same place, while a wet patch or a mown strip does not.', pick: goTo('compare') },
       { label: 'Look for its form', why: 'Shapes. Straight sides and right angles say more about people than any score.', pick: goTo('shapes') },

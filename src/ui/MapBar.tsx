@@ -1,6 +1,6 @@
 import { sayDate, sayWhen } from '../core/describe';
 import type { Scene } from '../core/types';
-import { chooseSide, nameOf, showResults, splitScreen } from '../layers';
+import { chooseSide, layerName, showResults, splitScreen } from '../layers';
 import { layersShown } from './Layers';
 import * as s from '../state';
 import { middleOfMap } from './MapView';
@@ -23,7 +23,7 @@ export function MapBar() {
   const own = s.step.value === 'place' ? 0 : s.ownLayers.value.length;
   if (!scene && !own) return null;
   const split = s.split.value;
-  const n = (late ? s.layers.value.length : 0) + own;
+  const n = (late ? s.layers.value : s.layers.value.filter((l) => !s.isResult(l))).length + own;
   const open = layersShown();
   return (
     <div class="map-bar">
@@ -49,9 +49,9 @@ export function MapBar() {
       {scene && <Button kind="quiet" id="split" pressed={split} tip={split ? 'Shows one picture over the whole map again.' : 'Puts two things side by side with a line that you can drag: two views, two dates, or the picture and a result.'} onClick={() => splitScreen(split ? null : middleOfMap())}>
         <Icon name="split" /> Split screen
       </Button>}
-      {n > 0 && (
-        <Button kind="quiet" id="layers" pressed={open} tip={open ? 'Hides the list of layers.' : 'Lists your own files and all your results on this image. Switch them on and off, put results in another order, or go back to an earlier one.'} onClick={() => (s.layersOpen.value = !open)}>
-          <Icon name="layers" /> Layers <span class="count">{n}</span>
+      {(n > 0 || scene) && (
+        <Button kind="quiet" id="layers" pressed={open} tip={open ? 'Hides the list of layers.' : 'Lists everything over the picture: your own files, your results and copies. Add a hillshade, copy a layer, blend layers together, or put them in another order.'} onClick={() => (s.layersOpen.value = !open)}>
+          <Icon name="layers" /> Layers {n > 0 && <span class="count">{n}</span>}
         </Button>
       )}
     </div>
@@ -73,7 +73,7 @@ function Segments({ scene }: { scene: Scene }) {
   } else if (r) parts.push({ id: 'picture', name: 'Picture', tip: `The picture on its own.${quick}` });
   // While another method is being set up, the result on the map is an older one.
   const old = r && s.step.value === 'analyse' && s.openMethod.value && s.openMethod.value !== r.method;
-  const several = s.layers.value.filter((l) => l.shown).length > 1;
+  const several = s.results.value.filter((l) => l.shown).length > 1;
   if (r && !(old && comparing)) {
     if (!old && r.unreliable && (r.unreliableShare ?? 0) > 0) parts.push({ id: 'unsure', name: 'Unsure places', tip: 'The picture with stripes where the map is unreliable. This is where new examples help most.' });
     parts.push({ id: 'result', name: several ? 'Results' : old ? 'Last result' : r.method === 'compare' ? 'Change' : r.method === 'alike' ? 'Likeness' : 'Result', tip: several ? `The results over the picture, as Layers has them.${quick}` : `The result over the picture.${quick}` });
@@ -95,7 +95,8 @@ function Segments({ scene }: { scene: Scene }) {
 function SideChoice({ side }: { side: 'left' | 'right' }) {
   const what = s.sidesNow.value[side];
   const r = s.result.value;
-  const list = s.layers.value;
+  const list = s.results.value;
+  const rest = s.layers.value.filter((l) => !s.isResult(l));
   const other = s.second.value?.scene;
   const value = what === 'picture' ? `view ${s.view.value?.id}` : what;
   return (
@@ -117,14 +118,23 @@ function SideChoice({ side }: { side: 'left' | 'right' }) {
         {list.length > 0 && (
           <optgroup label="Results">
             {list.length > 1 && <option value="results">Results, as stacked</option>}
-            {list.length === 1 && <option value="results">{nameOf(list[0].result)}</option>}
+            {list.length === 1 && <option value="results">{layerName(list[0])}</option>}
             {r?.unreliable && (r.unreliableShare ?? 0) > 0 && <option value="unsure">Unsure places only</option>}
             {list.length > 1 &&
               list.map((l) => (
                 <option key={l.id} value={`layer ${l.id}`}>
-                  {nameOf(l.result)}
+                  {layerName(l)}
                 </option>
               ))}
+          </optgroup>
+        )}
+        {rest.length > 0 && (
+          <optgroup label="One layer alone">
+            {rest.map((l) => (
+              <option key={l.id} value={`layer ${l.id}`}>
+                {layerName(l)}
+              </option>
+            ))}
           </optgroup>
         )}
       </select>
@@ -136,8 +146,11 @@ function SideChoice({ side }: { side: 'left' | 'right' }) {
 export function sideName(side: 'left' | 'right'): string {
   const face = s.faces.value![side];
   if (face.unsure) return 'Unsure places';
-  if (face.layers.length > 1) return `${face.layers.length} results`;
-  if (face.layers.length) return nameOf(face.layers[0].result);
+  const seen = face.layers.filter(s.isResult);
+  if (seen.length > 1) return `${seen.length} results`;
+  if (seen.length) return layerName(seen[0]);
+  const alone = s.layers.value.find((l) => `layer ${l.id}` === s.sidesNow.value[side]);
+  if (alone) return layerName(alone);
   if (s.second.value && (face.picture === 'second' || s.sidesNow.value.left === 'second' || s.sidesNow.value.right === 'second' || s.result.value?.method === 'compare')) return shortWhen(face.picture === 'second' ? s.second.value.scene : s.scene.value!);
   return face.view.name;
 }

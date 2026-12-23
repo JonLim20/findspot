@@ -1,12 +1,16 @@
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { AnalysisResult, MethodId } from '../../src/core/types';
-import { addLayer, chooseSide, MOST_LAYERS, moveLayer, openLayer, removeLayer, splitScreen, toggleLayer } from '../../src/layers';
+import { addHillshade } from '../../src/hillshade';
+import { addLayer, chooseSide, copyLayer, copyPicture, isFull, layerName, MOST_LAYERS, moveLayer, openLayer, removeLayer, sayBlend, splitScreen, toggleLayer } from '../../src/layers';
 import * as s from '../../src/state';
 
+// A hillshade asks for heights as soon as it is added, and here nobody answers.
+vi.mock('../../src/sources/heights', () => ({ readHeights: () => new Promise(() => {}) }));
+
 const result = (method: MethodId, score?: string): AnalysisResult => ({ method, title: score ?? method, settings: score ? { score } : {}, kind: 'score' }) as unknown as AnalysisResult;
-const titles = () => s.layers.value.map((l) => l.result.title);
-const onMap = () => s.layers.value.filter((l) => s.onMap.value.includes(l.id)).map((l) => l.result.title);
-const idOf = (title: string) => s.layers.value.find((l) => l.result.title === title)!.id;
+const titles = () => s.results.value.map((l) => l.result.title);
+const onMap = () => s.results.value.filter((l) => s.onMap.value.includes(l.id)).map((l) => l.result.title);
+const idOf = (title: string) => s.results.value.find((l) => l.result.title === title)!.id;
 
 describe('several results on one image', () => {
   beforeEach(() => {
@@ -95,5 +99,94 @@ describe('several results on one image', () => {
     expect(s.sidesNow.value.right).toBe('results');
     splitScreen(null);
     expect(s.split.value).toBe(false);
+  });
+});
+
+describe('copies, a hillshade and blending', () => {
+  const names = () => s.layers.value.map(layerName);
+  const idOf = (name: string) => s.layers.value.find((l) => layerName(l) === name)!.id;
+  const of = (name: string) => s.layers.value.find((l) => layerName(l) === name)!;
+  const grid = (left: number, top: number, size = 1000) => ({ proj: '+proj=longlat +datum=WGS84 +no_defs', epsg: 4326, left, top, resX: 0.0001, resY: 0.0001, width: size, height: size });
+  const scene = (at = grid(103.8, 13.5), more = {}) => ({ bands: ['blue', 'green', 'red', 'nir'].map((key) => ({ key, label: key, data: new Float32Array(4) })), kind: 'optical', units: 'reflectance', sensorId: 's2', date: '2026-01-02', grid: at, notes: [], sources: [], ...more }) as never;
+
+  beforeEach(() => {
+    s.scene.value = null;
+    s.showScene(scene(), null);
+    s.layers.value = [];
+    s.layerId.value = null;
+    s.layerStyles.value = {};
+    s.divider.value = null;
+    s.sides.value = { left: 'picture', right: 'results' };
+    s.showing.value = 'result';
+    s.step.value = 'analyse';
+    addLayer(result('highlight', 'ndvi'));
+    addLayer(result('group'));
+  });
+
+  it('copies a layer right above itself, with a look of its own', () => {
+    s.changeLayer(idOf('ndvi'), { opacity: 0.4, blend: 'multiply' });
+    copyLayer(idOf('ndvi'));
+    expect(names()).toEqual(['group', 'ndvi, copy', 'ndvi']);
+    expect(of('ndvi, copy')).toMatchObject({ opacity: 0.4, blend: 'multiply', shown: true });
+    s.changeLayer(idOf('ndvi, copy'), { opacity: 1 });
+    expect(of('ndvi').opacity).toBe(0.4);
+    copyLayer(idOf('ndvi, copy'));
+    expect(names()).toEqual(['group', 'ndvi, copy 2', 'ndvi, copy', 'ndvi']);
+    expect(sayBlend(of('ndvi'))).toBe('multiply, 40% strength');
+    expect(sayBlend(of('group'))).toBe('');
+  });
+
+  it('gives a copy its own colours, starting from those it had', () => {
+    const paint = (l: s.ResultLayer, ramp: string) => (s.layerStyles.value = { ...s.layerStyles.value, [s.styleName(l)]: { ramp } as never });
+    paint(of('ndvi') as s.ResultLayer, 'magma');
+    copyLayer(idOf('ndvi'));
+    const [copy, from] = [of('ndvi, copy') as s.ResultLayer, of('ndvi') as s.ResultLayer];
+    expect(s.styleOf(copy)?.ramp).toBe('magma');
+    paint(copy, 'viridis');
+    expect(s.styleOf(copy)?.ramp).toBe('viridis');
+    expect(s.styleOf(from)?.ramp).toBe('magma');
+  });
+
+  it('keeps a copy when its method runs again', () => {
+    copyLayer(idOf('group'));
+    addLayer(result('group'));
+    expect(names().filter((n) => n.startsWith('group')).sort()).toEqual(['group', 'group, copy']);
+    expect(s.result.value).toBe((of('group') as s.ResultLayer).result);
+  });
+
+  it('lays a copy of the picture at the bottom, and it keeps the view it had', () => {
+    s.clip.value = 0.05;
+    copyPicture();
+    s.clip.value = 0.02;
+    s.viewId.value = s.views.value[1].id;
+    copyPicture();
+    const [first, second] = s.layers.value.slice(-2) as s.PictureLayer[];
+    expect([first.kind, second.kind]).toEqual(['picture', 'picture']);
+    expect([first.clip, second.clip]).toEqual([0.05, 0.02]);
+    expect(first.view.name).not.toBe(second.view.name);
+  });
+
+  it('puts a hillshade on top, and lets nobody add one layer too many', () => {
+    addHillshade();
+    expect(names()[0]).toBe('Hillshade');
+    addLayer(result('shapes'));
+    expect(names().slice(0, 2), 'a new result goes above it').toEqual(['shapes', 'Hillshade']);
+    expect(of('Hillshade').shown, 'and does not switch it off').toBe(true);
+    while (!isFull()) copyLayer(idOf('Hillshade'));
+    copyLayer(idOf('Hillshade'));
+    copyPicture();
+    addHillshade();
+    expect(s.layers.value).toHaveLength(MOST_LAYERS);
+  });
+
+  it('keeps the hillshade on another date of the same ground, and drops it when the place changes', () => {
+    addHillshade();
+    copyPicture();
+    s.showScene(scene(grid(103.8, 13.5), { date: '2026-02-02' }), null);
+    expect(s.layers.value.map((l) => l.kind)).toEqual(['hillshade', 'picture']);
+    s.showScene(scene(grid(103.82, 13.48, 300)), null);
+    expect(s.layers.value.map((l) => l.kind), 'a part of it').toEqual(['hillshade', 'picture']);
+    s.showScene(scene(grid(104.8, 13.5)), null);
+    expect(s.layers.value.some((l) => l.kind === 'hillshade'), 'the archive is not told about a new place').toBe(false);
   });
 });
