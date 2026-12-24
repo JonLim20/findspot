@@ -68,22 +68,31 @@ export const PAPERS = {
   cerra: { authors: 'Cerra, D., Agapiou, A., Cavalli, R. M. and Sarris, A.', year: 2018, title: 'An objective assessment of hyperspectral indicators for the detection of buried archaeological relics', where: 'Remote Sensing 10(4), 500', url: doi('10.3390/rs10040500'), free: true },
   penaVillasenin: { authors: 'Peña-Villasenín, S., Gil-Docampo, M. and Ortiz-Sanz, J.', year: 2024, title: 'Hidden archaeological remains in heterogeneous vegetation: a crop marks study in fortified settlements of northwestern Iberian Peninsula', where: 'Remote Sensing 16(21), 3923', url: doi('10.3390/rs16213923'), free: true },
   jolliffe: { authors: 'Jolliffe, I. T. and Cadima, J.', year: 2016, title: 'Principal component analysis: a review and recent developments', where: 'Philosophical Transactions of the Royal Society A 374, 20150202', url: doi('10.1098/rsta.2015.0202'), free: true },
+  eklundh: { authors: 'Eklundh, L. and Singh, A.', year: 1993, title: 'A comparative analysis of standardised and unstandardised Principal Components Analysis in remote sensing', where: 'International Journal of Remote Sensing 14(7), 1359–1370', url: doi('10.1080/01431169308953962') },
+  montero: { authors: 'Montero, D., Aybar, C., Mahecha, M. D., Martinuzzi, F., Söchting, M. and Wieneke, S.', year: 2023, title: 'A standardized catalogue of spectral indices to advance the use of remote sensing in Earth system research', where: 'Scientific Data 10, 197', url: doi('10.1038/s41597-023-02096-0'), free: true },
 
   // Group
   lloyd: { authors: 'Lloyd, S.', year: 1982, title: 'Least squares quantization in PCM', where: 'IEEE Transactions on Information Theory 28(2), 129–137', url: doi('10.1109/TIT.1982.1056489') },
   arthur: { authors: 'Arthur, D. and Vassilvitskii, S.', year: 2007, title: 'k-means++: The advantages of careful seeding', where: 'Proceedings of the 18th ACM-SIAM Symposium on Discrete Algorithms, 1027–1035', url: 'https://theory.stanford.edu/~sergei/papers/kMeansPP-soda.pdf', free: true },
   jain: { authors: 'Jain, A. K.', year: 2010, title: 'Data clustering: 50 years beyond K-means', where: 'Pattern Recognition Letters 31(8), 651–666', url: doi('10.1016/j.patrec.2009.09.011') },
+  tibshirani: { authors: 'Tibshirani, R., Walther, G. and Hastie, T.', year: 2001, title: 'Estimating the number of clusters in a data set via the gap statistic', where: 'Journal of the Royal Statistical Society Series B 63(2), 411–423', url: doi('10.1111/1467-9868.00293') },
 
   // Teach
   breiman: { authors: 'Breiman, L.', year: 2001, title: 'Random forests', where: 'Machine Learning 45(1), 5–32', url: doi('10.1023/A:1010933404324') },
   belgiu: { authors: 'Belgiu, M. and Drăguţ, L.', year: 2016, title: 'Random forest in remote sensing: A review of applications and future directions', where: 'ISPRS Journal of Photogrammetry and Remote Sensing 114, 24–31', url: doi('10.1016/j.isprsjprs.2016.01.011') },
   orengoMounds: { authors: 'Orengo, H. A., Conesa, F. C., Garcia-Molsosa, A., Lobo, A., Green, A. S., Madella, M. and Petrie, C. A.', year: 2020, title: 'Automated detection of archaeological mounds using machine-learning classification of multisensor and multitemporal satellite data', where: 'Proceedings of the National Academy of Sciences 117(31), 18240–18250', url: doi('10.1073/pnas.2005583117'), free: true },
+  probst: { authors: 'Probst, P. and Boulesteix, A.-L.', year: 2018, title: 'To tune or not to tune the number of trees in random forest', where: 'Journal of Machine Learning Research 18(181), 1–18', url: 'https://www.jmlr.org/papers/v18/17-269.html', free: true },
+  strobl: { authors: 'Strobl, C., Boulesteix, A.-L., Zeileis, A. and Hothorn, T.', year: 2007, title: 'Bias in random forest variable importance measures: Illustrations, sources and a solution', where: 'BMC Bioinformatics 8, 25', url: doi('10.1186/1471-2105-8-25'), free: true },
+  millard: { authors: 'Millard, K. and Richardson, M.', year: 2015, title: 'On the importance of training data sample selection in random forest image classification: A case study in peatland ecosystem mapping', where: 'Remote Sensing 7(7), 8489–8515', url: doi('10.3390/rs70708489'), free: true },
+  palFoody: { authors: 'Pal, M. and Foody, G. M.', year: 2010, title: 'Feature selection for classification of hyperspectral data by SVM', where: 'IEEE Transactions on Geoscience and Remote Sensing 48(5), 2297–2307', url: doi('10.1109/TGRS.2009.2039484') },
+  huang: { authors: 'Huang, X., Lu, Q., Zhang, L. and Plaza, A.', year: 2014, title: 'New postprocessing methods for remote sensing image classification: A systematic study', where: 'IEEE Transactions on Geoscience and Remote Sensing 52(11), 7140–7159', url: doi('10.1109/TGRS.2014.2308192') },
   cortes: { authors: 'Cortes, C. and Vapnik, V.', year: 1995, title: 'Support-vector networks', where: 'Machine Learning 20(3), 273–297', url: doi('10.1007/BF00994018') },
   mountrakis: { authors: 'Mountrakis, G., Im, J. and Ogole, C.', year: 2011, title: 'Support vector machines in remote sensing: A review', where: 'ISPRS Journal of Photogrammetry and Remote Sensing 66(3), 247–259', url: doi('10.1016/j.isprsjprs.2010.11.001') },
   sheykhmousa: { authors: 'Sheykhmousa, M., Mahdianpari, M., Ghanbari, H., Mohammadimanesh, F., Ghamisi, P. and Homayouni, S.', year: 2020, title: 'Support vector machine versus random forest for remote sensing image classification: A meta-analysis and systematic review', where: 'IEEE Journal of Selected Topics in Applied Earth Observations and Remote Sensing 13, 6308–6325', url: doi('10.1109/JSTARS.2020.3026724'), free: true },
   thabeng: { authors: 'Thabeng, O. L., Adam, E. and Merlo, S.', year: 2023, title: 'Evaluating the performance of geographic object-based image analysis in mapping archaeological landscapes previously occupied by farming communities: A case of Shashi–Limpopo Confluence Area', where: 'Remote Sensing 15(23), 5491', url: doi('10.3390/rs15235491'), free: true },
   fan: { authors: 'Fan, R.-E., Chen, P.-H. and Lin, C.-J.', year: 2005, title: 'Working set selection using second order information for training support vector machines', where: 'Journal of Machine Learning Research 6, 1889–1918', url: 'https://jmlr.org/papers/v6/fan05a.html', free: true },
   varma: { authors: 'Varma, S. and Simon, R.', year: 2006, title: 'Bias in error estimation when using cross-validation for model selection', where: 'BMC Bioinformatics 7, 91', url: doi('10.1186/1471-2105-7-91'), free: true },
+  hsu: { authors: 'Hsu, C.-W., Chang, C.-C. and Lin, C.-J.', year: 2003, title: 'A practical guide to support vector classification', where: 'National Taiwan University, updated since', url: 'https://www.csie.ntu.edu.tw/~cjlin/papers/guide/guide.pdf', free: true },
   lin: { authors: 'Lin, H.-T., Lin, C.-J. and Weng, R. C.', year: 2007, title: 'A note on Platt’s probabilistic outputs for support vector machines', where: 'Machine Learning 68(3), 267–276', url: doi('10.1007/s10994-007-5018-6') },
   price: { authors: 'Price, D., Knerr, S., Personnaz, L. and Dreyfus, G.', year: 1994, title: 'Pairwise neural network classifiers with probabilistic outputs', where: 'Advances in Neural Information Processing Systems 7', url: 'https://proceedings.neurips.cc/paper_files/paper/1994/hash/210f760a89db30aa72ca258a3483cc7f-Abstract.html', free: true },
   guyon: { authors: 'Guyon, I., Weston, J., Barnhill, S. and Vapnik, V.', year: 2002, title: 'Gene selection for cancer classification using support vector machines', where: 'Machine Learning 46, 389–422', url: doi('10.1023/A:1012487302797') },
@@ -104,6 +113,9 @@ export const PAPERS = {
   // Compare
   singh: { authors: 'Singh, A.', year: 1989, title: 'Digital change detection techniques using remotely-sensed data', where: 'International Journal of Remote Sensing 10(6), 989–1003', url: doi('10.1080/01431168908903939') },
   casana: { authors: 'Casana, J. and Laugier, E. J.', year: 2017, title: 'Satellite imagery-based monitoring of archaeological site damage in the Syrian civil war', where: 'PLOS ONE 12(11), e0188589', url: doi('10.1371/journal.pone.0188589'), free: true },
+  lu: { authors: 'Lu, D., Mausel, P., Brondízio, E. and Moran, E.', year: 2004, title: 'Change detection techniques', where: 'International Journal of Remote Sensing 25(12), 2365–2401', url: doi('10.1080/0143116031000139863') },
+  schott: { authors: 'Schott, J. R., Salvaggio, C. and Volchok, W. J.', year: 1988, title: 'Radiometric scene normalization using pseudoinvariant features', where: 'Remote Sensing of Environment 26(1), 1–16', url: doi('10.1016/0034-4257(88)90116-2') },
+  chavez: { authors: 'Chavez, P. S.', year: 1988, title: 'An improved dark-object subtraction technique for atmospheric scattering correction of multispectral data', where: 'Remote Sensing of Environment 24(3), 459–479', url: doi('10.1016/0034-4257(88)90019-3') },
   rousseeuw: { authors: 'Rousseeuw, P. J. and Croux, C.', year: 1993, title: 'Alternatives to the median absolute deviation', where: 'Journal of the American Statistical Association 88(424), 1273–1283', url: doi('10.1080/01621459.1993.10476408') },
 
   // Shapes
@@ -112,32 +124,48 @@ export const PAPERS = {
   koepfler: { authors: 'Koepfler, G., Lopez, C. and Morel, J. M.', year: 1994, title: 'A multiscale algorithm for image segmentation by variational method', where: 'SIAM Journal on Numerical Analysis 31(1), 282–299', url: doi('10.1137/0731015') },
   rosin: { authors: 'Rosin, P. L.', year: 1999, title: 'Measuring rectangularity', where: 'Machine Vision and Applications 11(4), 191–196', url: doi('10.1007/s001380050101') },
   trier: { authors: 'Trier, Ø. D., Larsen, S. Ø. and Solberg, R.', year: 2009, title: 'Automatic detection of circular structures in high-resolution satellite images of agricultural land', where: 'Archaeological Prospection 16(1), 1–15', url: doi('10.1002/arp.339') },
+  zingman: { authors: 'Zingman, I., Saupe, D., Penatti, O. A. B. and Lambers, K.', year: 2016, title: 'Detection of fragmented rectangular enclosures in very high resolution remote sensing images', where: 'IEEE Transactions on Geoscience and Remote Sensing 54(8), 4580–4593', url: 'https://scholarlypublications.universiteitleiden.nl/handle/1887/3156937', free: true },
+  zunic: { authors: 'Žunić, J., Hirota, K. and Rosin, P. L.', year: 2010, title: 'A Hu moment invariant as a shape circularity measure', where: 'Pattern Recognition 43(1), 47–57', url: doi('10.1016/j.patcog.2009.06.017') },
+  stojmenovic: { authors: 'Stojmenović, M. and Žunić, J.', year: 2008, title: 'Measuring elongation from shape boundary', where: 'Journal of Mathematical Imaging and Vision 30(1), 73–85', url: doi('10.1007/s10851-007-0039-0') },
+  woodcock: { authors: 'Woodcock, C. E. and Strahler, A. H.', year: 1987, title: 'The factor of scale in remote sensing', where: 'Remote Sensing of Environment 21(3), 311–332', url: doi('10.1016/0034-4257(87)90015-0') },
 
   // Outline
   kirillov: { authors: 'Kirillov, A. and others', year: 2023, title: 'Segment Anything', where: 'IEEE/CVF International Conference on Computer Vision, 4015–4026', url: 'https://openaccess.thecvf.com/content/ICCV2023/html/Kirillov_Segment_Anything_ICCV_2023_paper.html', free: true },
   mobileSam: { authors: 'Zhang, C., Han, D., Qiao, Y., Kim, J. U., Bae, S.-H., Lee, S. and Hong, C. S.', year: 2023, title: 'Faster Segment Anything: Towards lightweight SAM for mobile applications', where: 'arXiv 2306.14289', url: 'https://arxiv.org/abs/2306.14289', free: true },
   osco: { authors: 'Osco, L. P., Wu, Q., de Lemos, E. L., Gonçalves, W. N., Ramos, A. P. M., Li, J. and Marcato Junior, J.', year: 2023, title: 'The Segment Anything Model (SAM) for remote sensing applications: From zero to one shot', where: 'International Journal of Applied Earth Observation and Geoinformation 124, 103540', url: doi('10.1016/j.jag.2023.103540'), free: true },
+  jiSam: { authors: 'Ji, W., Li, J., Bi, Q., Liu, T., Li, W. and Cheng, L.', year: 2024, title: 'Segment Anything is not always perfect: An investigation of SAM on different real-world applications', where: 'Machine Intelligence Research 21(4), 617–630', url: doi('10.1007/s11633-023-1385-0'), free: true },
+  quintus: { authors: 'Quintus, S., Day, S. S. and Smith, N. J.', year: 2017, title: 'The efficacy and analytical importance of manual feature extraction using lidar datasets', where: 'Advances in Archaeological Practice 5(4), 351–364', url: doi('10.1017/aap.2017.13') },
 
   // Find alike
   maninis: { authors: 'Maninis, K.-K. and others', year: 2025, title: 'TIPS: Text-Image Pretraining with Spatial awareness', where: 'International Conference on Learning Representations', url: 'https://arxiv.org/abs/2410.16512', free: true },
   guo: { authors: 'Guo, J. and others', year: 2025, title: 'DeepAndes: A self-supervised vision foundation model for multispectral remote sensing imagery of the Andes', where: 'IEEE Journal of Selected Topics in Applied Earth Observations and Remote Sensing 18, 26983–26999', url: doi('10.1109/JSTARS.2025.3619423'), free: true },
   manning: { authors: 'Manning, C. D., Raghavan, P. and Schütze, H.', year: 2008, title: 'Introduction to Information Retrieval', where: 'Cambridge University Press, chapter 9', url: 'https://nlp.stanford.edu/IR-book/html/htmledition/the-rocchio71-algorithm-1.html', free: true },
+  corley: { authors: 'Corley, I., Robinson, C., Dodhia, R., Lavista Ferres, J. M. and Najafirad, P.', year: 2024, title: 'Revisiting pre-trained remote sensing model benchmarks: Resizing and normalization matters', where: 'IEEE/CVF Conference on Computer Vision and Pattern Recognition Workshops, 3162–3172', url: 'https://openaccess.thecvf.com/content/CVPR2024W/PBVS/html/Corley_Revisiting_Pre-trained_Remote_Sensing_Model_Benchmarks_Resizing_and_Normalization_Matters_CVPRW_2024_paper.html', free: true },
+  rui: { authors: 'Rui, Y., Huang, T. S., Ortega, M. and Mehrotra, S.', year: 1998, title: 'Relevance feedback: a power tool for interactive content-based image retrieval', where: 'IEEE Transactions on Circuits and Systems for Video Technology 8(5), 644–655', url: doi('10.1109/76.718510') },
+  demir: { authors: 'Demir, B. and Bruzzone, L.', year: 2015, title: 'A novel active learning method in relevance feedback for content-based remote sensing image retrieval', where: 'IEEE Transactions on Geoscience and Remote Sensing 53(5), 2323–2334', url: doi('10.1109/TGRS.2014.2358804') },
+  blair: { authors: 'Blair, D. C. and Maron, M. E.', year: 1985, title: 'An evaluation of retrieval effectiveness for a full-text document-retrieval system', where: 'Communications of the ACM 28(3), 289–299', url: doi('10.1145/3166.3197') },
 
   // Find unusual
   reed: { authors: 'Reed, I. S. and Yu, X.', year: 1990, title: 'Adaptive multiple-band CFAR detection of an optical pattern with unknown spectral distribution', where: 'IEEE Transactions on Acoustics, Speech, and Signal Processing 38(10), 1760–1770', url: doi('10.1109/29.60107') },
   matteoli: { authors: 'Matteoli, S., Diani, M. and Corsini, G.', year: 2010, title: 'A tutorial overview of anomaly detection in hyperspectral images', where: 'IEEE Aerospace and Electronic Systems Magazine 25(7), 5–28', url: doi('10.1109/MAES.2010.5546306') },
   tilton: { authors: 'Tilton, J. C., Comer, D. C., Priebe, C. E., Sussman, D. and Chen, L.', year: 2012, title: 'Refinement of a method for identifying probable archaeological sites from remotely sensed data', where: 'NASA Goddard Space Flight Center', url: 'https://ntrs.nasa.gov/citations/20120011782', free: true },
+  changChiang: { authors: 'Chang, C.-I. and Chiang, S.-S.', year: 2002, title: 'Anomaly detection and classification for hyperspectral imagery', where: 'IEEE Transactions on Geoscience and Remote Sensing 40(6), 1314–1325', url: doi('10.1109/TGRS.2002.800280') },
+  liuChang: { authors: 'Liu, W.-M. and Chang, C.-I.', year: 2013, title: 'Multiple-window anomaly detection for hyperspectral imagery', where: 'IEEE Journal of Selected Topics in Applied Earth Observations and Remote Sensing 6(2), 644–658', url: doi('10.1109/JSTARS.2013.2239959') },
 
   // Find material
   manolakis: { authors: 'Manolakis, D., Marden, D. and Shaw, G. A.', year: 2003, title: 'Hyperspectral image processing for automatic target detection applications', where: 'Lincoln Laboratory Journal 14(1), 79–116', url: 'https://archive.ll.mit.edu/publications/journal/pdf/vol14_no1/14_1hyperspectralprocessing.pdf', free: true },
   kraut: { authors: 'Kraut, S., Scharf, L. L. and McWhorter, L. T.', year: 2001, title: 'Adaptive subspace detectors', where: 'IEEE Transactions on Signal Processing 49(1), 1–16', url: doi('10.1109/78.890324') },
   sivitskis: { authors: 'Sivitskis, A. J., Lehner, J. W., Harrower, M. J. and others', year: 2019, title: 'Detecting and mapping slag heaps at ancient copper production sites in Oman', where: 'Remote Sensing 11(24), 3014', url: doi('10.3390/rs11243014'), free: true },
+  manolakisBest: { authors: 'Manolakis, D., Lockwood, R., Cooley, T. and Jacobson, J.', year: 2009, title: 'Is there a best hyperspectral detection algorithm?', where: 'Algorithms and Technologies for Multispectral, Hyperspectral, and Ultraspectral Imagery XV, Proceedings of SPIE 7334, 733402', url: doi('10.1117/12.816917') },
 
   // Unmix
   keshava: { authors: 'Keshava, N. and Mustard, J. F.', year: 2002, title: 'Spectral unmixing', where: 'IEEE Signal Processing Magazine 19(1), 44–57', url: doi('10.1109/79.974727') },
   small: { authors: 'Small, C. and Sousa, D.', year: 2022, title: 'The Sentinel 2 MSI spectral mixing space', where: 'Remote Sensing 14(22), 5748', url: doi('10.3390/rs14225748'), free: true },
   heinz: { authors: 'Heinz, D. C. and Chang, C.-I.', year: 2001, title: 'Fully constrained least squares linear spectral mixture analysis method for material quantification in hyperspectral imagery', where: 'IEEE Transactions on Geoscience and Remote Sensing 39(3), 529–545', url: doi('10.1109/36.911111') },
   winter: { authors: 'Winter, M. E.', year: 1999, title: 'N-FINDR: an algorithm for fast autonomous spectral end-member determination in hyperspectral data', where: 'Imaging Spectrometry V, Proceedings of SPIE 3753, 266–275', url: doi('10.1117/12.366289') },
+  zortea: { authors: 'Zortea, M. and Plaza, A.', year: 2009, title: 'Spatial preprocessing for endmember extraction', where: 'IEEE Transactions on Geoscience and Remote Sensing 47(8), 2679–2693', url: doi('10.1109/TGRS.2009.2014945') },
+  changDu: { authors: 'Chang, C.-I. and Du, Q.', year: 2004, title: 'Estimation of number of spectrally distinct signal sources in hyperspectral imagery', where: 'IEEE Transactions on Geoscience and Remote Sensing 42(3), 608–619', url: doi('10.1109/TGRS.2003.819189') },
+  somers: { authors: 'Somers, B., Asner, G. P., Tits, L. and Coppin, P.', year: 2011, title: 'Endmember variability in Spectral Mixture Analysis: A review', where: 'Remote Sensing of Environment 115(7), 1603–1616', url: doi('10.1016/j.rse.2011.03.003') },
 
   // Mosaics
   qiu: { authors: 'Qiu, S., Zhu, Z., Olofsson, P., Woodcock, C. E. and Jin, S.', year: 2023, title: 'Evaluation of Landsat image compositing algorithms', where: 'Remote Sensing of Environment 285, 113375', url: doi('10.1016/j.rse.2022.113375') },
@@ -165,6 +193,13 @@ export const PAPERS = {
   agapiouPhenology: { authors: 'Agapiou, A., Hegyi, A. and Stavilă, A.', year: 2023, title: 'Observations of archaeological proxies through phenological analysis over the megafort of Csanádpalota-Juhász T. tanya in Hungary using Sentinel-2 images', where: 'Remote Sensing 15(2), 464', url: doi('10.3390/rs15020464'), free: true },
   timesat: { authors: 'Jönsson, P. and Eklundh, L.', year: 2004, title: 'TIMESAT: a program for analyzing time-series of satellite sensor data', where: 'Computers & Geosciences 30(8), 833–845', url: doi('10.1016/j.cageo.2004.05.006') },
   eilers: { authors: 'Eilers, P. H. C.', year: 2003, title: 'A perfect smoother', where: 'Analytical Chemistry 75(14), 3631–3636', url: doi('10.1021/ac034173t') },
+  zhuForest: { authors: 'Zhu, Z., Woodcock, C. E. and Olofsson, P.', year: 2012, title: 'Continuous monitoring of forest disturbance using all available Landsat imagery', where: 'Remote Sensing of Environment 122, 75–91', url: doi('10.1016/j.rse.2011.10.030') },
+  czajlik: { authors: 'Czajlik, Z., Árvai, M., Mészáros, J., Nagy, B., Rupnik, L. and Pásztor, L.', year: 2021, title: 'Cropmarks in aerial archaeology: New lessons from an old story', where: 'Remote Sensing 13(6), 1126', url: doi('10.3390/rs13061126'), free: true },
+  agapiouPixel: { authors: 'Agapiou, A.', year: 2020, title: 'Optimal spatial resolution for the detection and discrimination of archaeological proxies in areas with spectral heterogeneity', where: 'Remote Sensing 12(1), 136', url: doi('10.3390/rs12010136'), free: true },
+
+  // Choosing a method
+  luo: { authors: 'Luo, L., Wang, X., Guo, H. and others', year: 2019, title: 'Airborne and spaceborne remote sensing for archaeological and cultural heritage applications: A review of the century (1907–2017)', where: 'Remote Sensing of Environment 232, 111280', url: doi('10.1016/j.rse.2019.111280'), free: true },
+  casanaEye: { authors: 'Casana, J.', year: 2014, title: 'Regional-scale archaeological remote sensing in the age of big data: Automated site discovery vs. brute force methods', where: 'Advances in Archaeological Practice 2(3), 222–233', url: doi('10.7183/2326-3768.2.3.222') },
 } satisfies Record<string, Paper>;
 
 export type PaperId = keyof typeof PAPERS;
@@ -174,6 +209,16 @@ export interface Reading {
   id: PaperId;
   /** Completes the sentence "Read this for ...". */
   on: string;
+}
+
+/** What to read about taking cloud out of many dates, with the test of the satellite's own cloud map where there is one. */
+export function cloudReading(sensor?: string): Reading[] {
+  const own: Record<string, Reading> = {
+    sentinel2: { id: 'baetens', on: 'how good Sentinel-2’s cloud maps are' },
+    landsat: { id: 'foga', on: 'how good Landsat’s cloud maps are' },
+    landsat7: { id: 'foga', on: 'how good Landsat’s cloud maps are' },
+  };
+  return [{ id: 'zhu', on: 'finding missed cloud by comparing dates' }, { id: 'zhang', on: 'telling haze from bright ground' }, ...(sensor && own[sensor] ? [own[sensor]] : [])];
 }
 
 /** "Zhu and Woodcock 2014", the way a sentence cites it. */

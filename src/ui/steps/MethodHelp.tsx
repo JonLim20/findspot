@@ -72,6 +72,7 @@ export function ChoosingAMethod() {
           />
         )}
         {goal !== 'unsure' && <p>The list below now says what each of the others would add.</p>}
+        <Papers list={[{ id: 'luo', on: 'a hundred years of these methods in archaeology' }]} />
       </Prompt>
       <Prompt id="work-order" ask="In what order would a specialist work?">
         <ul class="plain">
@@ -97,6 +98,7 @@ export function ChoosingAMethod() {
             <strong>Then try to prove yourself wrong.</strong> Run Compare on another date. A real feature in the ground usually comes back, and a chance pattern does not.
           </li>
         </ul>
+        <Papers list={[{ id: 'casanaEye', on: 'why a trained eye stays in charge of the tools' }, { id: 'luo', on: 'what each kind of image has been used for' }]} />
       </Prompt>
     </div>
   );
@@ -183,6 +185,7 @@ function WhichScore() {
     <Prompt id="which-score" ask="Which score suits my question?">
       <p>A score works when your feature and the ground beside it differ in the bands it uses. To find out, click both of them on the image in Look, and Findspot says which score sets them furthest apart.</p>
       <Options items={items} />
+      <Papers list={[{ id: 'cropMarks', on: '71 plant scores tried on crop marks' }, { id: 'montero', on: 'a catalogue of indices, with the formula and the source of each' }]} />
     </Prompt>
   );
 }
@@ -200,6 +203,7 @@ function HowManyGroups() {
         ]}
       />
       <p>To join two groups in the result, give them the same name.</p>
+      <Papers list={[{ id: 'jain', on: 'why the number of groups is yours to choose' }, { id: 'tibshirani', on: 'a test that suggests a number' }]} />
     </Prompt>
   );
 }
@@ -227,6 +231,7 @@ function GoodExamples() {
           <strong>Keep some for the test.</strong> A map cannot be tested fairly at the places that taught it. <ToAccuracy part="split" /> can hold some of your examples back.
         </li>
       </ul>
+      <Papers list={[{ id: 'millard', on: 'how the choice of examples changes the map' }]} />
     </Prompt>
   );
 }
@@ -242,6 +247,7 @@ function WhichDate() {
         <li>Far enough apart for the change you expect: weeks for a fire or flood, years for building or clearance.</li>
       </ul>
       <p>A different season is worth choosing on purpose when the feature itself is seasonal, such as marks in crops.</p>
+      <Papers list={[{ id: 'lu', on: 'what two dates need to have in common' }]} />
     </Prompt>
   );
 }
@@ -261,6 +267,7 @@ function HowStrict() {
       <p>
         Once you have a result, <ToAccuracy /> can tell you how many of its changes are real and how many it missed.
       </p>
+      <Papers list={[{ id: 'lu', on: 'how the limit for a change is chosen' }, { id: 'rousseeuw', on: 'measuring the usual scatter' }]} />
     </Prompt>
   );
 }
@@ -279,6 +286,7 @@ function WhichBands() {
     <Prompt id="which-bands" ask="Which bands should I use?">
       <Options items={items} />
       <p>You can switch single bands on and off under Fine settings.</p>
+      <Papers list={[{ id: 'palFoody', on: 'when more bands make a map worse' }, ...(has('blue') ? [{ id: 'chavez', on: 'how haze changes with the colour of the light' } as const] : [])]} />
     </Prompt>
   );
 }
@@ -298,6 +306,7 @@ function WhatIsTheEdge() {
           <strong>Do not outline what you only suspect.</strong> Where the edge fades out, say so in your report instead of letting the line look certain.
         </li>
       </ul>
+      <Papers list={[{ id: 'quintus', on: 'why features traced by hand should be checked by someone else' }]} />
     </Prompt>
   );
 }
@@ -320,6 +329,7 @@ function WhichView() {
     <Prompt id="which-view" ask="Which view should I trace on?">
       <p>The model sees the picture just as the map shows it. If you can hardly see the edge, neither can the model, so choose the view in which it is clearest to you. You can switch at the top of the map at any time.</p>
       <Options items={items} />
+      <Papers list={[{ id: 'jiSam', on: 'where such a model does well, and where it does not' }]} />
     </Prompt>
   );
 }
@@ -341,6 +351,7 @@ function GoodExample() {
           <strong>More than one, if they vary.</strong> Two or three examples tell the model what they share. Keep them about the same size, and search for much larger or smaller ones separately.
         </li>
       </ul>
+      <Papers list={[{ id: 'demir', on: 'choosing the examples that teach a search most' }]} />
     </Prompt>
   );
 }
@@ -358,6 +369,7 @@ function WhichPicture() {
     <Prompt id="which-picture" ask="Which view should I search in?">
       <p>The model sees the picture just as the map shows it, so choose the view in which your example is clearest to you. You can switch at the top of the map.</p>
       <Options items={items} />
+      <Papers list={[{ id: 'corley', on: 'how models that learned from ordinary photos do on satellite images' }]} />
     </Prompt>
   );
 }
@@ -459,6 +471,7 @@ export function ResultPrompts({ r }: { r: AnalysisResult }) {
         <Prompt id="right-size" ask="How do I know the size is right?">
           <p>Find something on the map whose outline you know, such as a pond or a field, and move the slider until one shape fits it. If it is cut into pieces, go bigger. If it has swallowed its neighbours, go smaller.</p>
           <p>There is no single right size for a whole landscape. Specialists run through several, and note which size each feature shows at.</p>
+          <Papers list={[{ id: 'woodcock', on: 'why the right scale depends on the ground and on the question' }]} />
         </Prompt>
       )}
       {r.method === 'alike' && (
@@ -477,12 +490,14 @@ export function ResultPrompts({ r }: { r: AnalysisResult }) {
               <strong>Decide by one rule.</strong> Do you want every mound, or only undamaged ones? Keep to it from the first to the last.
             </li>
           </ul>
+          <Papers list={[{ id: 'rui', on: 'how a user’s answers steer a search for pictures' }, { id: 'casanaEye', on: 'why a trained eye has the last word' }]} />
         </Prompt>
       )}
       {r.method === 'alike' && (
         <Prompt id="when-to-stop" ask="When should I stop looking?">
           <p>Watch how many are right in each round. When a round or two bring nothing new, you have most likely seen what this example can find.</p>
           <p>That is not the same as having found them all. Before you say so, take a site you know and did not mark, and see whether the search found it. If it did not, others are missing too. Then try another example, another view or another date.</p>
+          <Papers list={[{ id: 'blair', on: 'searchers who were sure they had found most of it, and had found a fifth' }]} />
         </Prompt>
       )}
       <SpectralResultPrompts r={r} />
@@ -504,6 +519,7 @@ export function ResultPrompts({ r }: { r: AnalysisResult }) {
               <strong>Try to break it.</strong> Draw the box again a little differently. If the outline jumps, the picture does not settle where the edge is, and that is worth writing down.
             </li>
           </ul>
+          <Papers list={[{ id: 'osco', on: 'boxes, clicks and words tried on satellite and aerial images' }]} />
         </Prompt>
       )}
       {r.season && <SeasonResultPrompts />}
@@ -515,7 +531,7 @@ export function ResultPrompts({ r }: { r: AnalysisResult }) {
             <ToAccuracy />.
           </p>
         )}
-        {r.method === 'teach' && <Papers list={[{ id: 'olofsson', on: 'testing a map before you report it' }]} />}
+        <Papers list={[canTest() || r.method === 'teach' ? { id: 'olofsson', on: 'testing a map before you report it' } : { id: 'casanaEye', on: 'why a trained eye has the last word' }]} />
       </Prompt>
       <Prompt id="what-next" ask="What would a specialist do next?">
         <NextStep r={r} />

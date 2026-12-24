@@ -9,6 +9,7 @@ import { MEASURES, measureById, measureProblem, MORE_MEASURES, type Measure } fr
 import { stopsFor } from '../../core/ramps';
 import { limits, SPOTLIGHT, topThreshold } from '../../core/render';
 import { bestMeasure, pcaFirst, suggestMethods } from '../../core/suggest';
+import type { Reading } from '../../core/papers';
 import type { AnalysisResult, LngLat, MethodId, Scene } from '../../core/types';
 import type { Candidate } from '../../sources/catalogue';
 import { capital } from '../../sources/local';
@@ -32,7 +33,7 @@ import { Button, Choice, Hint, Icon, More, Options, Prompt, Slider, Toggle } fro
 import { BandWord, withBands } from './Bands';
 import { CandidateList } from './Image';
 import { ChoosingAMethod, MethodPrompts, Noticed, openMethod, ResultPrompts } from './MethodHelp';
-import { LearnAgain, LearnerChoice, LearnerDetail, MachineSettings, triedLearner } from './Learner';
+import { LearnAgain, LearnerChoice, LearnerDetail, MachineSettings, triedLearner, wayOf } from './Learner';
 import { Numbers } from './Numbers';
 import { Components, PatternTable } from './Patterns';
 import { SecondMosaic } from './Mosaic';
@@ -122,8 +123,9 @@ function ExplainCard({ id }: { id: MethodId }) {
           </figcaption>
         </figure>
         <p>{withBands(m.what)}</p>
-        <Papers list={m.papers} />
       </More>
+      {/* Outside the part that folds away, so that every method always names its sources. */}
+      <Papers list={m.papers} />
       <section class="settings">
         {id === 'highlight' && <HighlightSettings />}
         {id === 'group' && <GroupSettings />}
@@ -167,6 +169,7 @@ const hasFineSettings = (id: MethodId): boolean => id !== 'outline' && id !== 'a
 
 function FineSettings({ id }: { id: MethodId }) {
   const tidy = s.tidy.value;
+  const tidies = id === 'group' || id === 'teach' || id === 'compare';
   if (id === 'season') return <SeasonFine />;
   return (
     <>
@@ -179,9 +182,16 @@ function FineSettings({ id }: { id: MethodId }) {
           {s.teachBy.value === 'svm' ? <MachineSettings /> : <Slider id="trees" label={`Number of trees: ${s.teachTrees.value}`} tip="More trees give a steadier map and take longer. Beyond a few hundred the map hardly changes." min={50} max={500} step={50} value={s.teachTrees.value} low="Faster" high="Steadier" onInput={(v) => (s.teachTrees.value = v)} />}
         </>
       )}
-      {(id === 'group' || id === 'teach' || id === 'compare') && (
+      {tidies && (
         <Slider id="tidy" label={`Tidy up single specks: ${['off', 'once', 'twice', 'three times'][tidy]}`} tip="Gives a lone pixel the class of at least five of the nine pixels around it. Thin lines are mostly kept. Off shows the raw result." min={0} max={3} step={1} value={tidy} low="Raw" high="Smooth" onInput={(v) => (s.tidy.value = v)} />
       )}
+      <Papers
+        list={[
+          ...(id !== 'compare' ? [{ id: 'palFoody', on: 'when more bands make a map worse' } as const] : []),
+          ...(id === 'teach' ? [{ id: 'haralick', on: 'measuring texture' } as const, s.teachBy.value === 'svm' ? ({ id: 'hsu', on: 'choosing C and gamma, step by step' } as const) : ({ id: 'probst', on: 'how many trees are enough' } as const)] : []),
+          ...(tidies ? [{ id: 'huang', on: 'ways to tidy up a finished map, compared' } as const] : []),
+        ]}
+      />
     </>
   );
 }
@@ -277,7 +287,7 @@ function Detail({ id }: { id: MethodId }) {
         </>
       )}
       {id === 'compare' && <p>Later minus earlier. A change counts when it is larger than the ordinary scatter between the dates, measured by the median absolute deviation.</p>}
-      <Papers list={[...(measure?.papers ?? []), ...(id === 'highlight' && score !== 'pca' ? [] : id === 'teach' ? LEARNERS[s.teachBy.value].finer : METHODS[id].finer)]} />
+      <Papers list={[...(measure?.papers ?? []), ...(id === 'teach' ? LEARNERS[s.teachBy.value] : score === 'pca' ? PATTERNS : METHODS[id]).finer]} />
     </>
   );
 }
@@ -652,6 +662,14 @@ function SecondDate() {
   );
 }
 
+/** What to read about the way a result was made, down to the score or the way of learning it used. */
+function sourcesOf(r: AnalysisResult): Reading[] {
+  if (r.pca) return PATTERNS.papers;
+  if (r.method === 'teach') return LEARNERS[wayOf(r)].papers;
+  const score = ['highlight', 'compare', 'season'].includes(r.method) ? measureById(String(r.settings.score)) : null;
+  return [...(score?.papers ?? []), ...METHODS[r.method].papers];
+}
+
 function ResultCard() {
   const r = s.result.value!;
   const m = METHODS[r.method];
@@ -663,6 +681,7 @@ function ResultCard() {
       <div>
         <h1>{r.outlines || alike ? m.name : r.title}</h1>
         <p class="technical muted">{r.technical}</p>
+        <Papers list={sourcesOf(r)} brief />
         {r.inside && <p class="small muted">Only inside “{r.inside.name}”, your study area.</p>}
       </div>
       {!r.pca && <TryAnother />}

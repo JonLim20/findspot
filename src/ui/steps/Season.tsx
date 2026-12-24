@@ -2,6 +2,7 @@ import { batch } from '@preact/signals';
 import { useEffect, useRef } from 'preact/hooks';
 import { sayDate, sayShare, trim } from '../../core/describe';
 import { pixelSizeM } from '../../core/geo';
+import { cloudReading } from '../../core/papers';
 import { usualInRow, type Season, type SeasonView } from '../../core/season';
 import type { Cover } from '../../core/composite';
 import { splitScreen } from '../../layers';
@@ -260,6 +261,7 @@ export function SeasonPrompts() {
             ]}
           />
           <p>If you know of a drought here, type its dates. In north-west Europe, the summers of 2018 and 2022 were very dry.</p>
+          <Papers list={[{ id: 'agapiouSeason', on: 'how short the best time for crop marks is' }, { id: 'czajlik', on: 'why marks show on some soils and not on others' }]} />
         </Prompt>
       )}
       <Prompt id="season-size" ask="How wide are the marks I am after?">
@@ -272,6 +274,7 @@ export function SeasonPrompts() {
             pick: () => batch(() => ((seasonAnySize.value = false), (seasonWidth.value = w))),
           }))}
         />
+        <Papers list={[{ id: 'agapiouPixel', on: 'which pixel size suits buried features' }]} />
       </Prompt>
       <Prompt id="season-lasting" ask="How long must a mark last?">
         <p>Dates in a row are your safeguard against chance. Cloud, a passing shadow or a sprinkler touch one date, and a mark in the ground lasts for several.</p>
@@ -282,6 +285,7 @@ export function SeasonPrompts() {
             { label: '5, for a convincing map', why: 'Only what lasted for weeks. The faintest and shortest marks are lost.', on: seasonInRow.value === 5, pick: () => void (seasonInRow.value = 5) },
           ]}
         />
+        <Papers list={[{ id: 'zhuForest', on: 'why several dates in a row make a change believable' }]} />
       </Prompt>
     </>
   );
@@ -311,6 +315,7 @@ export function SeasonFine() {
       <Slider id="season-margin" label={`Margin around cloud: ${c.margin} m`} tip="Also takes out this much ground around each cloud and shadow, because their thin edges are easily missed." value={c.margin} min={0} max={300} step={20} low="None" high="300 m" onInput={(margin) => set({ margin })} />
       <Toggle id="season-missed" label="Find cloud the satellite missed" tip="Compares each date with what is usual for that pixel, and takes whitish brightening for cloud. Switch it off if you follow snow, salt or fresh white sand." on={c.findMissed} onChange={(findMissed) => set({ findMissed })} />
       <Toggle id="season-specks" label="Keep small bright spots" tip="The satellite often mistakes bright roofs and pale ground for cloud. This keeps anything called cloud that is less than about 80 m across." on={c.keepSpecks} onChange={(keepSpecks) => set({ keepSpecks })} />
+      <Papers list={cloudReading(sourceNow.value === 'online' ? sensorNow.value.id : undefined)} />
     </>
   );
 }
@@ -440,6 +445,7 @@ export function SeasonResultPrompts() {
             <strong>Change and Low time</strong> for the fields themselves: what was grown, and when the soil lay open.
           </li>
         </ul>
+        <Papers list={[{ id: 'timesat', on: 'what can be read from the curve of a year' }]} />
       </Prompt>
     </>
   );

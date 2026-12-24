@@ -2,6 +2,7 @@ import { useEffect, useState } from 'preact/hooks';
 import { currentRange, mosaicPlan, mosaicPool, openMosaic, openSecondMosaic, readGlances, today } from '../../actions';
 import type { BlendId, Cover } from '../../core/composite';
 import { list, MONTHS, sayDate, sayDetail } from '../../core/describe';
+import { cloudReading } from '../../core/papers';
 import type { Sensor } from '../../sources/catalogue';
 import { pixelOf, usualBlend, type Judged, type PickId } from '../../sources/mosaic';
 import * as s from '../../state';
@@ -208,7 +209,7 @@ function CloudFilter({ sensor }: { sensor: Sensor }) {
         ))}
       </div>
       <p class="small muted">{m.findMissed ? 'Uses the satellite’s own cloud map, and then compares the dates with each other to find what that map missed.' : 'Uses the satellite’s own cloud map.'}</p>
-      <Papers list={[{ id: 'zhu', on: 'finding missed cloud by comparing dates' }, { id: 'zhang', on: 'telling haze from bright ground' }, sensor.id === 'sentinel2' ? { id: 'baetens', on: 'how good Sentinel-2’s cloud maps are' } : { id: 'foga', on: 'how good Landsat’s cloud maps are' }]} />
+      <Papers list={cloudReading(sensor.id)} />
       <Prompt id="mosaic-strict" ask="How strict should I be with cloud?">
         <p>Two filters work together. The limit above skips whole dates. The choices here take cloud out of the dates that stay. Being strict gives cleaner pixels but fewer of them.</p>
         <Options

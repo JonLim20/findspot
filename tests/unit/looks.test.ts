@@ -9,7 +9,7 @@ import { layerRange, renderView } from '../../src/core/render';
 import { RESAMPLE_METHODS } from '../../src/core/resample';
 import type { BandKey, Scene } from '../../src/core/types';
 import { PAIRS, viewsFor, type Mix, type View } from '../../src/core/views';
-import { LEARNERS, METHODS } from '../../src/ui/methods';
+import { LEARNERS, METHODS, PATTERNS } from '../../src/ui/methods';
 
 const ALL = [...MEASURES, ...MORE_MEASURES];
 
@@ -232,7 +232,12 @@ describe('papers', () => {
   const ids = Object.keys(PAPERS) as PaperId[];
   it('stand under every technique', () => {
     for (const m of ALL) expect(m.papers.length, m.id).toBeGreaterThan(0);
-    for (const m of [...Object.values(METHODS), ...Object.values(LEARNERS).map((l) => ({ ...l, name: l.technical }))]) expect(m.papers.length, m.name).toBeGreaterThan(0);
+    for (const m of [...Object.values(METHODS), ...Object.values(LEARNERS).map((l) => ({ ...l, name: l.technical })), { ...PATTERNS, name: 'PCA' }]) {
+      expect(m.papers.length, m.name).toBeGreaterThan(1);
+      expect(m.finer.length, `${m.name}, what is calculated`).toBeGreaterThan(0);
+      const both = [...m.papers, ...m.finer].map((x) => x.id);
+      expect(new Set(both).size, `${m.name} names a paper twice`).toBe(both.length);
+    }
     for (const m of RESAMPLE_METHODS) expect(m.papers.length, m.name).toBeGreaterThan(0);
     const all = scene(Object.fromEntries((['blue', 'green', 'red', 'rededge', 'nir', 'swir1', 'swir2'] as const).map((k) => [k, [1]])));
     for (const v of viewsFor(all)) expect(v.papers?.length, v.id).toBeGreaterThan(0);

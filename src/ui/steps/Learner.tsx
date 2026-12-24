@@ -12,7 +12,7 @@ const WAYS: { id: Learner; name: string; note: string; tip: string }[] = [
   { id: 'svm', name: 'Support vector machine', note: 'Finds the widest gap', tip: 'Finds the border with the widest gap between every two classes. Does well with few examples, and takes longer.' },
 ];
 
-const wayOf = (r: AnalysisResult): Learner => (r.settings.learner === 'random forest' ? 'forest' : 'svm');
+export const wayOf = (r: AnalysisResult): Learner => (r.settings.learner === 'random forest' ? 'forest' : 'svm');
 
 /** The way that a result was not made with. */
 export const otherWay = (r: AnalysisResult): (typeof WAYS)[number] => WAYS.find((w) => w.id !== wayOf(r))!;

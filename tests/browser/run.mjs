@@ -63,7 +63,12 @@ async function tipped(t, screen) {
   assert.ok(wide <= 0, `${screen} is ${wide} px too wide`);
 }
 
-/** Opens every question in turn and checks what it says. */
+/** Questions on Analyse that are about the user's next step or about Planet's shop, and not about a technique. */
+const NO_PAPERS = /right choice\?|What would a specialist do next\?|How do I order dates from Planet\?/;
+
+const ON_ANALYSE = '.panel:has(.steps [aria-current]:text-is("Analyse"))';
+
+/** Opens every question in turn and checks what it says. On Analyse, every answer about a technique names its sources. */
 async function answered(t, screen) {
   const asks = await t.page.locator('.ask:visible').allInnerTexts();
   assert.ok(asks.length > 0, `no questions on ${screen}`);
@@ -71,6 +76,8 @@ async function answered(t, screen) {
     await t.page.locator('.ask:visible').nth(i).click();
     assert.equal(await t.page.locator('.answer').count(), 1, 'one answer at a time');
     await tipped(t, `${screen}, ${asks[i]}`);
+    const unsourced = await t.page.locator(`${ON_ANALYSE} .prompts:not(.noticed) .prompt.open:not(:has(.papers a))`).count();
+    if (!NO_PAPERS.test(asks[i])) assert.equal(unsourced, 0, `nothing to read under “${asks[i]}” on ${screen}`);
   }
   await t.page.locator('.prompt.open .ask').click();
 }
@@ -2775,6 +2782,47 @@ const scenarios = {
     await t.see('Marks');
   },
 
+  /** Every method names its sources, whatever the user has folded away or switched off, and so does every result. */
+  async reading(t) {
+    await t.practice();
+    const cited = () => t.page.locator('.panel .papers a:visible').allInnerTexts();
+    const names = await t.page.locator('.methods strong').allInnerTexts();
+    assert.equal(names.length, 11);
+    await t.page.click('header >> text=Prompts on');
+    for (const [i, name] of names.entries()) {
+      await t.page.locator('.methods button').nth(i).click();
+      const unfolded = t.page.locator('.panel details[open] > summary');
+      while (await unfolded.count()) await unfolded.first().click();
+      assert.ok((await cited()).length >= 2, `sources of ${name}, with everything folded`);
+      for (const title of ['Fine settings', 'What exactly is calculated']) {
+        const part = t.page.locator(`.panel details:has(summary:text-is("${title}"))`);
+        if (!(await part.count())) continue;
+        await part.locator('summary').click();
+        assert.ok(await part.locator('.papers a:visible').count() > 0, `sources of ${name}, ${title}`);
+      }
+      await tipped(t, `${name}, everything open`);
+      await t.page.click('.back');
+    }
+    // A result says what to read about the method, and about the score it used.
+    const run = async (name) => {
+      await t.method(name);
+      await t.page.click('#run');
+      await t.page.waitForSelector('.papers.brief');
+      await t.idle();
+      return t.page.locator('.papers.brief').innerText();
+    };
+    assert.match(await run('Highlight'), /^Read more: Jolliffe and Cadima 2016, Peña-Villasenín/);
+    await t.page.selectOption('#again', 'ndvi');
+    await t.page.waitForSelector('.papers.brief a:text-is("Tucker 1979")');
+    await t.page.hover('.papers.brief a:text-is("Tucker 1979")');
+    await t.page.waitForSelector('.tip:has-text("Where this score comes from. Tucker")');
+    await t.shot('result');
+    await t.page.click('.back');
+    assert.match(await run('Unmix'), /Keshava and Mustard 2002/);
+    await t.page.click('.back');
+    assert.match(await run('Shapes'), /Zingman and others 2016/);
+  },
+
   /** Every control on every screen must explain itself. */
   async tips(t) {
     const check = (screen) => tipped(t, screen);
@@ -2815,6 +2863,7 @@ const scenarios = {
     await check('Look, a formula');
     await t.page.click('#next');
     await check('Analyse');
+    assert.equal(await t.page.locator(ON_ANALYSE).count(), 1);
     await answers('Analyse');
     for (const name of ['Highlight', 'Group', 'Teach', 'Compare', 'Shapes', 'Outline', 'Find alike']) {
       await t.method(name);

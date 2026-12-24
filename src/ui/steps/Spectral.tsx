@@ -102,6 +102,7 @@ export function UnusualPrompts() {
           ]}
         />
         <p>Both take seconds, so specialists run the two and lay them over each other in Layers.</p>
+        <Papers list={[{ id: 'changChiang', on: 'what is unlike its surroundings, and what is rare in the image' }]} />
       </Prompt>
       {s.oddAgainst.value === 'ground' && (
         <Prompt id="how-wide" ask="Should I say how wide it is?">
@@ -114,6 +115,7 @@ export function UnusualPrompts() {
             ]}
           />
           <p>Be careful with a single pixel. Faults in the picture are that small too.</p>
+          <Papers list={[{ id: 'liuChang', on: 'looking for several sizes at once' }]} />
         </Prompt>
       )}
     </>
@@ -236,6 +238,7 @@ export function MaterialPrompts() {
             <strong>One material at a time.</strong> Wet and dry soil of one kind are two materials to the satellite. Give each its own name and run them one after the other.
           </li>
         </ul>
+        <Papers list={[{ id: 'sivitskis', on: 'a material learned from slag heaps that had been surveyed on foot' }]} />
       </Prompt>
       <Prompt id="which-match" ask="How much of it, or how closely it matches?">
         <Options
@@ -245,6 +248,7 @@ export function MaterialPrompts() {
           ]}
         />
         <p>A place that scores high in both is a stronger lead. Each keeps its own result in Layers.</p>
+        <Papers list={[{ id: 'kraut', on: 'the cosine estimator, ACE' }, { id: 'manolakisBest', on: 'why these two hold their own against newer methods' }]} />
       </Prompt>
     </>
   );
@@ -295,6 +299,7 @@ export function UnmixPrompts() {
           ].filter((x) => Number(x.label) <= most)}
         />
         <p>Look at the chart in the result. If two lines run nearly together, ask for one fewer.</p>
+        <Papers list={[{ id: 'small', on: 'soil, plants and dark ground in nearly every image' }, { id: 'changDu', on: 'estimating how many kinds of ground an image can tell apart' }]} />
       </Prompt>
       <Prompt id="which-pure" ask="Found in the image, or my own examples?">
         <Options
@@ -303,6 +308,7 @@ export function UnmixPrompts() {
             { label: 'My examples in Teach', why: 'More trustworthy if you can point to pure places: the middle of a pond, a bare field, closed forest. The classes have to cover everything in the image.', pick: () => void (s.mixFrom.value = 'examples'), on: s.mixFrom.value === 'examples' },
           ]}
         />
+        <Papers list={[{ id: 'somers', on: 'why one line on the chart never fits a material everywhere' }]} />
       </Prompt>
     </>
   );

@@ -18,10 +18,11 @@ export interface MethodText {
 }
 
 /** Highlight explains itself in other words while the strongest patterns are chosen. */
-export const PATTERNS: Pick<MethodText, 'steps' | 'what' | 'papers' | 'run'> = {
+export const PATTERNS: Pick<MethodText, 'steps' | 'what' | 'papers' | 'finer' | 'run'> = {
   steps: ['Bands repeat each other', 'Sorted by how much they show', 'The strongest, by itself'],
   what: 'Bands mostly show the same thing over and over. This mixes them into new pictures, called components, that no longer repeat each other. The first shows the biggest differences in the image, whatever they are, and each one after it shows less. You then look at the strongest by itself, beside a table that says what each one is made of.',
   papers: [{ id: 'jolliffe', on: 'how principal components work' }, { id: 'penaVillasenin', on: 'crop marks that components brought out' }],
+  finer: [{ id: 'eklundh', on: 'why the bands are put on a common scale first' }],
   run: 'Find the strongest patterns',
 };
 
@@ -32,7 +33,13 @@ export const LEARNERS: Record<Learner, Pick<MethodText, 'technical' | 'steps' | 
     steps: ['You click examples', 'Many small trees vote', 'A map, with doubts marked'],
     what: 'You name the classes you want and click a few examples of each. Many small decision trees learn from them, then vote on every other pixel. Places unlike your examples are striped, so you know where not to trust the map.',
     papers: [{ id: 'breiman', on: 'the method itself' }, { id: 'belgiu', on: 'how it does on satellite images' }, { id: 'orengoMounds', on: 'finding ancient mounds with it' }],
-    finer: [{ id: 'haralick', on: 'measuring texture' }, { id: 'meyer', on: 'marking where a map is unreliable' }, { id: 'olofsson', on: 'reporting how accurate a map is' }],
+    finer: [
+      { id: 'probst', on: 'how many trees are enough' },
+      { id: 'haralick', on: 'measuring texture' },
+      { id: 'meyer', on: 'marking where a map is unreliable' },
+      { id: 'huang', on: 'ways to tidy up a finished map, compared' },
+      { id: 'olofsson', on: 'reporting how accurate a map is' },
+    ],
   },
   svm: {
     technical: 'support vector machine classification',
@@ -41,12 +48,14 @@ export const LEARNERS: Record<Learner, Pick<MethodText, 'technical' | 'steps' | 
     papers: [{ id: 'cortes', on: 'the method itself' }, { id: 'mountrakis', on: 'how it does on satellite images' }, { id: 'thabeng', on: 'finding old farming settlements with it, beside a random forest' }],
     finer: [
       { id: 'fan', on: 'how the border is found' },
+      { id: 'hsu', on: 'choosing C and gamma, step by step' },
       { id: 'varma', on: 'testing it fairly when tests also choose its settings' },
       { id: 'lin', on: 'turning distance from the border into a chance' },
       { id: 'price', on: 'joining the chances of several classes' },
       { id: 'guyon', on: 'judging what it relied on' },
       { id: 'haralick', on: 'measuring texture' },
       { id: 'meyer', on: 'marking where a map is unreliable' },
+      { id: 'huang', on: 'ways to tidy up a finished map, compared' },
       { id: 'olofsson', on: 'reporting how accurate a map is' },
     ],
   },
@@ -64,7 +73,7 @@ export const METHODS: Record<MethodId, MethodText> = {
     needs: 'Nothing. Just choose what to highlight.',
     run: 'Highlight it',
     papers: [{ id: 'agapiou', on: 'band scores made to find buried sites' }, { id: 'lasaponara', on: 'crop marks brought out in satellite pictures' }],
-    finer: [{ id: 'jolliffe', on: 'how principal components work' }],
+    finer: [{ id: 'montero', on: 'a catalogue of indices, with the formula and the source of each' }],
   },
   group: {
     name: 'Group',
@@ -77,7 +86,7 @@ export const METHODS: Record<MethodId, MethodText> = {
     needs: 'Only a number of groups. Six is a sensible start.',
     run: 'Sort into groups',
     papers: [{ id: 'lloyd', on: 'the method itself' }, { id: 'jain', on: 'what grouping can and cannot tell you' }],
-    finer: [{ id: 'arthur', on: 'choosing good starting points' }, { id: 'jolliffe', on: 'finding what bands have in common' }],
+    finer: [{ id: 'arthur', on: 'choosing good starting points' }, { id: 'jolliffe', on: 'finding what bands have in common' }, { id: 'huang', on: 'ways to tidy up a finished map, compared' }],
   },
   teach: {
     name: 'Teach',
@@ -100,7 +109,7 @@ export const METHODS: Record<MethodId, MethodText> = {
     needs: 'A second image of the same place, from the same kind of satellite.',
     run: 'Compare the dates',
     papers: [{ id: 'singh', on: 'the ways to find change, side by side' }, { id: 'casana', on: 'damage to ancient sites seen from space' }],
-    finer: [{ id: 'rousseeuw', on: 'measuring scatter without being fooled by a few big changes' }],
+    finer: [{ id: 'rousseeuw', on: 'measuring scatter without being fooled by a few big changes' }, { id: 'schott', on: 'taking off what differs between two dates everywhere' }, { id: 'huang', on: 'ways to tidy up a finished map, compared' }],
   },
   season: {
     name: 'Seasonal change',
@@ -113,7 +122,14 @@ export const METHODS: Record<MethodId, MethodText> = {
     needs: 'At least 4 dates, and better 20 or more. Findspot finds them for you, or you add several of your own images.',
     run: 'Follow the season',
     papers: [{ id: 'agapiouSeason', on: 'how short the best time for crop marks is' }, { id: 'abate', on: 'buried sites in three years of Sentinel-2 images' }, { id: 'agapiouPhenology', on: 'yearly curves over a buried fort' }],
-    finer: [{ id: 'eilers', on: 'the smooth curve' }, { id: 'timesat', on: 'reading seasons from such curves' }, { id: 'zhu', on: 'finding missed cloud by comparing dates' }, { id: 'rousseeuw', on: 'measuring scatter without being fooled by a few odd dates' }],
+    finer: [
+      { id: 'hesse', on: 'the same first step for heights: taking off the wide forms, so that small ones show' },
+      { id: 'rousseeuw', on: 'measuring scatter without being fooled by a few odd dates' },
+      { id: 'zhuForest', on: 'why several dates in a row make a change believable' },
+      { id: 'eilers', on: 'the smooth curve' },
+      { id: 'timesat', on: 'reading seasons from such curves' },
+      { id: 'zhu', on: 'finding missed cloud by comparing dates' },
+    ],
   },
   shapes: {
     name: 'Shapes',
@@ -125,8 +141,8 @@ export const METHODS: Record<MethodId, MethodText> = {
     misleads: ['Fields, roads and buildings are regular too, so a match is a lead and not proof.', 'A feature broken up by trees or shadow can join its surroundings and be missed.'],
     needs: 'Nothing. Once the shapes appear, you can change their size and pick out a form, and the map follows as you go.',
     run: 'Find the shapes',
-    papers: [{ id: 'achanta', on: 'cutting an image into small even pieces' }, { id: 'beaulieu', on: 'joining them step by step' }, { id: 'trier', on: 'finding round ancient features in fields' }],
-    finer: [{ id: 'koepfler', on: 'which neighbours to join first' }, { id: 'rosin', on: 'measuring how rectangular a shape is' }],
+    papers: [{ id: 'achanta', on: 'cutting an image into small even pieces' }, { id: 'beaulieu', on: 'joining them step by step' }, { id: 'trier', on: 'finding round ancient features in fields' }, { id: 'zingman', on: 'finding ruined rectangular enclosures in the Alps' }],
+    finer: [{ id: 'koepfler', on: 'which neighbours to join first' }, { id: 'rosin', on: 'measuring how rectangular a shape is' }, { id: 'zunic', on: 'measuring how round it is' }, { id: 'stojmenovic', on: 'measuring how long and thin it is' }],
   },
   outline: {
     name: 'Outline',
@@ -139,7 +155,7 @@ export const METHODS: Record<MethodId, MethodText> = {
     needs: 'To draw a box around each feature, and usually to click two or three times to correct the edge. It does not search the image for you.',
     run: 'Start outlining',
     papers: [{ id: 'kirillov', on: 'the idea, and how such a model learns' }, { id: 'osco', on: 'how it does on satellite and aerial images' }],
-    finer: [{ id: 'mobileSam', on: 'the smaller model used here' }],
+    finer: [{ id: 'mobileSam', on: 'the smaller model used here' }, { id: 'jiSam', on: 'where such a model does well, and where it does not' }],
   },
   alike: {
     name: 'Find alike',
@@ -152,7 +168,7 @@ export const METHODS: Record<MethodId, MethodText> = {
     needs: 'One clear example with a box close around it. After that, your answers: a Yes or No for each place it suggests.',
     run: 'Find others',
     papers: [{ id: 'maninis', on: 'the model used here' }, { id: 'guo', on: 'the same kind of search for sites in the Andes' }],
-    finer: [{ id: 'manning', on: 'learning from right and wrong answers' }],
+    finer: [{ id: 'manning', on: 'learning from right and wrong answers' }, { id: 'corley', on: 'how models that learned from ordinary photos do on satellite images' }],
   },
   unusual: {
     name: 'Find unusual',
@@ -165,7 +181,7 @@ export const METHODS: Record<MethodId, MethodText> = {
     needs: 'Nothing. If you know roughly how big a thing you are after, say so, and it finds more of them.',
     run: 'Find what is unusual',
     papers: [{ id: 'reed', on: 'the method itself' }, { id: 'matteoli', on: 'its many versions, explained' }, { id: 'tilton', on: 'archaeological sites compared with rings of ground around them' }],
-    finer: [],
+    finer: [{ id: 'changChiang', on: 'what is unlike its surroundings, and what is rare in the image' }, { id: 'liuChang', on: 'looking for several sizes at once' }],
   },
   material: {
     name: 'Find material',
@@ -178,7 +194,7 @@ export const METHODS: Record<MethodId, MethodText> = {
     needs: 'To know one place where the material lies, and to click it. About five clicks, on different patches, are steadier.',
     run: 'Find this material',
     papers: [{ id: 'manolakis', on: 'the matched filter and its relatives' }, { id: 'sivitskis', on: 'finding ancient copper slag with a matched filter, and what it got wrong' }],
-    finer: [{ id: 'kraut', on: 'the cosine estimator, ACE' }],
+    finer: [{ id: 'kraut', on: 'the cosine estimator, ACE' }, { id: 'manolakisBest', on: 'why these two hold their own against newer methods' }],
   },
   unmix: {
     name: 'Unmix',
@@ -191,6 +207,6 @@ export const METHODS: Record<MethodId, MethodText> = {
     needs: 'Only a number of materials. Four is a sensible start: often two soils, plants, and water or shade.',
     run: 'Unmix the image',
     papers: [{ id: 'keshava', on: 'the idea and its limits' }, { id: 'small', on: 'soil, plants and dark ground as the corners of nearly every Sentinel-2 image' }],
-    finer: [{ id: 'winter', on: 'finding the purest pixels' }, { id: 'heinz', on: 'working out shares that add up to one' }],
+    finer: [{ id: 'zortea', on: 'why to look for pure materials where the ground is even' }, { id: 'winter', on: 'finding the purest pixels' }, { id: 'heinz', on: 'working out shares that add up to one' }],
   },
 };

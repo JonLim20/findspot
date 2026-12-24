@@ -229,6 +229,7 @@ img.thumb.ready { opacity: 1; }
 .beyond .menu-button { border-color: var(--accent); background: var(--accent-soft); }
 .score-shelf .menu-button { padding: 4px 10px; border-color: var(--line); border-radius: 10px; font-size: 15px; }
 .papers { display: flex; flex-direction: column; margin-top: 7px; font-size: 13.5px; line-height: 1.42; }
+.papers.brief { display: block; margin-top: 3px; }
 .papers ul { display: flex; flex-direction: column; gap: 1px; }
 .papers li { padding-left: 11px; text-indent: -11px; }
 .papers li::before { content: '·'; display: inline-block; width: 11px; color: var(--muted); font-weight: 700; text-indent: 0; }

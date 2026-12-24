@@ -7,6 +7,7 @@ import * as s from '../../state';
 import type { MachineFacts } from '../../worker/jobs';
 import { ToAccuracy } from '../accuracy/ToAccuracy';
 import { shortBand } from '../bandNames';
+import { Papers } from '../Papers';
 import { Hint, More } from '../parts';
 import { SpectralNumbers } from './Spectral';
 
@@ -199,6 +200,7 @@ function Accuracy({ names, table, importance, machine }: { names: string[]; tabl
           </dd>
         </dl>
       )}
+      <Papers list={[{ id: 'foodyKappa', on: 'why kappa misleads' }, machine ? { id: 'guyon', on: 'judging what it relied on' } : { id: 'strobl', on: 'why what it relied on is only a hint' }]} />
     </>
   );
 }
