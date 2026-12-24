@@ -12,13 +12,29 @@ export interface NamedSample {
   shape: Shape;
 }
 
+/** One thing on the ground, as it goes into a file. */
+export interface Mark {
+  name: string;
+  /** Google Earth shows a folder for each group, in its colour. */
+  group: string;
+  color: string;
+  /** The columns of its row in the table. */
+  properties: Record<string, string | number | null>;
+  shape: Shape;
+}
+
+const markOf = (x: NamedSample): Mark => ({ name: x.name, group: x.name, color: x.color, properties: { class: x.name, use: x.use, color: x.color, source: x.from }, shape: x.shape });
+
 /** Seven decimals are about a centimetre. */
 const round = (v: unknown): unknown => (typeof v === 'number' ? Number(v.toFixed(7)) : (v as unknown[]).map(round));
 
-export function samplesGeoJson(list: NamedSample[]): string {
+export const samplesGeoJson = (list: NamedSample[]): string => marksGeoJson(list.map(markOf));
+export const samplesKml = (list: NamedSample[], title: string): string => marksKml(list.map(markOf), title);
+
+export function marksGeoJson(list: Mark[]): string {
   const features = list.map((x) => ({
     type: 'Feature',
-    properties: { class: x.name, use: x.use, color: x.color, source: x.from },
+    properties: x.properties,
     geometry: { type: x.shape.type, coordinates: round(x.shape.coordinates) },
   }));
   return JSON.stringify({ type: 'FeatureCollection', features }, null, 1);
@@ -26,8 +42,8 @@ export function samplesGeoJson(list: NamedSample[]): string {
 
 const safe = (t: string): string => t.replace(/[<>&"']/g, (c) => `&#${c.charCodeAt(0)};`);
 
-/** For Google Earth: a folder for each class, in its colour. */
-export function samplesKml(list: NamedSample[], title: string): string {
+/** For Google Earth: a folder for each group, in its colour. */
+export function marksKml(list: Mark[], title: string): string {
   // KML writes colours from blue to red, with how solid they are in front.
   const colour = (hex: string, solid: string): string => solid + hex.slice(5, 7) + hex.slice(3, 5) + hex.slice(1, 3);
   const path = (p: GeoJSON.Position[]): string => (round(p) as number[][]).map((c) => c.join(',')).join(' ');
@@ -52,12 +68,15 @@ export function samplesKml(list: NamedSample[], title: string): string {
         return many(x.coordinates.map(area));
     }
   };
-  const names = [...new Map(list.map((x) => [x.name, x.color]))];
-  const styles = names.map(([, c], i) => `<Style id="c${i}"><IconStyle><color>${colour(c, 'ff')}</color><Icon><href>https://maps.google.com/mapfiles/kml/shapes/placemark_circle.png</href></Icon></IconStyle><LabelStyle><scale>0</scale></LabelStyle><LineStyle><color>${colour(c, 'ff')}</color><width>2</width></LineStyle><PolyStyle><color>${colour(c, '55')}</color></PolyStyle></Style>`);
+  const groups = [...new Map(list.map((x) => [x.group, x.color]))];
+  const styles = groups.map(([, c], i) => `<Style id="c${i}"><IconStyle><color>${colour(c, 'ff')}</color><Icon><href>https://maps.google.com/mapfiles/kml/shapes/placemark_circle.png</href></Icon></IconStyle><LabelStyle><scale>0</scale></LabelStyle><LineStyle><color>${colour(c, 'ff')}</color><width>2</width></LineStyle><PolyStyle><color>${colour(c, '55')}</color></PolyStyle></Style>`);
   const data = (k: string, v: string): string => `<Data name="${k}"><value>${safe(v)}</value></Data>`;
-  const folders = names.map(([name], i) => {
-    const marks = list.filter((x) => x.name === name).map((x) => `<Placemark><name>${safe(name)}</name><styleUrl>#c${i}</styleUrl><ExtendedData>${data('class', name)}${data('use', x.use)}${data('color', x.color)}${data('source', x.from)}</ExtendedData>${shape(x.shape)}</Placemark>`);
-    return `<Folder><name>${safe(name)}</name>\n${marks.join('\n')}\n</Folder>`;
+  const folders = groups.map(([group], i) => {
+    const marks = list.filter((x) => x.group === group).map((x) => {
+      const rows = Object.entries(x.properties).flatMap(([k, v]) => (v === null ? [] : [data(k, String(v))]));
+      return `<Placemark><name>${safe(x.name)}</name><styleUrl>#c${i}</styleUrl><ExtendedData>${rows.join('')}</ExtendedData>${shape(x.shape)}</Placemark>`;
+    });
+    return `<Folder><name>${safe(group)}</name>\n${marks.join('\n')}\n</Folder>`;
   });
   return `<?xml version="1.0" encoding="UTF-8"?>\n<kml xmlns="http://www.opengis.net/kml/2.2"><Document><name>${safe(title)}</name>\n${styles.join('\n')}\n${folders.join('\n')}\n</Document></kml>\n`;
 }

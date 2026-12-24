@@ -2,11 +2,13 @@ import { batch, computed, effect } from '@preact/signals';
 import { sayOnMap, showResult, whileBusy } from './actions';
 import { bestPlaces, cutPart, DEPTH, likeness, makePlate, place, planSearch, seenSquares, spread, squareAt, usualSize, type Plan } from './core/alike';
 import { sayWhen } from './core/describe';
-import { boxesOverlap, gridBox, pixelSizeM, pixelToLngLat } from './core/geo';
+import { boxesOverlap, converter, gridBox, pixelSizeM, pixelToLngLat } from './core/geo';
 import type { PixelBox } from './core/outline';
 import { PlainError } from './core/raster';
 import { limits } from './core/render';
-import type { AnalysisResult, LngLatBox, Scene, Spot } from './core/types';
+import type { Mark } from './core/samples';
+import type { AnalysisResult, Grid, LngLat, LngLatBox, Scene, Spot } from './core/types';
+import type { Shape } from './core/vectors';
 import { boxInPixels, picture } from './outlining';
 import * as s from './state';
 import { NoModel, readParts } from './worker/alikeReader';
@@ -122,7 +124,7 @@ export function runAlike(): Promise<void> {
       const seen = seenSquares(plan, p.rgba, width, height);
       const described = await runJob('describe', { all, seen, cols: plan.cols, rows: plan.rows }, report, signal, [all.buffer]);
       // Answers from the search before this one still hold, because they are about the same picture of the same ground.
-      const kept = s.result.value?.method === 'alike' ? s.spots.value.filter((x) => x.verdict) : [];
+      const kept = s.result.value?.method === 'alike' ? s.spots.value.filter((x) => x.verdict).map((x) => ({ ...x, round: 0 })) : [];
       const outside = s.outside.value;
       const barred = outside && Uint8Array.from(seen, (_, i) => {
         const x = Math.min(width - 1, Math.floor(plan.area.left + ((i % plan.cols) + 1) * plan.square));
@@ -166,7 +168,7 @@ function suggest(f: Field, scores: Float32Array, most: number): void {
   const more = bestPlaces(scores, f.plan, [...f.examples, ...shown.map((p) => f.at.get(p.id)!)], most).map((p): Spot => {
     const id = f.next++;
     f.at.set(id, p);
-    return { id, lngLat: pixelToLngLat(f.scene.grid, p.x - 0.5, p.y - 0.5), areaM2, score: p.score, verdict: null };
+    return { id, lngLat: pixelToLngLat(f.scene.grid, p.x - 0.5, p.y - 0.5), areaM2, score: p.score, verdict: null, round: s.alikeRounds.value.length + 1 };
   });
   s.spots.value = [...shown, ...more];
   if (more.length < most) sayOnMap(more.length ? 'These are the last ones in this area' : 'There are no more places to suggest here');
@@ -251,4 +253,53 @@ function resultFrom(f: Field, scores: Float32Array, view: string, graphics: bool
       graphics_card: graphics,
     },
   };
+}
+
+const YES = '#1d7a45';
+const NO = '#a3402f';
+const VERDICTS = { right: { group: 'Right', color: YES }, wrong: { group: 'Wrong', color: NO }, open: { group: 'Not checked', color: '#ffffff' } };
+
+/** The ground a place was judged by: a square as large as the example, along the rows and columns of the image. */
+function squareAround(g: Grid, p: Spot): Shape {
+  const px = pixelSizeM(g);
+  const half = Math.sqrt(p.areaM2 / (px.x * px.y)) / 2;
+  const { fromLngLat, toLngLat } = converter(g.proj);
+  const [x, y] = fromLngLat(...p.lngLat);
+  const corner = (right: number, up: number): LngLat => toLngLat(x + right * half * g.resX, y + up * half * g.resY);
+  return { type: 'Polygon', coordinates: [[corner(-1, -1), corner(1, -1), corner(1, 1), corner(-1, 1), corner(-1, -1)]] };
+}
+
+/** What the search learned from or can learn from: the boxes the user drew, and the places they said Yes or No to. */
+export function sampleAreas(): Mark[] {
+  const scene = s.scene.value!;
+  const { grid } = s.result.value!;
+  // None of these was drawn at random, so they can teach a map but not test one.
+  const mark = (name: string, like: boolean, part: Mark['properties'], shape: Shape): Mark => {
+    const group = like ? 'Like the example' : 'Not like it';
+    const color = like ? YES : NO;
+    return { name, group, color, properties: { class: group, name, use: 'training', color, ...part }, shape };
+  };
+  const drawn = new Set(wantedInside(scene).map((w) => w.id));
+  return [
+    ...s.wanted.value
+      .filter((w) => drawn.has(w.id))
+      .map(({ box: [west, south, east, north] }, i) => mark(`Example ${i + 1}`, true, { source: 'drawn by you', likeness: null }, { type: 'Polygon', coordinates: [[[west, south], [east, south], [east, north], [west, north], [west, south]]] })),
+    ...s.spots.value.filter((p) => p.verdict).map((p) => mark(`Place ${p.id}`, p.verdict === 'right', { source: 'found by Find alike, judged by you', likeness: Number(p.score.toFixed(4)) }, squareAround(grid, p))),
+  ];
+}
+
+/** Every place on the list. The square says where to look and is no outline of what stands there. */
+export function placesFound(): Mark[] {
+  const { grid, settings } = s.result.value!;
+  return s.spots.value.map((p) => {
+    const { group, color } = VERDICTS[p.verdict ?? 'open'];
+    const [lng, lat] = p.lngLat.map((v) => Number(v.toFixed(6)));
+    return {
+      name: `Place ${p.id}`,
+      group,
+      color,
+      properties: { name: `Place ${p.id}`, your_answer: group.toLowerCase(), likeness: Number(p.score.toFixed(4)), listed_in: p.round ? `round ${p.round}` : 'an earlier search', middle_lng: lng, middle_lat: lat, square_side_m: Math.round(Math.sqrt(p.areaM2)), picture: String(settings.picture) },
+      shape: squareAround(grid, p),
+    };
+  });
 }
