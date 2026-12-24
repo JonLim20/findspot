@@ -88,21 +88,21 @@ New to remote sensing? Small questions sit beside every choice, such as *How muc
 
 ### What can it find?
 
-| Method | The question it answers | Technical name |
-|---|---|---|
-| **Highlight** | Can I make faint features stand out? | Band indices and principal component analysis |
-| **Group** | What kinds of ground are here? | K-means clustering |
-| **Find unusual** | What does not fit in with its surroundings? | RX anomaly detection |
-| **Find material** | Where is there more of this, even a little? | Matched filter and adaptive cosine estimator (ACE) |
-| **Unmix** | How much plant, soil, and water is in each pixel? | Linear spectral unmixing |
-| **Teach** | Can I map land cover? | Random forest or support vector machine |
-| **Compare** | What has changed? | Index difference |
-| **Seasonal change** | What shows for only part of the year? | Time series analysis |
-| **Shapes** | Is anything here a regular shape? | Superpixels and region merging, with form measures |
-| **Outline** | Where exactly is the edge of this feature? | Segment Anything, a deep learning model |
-| **Find alike** | Where else is there something like this? | Similarity search with a deep learning model |
+| Method | The question it answers | Technical name | Published sources |
+|---|---|---|---|
+| **Highlight** | Can I make faint features stand out? | Band indices and principal component analysis | [Jolliffe and Cadima 2016](https://doi.org/10.1098/rsta.2015.0202); [Agapiou et al. 2013](https://doi.org/10.3390/rs5126560); [Lasaponara and Masini 2007](https://doi.org/10.1016/j.jas.2006.04.014) |
+| **Group** | What kinds of ground are here? | K-means clustering | [Lloyd 1982](https://doi.org/10.1109/TIT.1982.1056489); [Jain 2010](https://doi.org/10.1016/j.patrec.2009.09.011) |
+| **Find unusual** | What does not fit in with its surroundings? | RX anomaly detection | [Reed and Yu 1990](https://doi.org/10.1109/29.60107); [Matteoli et al. 2010](https://doi.org/10.1109/MAES.2010.5546306); [Tilton et al. 2012](https://ntrs.nasa.gov/citations/20120011782) |
+| **Find material** | Where is there more of this, even a little? | Matched filter and adaptive cosine estimator (ACE) | [Manolakis et al. 2003](https://archive.ll.mit.edu/publications/journal/pdf/vol14_no1/14_1hyperspectralprocessing.pdf); [Kraut et al. 2001](https://doi.org/10.1109/78.890324); [Sivitskis et al. 2019](https://doi.org/10.3390/rs11243014) |
+| **Unmix** | How much plant, soil, and water is in each pixel? | Linear spectral unmixing | [Keshava and Mustard 2002](https://doi.org/10.1109/79.974727); [Winter 1999](https://doi.org/10.1117/12.366289); [Heinz and Chang 2001](https://doi.org/10.1109/36.911111); [Small and Sousa 2022](https://doi.org/10.3390/rs14225748) |
+| **Teach** | Can I map land cover? | Random forest or support vector machine | [Breiman 2001](https://doi.org/10.1023/A:1010933404324); [Cortes and Vapnik 1995](https://doi.org/10.1007/BF00994018); [Belgiu and Drăguţ 2016](https://doi.org/10.1016/j.isprsjprs.2016.01.011); [Orengo et al. 2020](https://doi.org/10.1073/pnas.2005583117) |
+| **Compare** | What has changed? | Index difference | [Singh 1989](https://doi.org/10.1080/01431168908903939); [Casana and Laugier 2017](https://doi.org/10.1371/journal.pone.0188589) |
+| **Seasonal change** | What shows for only part of the year? | Time series analysis | [Agapiou et al. 2013](https://doi.org/10.1016/j.jas.2012.10.036); [Abate et al. 2020](https://doi.org/10.3390/rs12081309); [Agapiou et al. 2023](https://doi.org/10.3390/rs15020464) |
+| **Shapes** | Is anything here a regular shape? | Superpixels and region merging, with form measures | [Achanta and Süsstrunk 2017](https://openaccess.thecvf.com/content_cvpr_2017/html/Achanta_Superpixels_and_Polygons_CVPR_2017_paper.html); [Beaulieu and Goldberg 1989](https://doi.org/10.1109/34.16711); [Trier et al. 2009](https://doi.org/10.1002/arp.339); [Zingman et al. 2016](https://scholarlypublications.universiteitleiden.nl/handle/1887/3156937) |
+| **Outline** | Where exactly is the edge of this feature? | Segment Anything, a deep learning model | [Kirillov et al. 2023](https://openaccess.thecvf.com/content/ICCV2023/html/Kirillov_Segment_Anything_ICCV_2023_paper.html); [Zhang et al. 2023](https://arxiv.org/abs/2306.14289); [Osco et al. 2023](https://doi.org/10.1016/j.jag.2023.103540) |
+| **Find alike** | Where else is there something like this? | Similarity search with a deep learning model | [Maninis et al. 2025](https://arxiv.org/abs/2410.16512); [Guo et al. 2025](https://doi.org/10.1109/JSTARS.2025.3619423) |
 
-Most of these were tested against known maps and sites. [docs/METHODS.md](docs/METHODS.md) gives the scores, and says where each method goes wrong.
+Most of these were tested against known maps and sites. [docs/METHODS.md](docs/METHODS.md) gives the scores and the [full references](docs/METHODS.md#published-sources), and says where each method goes wrong.
 
 ## Use it
 
