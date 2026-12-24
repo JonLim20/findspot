@@ -1,13 +1,15 @@
 import { useEffect, useRef } from 'preact/hooks';
-import { A_ROUND, judge, judgedBefore, learn, likelySeconds, MOST_PARTS, nextSearch, removeWanted, runAlike, suggestMore, thisRound, wantedInside } from '../../alike';
+import { A_ROUND, judge, judgedBefore, learn, likelySeconds, MOST_PARTS, nextSearch, placesFound, removeWanted, runAlike, sampleAreas, suggestMore, thisRound, wantedInside } from '../../alike';
 import { sayAbout } from '../../core/alike';
 import { boxAround, gridBox, lngLatToPixel, pixelSizeM } from '../../core/geo';
+import { marksGeoJson, marksKml, type Mark } from '../../core/samples';
 import type { Spot } from '../../core/types';
 import { picture } from '../../outlining';
 import { revealLayer } from '../../layers';
 import * as s from '../../state';
 import { flyTo } from '../MapView';
-import { Button, Choice, Hint, More, Toggle } from '../parts';
+import { fileStem, saveFile } from '../export';
+import { Button, Choice, Hint, Icon, More, Toggle } from '../parts';
 
 /** A square cut from the picture as it is on the map, with the place itself framed in the middle. */
 function Cutout({ x, y, size }: { x: number; y: number; size: number }) {
@@ -194,6 +196,49 @@ export function AlikeControls() {
         </More>
       )}
       <Toggle id="likeness-map" label="Show the likeness of every place" tip="Colours the whole area by how much each place looks like your examples. Useful for seeing where such places cluster." on={map} onChange={(v) => (v ? revealLayer(s.layerId.value!) : (s.showing.value = 'picture'))} />
+      <AlikeFiles />
     </section>
+  );
+}
+
+const count = (n: number, one: string): string => `${n} ${one}${n === 1 ? '' : 's'}`;
+
+/** The areas behind the search and the places it listed, as squares for other map programs. */
+export function AlikeFiles() {
+  const answers = s.spots.value.filter((p) => p.verdict).length;
+  const boxes = wantedInside(s.scene.value!).length;
+  return (
+    <div class="map-files">
+      <strong>Download as map files</strong>
+      <MapFiles id="samples" name="Sample areas" note={[count(boxes, 'example'), count(answers, 'answer')].join(', ')} what="The boxes you drew and the places you said Yes or No to, each as an area with its class. They open again in Check accuracy too." make={sampleAreas} />
+      <MapFiles id="finds" name="Places found" note={count(s.spots.value.length, 'place')} what="Every place on the list with its likeness and your answer. Each square is as large as your example. It shows where to look, and is not the outline of what is there." make={placesFound} />
+    </div>
+  );
+}
+
+function MapFiles({ id, name, note, what, make }: { id: string; name: string; note: string; what: string; make: () => Mark[] }) {
+  const hide = s.hideLocation.value;
+  const save = (kind: 'geojson' | 'kml'): void => {
+    const marks = make();
+    const [text, type] = kind === 'kml' ? [marksKml(marks, `Findspot, ${name.toLowerCase()}`), 'application/vnd.google-earth.kml+xml'] : [marksGeoJson(marks), 'application/geo+json'];
+    saveFile(`${fileStem(`find alike ${name}`)}.${kind}`, new Blob([text], { type }));
+    s.unsavedVerdicts.value = false;
+  };
+  const tip = (rest: string): string => (hide ? 'Switched off while the exact location is hidden. The switch is on the Download step.' : `${what} ${rest}`);
+  return (
+    <div class="row between">
+      <span>
+        {name}
+        <span class="small muted">{note}</span>
+      </span>
+      <span class="row">
+        <Button id={`${id}-geojson`} disabled={hide} tip={tip('GeoJSON, for QGIS and ArcGIS.')} onClick={() => save('geojson')}>
+          <Icon name="download" /> GeoJSON
+        </Button>
+        <Button id={`${id}-kml`} disabled={hide} tip={tip('KML, for Google Earth.')} onClick={() => save('kml')}>
+          <Icon name="download" /> KML
+        </Button>
+      </span>
+    </div>
   );
 }

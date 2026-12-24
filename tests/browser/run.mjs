@@ -1298,6 +1298,23 @@ const scenarios = {
     assert.deepEqual(await t.page.locator('.spot-mark.wrong').allInnerTexts(), ['3']);
     await t.page.click('#more-finds');
     assert.equal((await ids()).length, 12);
+    // The examples and answers, and the places listed, come out as areas for other map programs.
+    const file = async (button) => JSON.parse((await t.download(button)).data).features;
+    await t.page.locator('.map-files').scrollIntoViewIfNeeded();
+    await t.shot('files');
+    const samples = await file('#samples-geojson');
+    assert.deepEqual(samples.map((f) => `${f.properties.name}: ${f.properties.class}`), ['Example 1: Like the example', 'Place 1: Like the example', 'Place 2: Like the example', 'Place 3: Not like it']);
+    const found = await file('#finds-geojson');
+    assert.equal(found.length, 15);
+    assert.deepEqual(found.slice(0, 4).map((f) => `${f.properties.your_answer}, ${f.properties.listed_in}`), ['right, round 1', 'right, round 1', 'wrong, round 1', 'not checked, round 2']);
+    for (const f of [...samples, ...found]) {
+      const [[west, south], , [east, north]] = f.geometry.coordinates[0];
+      assert.ok(west > 103.8 && east < 103.95 && south > 13.38 && north < 13.5 && east > west && north > south, `${f.properties.name} lies on the image`);
+    }
+    const kml = String((await t.download('#finds-kml')).data);
+    assert.deepEqual(kml.match(/<Folder><name>[^<]*/g).map((x) => x.slice(14)), ['Right', 'Wrong', 'Not checked']);
+    assert.equal(kml.match(/<Placemark>/g).length, 15);
+    assert.match((await t.download('#samples-kml')).name, /find-alike-sample-areas.*\.kml$/);
     await t.page.click('.controls > .finds .see >> nth=0');
     await t.settle();
     await t.shot('close');
@@ -1315,6 +1332,11 @@ const scenarios = {
     await t.shot('colours');
     await t.page.click('text=Check and download');
     await t.shot('save');
+    await tipped(t, 'Find alike, download');
+    assert.equal((await file('#samples-geojson')).length, 4);
+    await t.page.click('#hide-location');
+    for (const id of ['samples', 'finds']) for (const kind of ['geojson', 'kml']) assert.equal(await t.page.getAttribute(`#${id}-${kind}`, 'aria-disabled'), 'true');
+    await t.page.click('#hide-location');
     const { features } = JSON.parse((await t.download('#save-places')).data);
     assert.equal(features.length, 15);
     assert.deepEqual(features.slice(0, 4).map((f) => f.properties.your_answer), ['right', 'right', 'wrong', 'not checked']);

@@ -228,7 +228,9 @@ Two more sites are not in these averages. Serpent Mound, a long and thin earthwo
 
 ## Find alike, and how far to trust it
 
-Draw a box around something you know, such as a mound, a tomb or a pond. A vision model describes how every part of the image looks, and Findspot lists the places that look most like yours. Say Yes or No to each, and it looks again with what it has learned. The places are saved with your answers.
+Draw a box around something you know, such as a mound, a tomb or a pond. A vision model describes how every part of the image looks, and Findspot lists the places that look most like yours. Say Yes or No to each, and it looks again with what it has learned.
+
+Two map files come out of it, as GeoJSON for QGIS and ArcGIS and as KML for Google Earth. **Sample areas** holds the boxes you drew and the places you answered, with the classes “Like the example” and “Not like it”. **Places found** holds every place on the list with its likeness and your answer. Its squares are as large as your example. They show where to look, and are not outlines of what is there.
 
 The model is the vision half of [TIPS](https://github.com/google-deepmind/tips) by Google DeepMind, in its smallest version. It learned from ordinary photos and was not trained on satellite images. It runs in the browser on your own computer, so your image never leaves it. The first use downloads about 26 MB. On four processor cores without a graphics card, each part of the image took about 1.4 seconds, and most searches had 9 to 66 parts.
 
