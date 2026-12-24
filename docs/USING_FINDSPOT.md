@@ -1,0 +1,158 @@
+# Using Findspot
+
+<sub>What each step does, and what you can do on the map. You don't need to read this first: the same help is in the app, beside each choice. Back to the [README](../README.md).</sub>
+
+- [The five steps](#the-five-steps)
+- [Images it can read](#images-it-can-read)
+- [Mosaics of a period](#mosaics-of-a-period)
+- [Your own points, lines and areas](#your-own-points-lines-and-areas)
+- [Bands and indices](#bands-and-indices)
+- [Resample to another pixel size](#resample-to-another-pixel-size)
+- [Compare on the map](#compare-on-the-map)
+- [Colours of a map](#colours-of-a-map)
+- [Check how right a map is](#check-how-right-a-map-is)
+- [Your images stay with you](#your-images-stay-with-you)
+- [It uses your whole computer](#it-uses-your-whole-computer)
+
+---
+
+## The five steps
+
+Every option is on the screen. Beside the choices sit small questions, such as “How much cloud is too much?”. Click one to see how a specialist would decide, or hide them all with **Prompts** at the top.
+
+1. **Place.** Search for a place, type coordinates, draw a box, open your own image, or use an outline from a KML or shapefile. A practice image of Angkor is one click away.
+2. **Image.** Choose from the full catalogue of sources, each with who made it and where it is read from. Then filter every scene by date, month and cloud, with small previews of your own area. Open one date, or combine a period into one cloud-free mosaic.
+3. **Look.** Search for contrast: a view in which what you are after stands out from the ground around it. Pick a suggested view from a menu that says what each one is good for, mix your own bands, or make your own index. “What is a band?” shows your own image in four kinds of light. Step to the next or previous date with one click. Click up to four spots to compare what they reflect, and Findspot names the score that tells them apart best. Resample the image to larger or smaller pixels.
+4. **Analyse.** Pick a method. The suggested start is **Highlight** with a principal component analysis (PCA), and every other method is open from the beginning. A diagram shows how it works, and you choose its bands and settings. Each result comes with the figures behind it, such as accuracy tables and band weights. Before a run, Findspot points out what a specialist would stop at in your own work, such as two dates from different seasons or examples that all lie in one corner. You decide what to do about it.
+5. **Download.** Compare the result with the picture, then download it.
+
+The eleven methods, and how far to trust each, are in [METHODS.md](METHODS.md).
+
+You can save a picture for a report, the result or the image itself as a GeoTIFF for QGIS or ArcGIS, the outlines of shapes and traced features, a list of places to check, your training examples and check points to open again later, and a recipe file that records how the result was made. A switch hides the exact location of sensitive sites.
+
+Results are leads to check, not proof.
+
+## Images it can read
+
+**From your computer:** GeoTIFF files, including PlanetScope with 4 or 8 bands, Maxar WorldView, drone images and elevation models. Findspot works out which band is which and asks you to confirm. Large scenes open coarsely at first, and **Focus on what I see** reads a part in full detail.
+
+An image can be in any coordinate system that names itself. Findspot moves older and national systems, such as the British National Grid or Kertau in Malaysia, to match satellite images, and says so before the image opens. That is usually right to within some tens of metres. When it does not know a system, it says that instead of guessing.
+
+**From free archives:**
+
+| Images | Pixel | Years | Made by | Read from |
+| --- | --- | --- | --- | --- |
+| Sentinel-2 L2A | 10 m | 2015 to now | ESA Copernicus | [Earth Search](https://github.com/Element84/earth-search), with [Microsoft Planetary Computer](https://planetarycomputer.microsoft.com) in reserve |
+| Landsat 4, 5, 8 and 9 | 30 m | 1982 to now | NASA and USGS | Planetary Computer |
+| Landsat 7 | 30 m | 1999 to 2024 | NASA and USGS | Planetary Computer |
+| Landsat 1 to 5 MSS | 60 m | 1972 to 2013 | NASA and USGS | Planetary Computer |
+| NAIP aerial photos, United States only | 1 m or finer | 2010 to now | US Department of Agriculture | Planetary Computer |
+| Sentinel-1 RTC radar | 10 m | 2014 to now | ESA Copernicus, processed by Catalyst | Planetary Computer |
+| Copernicus DEM GLO-30 elevation | 30 m | One edition | ESA Copernicus, from DLR and Airbus | Planetary Computer |
+
+## Mosaics of a period
+
+Clouds move and the ground stays. A mosaic reads the same area on many dates, takes out cloud and shadow pixel by pixel, and combines what is left into one picture. It works with every dated source except Landsat MSS, whose scenes do not line up well enough.
+
+- **Choose the dates.** Set a period, months, a cloud limit and how many dates to use. A chart shows cloud over your own area on every date. Click a dot, or use the list, to switch a date on or off.
+- **Choose the cloud filter.** Take out cloud, thin cloud, shadow, or snow, with a margin around them. Findspot also compares dates with each other to find cloud that the satellite missed.
+- **Choose how to combine.** Average (mean), middle value (median), most typical date (medoid) or newest clear date.
+
+A mosaic works like any other picture in Look, Analyse and Download. The view **Clear dates** shows how many dates stand behind each pixel, and **Compare** can make the same mosaic for another year.
+
+## Your own points, lines and areas
+
+Drop files anywhere on the page, at any step, or choose them in **Place** or **Layers**. Findspot reads KML, KMZ, GeoJSON, GPX, GeoPackage and shapefiles. Drop the parts of a shapefile together, or as a zip.
+
+- **On the map.** Each file lies over the pictures and results, in a colour that you choose. Rest the pointer on a shape to see its name. The saved picture shows them too, with a key.
+- **As your study area.** Pick one area in a file, or all of them. Findspot looks for images there, and opens only that part of a large image of your own. The methods then leave out everything outside the outline, so the ground around it does not sway the result. A switch in each method brings the rest back. Outline has no such switch, because it only traces what you point at.
+- **As examples for Teach.** Points with a class, or with names such as “water” and “forest”, can teach the map.
+
+Files can be in any coordinate system that names itself. Findspot moves old national systems, such as Indian 1960, to match satellite images. That is usually right to within some tens of metres, and the file says so in the list when it applies.
+
+## Bands and indices
+
+- **Suggested views.** Natural colour, infrared, towns and roads, and ready indices for plants, water, bare soil and built-up ground. A small drawing shows which band of your image goes to the red, green and blue of the picture, or which bands an index is worked out from.
+- **Mix your own bands.** Show one, two or three bands. With one band or one index you also choose the colour ramp, and clip its values by a share of pixels, by exact numbers or by dragging the ends of a histogram.
+- **Make your own index.** Compare two bands, or type any formula, such as `CIg = NIR / green - 1`. A list of published ones can be used as they are or changed. Findspot reads the formula itself and never runs it as code. Your index then works in Highlight and Compare too, and you can keep it for later visits.
+
+Two indices are for built-up ground: NDBI, and PISI for images without shortwave infrared, such as PlanetScope.
+
+**Indices on hills.** A slope in shade is darker in every band at once. Dividing bands by each other cancels most of that, so an index such as NDVI shows fewer false marks from the slope itself. Indices with fixed numbers in the formula, such as EVI and SAVI, do not ([Matsushita and others 2007](https://doi.org/10.3390/s7112636), [Chen and others 2020](https://doi.org/10.3390/rs12142290)). Findspot says under every index which kind it is. We tried it on a Landsat 9 image of steep forest in Japan, taken in December. The correlation with the sunlight on each slope was 0.83 for near-infrared, 0.05 for NDVI, and 0.78 for EVI and SAVI.
+
+## Resample to another pixel size
+
+Under **Look**, give the image larger or smaller pixels, for example to match a coarser satellite or to calm noise. A close-up shows your own image before and after, and follows every choice.
+
+| Method | What it does |
+| --- | --- |
+| Nearest neighbour | Copies the closest pixel, so no new values appear |
+| Bilinear, Cubic, Cubic B-spline, Lanczos | Blend the pixels around, from plain to sharpest or smoothest |
+| Average, Median, Majority, Minimum, Maximum | Look at all the ground under each new pixel |
+
+- **Always from the original.** However many sizes you try, Findspot starts from the image as it was opened. If it opened a large file coarsely, it goes back to the finer pixels in the file. One click undoes it.
+- **Clouds stay out.** A new pixel is cloudy when at least half its ground is. Otherwise it is made from the clear part alone.
+- **Radar and heights.** Radar is blended as power, not as decibels. Slope and relief are worked out again from the new heights.
+- **Everything follows.** All methods, a second date for Compare, the downloads and the recipe file use the new pixels. An image can have up to 5 million of them.
+
+**One layer at a time.** Under **Layers**, each layer has a menu **Pixels** and, once you pick a size, one for the method. This is for comparing two layers with different detail, for calming a speckled class map, or for seeing what a coarser satellite would.
+
+- **Nothing is lost.** The layer keeps what it was made with, and the first choice in the menu puts it back. No other layer changes, and new analyses still use the pixels of the image.
+- **Only methods that make sense.** Classes are never blended, so they have Nearest neighbour and Majority. The shares from Unmix have the methods that keep them adding up to one.
+- **Files and checks follow.** The map file, the picture, the recipe, the shares in the key and Check accuracy use the pixels that the layer shows. The places listed from a result stay as they were found.
+- An index is resampled as an index, and not band by band. A new pixel with less than half its ground in a result stays empty, so a map does not creep out of your study area.
+- Shapes and outlines have no such menu, because they follow the edges of the pixels they were drawn on.
+
+The automatic tests compare the results with [GDAL](https://gdal.org), the library behind QGIS. They agree, apart from these cases. When pixels get smaller, GDAL turns cubic into bilinear along the outer edge of the image. Where a new pixel cuts through old ones, GDAL's median and majority count those old ones in full, and Findspot counts the part. Lanczos was not compared at three times the width, where GDAL reads only some of the pixels.
+
+## Compare on the map
+
+- **Split screen** stands above the map at every step. Each side shows a view, a date, a result or a basemap, and you drag the line between them. The basemaps are a street map and a cloud-free satellite picture of 2020 with 10 m pixels.
+- **Layers** lists your own files and everything that lies over the picture. It stands open beside the image, and **Hide** gives its room to the map until you click **Layers** in the same corner. What you read off the picture, such as the lines of the spots you click, stands under it. In a window narrower than 1240 pixels it lies over the map instead, and opens once there is something in it. Click a name to see that layer by itself, or open more than one eye to lay them over each other. Drag layers into another order, and fade one to see the next. The downloaded picture shows them as you stacked them.
+- **Keep in Layers.** What Highlight shows is a try, and the next try takes its place. Press **Keep in Layers** on the ones you want to look at again. They stay as they are, whatever you try next. Results of the other methods go into Layers by themselves. The same button on Look keeps a view.
+- **Add a layer**, at the top of Layers, puts one more thing over what is on the map, such as a single band over a picture of three: any band, view or index, a component of your PCA, a hillshade or a slope map.
+- **Hillshade.** One click lays light and shade over the open image, from any side or several, to show hills, banks and hollows. The heights are [Mapterhorn](https://mapterhorn.com): 30 m satellite heights for the whole world, and finer surveys, mostly 0.5 to 10 m, where a country publishes them. Findspot reads only the part under your image, straight from the [copy on Source Cooperative](https://source.coop/mapterhorn/mapterhorn), and works out the shade in the browser. It suggests how much to raise the heights, so that a bank on a plain shows as well as a mountain.
+- **Blending.** Every layer has a menu with 14 ways to join it to those below, such as Multiply, Overlay and Colour. A prompt offers what a specialist would do with the layers you have, and shows what each way does. Only the look changes, never the values.
+- **Slope map.** The same heights as a map of how steep the ground is, in degrees, beside the hillshade or in its place. Banks and terraces show whichever way they run, because there is no light, and the pointer reads the steepness at any place. A menu on the layer turns one into the other. Findspot suggests from how many degrees the darkest colour begins, few on a plain and many in mountains.
+- **Copies.** Copy any layer and change the look of each copy by itself, for example to light one hillshade from two sides. Copy the picture too, to blend two views of it. The recipe file lists every layer with its blending and strength.
+- **Pixel size.** Give any layer larger or smaller pixels, by a method you choose, while the image and all other layers keep theirs. More on this under [Resample to another pixel size](#resample-to-another-pixel-size).
+
+## Colours of a map
+
+Group, Teach and Compare sort the ground into classes, and you choose the colours.
+
+- **Click a colour in the key** to change it. The map, the layers and the examples you clicked follow at once, and so do the picture, the GeoTIFF and the recipe you save.
+- **Ready sets** stand under “Which colours should I choose?”. One keeps every class easy to tell apart for people with colour blindness too, and Compare has three pairs of colours for drops and rises.
+- Findspot says so when two of your colours look almost the same, and one click puts the usual ones back. A new run of Group or Compare takes over your colours for the classes it finds again.
+
+## Check how right a map is
+
+**Check accuracy**, at the bottom right, opens a small window over the map. It leads through an accuracy assessment with a confusion matrix, also called an error matrix, in five parts that you can open in any order.
+
+1. **Map.** Choose which result to test, and say what each of its classes stands for on the ground.
+2. **Ground truth.** Say what is really there, in one of four ways:
+   - *Random check points.* Findspot draws points in every class, hides the map, and asks what is in each one. This is the only way that says how right the whole map is.
+   - *Points you know,* clicked on the map.
+   - *Areas you draw* around ground you are sure of.
+   - *A file.* Points or areas from any map file with a column of classes, or a GeoTIFF with a class number in every pixel, such as ESA WorldCover.
+3. **Train, test.** Split your places into some that teach a map and others that test it. Neighbours stay on the same side, because a test point beside a training point proves little. The training places go to Teach with one click.
+4. **Matrix.** Overall, user’s and producer’s accuracy with their 95% margins, and warnings where the figures should not be trusted. Click a number to see its places on the map.
+5. **Report.** A paragraph for your methods section, the matrix as a CSV table, and your places.
+
+**Download the points and areas you made** as GeoJSON or KML. Both open in QGIS, the KML in Google Earth too, and Findspot opens either again with its classes and its split.
+
+The sums follow [Olofsson and others (2014)](https://doi.org/10.1016/j.rse.2014.02.015) and [Stehman (2014)](https://doi.org/10.1080/01431161.2014.930207), and the tests repeat the worked examples of both papers. Areas and overall accuracy are weighted by how much of the map each class covers. Kappa is there for those who must report it, with the reasons why many specialists no longer do.
+
+## Your images stay with you
+
+Files you open are read and analysed on your own computer. They are never uploaded. When you search for satellite pictures or places, the services that answer can see which area you asked about. For a sensitive site, open your own file and skip the search. The basemap around it still comes from [OpenStreetMap](https://www.openstreetmap.org) or [EOX](https://cloudless.eox.at), whose servers can see which part of the world is on your screen.
+
+## It uses your whole computer
+
+- **Teach**, **Seasonal change** and **mosaics** share their work between all your processor cores but one, which keeps the map moving.
+- **Teach** with a random forest also uses your graphics card, if your browser offers one through WebGPU. The card and the processor take pieces from the same pile until it is empty. If the card fails, the processor finishes the work.
+- The result does not depend on your computer. The votes of a random forest are counted in whole numbers, so every processor and graphics card gives the same map from the same examples and settings. A support vector machine needs decimals, which graphics cards round in their own way, so only the processor works on it.
+
+**Find unusual** shares its work between the processor cores too. The other methods usually take a second or two, so sharing them would gain little.
+
+On a Windows laptop with two graphics cards, Chrome normally uses the one that saves power. To offer Findspot the faster one, open Windows **Settings > System > Display > Graphics**, add your browser, set it to **High performance**, and restart the browser.
