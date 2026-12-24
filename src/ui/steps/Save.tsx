@@ -7,7 +7,7 @@ import { ToAccuracy } from '../accuracy/ToAccuracy';
 import { featuresFile, fileStem, makeBandsFile, makeGeoTiff, makePicture, makeSeasonStack, placesFile, recipe, saveFile, shapesFile } from '../export';
 import { flyToPoint, LETTERS } from '../MapView';
 import { Button, Hint, Icon, Prompt, Toggle } from '../parts';
-import { sayTally } from './Alike';
+import { AlikeFiles, sayTally } from './Alike';
 import { Legend } from './Analyse';
 
 export function SaveStep() {
@@ -114,7 +114,7 @@ export function SaveStep() {
             <Said what="The image file" saved={saved}>The image itself (GeoTIFF)</Said>
           </li>
           <li>
-            <Button id="save-places" disabled={places === 0} tip={places ? (r?.method === 'alike' ? 'Your pins and the suggested places, each with its likeness and your Yes or No, as GeoJSON.' : 'Your pins and any suggested places, as GeoJSON.') : 'Drop a pin first, or ask “Where should I look first?” on a result.'} onClick={() => void save('-places.geojson', 'The places', placesFile)}>
+            <Button id="save-places" disabled={places === 0} tip={places ? (r?.method === 'alike' ? 'Your pins and the suggested places as points, each with its likeness and your Yes or No, as GeoJSON.' : 'Your pins and any suggested places, as GeoJSON.') : 'Drop a pin first, or ask “Where should I look first?” on a result.'} onClick={() => void save('-places.geojson', 'The places', placesFile)}>
               <Icon name="download" /> Places to check
             </Button>
             <Said what="The places" saved={saved}>{places ? `${places} place${places === 1 ? '' : 's'} (GeoJSON)` : 'None marked yet'}</Said>
@@ -126,6 +126,7 @@ export function SaveStep() {
             <Said what="The recipe" saved={saved}>How it was made, for your notes</Said>
           </li>
         </ul>
+        {r?.method === 'alike' && <AlikeFiles />}
         <div class="prompts">
           <WhichFile />
           <HideOrNot />

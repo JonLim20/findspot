@@ -798,6 +798,10 @@ kbd { padding: 1px 7px; border: 1px solid #c5d5d3; border-bottom-width: 2px; bor
 .finds li.right b, .spot-mark.right { background: #1d7a45; }
 .finds li.wrong b, .spot-mark.wrong { background: #a3402f; text-decoration: line-through; }
 .spot-mark.wrong { opacity: 0.75; }
+.map-files { display: flex; flex-direction: column; gap: 10px; padding: 12px 14px; border-radius: 14px; background: var(--wash); }
+.map-files .small { display: block; }
+.map-files .row { flex-wrap: nowrap; gap: 6px; }
+.map-files .btn { min-height: 36px; padding: 6px 10px; font-size: 14px; }
 .small-finds { grid-template-columns: repeat(4, 1fr); }
 .small-finds .verdict button { min-height: 28px; font-size: 13px; }
 

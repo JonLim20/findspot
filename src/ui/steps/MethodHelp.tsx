@@ -598,7 +598,7 @@ function NextStep({ r }: { r: AnalysisResult }) {
     alike: [
       { label: 'Trace the right ones', why: 'Outline. It gives each find an edge, a size and a name, which a point does not.', pick: goTo('outline') },
       { label: 'Look for them on another date', why: 'Open another date of this place in Look, then search again. Your examples stay where they are. A find that comes back on a second date is a stronger lead.', pick: () => void (s.step.value = 'look') },
-      { label: 'Check them against what is known', why: 'Save the places, and lay them over your site records in QGIS. What you called wrong is saved too, because it says how good the search was.', pick: () => void (s.step.value = 'save') },
+      { label: 'Check them against what is known', why: 'Download the places found, and lay them over your site records in QGIS. What you called wrong is in the file too, because it says how good the search was.', pick: () => void (s.step.value = 'save') },
     ],
     unusual: [
       { label: 'See whether they come back on another date', why: 'Open another date of this place in Look, then run it again. A thing in the ground is there both times. A vehicle, a glint or a wisp of cloud is not.', pick: () => void (s.step.value = 'look') },

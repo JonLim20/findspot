@@ -129,6 +129,8 @@ export interface Spot {
   about?: string;
   /** What the user said about a place that Find alike suggested. Null until they have. */
   verdict?: 'right' | 'wrong' | null;
+  /** The round of answers in which Find alike listed it, from 1. 0 means an earlier search. */
+  round?: number;
 }
 
 /** The image cut into shapes at the size the user chose. */
