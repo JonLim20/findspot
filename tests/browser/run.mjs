@@ -1413,7 +1413,7 @@ const scenarios = {
     await t.page.waitForSelector('text=Take a look around');
     await t.idle();
     await t.settle();
-    const date = () => t.page.locator('.lead').innerText();
+    const date = () => t.page.locator('#image-when').innerText();
     const first = await date();
     await t.clickImage(0.5, 0.5);
     const zoom = await t.page.evaluate(() => {
@@ -1423,14 +1423,14 @@ const scenarios = {
     });
     await t.shot('one');
     await t.page.click('.step-date:has-text("Later")');
-    await t.page.waitForFunction((old) => document.querySelector('.lead').innerText !== old, first);
+    await t.page.waitForFunction((old) => document.querySelector('#image-when').innerText !== old, first);
     await t.idle();
     assert.equal(await t.page.evaluate(() => window.findspotMap.getZoom()), zoom, 'the map stays where it was');
     assert.equal(await t.page.locator('.spot-mark').count(), 1, 'the spot is read again');
     await t.page.click('#whole');
     await t.page.waitForFunction((z) => window.findspotMap.getZoom() < z - 0.9 && !window.findspotMap.isMoving(), zoom);
     await t.page.click('.step-date:has-text("Earlier")');
-    await t.page.waitForFunction((old) => document.querySelector('.lead').innerText === old, first);
+    await t.page.waitForFunction((old) => document.querySelector('#image-when').innerText === old, first);
     await t.idle();
     await t.page.click('.steps button >> nth=1');
     assert.match(await t.page.locator('.pictures li').nth(1).innerText(), /Open now/);
@@ -2559,8 +2559,9 @@ const scenarios = {
   async expert(t) {
     await t.practice(false);
     assert.ok((await t.page.locator('.ask').count()) > 0);
+    assert.match(await t.page.locator('#look-aim').innerText(), /search for contrast/);
     await t.page.click('#prompts');
-    assert.equal(await t.page.locator('.ask').count(), 0);
+    assert.equal(await t.page.locator('.ask, #look-aim').count(), 0);
     await t.page.click('text=Mix your own bands');
     await t.page.selectOption('#mix-0', 'swir2');
     await t.page.selectOption('#mix-1', 'nir');
