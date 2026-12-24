@@ -81,12 +81,20 @@ export function Choice<T extends string>({ options, value, onChange, label }: { 
 export function More({ title, tip, name, open = false, children }: Tipped & { title: string; name?: string; open?: boolean; children: ComponentChildren }) {
   const now = name === undefined ? open : (s.sections.value[name] ?? open);
   return (
-    <details class="more" open={now} onToggle={(e) => name !== undefined && e.currentTarget.open !== now && (s.sections.value = { ...s.sections.value, [name]: e.currentTarget.open })}>
+    <details class="more" id={name && `section-${name}`} open={now} onToggle={(e) => name !== undefined && e.currentTarget.open !== now && (s.sections.value = { ...s.sections.value, [name]: e.currentTarget.open })}>
       <summary data-tip={tip}>{title}</summary>
       <div class="more-body">{children}</div>
     </details>
   );
 }
+
+/** A short name over a control, because a row holds several that look alike. */
+export const Named = ({ is, wide = false, children }: { is: string; wide?: boolean; children: ComponentChildren }) => (
+  <label class={`named ${wide ? 'wide' : ''}`}>
+    <span>{is}</span>
+    {children}
+  </label>
+);
 
 /**
  * A question the user may be asking at this point. Clicking it opens a short answer that explains how a specialist

@@ -117,6 +117,9 @@ export function mapPixel(g: Grid): { x: number; y: number } {
   return { x: g.resX * unit.x, y: g.resY * unit.y };
 }
 
+/** Whether two pixel sizes are the same, but for rounding. */
+export const sameSize = (a: number, b: number): boolean => Math.abs(a / b - 1) < 0.005;
+
 /** The same ground with square pixels of another size. The top left corner stays where it is. */
 export function gridOfSize(g: Grid, metres: number): Grid {
   const unit = metresPerUnit(g);

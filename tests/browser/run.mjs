@@ -513,6 +513,148 @@ const scenarios = {
     await t.run();
   },
 
+  /** One layer gets other pixels in Layers, and everything else keeps its own. */
+  async resamplelayer(t) {
+    const { page } = t;
+    await hillyArchive(page);
+    await t.practice();
+    await t.score('Plant health');
+    await t.run();
+    await page.click('#keep');
+    await page.click('.back');
+    await t.method('Group');
+    await t.run();
+    const row = (n) => page.locator('.stack > li').filter({ has: page.locator(`.layer-name strong:text-is("${n}")`) });
+    const pixels = (n) => row(n).locator('.pixels-of');
+    const method = (n) => row(n).locator('.resampled-by');
+    const labels = async () => {
+      await page.click('.steps button:has-text("Download")');
+      const image = await (await fromArrayBuffer((await t.download('#save-tiff')).buffer)).getImage();
+      const [v] = await image.readRasters();
+      const recipe = JSON.parse((await t.download('#save-recipe')).data);
+      await page.click('.steps button:has-text("Analyse")');
+      return { v, width: image.getWidth(), height: image.getHeight(), size: image.getResolution()[0], recipe };
+    };
+    const made = await labels();
+    const before = await t.map();
+    assert.equal(await pixels('6 groups').locator('option').first().innerText(), '10 m, as made');
+    assert.equal(await method('6 groups').count(), 0, 'no method before there is a size');
+
+    // Classes are never blended, so only two methods are on offer.
+    await pixels('6 groups').selectOption('20');
+    const calm = await t.map();
+    assert.notEqual(calm, before);
+    assert.match(await row('6 groups').innerText(), /Group · 20 m pixels/);
+    assert.equal(await method('6 groups').inputValue(), 'majority');
+    assert.deepEqual(await method('6 groups').locator('option').allInnerTexts(), ['Majority', 'Nearest neighbour']);
+    await row('6 groups').locator('summary').click();
+    assert.ok((await row('6 groups').locator('.papers a').count()) > 0, 'papers under the method');
+    await tipped(t, 'A layer with other pixels');
+    await t.shot('classes');
+    // The file holds the commonest class of every four pixels, and the recipe says how it was made.
+    const larger = await labels();
+    assert.deepEqual([larger.size, larger.width], [20, Math.round(made.width / 2)]);
+    assert.deepEqual(larger.recipe.result.resampled, { method: 'majority', from_pixels_of_m: 10, to_pixels_of_m: 20 });
+    for (let i = 7; i < larger.v.length; i += 997) {
+      const [x, y] = [(i % larger.width) * 2, Math.floor(i / larger.width) * 2];
+      const four = [0, 1].flatMap((r) => [0, 1].map((c) => made.v[(y + r) * made.width + x + c])).filter((v) => v !== undefined);
+      const times = (v) => four.filter((q) => q === v).length;
+      assert.equal(times(larger.v[i]), Math.max(...four.map(times)), `pixel ${i}: ${larger.v[i]} of ${four}`);
+    }
+    await method('6 groups').selectOption('nearest');
+    assert.notEqual(await t.map(), calm);
+    // The first choice puts it back exactly, and nothing else ever changed.
+    await pixels('6 groups').selectOption('made');
+    assert.equal(await t.map(), before);
+    assert.equal(await page.locator('.stack > li').count(), 2, 'nothing was cleared');
+
+    // A score, with every method that suits it, and a size of one's own.
+    await page.click('.layers-window .layer-name:has-text("Plant health")');
+    const plain = await t.map();
+    await pixels('Plant health').selectOption('other');
+    await page.fill('.typed-size', '45');
+    await page.keyboard.press('Enter');
+    assert.match(await row('Plant health').innerText(), /45 m pixels/);
+    assert.equal(await method('Plant health').inputValue(), 'average');
+    const seen = new Set([plain]);
+    for (const id of ['average', 'nearest', 'bilinear', 'cubic', 'spline', 'lanczos', 'median', 'minimum', 'maximum']) {
+      await method('Plant health').selectOption(id);
+      seen.add(await t.map());
+    }
+    assert.equal(seen.size, 10, 'each method looks different');
+    // Too small is explained, and the layer stays as it was made.
+    await pixels('Plant health').selectOption('other');
+    await page.fill('.typed-size', '0.5');
+    await page.keyboard.press('Enter');
+    assert.match(await row('Plant health').innerText(), /50 cm would be too many/);
+    assert.equal(await t.map(), plain);
+    // Smaller pixels show on the map, which takes a finer canvas.
+    await pixels('Plant health').selectOption('5');
+    assert.equal(await method('Plant health').inputValue(), 'maximum', 'what the user chose stays');
+    await method('Plant health').selectOption('bilinear');
+    assert.match(await row('Plant health').innerText(), /no new detail/);
+    assert.notEqual(await t.map(), plain);
+    await t.shot('smaller');
+    await pixels('Plant health').selectOption('made');
+    assert.equal(await t.map(), plain);
+
+    // A view of the picture and the lie of the land.
+    await page.click('#picture-alone');
+    await page.click('#copy-picture');
+    const copy = 'Natural colour, copy';
+    await row(copy).locator('.layer-fade').fill('1');
+    const sharp = await t.map();
+    await pixels(copy).selectOption('30');
+    assert.notEqual(await t.map(), sharp);
+    await page.click('#add-layer');
+    await page.click('#add-hillshade');
+    await page.waitForSelector('.light');
+    const lit = await t.map();
+    await pixels('Hillshade').selectOption('other');
+    await page.fill('.typed-size', '100');
+    await page.keyboard.press('Enter');
+    assert.notEqual(await t.map(), lit);
+    await tipped(t, 'Layers with other pixels');
+    await t.shot('ground');
+    await page.click('.ask:has-text("When does a layer need other pixels?")');
+    await page.locator('.prompt.open').scrollIntoViewIfNeeded();
+    await tipped(t, 'When a layer needs other pixels');
+    await t.shot('when');
+    writeFileSync(join(shots, 'resamplelayer-saved.png'), (await (await page.click('.steps button:has-text("Download")'), t.download('#save-picture'))).data);
+
+    // The whole image is one click away.
+    await page.click('#resample-image');
+    await page.waitForSelector('#pixel-size');
+    await page.waitForTimeout(300);
+    const box = await page.locator('#pixel-size').boundingBox();
+    assert.ok(box.y > 0 && box.y < 800, `the size box is on the screen, at ${box.y}`);
+    await t.shot('whole');
+  },
+
+  /** The check of accuracy, the text beside the pointer and the files all go by the pixels that a layer shows. */
+  async resampleaccuracy(t) {
+    const { page } = t;
+    await t.practice();
+    await t.method('Group');
+    await page.locator('#groups').fill('3');
+    await t.run();
+    await page.locator('.stack .pixels-of').selectOption('30');
+    await t.idle();
+    await page.click('#open-accuracy');
+    await page.click('#accuracy-next');
+    await page.locator('#points').fill('60');
+    await page.click('#place-points');
+    await t.settle();
+    for (let i = 0; i < 40; i++) await page.keyboard.press(['1', '2', '3', '2', '1', '0'][i % 6]);
+    await page.click('#stop-asking');
+    await page.click('#accuracy-next');
+    // The points are looked up in the file that the page saves, which has pixels of 30 m too.
+    assert.equal(await recount(t), 34);
+    await page.click('#close-accuracy');
+    await page.click('.steps button:has-text("Download")');
+    assert.match(await t.panel(), /with the 30 m pixels it has in Layers/);
+  },
+
   /** A large file is resampled from its own pixels, not from the coarse copy on the map. */
   async resamplefile(t) {
     const file = join(tmpdir(), '20240115_034403_ssc4_3B_AnalyticMS_SR_8b_resample.tif');
@@ -523,7 +665,17 @@ const scenarios = {
     await t.idle();
     const opened = Number((await t.panel()).match(/Each pixel is (\d+) m/)[1]);
     assert.ok(opened > 3);
-    await t.page.click('.more summary:has-text("Resample to another pixel size")');
+    // A layer is made from what is open, and says so where the file holds more.
+    await t.page.click('#copy-picture');
+    const size = async (metres) => {
+      await t.page.selectOption('.pixels-of', 'other');
+      await t.page.fill('.typed-size', String(metres));
+      await t.page.keyboard.press('Enter');
+    };
+    await size(opened * 0.9);
+    assert.match(await t.page.locator('.stack > li').innerText(), /This image has finer pixels in its file/);
+    await t.page.click('.about-pixels .link');
+    await t.page.waitForSelector('#pixel-size');
     await t.page.fill('#pixel-size', '10');
     assert.match(await t.panel(), /reads the image again from its own 3 m pixels/);
     await t.page.waitForSelector('#resample-preview');
@@ -533,6 +685,12 @@ const scenarios = {
     await t.page.waitForSelector('text=Resampled to 10 m pixels', { timeout: 90_000 });
     await t.idle();
     await t.shot('10-m');
+    // The layer can still have the pixels that the image was opened with, though the image itself has others now.
+    assert.equal(await t.page.locator('.pixels-of option').first().innerText(), '10 m, as the image');
+    await t.page.selectOption('.pixels-of', { label: `${opened} m, as opened` });
+    assert.equal(await t.page.locator('.resampled-by').count(), 0, 'nothing was resampled for it');
+    await tipped(t, 'a layer with the pixels as opened');
+    await t.page.click('.stack .gone');
     await t.page.click('.steps button:has-text("Download")');
     const image = await (await fromArrayBuffer((await t.download('#save-bands')).buffer)).getImage();
     assert.equal(image.getResolution()[0], 10);
@@ -1457,7 +1615,7 @@ const scenarios = {
     assert.equal(recipe.place, 'Angkor, Cambodia');
 
     await t.page.click('text=Drop a pin');
-    await t.clickMap(0.8, 0.5);
+    await t.clickMap(0.6, 0.5);
     await t.page.fill('.pins input', 'Check this embankment');
     const pins = JSON.parse((await t.download('#save-places')).data);
     const exact = pins.features[0].geometry.coordinates;

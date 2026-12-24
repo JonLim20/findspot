@@ -14,6 +14,7 @@ import type { Candidate } from '../../sources/catalogue';
 import { capital } from '../../sources/local';
 import { VECTOR_FILES } from '../../sources/vectors';
 import { layerOf } from '../../layers';
+import { sayPixels, seenResult } from '../../pixels';
 import * as s from '../../state';
 import { MethodPicture } from '../diagrams';
 import { fileStem, saveFile } from '../export';
@@ -787,7 +788,7 @@ export function Legend() {
           <p class="lit">
             <i style={{ background: SPOTLIGHT }} />
             <span>
-              {r.highLabel}, from <b>{say(topThreshold(r.values!, share))}</b> up
+              {r.highLabel}, from <b>{say(topThreshold(seenResult(s.layer.value!).values!, share))}</b> up
             </span>
           </p>
         ) : (
@@ -847,8 +848,11 @@ export function Legend() {
 
 /** The classes of a map, each with its colour to change, its share and an eye to see it alone. */
 function ClassKeys({ r }: { r: AnalysisResult }) {
-  const id = s.layerId.value!;
-  const classes = r.classes!;
+  const l = s.layer.value!;
+  const { id } = l;
+  // The shares are those of the map as it is shown, which can have other pixels than it was made with.
+  const seen = seenResult(l);
+  const classes = seen.classes!;
   const only = s.onlyClass.value;
   const alike = tooAlike(classes);
   return (
@@ -871,7 +875,7 @@ function ClassKeys({ r }: { r: AnalysisResult }) {
             ) : (
               <span class="grow">{c.name}</span>
             )}
-            <span class="small muted" data-tip={`${sayArea(c.areaM2)} in total.`}>
+            <span class="small muted" data-tip={`${sayArea(c.areaM2)} in total${sayPixels(l) && `, counted in the ${sayPixels(l)} that Layers gives this map`}.`}>
               {sayShare(c.share)}
             </span>
             <button type="button" class="alone" aria-pressed={only === c.value} aria-label={`Show only ${c.name}`} data-tip={only === c.value ? 'Show everything again.' : 'Show only this one on the map.'} onClick={() => (s.onlyClass.value = only === c.value ? null : c.value)}>
@@ -892,7 +896,7 @@ function ClassKeys({ r }: { r: AnalysisResult }) {
       )}
       {s.step.value === 'analyse' && !r.season && <WhichColours r={r} />}
       {r.unreliable && (
-        <Toggle id="unreliable" label={`Stripe the unreliable places (${sayShare(r.unreliableShare ?? 0)})`} tip="Stripes mark ground unlike your examples, or where the method was torn between classes. Do not rely on the map there." on={s.showUnreliable.value} onChange={(v) => (s.showUnreliable.value = v)} />
+        <Toggle id="unreliable" label={`Stripe the unreliable places (${sayShare(seen.unreliableShare ?? 0)})`} tip="Stripes mark ground unlike your examples, or where the method was torn between classes. Do not rely on the map there." on={s.showUnreliable.value} onChange={(v) => (s.showUnreliable.value = v)} />
       )}
     </div>
   );

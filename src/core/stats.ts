@@ -46,6 +46,13 @@ export function seededRandom(seed: number): () => number {
   };
 }
 
+/** How many pixels have each number, from 0 to 255. */
+export function countLabels(labels: Uint8Array): number[] {
+  const counts = new Array<number>(256).fill(0);
+  for (const l of labels) counts[l]++;
+  return counts;
+}
+
 /** Mean of the surrounding square, ignoring gaps. Runs in time independent of the radius. */
 export function boxMean(data: Float32Array, width: number, height: number, radius: number): Float32Array {
   const sum = new Float64Array((width + 1) * (height + 1));

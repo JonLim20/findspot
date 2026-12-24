@@ -619,8 +619,8 @@ function Codes({ r }: { r: a.TruthRaster }) {
         </button>
       </div>
       {!a.rasterFits.value && a.tested.value ? (
-        <Button id="read-again" tip="This file was read for the image that was open before." disabled={s.busy.value !== null} onClick={() => void a.readRasterAgain()}>
-          Read it for this image
+        <Button id="read-again" tip="This file was read for another image, or for a map with other pixels." disabled={s.busy.value !== null} onClick={() => void a.readRasterAgain()}>
+          Read it for this map
         </Button>
       ) : null}
       <p class="small muted">Say what each number stands for. {open ? 'Numbers that are left out do not count.' : ''}</p>

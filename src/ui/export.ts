@@ -16,6 +16,7 @@ import { blending } from '../core/blend';
 import { LIGHTS } from '../core/hillshade';
 import { SLOPE_COLOURS } from '../core/slope';
 import { layerName, nameOf, sayBlend } from '../layers';
+import { canvasGrid, newPixels, placeOn, sayMadeInto, sayPixels, seenLand, seenResult, viewPainting } from '../pixels';
 import { liftOf, reliefNow, reliefPainting, steepestOf } from '../relief';
 import { HEIGHTS_CREDIT } from '../sources/heights';
 import { accuracyFacts, outcome } from '../matrix';
@@ -81,34 +82,49 @@ function layerFacts(name: string, [low, high]: [number, number]) {
  */
 export const inPicture = (): s.ResultLayer[] => s.results.value.filter((l) => l.shown && (l.result.method !== 'alike' || s.onMap.value.includes(l.id)));
 
-/** One layer as finished pixels. Null while the heights that relief needs are missing. */
-function paintLayer(l: s.Layer, scene: Scene, noShade: boolean): Uint8ClampedArray<ArrayBuffer> | null {
-  if (l.kind === 'picture') return renderView(scene, l.view, l.brightness, s.hideCloud.value, l.clip);
-  if (l.kind === 'result') return renderResult(l.result, { only: l.onlyClass, topShare: l.topShare, showUnreliable: l.showUnreliable, layer: s.styleOf(l), noShade });
-  const relief = reliefNow();
-  return relief && reliefPainting(l, relief).paint();
+/** The pixels of a layer and how to paint them. Null while the heights that relief needs are missing. */
+function paintLayer(l: s.Layer, noShade: boolean): { grid: Grid; paint: () => Uint8ClampedArray<ArrayBuffer> } | null {
+  if (l.kind === 'picture') return viewPainting(l, 'main');
+  if (l.kind === 'result') {
+    const r = seenResult(l);
+    return { grid: r.grid, paint: () => renderResult(r, { like: l.result, only: l.onlyClass, topShare: l.topShare, showUnreliable: l.showUnreliable, layer: s.styleOf(l), noShade }) };
+  }
+  const land = seenLand(l);
+  return land && { grid: land.grid, paint: reliefPainting(l, land).paint };
 }
 
 /** The picture with everything on it, blended as on the map. */
 function blended(scene: Scene, all: s.Layer[]): HTMLCanvasElement {
-  const { width, height } = scene.grid;
-  const out = layer(width, height, renderView(scene, s.view.value!, s.brightness.value, s.hideCloud.value, s.clip.value));
+  const pieces = all.map((l, i) => ({ l, piece: paintLayer(l, all.slice(i + 1).some(s.isResult)) }));
+  const canvas = canvasGrid(scene.grid, pieces.flatMap(({ piece }) => piece?.grid ?? []));
+  const out = document.createElement('canvas');
+  out.width = canvas.width;
+  out.height = canvas.height;
   const c = out.getContext('2d')!;
-  for (const [i, l] of [...all.entries()].reverse()) {
-    const pixels = paintLayer(l, scene, all.slice(i + 1).some(s.isResult));
-    if (!pixels) continue;
+  c.imageSmoothingEnabled = false;
+  const lay = (grid: Grid, pixels: Uint8ClampedArray<ArrayBuffer>): void => c.drawImage(layer(grid.width, grid.height, pixels), ...placeOn(canvas, grid));
+  lay(scene.grid, renderView(scene, s.view.value!, s.brightness.value, s.hideCloud.value, s.clip.value));
+  for (const { l, piece } of pieces.reverse()) {
+    if (!piece) continue;
     c.globalAlpha = l.opacity;
     c.globalCompositeOperation = blending(l.blend).draw;
-    c.drawImage(layer(width, height, pixels), 0, 0);
+    lay(piece.grid, piece.paint());
   }
   return out;
 }
 
 const sayLight = (l: s.ReliefLayer): string => (l.light === 'several' ? 'light from several sides' : `light from the ${LIGHTS.find((x) => x.light === l.light)!.name.toLowerCase()}`);
 
+/** The pixels that the user gave a layer. */
+function resampledFacts(l: s.Layer) {
+  const p = newPixels(l);
+  const metres = (g: Grid): number => Number(mapPixel(g).x.toFixed(4));
+  return p ? { method: p.method ?? 'none, as opened', from_pixels_of_m: metres(p.from), to_pixels_of_m: metres(p.to) } : undefined;
+}
+
 /** The hillshade, the slope map and the copies of the picture, for the recipe, and how every layer joins the ones below. */
 function layerFactsFor(l: s.Layer) {
-  const base = { layer: layerName(l), on_the_map: l.shown, blend: blending(l.blend).name, strength: l.opacity };
+  const base = { layer: layerName(l), on_the_map: l.shown, blend: blending(l.blend).name, strength: l.opacity, resampled: resampledFacts(l) };
   if (l.kind === 'relief') {
     const shown = l.shows === 'slope' ? { colours: `${SLOPE_COLOURS[l.colours].name.toLowerCase()}, white where level`, darkest_from_degrees: steepestOf(l) } : { light: l.light === 'several' ? 'several sides' : `${l.light}°`, heights_multiplied_by: liftOf(l) };
     return { ...base, ...shown, heights_from: `${HEIGHTS_CREDIT.name}, ${HEIGHTS_CREDIT.url}`, metres_between_heights: reliefNow() ? Number(reliefNow()!.spacing.toFixed(1)) : undefined };
@@ -162,7 +178,10 @@ export async function makePicture(): Promise<Blob> {
   /** What the picture is about, and whether it is a list of places. */
   const r = stack[0]?.result ?? (alike ? s.result.value : null);
   const g = scene.grid;
-  const zoom = Math.max(1, Math.min(3, Math.round(1600 / g.width)));
+  const image = blended(scene, everything);
+  // A layer with smaller pixels than the image keeps them.
+  const finer = image.width / g.width;
+  const zoom = Math.max(1, Math.round(Math.min(3, 1600 / g.width) / finer)) * finer;
   const W = g.width * zoom;
   const H = g.height * zoom;
   const u = Math.max(15, W / 62);
@@ -196,7 +215,7 @@ export async function makePicture(): Promise<Blob> {
   c.imageSmoothingEnabled = false;
   c.fillStyle = '#eef2f1';
   c.fillRect(pad, top, W, H);
-  c.drawImage(blended(scene, everything), pad, top, W, H);
+  c.drawImage(image, pad, top, W, H);
   for (const l of stack) {
     l.result.outlines?.list.forEach((o, i) => numbered(c, i + 1, pad + (o.piece.left + o.piece.width / 2) * zoom, Math.max(top + u, top + o.piece.top * zoom - u * 1.1), u));
   }
@@ -272,7 +291,7 @@ export async function makePicture(): Promise<Blob> {
     y += u * 2.1;
   }
   const drawKey = (l: s.ResultLayer): void => {
-    const r = l.result;
+    const r = seenResult(l);
     if (r.kind === 'classes') {
       for (const k of r.classes!) {
         c.fillStyle = k.color;
@@ -359,7 +378,7 @@ export async function makePicture(): Promise<Blob> {
       } else {
         const style = s.styleOf(l);
         const unit = unitOf(scene, { measure: { id: score } });
-        const [lo, hi] = style ? limits(r.values!, style) : r.range!;
+        const [lo, hi] = style ? limits(l.result.values!, style) : r.range!;
         ramp(stopsFor(r.ramp!, style), `${sayValue(lo, unit)}: ${r.lowLabel}`, `${sayValue(hi, unit)}: ${r.highLabel}`);
       }
     }
@@ -373,14 +392,14 @@ export async function makePicture(): Promise<Blob> {
       break;
     }
     const how = sayBlend(l);
-    if (everything.length > 1 || how || !s.isResult(l)) {
+    if (everything.length > 1 || how || sayPixels(l) || !s.isResult(l)) {
       // Names say which key belongs to which result. Colours that were blended are no longer those of the key.
       c.fillStyle = '#55686d';
       font(u * 0.95, 600);
       y = wrap(c, layerName(l), x, y, room, u * 1.25);
       font(u * 0.9);
       const slope = l.kind === 'relief' && l.shows === 'slope';
-      const more = [l.kind === 'picture' ? 'copy of the picture' : l.kind === 'relief' && !slope ? sayLight(l) : null, how].filter(Boolean).join(', ');
+      const more = [l.kind === 'picture' ? 'copy of the picture' : l.kind === 'relief' && !slope ? sayLight(l) : null, sayMadeInto(l), how].filter(Boolean).join(', ');
       if (more) y = wrap(c, capital(more), x, y, room, u * 1.2);
       y += s.isResult(l) || slope ? u * 0.9 : -u * 0.3;
     }
@@ -464,7 +483,9 @@ function wrap(c: CanvasRenderingContext2D, text: string, x: number, y: number, r
 }
 
 export async function makeGeoTiff(): Promise<Blob> {
-  const r = s.result.value!;
+  const l = s.layer.value!;
+  const r = seenResult(l);
+  const made = newPixels(l);
   // Shapes and outlines are saved as their numbers, which match the numbers in the outlines file.
   const data = r.outlines ? numbersOf(r) : r.shapes ? Float32Array.from(r.shapes.ids, (l) => (r.shapes!.match[l] > 0 || (r.shapes!.form === 'any' && l > 0) ? l : NaN)) : r.kind === 'classes' ? r.labels! : r.mixture ? [...r.mixture.shares, r.mixture.misfit] : r.kind === 'score' ? r.values! : r.rgb!.slice(0, r.pca?.explained.length ?? 3);
   const key = r.classes?.map((c) => `${c.value} = ${c.name}`).join('; ') ?? r.outlines?.list.map((o, i) => `${i + 1} = ${o.name}`).join('; ');
@@ -474,7 +495,7 @@ export async function makeGeoTiff(): Promise<Blob> {
     // Whatever part of it the map shows, the file holds every share, because they only mean something together.
     names: r.mixture ? [...r.mixture.materials.map((m) => `Share of ${m.name}`), 'Misfit'] : r.kind === 'colour' ? (r.season ? ['Early', 'Middle', 'Late'] : ['Component 1', 'Component 2', 'Component 3'].slice(0, r.pca!.explained.length)) : undefined,
     colours: r.kind === 'classes' ? new Map(r.classes!.map((c) => [c.value, c.color])) : undefined,
-    description: `${nameOf(r)} (${r.technical}). ${key ?? ''} Image: ${s.scene.value!.sensorName} ${period(s.scene.value)}. Made with Findspot ${VERSION}.`,
+    description: `${nameOf(r)} (${r.technical}). ${key ?? ''} Image: ${s.scene.value!.sensorName} ${period(s.scene.value)}.${made?.method ? ` Resampled from ${sayResampled({ grid: made.to, resampled: { from: made.from, method: made.method } })}.` : ''} Made with Findspot ${VERSION}.`,
   });
   return new Blob([bytes], { type: 'image/tiff' });
 }
@@ -617,15 +638,16 @@ function outlineFacts(areas: LngLat[][][]): unknown {
 }
 
 function resultFacts(l: s.ResultLayer, hide: boolean) {
-  const r = l.result;
+  const r = seenResult(l);
   return {
     method: r.method,
     technical_name: r.technical,
     settings: r.settings,
+    resampled: resampledFacts(l),
     formula: r.settings.score && r.settings.score !== 'pca' ? measureById(String(r.settings.score)).formula : undefined,
     // The table of a principal component analysis: one entry for each component, the strongest first.
     components: r.pca?.explained.map((share, c) => ({ share: Number(share.toFixed(4)), pattern: Number(r.pca!.pattern[c].toFixed(4)), loadings: Object.fromEntries(r.pca!.bands.map((b, j) => [b, Number(r.pca!.loadings[c][j].toFixed(4))])) })),
-    colours: r.kind === 'score' ? layerFacts(s.styleName(l), s.styleOf(l) ? limits(r.values!, s.styleOf(l)) : r.range!) : undefined,
+    colours: r.kind === 'score' ? layerFacts(s.styleName(l), s.styleOf(l) ? limits(l.result.values!, s.styleOf(l)) : r.range!) : undefined,
     classes: r.classes?.map((c) => ({ value: c.value, name: c.name, color: c.color, share: Number(c.share.toFixed(4)), area_m2: Math.round(c.areaM2) })),
     unreliable_share: r.unreliableShare,
     only_inside: r.inside && (hide ? 'an outline that is left out here to protect the location' : { name: r.inside.name, outline: outlineFacts(r.inside.areas) }),

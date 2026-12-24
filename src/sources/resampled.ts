@@ -10,6 +10,11 @@ export const MOST_ACROSS = 8192;
 
 export const fits = (g: Grid): boolean => g.width * g.height <= MOST_PIXELS && Math.max(g.width, g.height) <= MOST_ACROSS;
 
+/** Fewer pixels than this to a side show nothing any more. */
+const FEWEST = 4;
+/** What speaks against a grid, or null when nothing does. */
+export const wrongSize = (g: Grid): 'many' | 'few' | null => (!fits(g) ? 'many' : Math.min(g.width, g.height) < FEWEST ? 'few' : null);
+
 /** Values read at once. An image can be far larger than what fits in memory. */
 const AT_ONCE = 24_000_000;
 

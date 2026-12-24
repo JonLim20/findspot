@@ -1,4 +1,3 @@
-import type { ComponentChildren } from 'preact';
 import { batch } from '@preact/signals';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { BLENDINGS, BLEND_GROUPS, blending, type BlendMode } from '../core/blend';
@@ -6,16 +5,20 @@ import { LIGHTS, MOST_LIFT, type Light } from '../core/hillshade';
 import { LEAST_STEEP, MOST_STEEP, SLOPE_COLOURS, type SlopeColours } from '../core/slope';
 import { RAMP_IDS, RAMPS, stopsFor, type RampId } from '../core/ramps';
 import { layerStops, SPOTLIGHT } from '../core/render';
+import { sayPixel } from '../core/describe';
+import { mapPixel } from '../core/resample';
 import { isLayer, type View } from '../core/views';
 import { bringBack, copyLayer, copyPicture, hiddenBy, isFull, isOn, isTrial, keepLayer, layerName, letShow, madeByHand, moveLayer, openLayer, pictureAlone, RELIEF_NAMES, removeLayer, showAlone, showPicture, toggleLayer, waiting } from '../layers';
+import { sayPixels } from '../pixels';
 import { liftOf, readRelief, reliefNow, steepestOf, turnRelief } from '../relief';
 import * as s from '../state';
 import { AddLayer, FULL, viewShelves } from './AddLayer';
 import { layersShown, listable } from './dock';
+import { LayerPixels, ToWholeImage, WhyPixels } from './LayerPixels';
 import { METHODS } from './methods';
 import { AddFiles, OwnLayers } from './OwnLayers';
 import { Papers } from './Papers';
-import { Button, Hint, Icon, More, Options, Prompt, type Option } from './parts';
+import { Button, Hint, Icon, More, Named, Options, Prompt, type Option } from './parts';
 
 const late = (): boolean => s.step.value === 'analyse' || s.step.value === 'save';
 
@@ -107,6 +110,12 @@ export function Layers() {
           <button type="button" id="copy-picture" aria-label="Copy the picture" aria-disabled={full || undefined} data-tip={full ? FULL : 'Lay a copy of the picture over it. The copy keeps its view, contrast and brightness, so you can change the picture below and blend the two.'} onClick={copyPicture}>
             <Icon name="copy" />
           </button>
+          <p class="small">
+            {sayPixel(mapPixel(s.scene.value!.grid).x)} pixels.{' '}
+            <ToWholeImage id="resample-image" tip="Goes to Look, where you give the whole image larger or smaller pixels, and every analysis after that. To change a single layer, use “Pixels” under its name.">
+              Resample the image
+            </ToWholeImage>
+          </p>
         </div>
       )}
       {away > 0 && (
@@ -131,6 +140,7 @@ export function Layers() {
       {list.length > elsewhere && !away && <p class="small muted">Click a name to see it by itself. Open more than one eye to lay them over each other.</p>}
       {results.length > 1 && !elsewhere && <WhatOnTop />}
       {list.length > elsewhere && <HowToBlend list={list} />}
+      <WhyPixels list={list} />
       {reliefNow() && list.some((l) => l.kind === 'relief' && l.shows === 'hillshade') && <ReadHillshade />}
       {reliefNow() && list.some((l) => l.kind === 'relief' && l.shows === 'slope') && <ReadSlope />}
     </section>
@@ -176,12 +186,13 @@ function Row({ l, i, last, held, onGrab }: { l: s.Layer; i: number; last: boolea
   const kind = s.isResult(l) ? METHODS[l.result.method].name : l.kind === 'picture' ? kindOf(l.view) : reliefText();
   const move = (to: number): void => moveLayer(l.id, to, listed());
   const hidden = hiddenBy(l);
+  const about = [kind !== name && kind, sayPixels(l)].filter(Boolean).join(' · ');
   const label = (
     <>
       <i class="chip" style={{ background: chip(l) }} />
       <span>
         <strong>{name}</strong>
-        {kind !== name && <span class="small muted">{kind}</span>}
+        {about && <span class="small muted">{about}</span>}
       </span>
     </>
   );
@@ -268,19 +279,12 @@ function Row({ l, i, last, held, onGrab }: { l: s.Layer; i: number; last: boolea
               <BandColours l={l} name={name} />
             </Named>
           )}
+          <LayerPixels l={l} name={name} />
         </div>
       )}
     </li>
   );
 }
-
-/** A short name over a control, because a row holds several that look alike. */
-const Named = ({ is, wide = false, children }: { is: string; wide?: boolean; children: ComponentChildren }) => (
-  <label class={`named ${wide ? 'wide' : ''}`}>
-    <span>{is}</span>
-    {children}
-  </label>
-);
 
 function Blend({ l, name }: { l: s.Layer; name: string }) {
   return (

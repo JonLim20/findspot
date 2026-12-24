@@ -12,6 +12,7 @@ import { renderResult, renderView, SPOTLIGHT } from '../core/render';
 import type { Grid, LngLat, LngLatBox, Scene } from '../core/types';
 import { viewOn, type View } from '../core/views';
 import { addWanted } from '../alike';
+import { canvasGrid, placeOn, seenLand, seenResult, viewPainting } from '../pixels';
 import { reliefNow, reliefPainting } from '../relief';
 import { lookAhead, stopOutliner, traceAt, traceBox, undoOutline } from '../outlining';
 import { HEIGHTS_CREDIT } from '../sources/heights';
@@ -105,6 +106,8 @@ export function zoomBy(d: number): void {
 /** Something to paint on the map, over all of it or on one side of the line of the split screen. */
 interface Piece {
   picture: Painting;
+  /** Where it lies. A layer can have other pixels than the image. */
+  grid: Grid;
   opacity: number;
   blend: BlendMode;
   side: 'both' | 'left' | 'right';
@@ -150,7 +153,7 @@ class Overlay {
 
   /** The line is where the screen is split, in pixels from the left. */
   set(grid: Grid, pieces: Piece[], line: number | null): void {
-    const same = this.grid === grid && this.line === line && this.pieces.length === pieces.length && pieces.every((p, i) => p.picture === this.pieces[i].picture && p.opacity === this.pieces[i].opacity && p.blend === this.pieces[i].blend && p.side === this.pieces[i].side);
+    const same = this.grid === grid && this.line === line && this.pieces.length === pieces.length && pieces.every((p, i) => p.picture === this.pieces[i].picture && p.grid === this.pieces[i].grid && p.opacity === this.pieces[i].opacity && p.blend === this.pieces[i].blend && p.side === this.pieces[i].side);
     if (same) return;
     this.pieces = pieces;
     if (!this.canvas || this.grid !== grid) {
@@ -181,15 +184,15 @@ class Overlay {
   private paint(line: number | null): void {
     this.line = line;
     const c = this.canvas!.getContext('2d')!;
-    const { width, height } = this.grid!;
-    c.clearRect(0, 0, width, height);
+    const g = this.grid!;
+    c.clearRect(0, 0, g.width, g.height);
     c.imageSmoothingEnabled = false;
     for (const p of this.pieces) {
       c.save();
       if (p.side !== 'both' && line !== null) this.clip(c, line, p.side);
       c.globalAlpha = p.opacity;
       c.globalCompositeOperation = blending(p.blend).draw;
-      c.drawImage(p.picture.canvas, 0, 0, width, height);
+      c.drawImage(p.picture.canvas, ...placeOn(g, p.grid));
       c.restore();
     }
   }
@@ -321,15 +324,16 @@ function start(container: HTMLElement): () => void {
   const results = new Paintings();
   /** The picture itself, or one on each side of a split screen. */
   const picturePieces = (scene: Scene, f: { left: s.Face; right: s.Face }): Piece[] => {
+    const { grid } = scene;
     const paint = (side: 'left' | 'right'): Painting => {
       const { picture, view } = f[side];
       const shown = picture === 'second' ? s.second.value!.scene : scene;
-      return pictures.get(side, scene.grid, [shown, viewKey(view), s.brightness.value, s.hideCloud.value, s.clip.value], () => renderView(shown, viewOn(shown, view), s.brightness.value, s.hideCloud.value, s.clip.value));
+      return pictures.get(side, grid, [shown, viewKey(view), s.brightness.value, s.hideCloud.value, s.clip.value], () => renderView(shown, viewOn(shown, view), s.brightness.value, s.hideCloud.value, s.clip.value));
     };
     const plain = { opacity: 1, blend: 'normal' as const };
-    if (!f.left.base && !f.right.base && f.left.picture === f.right.picture && viewKey(f.left.view) === viewKey(f.right.view)) return [{ ...plain, picture: paint('left'), side: 'both' }];
+    if (!f.left.base && !f.right.base && f.left.picture === f.right.picture && viewKey(f.left.view) === viewKey(f.right.view)) return [{ ...plain, picture: paint('left'), grid, side: 'both' }];
     // Where a side shows a basemap, no picture lies over it.
-    return (['left', 'right'] as const).filter((x) => !f[x].base).map((side) => ({ ...plain, picture: paint(side), side }));
+    return (['left', 'right'] as const).filter((x) => !f[x].base).map((side) => ({ ...plain, picture: paint(side), grid, side }));
   };
   const image = new Overlay('image', ['result', 'own']);
   const found = new Overlay('result', ['own']);
@@ -404,24 +408,25 @@ function start(container: HTMLElement): () => void {
         const { left, right } = f;
         results.keepOnly(s.layers.value.flatMap((l) => [l.id, `unsure ${l.id}`, `main ${l.id}`, `second ${l.id}`]));
         const working = s.step.value === 'analyse';
-        const relief = reliefNow();
         const piece = (l: s.Layer, { picture, unsure }: s.Face, side: Piece['side'], noShade: boolean): Piece | null => {
           const { blend } = l;
           // Relief and copies of the picture belong to the picture, so they fade to the map with it.
           const opacity = s.isResult(l) ? l.opacity : l.opacity * s.imageOpacity.value;
           if (l.kind === 'relief') {
-            if (!relief) return null;
-            const { from, paint } = reliefPainting(l, relief);
-            return { picture: results.get(l.id, scene.grid, from, paint), opacity, blend, side };
+            const land = seenLand(l);
+            if (!land) return null;
+            const { from, paint } = reliefPainting(l, land);
+            return { picture: results.get(l.id, land.grid, from, paint), grid: land.grid, opacity, blend, side };
           }
           if (l.kind === 'picture') {
-            const shown = picture === 'second' ? s.second.value!.scene : scene;
-            return { picture: results.get(`${picture} ${l.id}`, scene.grid, [shown, l.view, l.brightness, s.hideCloud.value, l.clip], () => renderView(shown, viewOn(shown, l.view), l.brightness, s.hideCloud.value, l.clip)), opacity, blend, side };
+            const { grid, from, paint } = viewPainting(l, picture);
+            return { picture: results.get(`${picture} ${l.id}`, grid, from, paint), grid, opacity, blend, side };
           }
           const layer = s.styleOf(l);
+          const r = seenResult(l);
           const mine = working && Boolean(l.result.outlines);
-          const painting = results.get(unsure ? `unsure ${l.id}` : l.id, l.result.grid, [l.result, l.onlyClass, l.topShare, l.showUnreliable, unsure, layer, mine, noShade], () => renderResult(l.result, { only: l.onlyClass, topShare: l.topShare, showUnreliable: l.showUnreliable, onlyUnreliable: unsure, layer, working: mine, noShade }));
-          return { picture: painting, opacity, blend, side };
+          const painting = results.get(unsure ? `unsure ${l.id}` : l.id, r.grid, [r, l.onlyClass, l.topShare, l.showUnreliable, unsure, layer, mine, noShade], () => renderResult(r, { like: l.result, only: l.onlyClass, topShare: l.topShare, showUnreliable: l.showUnreliable, onlyUnreliable: unsure, layer, working: mine, noShade }));
+          return { picture: painting, grid: r.grid, opacity, blend, side };
         };
         /** From the lowest to the topmost, because that is the order of painting. */
         const paint = (face: s.Face, side: Piece['side']): Piece[] =>
@@ -433,7 +438,7 @@ function start(container: HTMLElement): () => void {
         const pieces = same ? paint(left, 'both') : [...paint(left, 'left'), ...paint(right, 'right')];
         if (!pieces.length) return found.remove();
         const base = blends(f) ? picturePieces(scene, f).map((p) => ({ ...p, opacity: s.imageOpacity.value })) : [];
-        found.set(scene.grid, [...base, ...pieces], lineX());
+        found.set(canvasGrid(scene.grid, pieces.map((p) => p.grid)), [...base, ...pieces], lineX());
       }),
       effect(() => {
         // The map names those whose work is on it.

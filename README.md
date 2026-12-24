@@ -61,6 +61,7 @@ Bands mostly repeat each other. A principal component analysis mixes them into n
 - **Blending.** Every layer has a menu with 14 ways to join it to those below, such as Multiply, Overlay and Colour. A prompt offers what a specialist would do with the layers you have, and shows what each way does. Only the look changes, never the values.
 - **Slope map.** The same heights as a map of how steep the ground is, in degrees, beside the hillshade or in its place. Banks and terraces show whichever way they run, because there is no light, and the pointer reads the steepness at any place. A menu on the layer turns one into the other. Findspot suggests from how many degrees the darkest colour begins, few on a plain and many in mountains.
 - **Copies.** Copy any layer and change the look of each copy by itself, for example to light one hillshade from two sides. Copy the picture too, to blend two views of it. The recipe file lists every layer with its blending and strength.
+- **Pixel size.** Give any layer larger or smaller pixels, by a method you choose, while the image and all other layers keep theirs. More on this under [Resample to another pixel size](#resample-to-another-pixel-size).
 
 ## Check how right a map is
 
@@ -116,6 +117,14 @@ Under **Look**, give the image larger or smaller pixels, for example to match a 
 - **Clouds stay out.** A new pixel is cloudy when at least half its ground is. Otherwise it is made from the clear part alone.
 - **Radar and heights.** Radar is blended as power, not as decibels. Slope and relief are worked out again from the new heights.
 - **Everything follows.** All methods, a second date for Compare, the downloads and the recipe file use the new pixels. An image can have up to 5 million of them.
+
+**One layer at a time.** Under **Layers**, each layer has a menu **Pixels** and, once you pick a size, one for the method. This is for comparing two layers with different detail, for calming a speckled class map, or for seeing what a coarser satellite would.
+
+- **Nothing is lost.** The layer keeps what it was made with, and the first choice in the menu puts it back. No other layer changes, and new analyses still use the pixels of the image.
+- **Only methods that make sense.** Classes are never blended, so they have Nearest neighbour and Majority. The shares from Unmix have the methods that keep them adding up to one.
+- **Files and checks follow.** The map file, the picture, the recipe, the shares in the key and Check accuracy use the pixels that the layer shows. The places listed from a result stay as they were found.
+- An index is resampled as an index, and not band by band. A new pixel with less than half its ground in a result stays empty, so a map does not creep out of your study area.
+- Shapes and outlines have no such menu, because they follow the edges of the pixels they were drawn on.
 
 The automatic tests compare the results with [GDAL](https://gdal.org), the library behind QGIS. They agree, apart from these cases. When pixels get smaller, GDAL turns cubic into bilinear along the outer edge of the image. Where a new pixel cuts through old ones, GDAL's median and majority count those old ones in full, and Findspot counts the part. Lanczos was not compared at three times the width, where GDAL reads only some of the pixels.
 

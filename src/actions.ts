@@ -13,7 +13,7 @@ import { RAMPS } from './core/ramps';
 import { PlainError } from './core/raster';
 import { sayPixel } from './core/season';
 import { largestPatches } from './core/spots';
-import { meanAndSd, percentiles, validMask } from './core/stats';
+import { countLabels, meanAndSd, percentiles, validMask } from './core/stats';
 import { bestMeasure, pcaFirst } from './core/suggest';
 import type { AnalysisResult, Band, ClassInfo, Grid, LngLat, LngLatBox, Scene } from './core/types';
 import { topThreshold } from './core/render';
@@ -27,6 +27,7 @@ import { readVectorFiles } from './sources/vectors';
 import { choosePictures, expectLooks, glanceAt, judge, likeliest, loadMosaic, megabytes, passOf, usualBlend, type Choosing, type Glance, type MosaicSettings } from './sources/mosaic';
 import { readToMatch, type ReadPart, type RunResample } from './sources/resampled';
 import { addKept, addLayer, layerName, revealLayer } from './layers';
+import { seenLand, seenResult } from './pixels';
 import { saySteepness } from './relief';
 import * as s from './state';
 import { isOutOfDate } from './version';
@@ -422,8 +423,7 @@ export const hideMask = (scene: Scene): Uint8Array | null => combine(cloudMask(s
 
 /** Adds up how much ground each class holds. Classes that the user has coloured before get the same colour again. */
 export function classTable(labels: Uint8Array, grid: Grid, names: (Omit<ClassInfo, 'usual' | 'share' | 'areaM2'> & { usual?: string })[]): ClassInfo[] {
-  const counts = new Array<number>(256).fill(0);
-  for (const l of labels) counts[l]++;
+  const counts = countLabels(labels);
   const total = labels.length - counts[0] || 1;
   const px = pixelSizeM(grid);
   const chosen = s.classColours.peek();
@@ -1068,13 +1068,16 @@ function aboutOdd(r: AnalysisResult, at: { col: number; row: number }): string {
 
 /** What each result on the map says under a map position, from the top down. */
 export function describeAt(at: LngLat, layers: s.Layer[]): string[] {
-  const said = layers.filter(s.isResult).map((l) => ({ l, text: describe(l.result, at) })).filter((x) => x.text !== null);
+  const said = layers.filter(s.isResult).map((l) => ({ l, text: describe(seenResult(l), l.result.grid, at) })).filter((x) => x.text !== null);
   // With several results, a class or a size alone would not say which one it is from.
-  const steep = layers.some((l) => l.kind === 'relief' && l.shows === 'slope') ? saySteepness(at) : null;
+  const slope = layers.find((l): l is s.ReliefLayer => l.kind === 'relief' && l.shows === 'slope');
+  const land = slope && seenLand(slope);
+  const steep = land ? saySteepness(land, at) : null;
   return [...said.map(({ l, text }) => (said.length > 1 && l.result.kind !== 'score' ? `${layerName(l)}: ${text}` : text!)), ...(steep ? [steep] : [])];
 }
 
-function describe(r: AnalysisResult, at: LngLat): string | null {
+/** What a result says about a place. "made" is the grid it was made on, which can have other pixels than the one it is shown with. */
+function describe(r: AnalysisResult, made: Grid, at: LngLat): string | null {
   const p = lngLatToPixel(r.grid, at);
   if (!p) return null;
   const i = p.row * r.grid.width + p.col;
@@ -1104,13 +1107,17 @@ function describe(r: AnalysisResult, at: LngLat): string | null {
     const hit = r.outlines.list.filter((o) => covers(o.piece, p.col, p.row)).sort((a, b) => a.size.pixels - b.size.pixels)[0];
     return hit ? `${hit.name}, ${sayArea(hit.size.areaM2)}` : null;
   }
-  if (r.season && r.kind === 'score') return sayPixel(r.season, r.values![i], Math.floor(p.row / r.season.by) * r.season.grid.width + Math.floor(p.col / r.season.by)) ?? `${r.title}: ${r.values![i].toFixed(2).replace('-', '−')}`;
+  if (r.season && r.kind === 'score') {
+    // The curves lie on a coarser grid of their own.
+    const own = lngLatToPixel(r.season.grid, at)!;
+    return sayPixel(r.season, r.values![i], own.row * r.season.grid.width + own.col) ?? `${r.title}: ${r.values![i].toFixed(2).replace('-', '−')}`;
+  }
   if (r.kind === 'score') {
     const v = r.values![i];
     // Places outside the part that was searched have no score either.
     if (r.method === 'alike') return Number.isFinite(v) ? `Likeness ${v.toFixed(2).replace('-', '−')}` : 'Not searched';
     if (r.mixture && Number.isFinite(v)) return `Misfit ${s.scene.value?.units === 'reflectance' ? `${(v * 100).toFixed(1)}%` : v.toPrecision(2)}`;
-    if (r.odd && Number.isFinite(v)) return `Unusual: ${v.toFixed(2)}${r.odd.best && v >= 1 ? `, as something about ${sayKm((r.odd.sizes[r.odd.best[i]] * pixelSizeM(r.grid).x) / 1000)} across` : ''}`;
+    if (r.odd && Number.isFinite(v)) return `Unusual: ${v.toFixed(2)}${r.odd.best && v >= 1 ? `, as something about ${sayKm((r.odd.sizes[r.odd.best[i]] * pixelSizeM(made).x) / 1000)} across` : ''}`;
     return Number.isFinite(v) ? `${r.pca ? `Component ${r.pca.shown}` : r.title}: ${v.toFixed(2).replace('-', '−')}` : 'No data here';
   }
   return null;
