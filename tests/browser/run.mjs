@@ -3009,6 +3009,11 @@ const scenarios = {
     const check = (screen) => tipped(t, screen);
     const answers = (screen) => answered(t, screen);
     await check('Place');
+    // Findspot introduces itself first, unless the prompts are off.
+    assert.match(await t.page.locator('#welcome').innerText(), /^See what the eye cannot/);
+    await t.page.click('header >> text=Prompts on');
+    assert.equal(await t.page.locator('#welcome').count(), 0);
+    await t.page.click('header >> text=Prompts off');
     await t.page.fill('#place', '13.41, 103.87');
     await t.page.click('.found button');
     await t.page.click('#next');

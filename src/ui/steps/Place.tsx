@@ -14,6 +14,15 @@ export function PlaceStep() {
   const file = useRef<HTMLInputElement>(null);
   return (
     <>
+      {s.prompts.value && (
+        <p id="welcome">
+          <strong>See what the eye cannot.</strong> Findspot is a powerful tool to get and analyse open{' '}
+          <button type="button" class="term" data-tip="Pictures taken in several kinds of light at once. Some of them, such as near-infrared, are invisible to us and tell plants, soil and water apart.">
+            multispectral
+          </button>{' '}
+          imagery, and to learn the principles of environmental remote sensing as you go.
+        </p>
+      )}
       <h1>Where do you want to look?</h1>
       <PlaceSearch />
       <div class="stack">

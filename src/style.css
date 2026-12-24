@@ -701,6 +701,7 @@ kbd { padding: 1px 7px; border: 1px solid #c5d5d3; border-bottom-width: 2px; bor
 }
 /* Low windows: the first picture of a source has to show without scrolling. */
 @media (max-height: 680px) {
+  #welcome { font-size: 14.5px; line-height: 1.4; }
   .body { padding-top: 6px; gap: 8px; }
   .filters { gap: 3px; padding: 4px 0; }
 }
