@@ -8,9 +8,10 @@ import { PlainError, rasterPixelSize, readOntoGrid } from './core/raster';
 import { topThreshold } from './core/render';
 import type { NamedSample } from './core/samples';
 import { seededRandom } from './core/stats';
-import type { ClassInfo, Grid, LngLat } from './core/types';
+import type { AnalysisResult, ClassInfo, Grid, LngLat } from './core/types';
 import { areasOf, boxOf, eachRun, type Shape } from './core/vectors';
 import { layerName, splitScreen } from './layers';
+import { seenResult } from './pixels';
 import { openLocal, type LocalImage } from './sources/local';
 import * as s from './state';
 
@@ -43,6 +44,8 @@ export interface TestedMap {
   classes: Pick<ClassInfo, 'value' | 'name' | 'color'>[];
   /** Where the examples lay that taught it. */
   taught: LngLat[];
+  /** How far around an example, in pixels of the map, it has practically seen the answer. */
+  reach: number;
   /** Whether Findspot made two classes out of something else, such as a score. */
   made: boolean;
 }
@@ -68,7 +71,7 @@ const MARKED = [
 const made = new WeakMap<object, { share: number; labels: Uint8Array }>();
 
 /** A result as a map of what it marks and what it does not. */
-function markedOnly({ result: r, topShare }: s.ResultLayer): Uint8Array {
+function markedOnly(r: AnalysisResult, topShare: number): Uint8Array {
   const key = r.outlines ?? r.shapes ?? r.values!;
   const old = made.get(key);
   if (old?.share === topShare) return old.labels;
@@ -88,6 +91,9 @@ function markedOnly({ result: r, topShare }: s.ResultLayer): Uint8Array {
   return labels;
 }
 
+/** The patch that an example teaches and one more, in the pixels that the map was made with. */
+const TAUGHT = 2;
+
 /** The result that the user picked for the test. */
 export const chosenMap = signal<number | null>(null);
 let lastTested: TestedMap | null = null;
@@ -96,18 +102,16 @@ export const tested = computed((): TestedMap | null => {
   const all = s.results.value;
   const l = [all.find((x) => x.id === chosenMap.value), s.layer.value, ...all].find((x) => x && !whyNotTest(x));
   if (!l) return (lastTested = null);
-  const r = l.result;
+  const r = seenResult(l);
   const marks = r.kind !== 'classes';
-  const labels = marks ? markedOnly(l) : r.labels!;
+  const labels = marks ? markedOnly(r, l.topShare) : r.labels!;
   const classes = marks ? MARKED : r.classes!;
   const name = layerName(l);
   // Fading a layer or moving it in the stack changes nothing here, and must not start the sums again.
   if (lastTested?.layer === l.id && lastTested.labels === labels && lastTested.classes === classes && lastTested.name === name) return lastTested;
-  return (lastTested = { layer: l.id, name, technical: r.technical, grid: r.grid, labels, classes, taught: r.taught ?? [], made: marks });
+  return (lastTested = { layer: l.id, name, technical: r.technical, grid: r.grid, labels, classes, taught: r.taught ?? [], reach: Math.max(1, Math.ceil((TAUGHT * l.result.grid.resX) / r.grid.resX - 0.01)), made: marks });
 });
 
-/** How far around an example, in pixels, the map has practically seen the answer: the patch it teaches and one more. */
-const TAUGHT = 2;
 /** 1 for every pixel too close to an example that taught the map. Null when no examples did. */
 export const nearTaught = computed((): Uint8Array | null => {
   const t = tested.value;
@@ -117,7 +121,7 @@ export const nearTaught = computed((): Uint8Array | null => {
   for (const at of t.taught) {
     const p = lngLatToPixel(t.grid, at);
     if (!p) continue;
-    for (let y = Math.max(0, p.row - TAUGHT); y <= Math.min(height - 1, p.row + TAUGHT); y++) out.fill(1, y * width + Math.max(0, p.col - TAUGHT), y * width + Math.min(width, p.col + TAUGHT + 1));
+    for (let y = Math.max(0, p.row - t.reach); y <= Math.min(height - 1, p.row + t.reach); y++) out.fill(1, y * width + Math.max(0, p.col - t.reach), y * width + Math.min(width, p.col + t.reach + 1));
   }
   return out;
 });
@@ -530,7 +534,7 @@ export interface TruthRaster {
   name: string;
   image: LocalImage;
   grid: Grid;
-  /** The code at each pixel of the open image. */
+  /** The code at each pixel of the map that is tested. */
   values: Float32Array;
   codes: { code: number; name: string | null; share: number }[];
   classOf: Record<number, number | null>;
@@ -547,11 +551,11 @@ export function openRasterTruth(file: File): Promise<void> {
     await readRaster(await openLocal(file, file.name), signal);
   });
 }
-/** Reads it again for another image. */
+/** Reads it again for another image, or for a map with other pixels. */
 export const readRasterAgain = (): Promise<void> => whileBusy('Reading your ground truth map', (signal) => readRaster(raster.value!.image, signal, raster.value!.classOf));
 
 async function readRaster(image: LocalImage, signal: AbortSignal, known: TruthRaster['classOf'] = {}): Promise<void> {
-  const grid = s.scene.value!.grid;
+  const grid = tested.value?.grid ?? s.scene.value!.grid;
   const r = image.raster;
   const one = rasterPixelSize(r);
   const pixel = pixelSizeM({ ...grid, proj: r.proj, left: r.affine[2], top: r.affine[5], resX: one.x, resY: one.y, width: r.width, height: r.height });
@@ -574,7 +578,7 @@ async function readRaster(image: LocalImage, signal: AbortSignal, known: TruthRa
   const { names, worldcover } = nameCodes(codes, Object.values(r.tags).join(' '));
   const notes: string[] = [];
   if (worldcover) notes.push('Its numbers are those of ESA WorldCover, so Findspot has named them. WorldCover is itself a map made by a computer, and about one pixel in four is wrong. It can show where two maps differ, but not which is right.');
-  if (pixel.x > here.x * 1.5) notes.push(`Its pixels are ${Math.round(pixel.x)} m wide and those of your image ${Math.round(here.x)} m, so your map will seem wrong along edges where it only shows more detail.`);
+  if (pixel.x > here.x * 1.5) notes.push(`Its pixels are ${Math.round(pixel.x)} m wide and those of your map ${Math.round(here.x)} m, so your map will seem wrong along edges where it only shows more detail.`);
   if (r.about) notes.push(r.about);
   batch(() => {
     const classOf: TruthRaster['classOf'] = {};

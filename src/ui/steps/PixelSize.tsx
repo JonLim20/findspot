@@ -2,44 +2,26 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/ho
 import { readerOf } from '../../actions';
 import { sayPixel, trim } from '../../core/describe';
 import { boxCentre, converter } from '../../core/geo';
-import { gridOfSize, mapPixel, ownGrid, RESAMPLE_METHODS, resampleMethod, usualMethod, type ResampleId, type ResampleMethod } from '../../core/resample';
+import { gridOfSize, mapPixel, ownGrid, RESAMPLE_METHODS, resampleMethod, sameSize, usualMethod, type ResampleId } from '../../core/resample';
 import { renderView } from '../../core/render';
 import type { Grid, Scene } from '../../core/types';
 import { viewOn } from '../../core/views';
 import { openedScene, resample, sourceFor, undoResampling } from '../../resampling';
 import { MAX_PIXELS } from '../../sources/local';
-import { fits, MOST_PIXELS, sampleAround, type Sample } from '../../sources/resampled';
+import { fits, MOST_PIXELS, sampleAround, wrongSize, type Sample } from '../../sources/resampled';
 import * as s from '../../state';
 import { focusOnView } from '../MapView';
 import { Menu } from '../Menu';
 import { Papers } from '../Papers';
 import { Button, Choice, Hint, More, Options, Prompt } from '../parts';
+import { FAMILIES, readSize, sizeIdeas, type SizeIdea } from '../pixelSizes';
 
-/** Pixel sizes that people often need to match. */
-const KNOWN = [
-  { metres: 3, name: 'as PlanetScope' },
-  { metres: 10, name: 'as Sentinel-2' },
-  { metres: 30, name: 'as Landsat' },
-];
-
-const FAMILIES: { id: ResampleMethod['family']; title: string }[] = [
-  { id: 'blend', title: 'Blend the pixels around the middle' },
-  { id: 'sum', title: 'Look at all the ground under a new pixel' },
-  { id: 'copy', title: 'Copy one pixel' },
-];
-
-const like = (a: number, b: number): boolean => Math.abs(a / b - 1) < 0.005;
 const whole = (n: number): string => n.toLocaleString('en-GB');
-/** Fewer pixels than this to a side show nothing any more. */
-const FEWEST = 4;
 
-function sizeIdeas(first: Scene): { metres: number; name: string }[] {
-  const now = mapPixel(first.grid).x;
-  const own = mapPixel(ownGrid(first.grid)).x;
-  const ideas = [...(own < now * 0.99 ? [{ metres: own, name: 'the image’s own' }] : []), { metres: now / 2, name: 'half as wide' }, { metres: now * 2, name: 'twice as wide' }, ...KNOWN];
-  return ideas
-    .filter((x, i) => !like(x.metres, now) && ideas.findIndex((y) => like(x.metres, y.metres)) === i && (x.metres === own || fits(gridOfSize(first.grid, x.metres))))
-    .sort((a, b) => a.metres - b.metres);
+/** The image's own pixels too, where it was opened with larger ones. */
+function ideasFor({ grid }: Scene): SizeIdea[] {
+  const own = mapPixel(ownGrid(grid)).x;
+  return sizeIdeas(grid, own < mapPixel(grid).x * 0.99 ? [{ metres: own, name: 'the image’s own' }] : []);
 }
 
 /** Larger or smaller pixels for the open image, worked out by a method of the user's choice. */
@@ -64,7 +46,7 @@ export function PixelSize() {
       )}
       {results > 0 && (
         <p class="note">
-          {results === 1 ? 'Your result belongs' : `Your ${results} results belong`} to the pixels on the map now, so another pixel size clears {results === 1 ? 'it' : 'them'}. Download what you want to keep first. Examples, pins and traced outlines stay.
+          {results === 1 ? 'Your result belongs' : `Your ${results} results belong`} to the pixels on the map now, so another pixel size clears {results === 1 ? 'it' : 'them'}. Download what you want to keep first, or change one layer by itself: “Pixels” stands under its name in Layers. Examples, pins and traced outlines stay.
         </p>
       )}
       <Chooser first={first} />
@@ -75,7 +57,7 @@ export function PixelSize() {
 function Chooser({ first }: { first: Scene }) {
   const scene = s.scene.value!;
   const opened = mapPixel(first.grid).x;
-  const ideas = useMemo(() => sizeIdeas(first), [first]);
+  const ideas = useMemo(() => ideasFor(first), [first]);
   const metres = s.pixelSize.value ?? opened * 2;
   const to = gridOfSize(first.grid, metres);
   const from = sourceFor(metres);
@@ -83,14 +65,14 @@ function Chooser({ first }: { first: Scene }) {
   const ratio = metres / old;
   const method = s.pixelMethod.value ?? usualMethod(ratio);
   const m = resampleMethod(method);
-  const tooMany = !fits(to);
-  const tooFew = Math.min(to.width, to.height) < FEWEST;
-  const same = scene.resampled ? scene.resampled.method === method && like(mapPixel(scene.grid).x, metres) : like(opened, metres) && method !== 'spline';
+  const tooMany = wrongSize(to) === 'many';
+  const tooFew = wrongSize(to) === 'few';
+  const same = scene.resampled ? scene.resampled.method === method && sameSize(mapPixel(scene.grid).x, metres) : sameSize(opened, metres) && method !== 'spline';
   const size = to.width * to.height;
   const again = from !== first.grid;
   const notes: string[] = [];
   if (again) {
-    const own = like(old, mapPixel(ownGrid(first.grid)).x);
+    const own = sameSize(old, mapPixel(ownGrid(first.grid)).x);
     notes.push(`Findspot opened this large image with ${sayPixel(opened)} pixels. For this it reads the image again from ${own ? 'its own' : 'finer'} ${sayPixel(old)} pixels, which keeps ${own ? 'all' : 'much more of'} the detail.`);
   }
   if (ratio < 0.99) notes.push('Smaller pixels can look smoother, but they hold no new detail. Nothing smaller than an old pixel will appear.');
@@ -102,7 +84,7 @@ function Chooser({ first }: { first: Scene }) {
       <div class="label">
         New pixel size <Hint tip="The width of one pixel on the ground. Findspot always starts from the image as it was opened, so trying several sizes does no harm." />
       </div>
-      <Choice label="New pixel size" value={ideas.find((x) => like(x.metres, metres))?.metres.toString() ?? null} onChange={(id) => (s.pixelSize.value = Number(id))} options={ideas.map((x) => sizeOption(first, x))} />
+      <Choice label="New pixel size" value={ideas.find((x) => sameSize(x.metres, metres))?.metres.toString() ?? null} onChange={(id) => (s.pixelSize.value = Number(id))} options={ideas.map((x) => sizeOption(first, x))} />
       <div class="limit">
         <label for="pixel-size">Or type a size</label>
         <SizeBox metres={metres} />
@@ -163,7 +145,7 @@ function Chooser({ first }: { first: Scene }) {
   );
 }
 
-function sizeOption(first: Scene, { metres, name }: { metres: number; name: string }) {
+function sizeOption(first: Scene, { metres, name }: SizeIdea) {
   const off = !fits(gridOfSize(first.grid, metres));
   return { id: String(metres), name: sayPixel(metres), note: name, off, tip: off ? 'Too many pixels for the whole image. Type this size below to see how to get there.' : `Makes each pixel ${sayPixel(metres)} wide.` };
 }
@@ -174,8 +156,7 @@ function SizeBox({ metres }: { metres: number }) {
   const shown = String(Number(metres.toFixed(3)));
   const type = (value: string): void => {
     setText(value);
-    const v = Number(value.replace(',', '.'));
-    if (v > 0 && Number.isFinite(v)) s.pixelSize.value = v;
+    s.pixelSize.value = readSize(value) ?? s.pixelSize.value;
   };
   return <input id="pixel-size" type="text" inputMode="decimal" value={text ?? shown} data-tip="Any size in metres, such as 7.5. For 50 cm, type 0.5." onInput={(e) => type(e.currentTarget.value)} onBlur={() => setText(null)} />;
 }

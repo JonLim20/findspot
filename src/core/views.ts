@@ -134,10 +134,14 @@ const worked = new WeakMap<Scene, Map<string, Float32Array>>();
 /** The values a single-layer view paints. Scores are worked out once for each picture. */
 export function layerValues(scene: Scene, v: View): Float32Array {
   if (!v.measure) return scene.bands.find((b) => b.key === v.bands[0])!.data;
-  const known = worked.get(scene) ?? new Map<string, Float32Array>();
-  worked.set(scene, known);
-  const key = layerKey(v);
-  let values = known.get(key);
-  if (!values) known.set(key, (values = computeMeasure(measureById(v.measure), scene)));
+  const known = worked.get(scene)?.get(layerKey(v));
+  if (known) return known;
+  const values = computeMeasure(measureById(v.measure), scene);
+  setLayerValues(scene, v, values);
   return values;
+}
+
+/** Gives a picture the values of a score that were worked out elsewhere. */
+export function setLayerValues(scene: Scene, v: View, values: Float32Array): void {
+  worked.set(scene, (worked.get(scene) ?? new Map<string, Float32Array>()).set(layerKey(v), values));
 }

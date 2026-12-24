@@ -65,6 +65,11 @@ function Workspace() {
     body.current?.scrollTo(0, 0);
   }, [step, s.sourceChosen.value, s.openMethod.value, s.methodFace.value, s.pendingFile.value]);
   useEffect(() => {
+    // Comes after the one above, which goes to the top of every new page.
+    if (s.sought.value) document.getElementById(`section-${s.sought.value}`)?.scrollIntoView();
+    s.sought.value = null;
+  }, [step, s.sought.value]);
+  useEffect(() => {
     s.openPrompt.value = null;
   }, [step, s.sourceChosen.value, s.openMethod.value, s.methodFace.value]);
   useEffect(() => {

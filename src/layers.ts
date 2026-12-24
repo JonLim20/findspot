@@ -114,6 +114,8 @@ export function addLayer(r: AnalysisResult): void {
   if (old && !trial && !buildsOn(r) && same(old.result, r)) return openLayer(old.id, !stacked);
   const look = stacked && old ? { opacity: old.opacity, blend: old.blend } : { opacity: 1, blend: 'normal' as const };
   const fresh: s.ResultLayer = { kind: 'result', id: old?.id ?? s.newId(), result: r, trial, shown: true, ...look, copy: 0, onlyClass: null, topShare: 1, showUnreliable: true, spots: [] };
+  // A map that is brought up to date keeps the pixel size that the user gave it.
+  if (!trial && old?.pixels) fresh.pixels = old.pixels;
   if (!trial && !old) fresh.nth = nthOf(fresh);
   const rest = all.filter((l) => l !== old).map((l) => (stacked || !inTheWay(l) ? l : { ...l, shown: false }));
   // In a stack, a result that is worked out again stays where the user put it.
@@ -169,9 +171,9 @@ export function addKept(r: AnalysisResult): void {
 
 const sameView = (a: View, b: View): boolean => (['bands', 'pair', 'measure', 'looks', 'style'] as const).every((k) => JSON.stringify(a[k]) === JSON.stringify(b[k]));
 
-/** The layer that shows the picture just as it is on the map now, if the user kept it. */
+/** The layer that shows the picture just as it is on the map now, if the user kept it. With other pixels it no longer does. */
 export function keptView(view: View): s.PictureLayer | undefined {
-  return s.layers.value.find((l): l is s.PictureLayer => l.kind === 'picture' && !l.copy && sameView(l.view, view) && l.clip === s.clip.value && l.brightness === s.brightness.value);
+  return s.layers.value.find((l): l is s.PictureLayer => l.kind === 'picture' && !l.copy && !l.pixels && sameView(l.view, view) && l.clip === s.clip.value && l.brightness === s.brightness.value);
 }
 
 /** Lays a view of the picture on top of everything. The picture itself keeps the view it has. */

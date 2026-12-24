@@ -1,6 +1,7 @@
 import type { ComponentChildren } from 'preact';
 import { useState } from 'preact/hooks';
 import { layerName, openLayer } from '../../layers';
+import { sayPixels } from '../../pixels';
 import { curvesFile } from '../../season';
 import * as s from '../../state';
 import { ToAccuracy } from '../accuracy/ToAccuracy';
@@ -73,7 +74,7 @@ export function SaveStep() {
             <Button id="save-tiff" disabled={!r || hide} tip={!r ? 'Run a method first.' : hide ? 'Switched off while the exact location is hidden.' : r.shapes || r.outlines ? `A GeoTIFF that opens in the right place in QGIS or ArcGIS. Each pixel holds the number of its ${r.shapes ? 'shape' : 'feature'}.` : 'A GeoTIFF that opens in the right place, with its colours, in QGIS or ArcGIS.'} onClick={() => void save('.tif', 'The map file', makeGeoTiff)}>
               <Icon name="download" /> Map file
             </Button>
-            <Said what="The map file" saved={saved}>For QGIS and ArcGIS (GeoTIFF)</Said>
+            <Said what="The map file" saved={saved}>For QGIS and ArcGIS (GeoTIFF){r && sayPixels(s.layer.value!) && `, with the ${sayPixels(s.layer.value!)} it has in Layers`}</Said>
           </li>
           {r?.season && (
             <li>

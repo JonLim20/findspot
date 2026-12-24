@@ -150,9 +150,12 @@ export interface ResultStyle {
   working?: boolean;
   /** The user's own colours and limits for a score. */
   layer?: LayerStyle;
+  /** The result as it was made, to take the limits of the colours from. Other pixels then keep the colours that the key explains. */
+  like?: AnalysisResult;
 }
 
 export function renderResult(r: AnalysisResult, style: ResultStyle): Uint8ClampedArray<ArrayBuffer> {
+  const like = style.like ?? r;
   const n = r.grid.width * r.grid.height;
   const out = new Uint8ClampedArray(n * 4);
   if (style.onlyUnreliable) {
@@ -178,7 +181,7 @@ export function renderResult(r: AnalysisResult, style: ResultStyle): Uint8Clampe
   } else if (r.kind === 'score' && r.values) {
     const share = style.topShare ?? 1;
     if (share < 1) spotlight(out, r.values, topThreshold(r.values, share), !style.noShade);
-    else paintScore(out, r.values, style.layer ? limits(r.values, style.layer) : r.range!, stopsFor(r.ramp!, style.layer), 0, style.layer?.hideOutside);
+    else paintScore(out, r.values, style.layer ? limits(like.values!, style.layer) : r.range!, stopsFor(r.ramp!, style.layer), 0, style.layer?.hideOutside);
   } else if (r.shapes) {
     drawShapes(out, r.shapes, r.grid.width, !style.noShade);
   } else if (r.outlines) {
@@ -186,7 +189,7 @@ export function renderResult(r: AnalysisResult, style: ResultStyle): Uint8Clampe
   } else if (r.mixture) {
     paintMixture(out, r.mixture);
   } else if (r.rgb) {
-    const t = r.rgb.map((d) => percentiles(d, [0.02, 0.98]));
+    const t = like.rgb!.map((d) => percentiles(d, [0.02, 0.98]));
     for (let i = 0; i < n; i++) {
       if (r.rgb[0][i] !== r.rgb[0][i]) continue;
       for (let c = 0; c < 3; c++) out[i * 4 + c] = (255 * (r.rgb[c][i] - t[c][0])) / (t[c][1] - t[c][0] || 1);

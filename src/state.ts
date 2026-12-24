@@ -7,6 +7,7 @@ import type { AnalysisResult, BandKey, Grid, Learner, LngLat, LngLatBox, MethodI
 import type { Light } from './core/hillshade';
 import type { Ground, SlopeColours } from './core/slope';
 import type { ResampleId } from './core/resample';
+import type { Pixels } from './core/layerPixels';
 import type { Form } from './core/shapes';
 import type { MatchBy } from './core/material';
 import type { Reading } from './core/separate';
@@ -102,6 +103,15 @@ function kept<T>(name: string, initial: T): Signal<T> {
 export const prompts = kept('prompts', true);
 /** Sections the user opened or closed by hand, by name. */
 export const sections = kept<Record<string, boolean>>('sections', {});
+/** A section of the panel to open and to bring into view, for a link from elsewhere. */
+export const sought = signal<string | null>(null);
+export function seek(section: string, on: StepId): void {
+  batch(() => {
+    sections.value = { ...sections.value, [section]: true };
+    step.value = on;
+    sought.value = section;
+  });
+}
 /** The one question whose answer is open. */
 export const openPrompt = signal<string | null>(null);
 
@@ -351,6 +361,8 @@ interface LayerBase {
   copy: number;
   /** Tells apart layers that would have the same name, from 2. */
   nth?: number;
+  /** Other pixels to show it with. Without them it has those it was made with. */
+  pixels?: Pixels;
 }
 /** One result and the way it is shown. */
 export interface ResultLayer extends LayerBase {

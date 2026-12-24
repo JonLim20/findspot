@@ -66,13 +66,12 @@ export function reliefPainting(l: s.ReliefLayer, r: Ground): { from: unknown[]; 
 }
 
 /** The steepness at a place, in words. Satellite heights are too coarse for parts of a degree. */
-export function saySteepness(at: LngLat): string | null {
-  const r = s.relief.value;
-  const p = reliefNow() && lngLatToPixel(r!.grid, at);
+export function saySteepness({ grid, steep }: Ground, at: LngLat): string | null {
+  const p = lngLatToPixel(grid, at);
   if (!p) return null;
-  const v = r!.steep[p.row * r!.grid.width + p.col];
+  const v = steep[p.row * grid.width + p.col];
   if (v !== v) return null;
-  return r!.detail === 'satellite' ? `Slope about ${Math.round(v)}°` : `Slope ${v.toFixed(1)}°`;
+  return s.relief.value!.detail === 'satellite' ? `Slope about ${Math.round(v)}°` : `Slope ${v.toFixed(1)}°`;
 }
 
 /** The heights that fit the open image, once they are there. */
