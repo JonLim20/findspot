@@ -25,7 +25,7 @@ By [**<ins>Dr. Jonathan S. Lim</ins>**](https://www.arch.cam.ac.uk/staff/dr-jona
 
 <br />
 
-Satellites photograph most of the Earth's land every few days, in kinds of light that our eyes cannot see, and many of their images are free for anyone to use. However, I have found that getting hold of them, and then making sense of them, can be a hassle: there are keys to apply for, limits on use, and software that expects you to be an expert already. I am an archaeologist by training, and I made Findspot so that my colleagues, students, and anyone who is curious can go from a place on the map to a pattern worth checking.
+Findspot is a powerful tool to make remote sensing accessible for beginners and advanced users. It is a interactive textbook of sorts, with detailed information on how the processes work, and how to interpret your data.
 
 ---
 
