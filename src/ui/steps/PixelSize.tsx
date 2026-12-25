@@ -1,13 +1,13 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { readerOf } from '../../actions';
-import { sayPixel, trim } from '../../core/describe';
+import { sayMillions, sayPixel, trim } from '../../core/describe';
 import { boxCentre, converter } from '../../core/geo';
 import { gridOfSize, mapPixel, ownGrid, RESAMPLE_METHODS, resampleMethod, sameSize, usualMethod, type ResampleId } from '../../core/resample';
 import { renderView } from '../../core/render';
 import type { Grid, Scene } from '../../core/types';
 import { viewOn } from '../../core/views';
 import { openedScene, resample, sourceFor, undoResampling } from '../../resampling';
-import { MAX_PIXELS } from '../../sources/local';
+import { MANY_PIXELS } from '../../sources/detail';
 import { fits, MOST_PIXELS, sampleAround, wrongSize, type Sample } from '../../sources/resampled';
 import * as s from '../../state';
 import { focusOnView } from '../MapView';
@@ -78,7 +78,8 @@ function Chooser({ first }: { first: Scene }) {
   if (ratio < 0.99) notes.push('Smaller pixels can look smoother, but they hold no new detail. Nothing smaller than an old pixel will appear.');
   if (ratio < 0.99 && m.family === 'sum') notes.push('With smaller pixels, this method gives nearly the same as Nearest neighbour.');
   if (method === 'majority' && first.units !== 'raw') notes.push('Majority is meant for maps of classes. For an image like this one, Average or Median says more.');
-  if (!tooMany && size > MAX_PIXELS * 1.2) notes.push(`That is ${trim(size / 1e6)} million pixels, so analyses can take about ${Math.round(size / (first.grid.width * first.grid.height)) || 1} times as long.`);
+  const more = size / (first.grid.width * first.grid.height);
+  if (!tooMany && size > MANY_PIXELS / 4 && more > 1.5) notes.push(`That is ${sayMillions(size)} pixels, so analyses can take about ${Math.round(more)} times as long.`);
   return (
     <>
       <div class="label">

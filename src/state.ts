@@ -22,6 +22,7 @@ import { isLayer, layerKey, viewOn, viewsFor, type Mix, type View } from './core
 import type { BandLayout } from './sources/bandNames';
 import type { Candidate, SensorId, SortBy } from './sources/catalogue';
 import type { LocalImage } from './sources/local';
+import type { Coarser } from './sources/detail';
 import type { Detail } from './sources/heights';
 import type { Choosing, MosaicSettings } from './sources/mosaic';
 
@@ -36,7 +37,7 @@ export type StepId = (typeof STEPS)[number]['id'];
 
 /** Where the open image came from, so it can be read again in more detail or for another date. */
 export type Source =
-  | { type: 'archive'; candidate: Candidate }
+  | { type: 'archive'; candidate: Candidate; /** How many times larger its pixels are than the finest that could be had. */ coarser?: Coarser }
   | { type: 'file'; image: LocalImage; layout: BandLayout }
   | { type: 'mosaic'; chosen: Candidate[]; settings: MosaicSettings; choosing: Choosing; from: string; to: string };
 
@@ -159,7 +160,7 @@ export const months = signal<number[]>([]);
 export const maxCloud = signal(100);
 export const sortBy = signal<SortBy>('best');
 export const candidates = signal<Candidate[] | null>(null);
-export const searchState = signal<{ state: 'idle' | 'searching' | 'failed'; message?: string; found?: number }>({ state: 'idle' });
+export const searchState = signal<{ state: 'idle' | 'searching' | 'failed'; message?: string; found?: number; /** All have been found, and the likeliest are being checked for cloud. */ checking?: boolean }>({ state: 'idle' });
 /** Goes up by one with every finished search. */
 export const searchCount = signal(0);
 
@@ -605,6 +606,8 @@ export const newId = (): number => nextId++;
 
 /** Whether the Image step offers single pictures or a mosaic of them. */
 export const imageMode = signal<'single' | 'mosaic'>('single');
+/** For a large area, how many times larger than the finest its pixels are to be. */
+export const coarser = signal<Coarser>(1);
 
 export const mosaicSettings = signal<Omit<MosaicSettings, 'blend'> & { /** Null until the user picks one. */ blend: BlendId | null }>({
   blend: null,

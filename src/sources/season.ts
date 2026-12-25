@@ -1,5 +1,5 @@
 import { COVER, EMPTY } from '../core/composite';
-import { pixelSizeM } from '../core/geo';
+import { coarsen, pixelSizeM } from '../core/geo';
 import { BAND_NAMES, type Measure } from '../core/measures';
 import { PlainError, rasterPixelSize, readOntoGrid } from '../core/raster';
 import { list } from '../core/describe';
@@ -7,7 +7,8 @@ import type { BandKey, Grid, Units } from '../core/types';
 import type { BandLayout } from './bandNames';
 import type { Candidate } from './catalogue';
 import { openLocal, type LocalImage } from './local';
-import { coarsen, inTurn, readStacks } from './mosaic';
+import { inTurn, MAX_PIXELS } from './detail';
+import { readStacks } from './mosaic';
 
 /** Reads the same few bands on many dates, from an archive or from the user's own files. */
 
@@ -34,10 +35,16 @@ export function bandsFor(m: Pick<Measure, 'needs'>, has: BandKey[], findMissed: 
 }
 
 /** Dates are followed on pixels as large as their own. Finer ones would only repeat the same values and slow everything down. */
-export function seasonGrid(scene: Grid, metres: number): { grid: Grid; by: number } {
-  const by = Math.max(1, Math.round(metres / pixelSizeM(scene).x));
-  return { grid: coarsen(scene, by), by };
+export function seasonGrid(scene: Grid, metres: number, dates = 0): { grid: Grid; by: number; /** True where the pixels are larger than that, so that all dates can be held at once. */ shared: boolean } {
+  const own = Math.max(1, Math.round(metres / pixelSizeM(scene).x));
+  let by = own;
+  let grid = coarsen(scene, by);
+  while (grid.width * grid.height * dates > MOST_READINGS && by < 32) grid = coarsen(scene, ++by);
+  return { grid, by, shared: by > own };
 }
+
+/** Pixels times dates. Each takes about 25 bytes at the busiest moment, which adds up to 2 GB, or 4 GB on a computer with plenty. */
+export const MOST_READINGS = Math.max(80e6, MAX_PIXELS * 4);
 
 /** Reads what is still missing of the chosen pictures. Those that cannot be read stay out. */
 export async function readPictures(chosen: Candidate[], grid: Grid, keys: BandKey[], known: Map<string, Look>, o: { signal: AbortSignal; onProgress: (share: number, what: string) => void }): Promise<void> {

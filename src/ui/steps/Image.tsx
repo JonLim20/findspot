@@ -5,7 +5,8 @@ import { list as sayList, sayCloud, sayDate, sayKm, sayShare, MONTHS } from '../
 import type { LngLatBox, SensorKind } from '../../core/types';
 import { areaThumbnail, bandNames, clearByMonth, narrow, previewUrl, reaches, sceneFacts, SENSORS, sensorById, yearsOf, type Candidate, type Sensor, type SensorId, type SortBy } from '../../sources/catalogue';
 import * as s from '../../state';
-import { Button, Hint, Icon, More, Options, Prompt, Slider } from '../parts';
+import { Button, Hint, Icon, More, Options, Prompt, Slider, Waiting } from '../parts';
+import { LargeArea } from './Detail';
 import { MosaicPanel } from './Mosaic';
 
 export function ImageStep() {
@@ -400,10 +401,12 @@ function Results() {
   useEffect(() => void checkInView(view), [order, shown]);
 
   if (st.state === 'searching') {
+    const scenes = st.found && `Found ${st.found.toLocaleString('en-GB')} scene${st.found === 1 ? '' : 's'}`;
     return (
-      <p class="muted" role="status">
-        {st.found ? `Found ${st.found.toLocaleString('en-GB')} scenes so far` : 'Asking the archive'}
-      </p>
+      <section>
+        <Waiting>{!scenes ? `Asking ${archiveNames(sensor)} for pictures` : st.checking ? `${scenes}. Checking cloud over your area` : `${scenes} so far`}</Waiting>
+        <PicturesToCome />
+      </section>
     );
   }
   if (st.state === 'failed') {
@@ -420,6 +423,7 @@ function Results() {
   if (list.length === 0) return <p>No pictures of your area {sensor.hasDates ? 'between these dates. Try a longer span, or another source.' : 'in this source. Try another one.'}</p>;
   return (
     <section>
+      <LargeArea />
       <div class="row between">
         <h2>
           {order.length === list.length ? `${list.length.toLocaleString('en-GB')} picture${list.length === 1 ? '' : 's'}` : `${order.length.toLocaleString('en-GB')} of ${list.length.toLocaleString('en-GB')} pictures`}{' '}
@@ -456,6 +460,24 @@ function Results() {
         </Button>
       )}
     </section>
+  );
+}
+
+/** Takes the place of the pictures while they are searched for. */
+export function PicturesToCome({ count = 4 }: { count?: number }) {
+  return (
+    <ul class="pictures to-come" aria-hidden="true">
+      {Array.from({ length: count }, (_, i) => (
+        <li key={i} style={{ '--turn': i }}>
+          <span class="thumb" />
+          <span class="grow">
+            <i />
+            <i />
+            <i />
+          </span>
+        </li>
+      ))}
+    </ul>
   );
 }
 
@@ -504,10 +526,9 @@ function Thumb({ c }: { c: Candidate }) {
     const key = `${c.id}|${area.join()}`;
     if (!thumbs.has(key)) thumbs.set(key, areaThumbnail(c, area).catch(() => null));
     void thumbs.get(key)!.then((img) => {
-      if (live && img && ref.current) {
-        ref.current.getContext('2d')!.putImageData(img, 0, 0);
-        ref.current.classList.add('ready');
-      }
+      if (!live || !ref.current) return;
+      if (img) ref.current.getContext('2d')!.putImageData(img, 0, 0);
+      ref.current.classList.add('ready');
     });
     return () => {
       live = false;

@@ -287,7 +287,7 @@ export function TipLayer() {
   );
 }
 
-export function Icon({ name }: { name: 'search' | 'box' | 'view' | 'file' | 'plus' | 'minus' | 'back' | 'forward' | 'layers' | 'help' | 'download' | 'pin' | 'check' | 'down' | 'up' | 'swap' | 'split' | 'grip' | 'eye' | 'closed' | 'outline' | 'target' | 'copy' | 'globe' | 'whole' }) {
+export function Icon({ name }: { name: 'search' | 'box' | 'view' | 'file' | 'plus' | 'minus' | 'back' | 'forward' | 'layers' | 'help' | 'download' | 'pin' | 'check' | 'down' | 'up' | 'swap' | 'split' | 'grip' | 'eye' | 'closed' | 'outline' | 'target' | 'copy' | 'globe' | 'whole' | 'clock' }) {
   const paths: Record<string, string> = {
     search: 'M11 4a7 7 0 1 0 0 14a7 7 0 0 0 0-14M16.2 16.2L21 21',
     box: 'M4 8V5a1 1 0 0 1 1-1h3M16 4h3a1 1 0 0 1 1 1v3M20 16v3a1 1 0 0 1-1 1h-3M8 20H5a1 1 0 0 1-1-1v-3',
@@ -310,6 +310,7 @@ export function Icon({ name }: { name: 'search' | 'box' | 'view' | 'file' | 'plu
     globe: 'M12 3a9 9 0 1 0 0 18a9 9 0 0 0 0-18M3.500 9h17M3.500 15h17M12 3c-2.600 2.400-3.900 5.400-3.900 9s1.300 6.600 3.900 9M12 3c2.600 2.400 3.900 5.400 3.900 9s-1.300 6.600-3.900 9',
     whole: 'M4 8V5a1 1 0 0 1 1-1h3M16 4h3a1 1 0 0 1 1 1v3M20 16v3a1 1 0 0 1-1 1h-3M8 20H5a1 1 0 0 1-1-1v-3M9 9h6v6H9z',
     copy: 'M9 9h11v11H9zM15 9V4H4v11h5',
+    clock: 'M12 3a9 9 0 1 0 0 18a9 9 0 0 0 0-18M12 7v5l3.500 2',
     help: 'M9.2 9a2.9 2.9 0 1 1 4.2 2.6c-.9.5-1.4 1-1.4 2.1M12 17.2v.1M12 3a9 9 0 1 0 0 18a9 9 0 0 0 0-18',
     download: 'M12 4v11M7 11l5 5l5-5M5 20h14',
     pin: 'M12 21s-7-6.2-7-11.5a7 7 0 0 1 14 0C19 14.800 12 21 12 21M12 7.500a2.200 2.200 0 1 0 0 4.400a2.200 2.200 0 0 0 0-4.400',
@@ -319,6 +320,16 @@ export function Icon({ name }: { name: 'search' | 'box' | 'view' | 'file' | 'plu
     <svg viewBox="0 0 24 24" class="icon" aria-hidden="true">
       <path d={paths[name]} />
     </svg>
+  );
+}
+
+/** Turns while something is on its way whose length nobody knows. */
+export function Waiting({ children }: { children: ComponentChildren }) {
+  return (
+    <p class="waiting-for" role="status">
+      <i class="spin" aria-hidden="true" />
+      <span>{children}</span>
+    </p>
   );
 }
 

@@ -1,12 +1,13 @@
 import { BAND_NAMES } from '../core/measures';
 import { COVER, coverBits, EMPTY, type BlendId, type Cover } from '../core/composite';
 import { sayShare } from '../core/describe';
-import { boxCentre, boxSizeKm, gridBox, pixelSizeM, utmEpsg } from '../core/geo';
-import { openRaster, PlainError, rasterPixelSize, readOntoGrid, type OpenRaster } from '../core/raster';
+import { boxCentre, boxSizeKm, coarsen, pixelSizeM, utmEpsg } from '../core/geo';
+import { openRaster, PlainError, type OpenRaster } from '../core/raster';
 import type { Band, BandKey, Grid, LngLatBox, Scene } from '../core/types';
 import type { BlendInput, BlendOutput } from '../worker/blend';
-import { calibration, coverageOf, gridFor, itemEpsg, quickGrid, signedHref, type Candidate, type Sensor } from './catalogue';
-import { capital, MAX_PIXELS } from './local';
+import { gridFor, joinTiles, quickGrid, signedHref, type Archive, type Candidate, type Sensor } from './catalogue';
+import { inTurn, MAX_PIXELS, stepFor, type Coarser } from './detail';
+import { capital } from './local';
 
 export interface MosaicSettings {
   blend: BlendId;
@@ -21,7 +22,7 @@ export interface MosaicSettings {
   /** Places with fewer clear dates than this are hidden. */
   fewest: number;
   /** 1 reads full detail, 2 half and 4 a quarter. */
-  coarser: 1 | 2 | 4;
+  coarser: Coarser;
 }
 
 /** A picture with a coarse map of what covers the area, enough to choose dates by. */
@@ -69,14 +70,8 @@ export async function glanceAt(list: Candidate[], area: LngLatBox, each: (g: Gla
 
 async function readCover(c: Candidate, grid: Grid, open: (href: string) => Promise<OpenRaster>, signal?: AbortSignal): Promise<Uint8Array> {
   const asset = c.archive.cloudAsset!;
-  const cover = new Uint8Array(grid.width * grid.height).fill(COVER.outside);
-  for (const it of tilesFor(c, grid)) {
-    if (!it.assets[asset]) continue;
-    if (!cover.includes(COVER.outside)) break;
-    const [q] = await readOntoGrid(await open(it.assets[asset].href), [0], grid, { categorical: true, signal });
-    for (let i = 0; i < cover.length; i++) if (cover[i] === COVER.outside) cover[i] = coverOf(asset, q[i]);
-  }
-  return cover;
+  const [codes] = await joinTiles(c, asset, [0], grid, open, { categorical: true, signal });
+  return Uint8Array.from(codes, (q) => coverOf(asset, q));
 }
 
 export interface Judged extends Glance {
@@ -183,27 +178,32 @@ const STORED: Record<string, { block: number; reduced: number; bytes: number }> 
   'sentinel-1-rtc': { block: 512, reduced: 512, bytes: 3.3 },
 };
 
-/** Pixel size of the finished picture in metres. A large area gets larger pixels, as it does for a single date. */
-export function pixelOf(sensor: Sensor, area: LngLatBox, coarser: number): number {
-  const km = boxSizeKm(area);
-  return sensor.res * coarser * Math.max(1, Math.ceil(Math.sqrt((km.width * km.height * 1e6) / (sensor.res * sensor.res * MAX_PIXELS))));
+/**
+ * The most pixels that a mosaic of so many dates may have. All of them are held at once, at 2 bytes for each value and
+ * one for the cloud, and may take up to 100 bytes for each pixel that a single image could have.
+ */
+export const mostInMosaic = (dates: number, bands: number): number => Math.min(MAX_PIXELS, Math.max(1.25e6, (MAX_PIXELS * 100) / (Math.max(1, dates) * (bands * 2 + 1))));
+
+/** Pixel size of the finished picture in metres. A large area gets larger pixels, and the more so the more dates there are. */
+export function pixelOf(sensor: Sensor, area: LngLatBox, coarser: number, dates: number): number {
+  return sensor.res * coarser * stepFor(area, sensor.res, mostInMosaic(dates, Object.keys(sensor.archives[0].assets).length));
 }
 
-/** Roughly how much must be downloaded. Files are read in whole blocks, so small areas cost more than their size. */
-export function megabytes(chosen: Candidate[], area: LngLatBox, coarser: number, keys = Object.keys(chosen[0].archive.assets) as BandKey[]): number {
-  const { sensor, archive } = chosen[0];
+/** Roughly how much one picture of an area is to download in pixels of this size. Files are read in whole blocks, so small areas cost more than their size. */
+export function megabytesFor(sensor: Sensor, archive: Archive, area: LngLatBox, metres: number, keys = Object.keys(archive.assets) as BandKey[]): number {
   const stored = STORED[archive.collection] ?? { block: 512, reduced: 512, bytes: 1.5 };
   const km = boxSizeKm(area);
   let total = 0;
   for (const key of keys) {
     const own = sensor.id === 'sentinel2' && ['rededge', 'swir1', 'swir2'].includes(key) ? 20 : sensor.res;
-    const res = Math.max(own, pixelOf(sensor, area, coarser));
+    const res = Math.max(own, metres);
     const block = res > own ? stored.reduced : stored.block;
     const across = (length: number): number => (length * 1000) / res / block + 1;
     total += across(km.width) * across(km.height) * block * block * stored.bytes;
   }
-  return (chosen.length * total) / 1e6;
+  return total / 1e6;
 }
+export const megabytes = (chosen: Candidate[], area: LngLatBox, metres: number, keys?: BandKey[]): number => chosen.length * megabytesFor(chosen[0].sensor, chosen[0].archive, area, metres, keys);
 
 /** Stack units in one unit of the finished picture, by kind of picture. */
 export const stackScale = (s: Sensor): number => (s.units === 'reflectance' ? 10_000 : s.units === 'decibels' ? 100 : 1);
@@ -225,10 +225,10 @@ export async function loadMosaic(
   const optical = sensor.kind === 'optical';
   onProgress?.(0, 'Finding the files');
   const best = chosen.reduce((a, b) => (b.coverage > a.coverage ? b : a));
-  const grid = options.onto ?? coarsen(await gridFor(best, area, openerOf(best, signal)), settings.coarser);
+  const keys = Object.keys(chosen[0].archive.assets) as BandKey[];
+  const grid = options.onto ?? coarsen(await gridFor(best, area, openerOf(best, signal), mostInMosaic(chosen.length, keys.length)), settings.coarser);
   const size = grid.width * grid.height;
 
-  const keys = Object.keys(chosen[0].archive.assets) as BandKey[];
   const { stacks, cover, used } = await readStacks(chosen, grid, keys, { signal, onProgress: (share, what) => onProgress?.(share * 0.94, what) });
   const lost = chosen.length - used.length;
   const metres = Math.max(pixelSizeM(grid).x, 1);
@@ -345,44 +345,18 @@ const FEW = 4;
 /** Roofs up to about 80 m across are kept when the satellite calls them cloud. */
 export const SPECK_RADIUS = 40;
 
-/** Reads the bands held in one file. Neighbouring tiles overlap, so later ones are read only where there is a gap. */
+/** Reads the bands held in one file. */
 async function readBands(c: Candidate, asset: string, keys: BandKey[], grid: Grid, open: (href: string) => Promise<OpenRaster>, into: Int16Array[], signal?: AbortSignal): Promise<void> {
   const { sensor, archive } = c;
   const unit = stackScale(sensor);
   const samples = keys.map((k) => Number(archive.assets[k]!.split('#')[1] ?? 0));
-  for (const it of tilesFor(c, grid)) {
-    if (!into[0].includes(EMPTY)) return;
-    const r = await open(it.assets[asset].href);
-    const got = await readOntoGrid(r, samples, grid, { smooth: rasterPixelSize(r).x > grid.resX * 1.5, signal });
-    const { scale, offset } = calibration(sensor, archive, it);
-    got.forEach((v, k) => {
-      const to = into[k];
-      for (let i = 0; i < v.length; i++) {
-        if (to[i] !== EMPTY || v[i] !== v[i]) continue;
-        const x = sensor.units === 'decibels' ? (v[i] > 0 ? 10 * Math.log10(v[i]) : NaN) : v[i] * scale + offset;
-        if (x === x) to[i] = Math.max(-32767, Math.min(32767, Math.round(x * unit)));
-      }
-    });
-  }
+  const got = await joinTiles(c, asset, samples, grid, open, { signal });
+  got.forEach((v, k) => {
+    const to = into[k];
+    for (let i = 0; i < v.length; i++) {
+      const x = sensor.units === 'decibels' ? (v[i] > 0 ? 10 * Math.log10(v[i]) : NaN) : v[i];
+      if (x === x) to[i] = Math.max(-32767, Math.min(32767, Math.round(x * unit)));
+    }
+  });
 }
 
-/** The tile that shows most of the area comes first, and one in the grid's own projection before one that is not. */
-function tilesFor(c: Candidate, grid: Grid): Candidate['items'] {
-  const box = gridBox(grid);
-  const rank = c.items.map((it) => ({ it, covers: coverageOf([it], box), same: itemEpsg(it) === grid.epsg }));
-  return rank.sort((a, b) => b.covers - a.covers || Number(b.same) - Number(a.same)).map((r) => r.it);
-}
-
-export function coarsen(g: Grid, by: number): Grid {
-  return by === 1 ? g : { ...g, resX: g.resX * by, resY: g.resY * by, width: Math.ceil(g.width / by), height: Math.ceil(g.height / by), step: (g.step ?? 1) * by };
-}
-
-/** Works through a list with a fixed number of jobs under way at once. */
-export async function inTurn<T>(atOnce: number, list: T[], work: (item: T) => Promise<void>): Promise<void> {
-  const queue = [...list];
-  await Promise.all(
-    Array.from({ length: Math.min(atOnce, queue.length) }, async () => {
-      for (let next = queue.shift(); next !== undefined; next = queue.shift()) await work(next);
-    }),
-  );
-}

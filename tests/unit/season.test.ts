@@ -9,7 +9,7 @@ import { seededRandom } from '../../src/core/stats';
 import type { AnalysisResult, Grid, Scene } from '../../src/core/types';
 import { addLayer, nameOf } from '../../src/layers';
 import { periodAround } from '../../src/season';
-import { bandsFor, byDay, pairName, seasonGrid, type SeasonFile } from '../../src/sources/season';
+import { bandsFor, byDay, MOST_READINGS, pairName, seasonGrid, type SeasonFile } from '../../src/sources/season';
 import * as s from '../../src/state';
 import { followRows, scoreRows, type ScoreInput } from '../../src/worker/seasonRows';
 
@@ -230,6 +230,15 @@ describe('reading the dates', () => {
     expect(back[3 * 20 + 19]).toBe(7 + 6);
     expect(back[13 * 20]).toBe(28);
     expect(seasonGrid(scene, 3).by).toBe(1);
+  });
+
+  it('follows many dates of a large image on pixels that all fit at once', () => {
+    const large: Grid = { proj: '+proj=utm +zone=31 +datum=WGS84', left: 500_000, top: 5_800_000, resX: 10, resY: 10, width: 4000, height: 4000 };
+    expect(seasonGrid(large, 10, 4)).toMatchObject({ by: 1, shared: false });
+    const { grid, by, shared } = seasonGrid(large, 10, 60);
+    expect(by).toBeGreaterThan(1);
+    expect(shared).toBe(true);
+    expect(grid.width * grid.height * 60).toBeLessThanOrEqual(MOST_READINGS);
   });
 
   it('pairs masks with images by their names', () => {

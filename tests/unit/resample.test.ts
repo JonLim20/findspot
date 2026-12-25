@@ -126,15 +126,15 @@ describe('pixel sizes', () => {
   });
 
   it('goes back to the pixels of the source for an image that was opened with larger ones', () => {
-    const coarse: Grid = { ...grid(1000, 800, 24), step: 8 };
-    expect(ownGrid(coarse)).toMatchObject({ resX: 3, width: 8000, height: 6400 });
+    const coarse: Grid = { ...grid(2000, 1600, 24), step: 8 };
+    expect(ownGrid(coarse)).toMatchObject({ resX: 3, width: 16_000, height: 12_800 });
     const opened = { grid: coarse } as Scene;
     expect(sourceGrid(opened, gridOfSize(coarse, 10), false).resX).toBe(3);
     // From an archive, one of its smaller copies will do, as long as it is at least twice as fine as what is wanted.
     expect(sourceGrid(opened, gridOfSize(coarse, 24), true).resX).toBe(12);
     expect(sourceGrid(opened, gridOfSize(coarse, 60), true).resX).toBe(12);
     expect(sourceGrid({ grid: grid(10, 10) } as Scene, grid(5, 5, 20), false).resX).toBe(10);
-    expect(fits(gridOfSize(coarse, 10))).toBe(true);
+    expect(fits(gridOfSize(coarse, 12))).toBe(true);
     expect(fits(gridOfSize(coarse, 3))).toBe(false);
   });
 });

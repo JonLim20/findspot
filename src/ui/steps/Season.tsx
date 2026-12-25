@@ -1,6 +1,6 @@
 import { batch } from '@preact/signals';
 import { useEffect, useRef } from 'preact/hooks';
-import { sayDate, sayShare, trim } from '../../core/describe';
+import { sayDate, sayMegabytes, sayShare, trim } from '../../core/describe';
 import { pixelSizeM } from '../../core/geo';
 import { cloudReading } from '../../core/papers';
 import { usualInRow, type Season, type SeasonView } from '../../core/season';
@@ -15,7 +15,7 @@ import { today } from '../../actions';
 import * as s from '../../state';
 import { middleOfMap } from '../MapView';
 import { Papers } from '../Papers';
-import { Button, Choice, Hint, Icon, Options, Prompt, Slider, Toggle } from '../parts';
+import { Button, Choice, Hint, Icon, Options, Prompt, Slider, Toggle, Waiting } from '../parts';
 import { ByHand, Timeline } from '../Timeline';
 
 /** Follows a place through many dates: the settings, the maps and the curve of any spot. */
@@ -77,7 +77,7 @@ function Online() {
           to <input id="season-to" type="date" value={to} max={today()} data-tip="The last day of the period to follow." onChange={(e) => setPeriod('to', e.currentTarget.value)} />
         </label>
       </div>
-      {seasonSearch.value === 'searching' && <p class="small muted" role="status">Looking for dates</p>}
+      {seasonSearch.value === 'searching' && <Waiting>Looking for dates</Waiting>}
       {online && online.judged.length > 0 && (
         <>
           <Timeline judged={online.judged} chosen={online.chosen} passed={online.passed} from={from} to={to} limit={sensor.hasCloud ? c.maxCloud : null} onSwitch={onSwitch} />
@@ -112,12 +112,21 @@ export function SeasonSize() {
   if (plan?.from !== 'online' || plan.waiting > 0 || !plan.chosen.length) return null;
   return (
     <p class="small muted" id="season-size">
-      Downloads about {saySize(plan.megabytes)} the first time, and hardly anything after that.
+      Downloads about {sayMegabytes(plan.megabytes)} the first time, and hardly anything after that.
     </p>
   );
 }
 
-const saySize = (mb: number): string => (mb >= 1000 ? `${(mb / 1000).toFixed(1)} GB` : `${Math.max(5, Math.round(mb / 10) * 10)} MB`);
+/** Many dates of a large image have to share the memory. */
+export function SeasonPixels() {
+  const plan = seasonPlan.value;
+  if (!plan?.shared) return null;
+  return (
+    <p class="small muted" id="season-pixels">
+      So many dates of an image this large are followed in {sayMetres(pixelSizeM(plan.grid).x)} pixels. For finer ones, use fewer dates, or focus on a smaller part in Look.
+    </p>
+  );
+}
 
 function OwnFiles() {
   const input = useRef<HTMLInputElement>(null);

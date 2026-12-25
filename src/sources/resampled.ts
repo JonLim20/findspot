@@ -1,12 +1,12 @@
 import { linesFor, mapPixel, ownGrid, reachOf, resampleRows, type NewRows, type OldRows, type ResampleId } from '../core/resample';
+import { MOST_ACROSS } from '../core/geo';
 import { PlainError } from '../core/raster';
 import type { Band, Grid, Scene } from '../core/types';
-import { addTerrain, MAX_PIXELS } from './local';
+import { MAX_PIXELS } from './detail';
+import { addTerrain } from './local';
 
-/** The most pixels a resampled image may have: enough to halve the pixel size of any image. */
-export const MOST_PIXELS = 4 * MAX_PIXELS;
-/** Graphics cards cannot show a picture that is longer than this on either side. */
-export const MOST_ACROSS = 8192;
+/** The most pixels a resampled image may have. Even a small computer can hold four times what it opens an image with. */
+export const MOST_PIXELS = Math.max(5e6, MAX_PIXELS);
 
 export const fits = (g: Grid): boolean => g.width * g.height <= MOST_PIXELS && Math.max(g.width, g.height) <= MOST_ACROSS;
 

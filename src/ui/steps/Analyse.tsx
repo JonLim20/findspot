@@ -30,15 +30,15 @@ import { Menu } from '../Menu';
 import { LEARNERS, METHODS, PATTERNS } from '../methods';
 import { OnHills, ScorePapers } from '../OnHills';
 import { Papers } from '../Papers';
-import { Button, Choice, Hint, Icon, More, Options, Prompt, Slider, Toggle } from '../parts';
+import { Button, Choice, Hint, Icon, More, Options, Prompt, Slider, Toggle, Waiting } from '../parts';
 import { BandWord, withBands } from './Bands';
-import { CandidateList } from './Image';
+import { CandidateList, PicturesToCome } from './Image';
 import { ChoosingAMethod, MethodPrompts, Noticed, openMethod, ResultPrompts } from './MethodHelp';
 import { LearnAgain, LearnerChoice, LearnerDetail, MachineSettings, triedLearner, wayOf } from './Learner';
 import { Numbers } from './Numbers';
 import { Components, PatternTable } from './Patterns';
 import { SecondMosaic } from './Mosaic';
-import { SeasonDates, SeasonFine, SeasonSize, SeasonLooking, SeasonViews } from './Season';
+import { SeasonDates, SeasonFine, SeasonLooking, SeasonPixels, SeasonSize, SeasonViews } from './Season';
 import { OutlineControls } from './Outline';
 import { AlikeControls, alikeMissing, AlikeSettings, searchAlike } from './Alike';
 import { publishedIndices } from './OwnIndex';
@@ -155,7 +155,12 @@ function ExplainCard({ id }: { id: MethodId }) {
           {m.run}
         </Button>
         {blocked && <p class="small muted">{blocked}</p>}
-        {id === 'season' && !blocked && <SeasonSize />}
+        {id === 'season' && !blocked && (
+          <>
+            <SeasonSize />
+            <SeasonPixels />
+          </>
+        )}
         {!blocked && layerOf(id) && (
           <Button kind="quiet" tip="Go back to the result you already have." onClick={() => openMethod(id)}>
             See the last result
@@ -650,7 +655,12 @@ function SecondDate() {
           <option value="all">Any time of year</option>
         </select>
       </div>
-      {state === 'busy' && <p class="small muted">Looking for pictures</p>}
+      {state === 'busy' && (
+        <>
+          <Waiting>Looking for pictures</Waiting>
+          <PicturesToCome count={3} />
+        </>
+      )}
       {state === 'failed' && <p class="small">The archive is not answering. Pick another year, or try again in a minute.</p>}
       {list && list.length === 0 && <p class="small">Nothing found. Try another year{wholeYear ? '' : ', or any time of year'}.</p>}
       {list && <CandidateList list={list.slice(0, shown)} badge="Closest match" onPick={(c) => void openSecond(c)} />}

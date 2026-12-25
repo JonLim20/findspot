@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'preact/hooks';
 import { currentRange, mosaicPlan, mosaicPool, openMosaic, openSecondMosaic, readGlances, today } from '../../actions';
 import type { BlendId, Cover } from '../../core/composite';
-import { list, MONTHS, sayDate, sayDetail } from '../../core/describe';
+import { list, MONTHS, sayDate, sayMegabytes } from '../../core/describe';
 import { cloudReading } from '../../core/papers';
 import type { Sensor } from '../../sources/catalogue';
 import { pixelOf, usualBlend, type Judged, type PickId } from '../../sources/mosaic';
@@ -10,6 +10,7 @@ import { MosaicPicture } from '../diagrams';
 import { Papers } from '../Papers';
 import { Button, Choice, Hint, More, Options, Prompt, Slider, Toggle } from '../parts';
 import { ByHand, Timeline } from '../Timeline';
+import { DetailChips, SlowLabel } from './Detail';
 
 type Plan = NonNullable<typeof mosaicPlan.value>;
 
@@ -67,7 +68,7 @@ export function MosaicPanel() {
       <Dates plan={plan} />
       {plan.passes.size > 1 && <Direction plan={plan} />}
       {sensor.hasCloud && <CloudFilter sensor={sensor} />}
-      <Detail sensor={sensor} />
+      <Detail sensor={sensor} dates={plan.chosen.length} />
       <Run plan={plan} />
     </div>
   );
@@ -230,7 +231,7 @@ function CloudFilter({ sensor }: { sensor: Sensor }) {
   );
 }
 
-function Detail({ sensor }: { sensor: Sensor }) {
+function Detail({ sensor, dates }: { sensor: Sensor; dates: number }) {
   const now = s.mosaicSettings.value.coarser;
   const area = s.area.value!;
   return (
@@ -238,21 +239,18 @@ function Detail({ sensor }: { sensor: Sensor }) {
       <h2>
         Detail <Hint tip="Larger pixels download faster. Make a quick one first to check your settings, then make it again in the finest detail. For finer detail still, choose a smaller area." />
       </h2>
-      <div class="chips" role="group" aria-label="Detail">
-        {([1, 2, 4] as const).map((by) => (
-          <button key={by} type="button" class={now === by ? 'on' : ''} aria-pressed={now === by} data-tip={`${sayDetail(pixelOf(sensor, area, by))}.`} onClick={() => set({ coarser: by })}>
-            {pixelOf(sensor, area, by)} m{by === 1 ? ', finest' : ''}
-          </button>
-        ))}
-      </div>
+      <DetailChips metresAt={(by) => pixelOf(sensor, area, by, dates)} now={now} onPick={(coarser) => set({ coarser })} />
+      {pixelOf(sensor, area, 1, dates) > sensor.res && <p class="small muted">All {dates} dates are held at once, so fewer dates or a smaller area allow finer pixels.</p>}
     </section>
   );
 }
 
+/** From here on, a mosaic takes minutes on an ordinary connection. */
+const SLOW_MEGABYTES = 500;
+
 function Run({ plan }: { plan: Plan }) {
   const n = plan.chosen.length;
   const { looks } = plan;
-  const size = plan.megabytes >= 1000 ? `${(plan.megabytes / 1000).toFixed(1)} GB` : `${plan.megabytes < 95 ? Math.max(5, Math.round(plan.megabytes / 10) * 10) : Math.round(plan.megabytes / 50) * 50} MB`;
   const thin = looks && n > 1 && looks.worst < 4;
   return (
     <div class="run">
@@ -264,7 +262,7 @@ function Run({ plan }: { plan: Plan }) {
         <p class="small">No dates fit. Allow more cloud, add months, or choose a longer period.</p>
       ) : (
         <p class="small muted">
-          Roughly {size} to download.
+          {plan.megabytes > SLOW_MEGABYTES && <SlowLabel>Large download</SlowLabel>} Roughly {sayMegabytes(plan.megabytes)} to download.
           {looks && ` Most places get ${looks.usual} clear date${looks.usual === 1 ? '' : 's'}, and the cloudiest get ${looks.worst}.`}
           {thin && ' Allow more cloud or more dates to fill the thin places.'}
         </p>

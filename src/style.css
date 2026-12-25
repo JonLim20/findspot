@@ -186,8 +186,22 @@ select.slim { width: auto; min-height: 34px; padding: 3px 8px; font-size: 14px; 
 .pictures button:hover { background: var(--wash); border-color: #c5d5d3; }
 .pictures .grow { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; }
 .thumb { flex: none; width: 96px; height: 72px; border-radius: 9px; background: linear-gradient(135deg, #e6eeed, #d5e2e0); }
-img.thumb { object-fit: cover; opacity: 0; transition: opacity 0.2s; }
-img.thumb.ready { opacity: 1; }
+img.thumb { object-fit: cover; }
+/* A light runs over what is still on its way. */
+.thumb:is(canvas, img):not(.ready), .to-come .thumb, .to-come i { background: linear-gradient(100deg, #e3ecea 35%, #f6faf9 50%, #e3ecea 65%) 0 0 / 300% 100%; animation: gleam 1.6s linear infinite; animation-delay: calc(var(--turn, 0) * 0.12s); }
+@keyframes gleam { from { background-position: 100% 0; } to { background-position: -35% 0; } }
+.to-come li { display: flex; align-items: center; gap: 14px; padding: 8px; border: 1px solid var(--line); border-radius: 14px; }
+.to-come li + li { opacity: calc(1 - var(--turn) * 0.22); }
+.to-come .grow { flex: 1; gap: 9px; }
+.to-come i { width: 52%; height: 13px; border-radius: 7px; }
+.to-come i + i { width: 78%; height: 9px; }
+.to-come i + i + i { width: 38%; }
+.waiting-for { display: flex; align-items: center; gap: 11px; margin-bottom: 12px; color: var(--muted); }
+.waiting-for .spin { flex: none; width: 20px; height: 20px; border: 2.5px solid var(--line); border-top-color: var(--accent); border-radius: 50%; animation: turn 0.8s linear infinite; }
+.slow-label { display: inline-flex; align-items: center; gap: 5px; padding: 2px 10px 2px 7px; border-radius: 20px; background: #f6dcae; color: #6b4300; font-size: 13px; font-weight: 640; line-height: 1.5; white-space: nowrap; }
+.slow-label .icon { width: 15px; height: 15px; }
+#large-area { margin-bottom: 16px; }
+#large-area .label { white-space: nowrap; }
 .thumb.plain { width: 40px; height: 40px; border-radius: 50%; background: var(--accent-soft); }
 
 /* Look */

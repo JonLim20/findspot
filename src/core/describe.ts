@@ -61,6 +61,15 @@ export function sayShare(s: number): string {
   return `${Math.round(s * 100)}%`;
 }
 
+/** A download, as roughly as it can be known beforehand. */
+export function sayMegabytes(mb: number): string {
+  if (mb >= 1000) return `${(mb / 1000).toFixed(1)} GB`;
+  return `${mb < 95 ? Math.max(5, Math.round(mb / 10) * 10) : Math.round(mb / 50) * 50} MB`;
+}
+
+/** "36 million", or "2.5 million" where a half matters. */
+export const sayMillions = (n: number): string => `${trim(n / 1e6, n < 9.95e6 ? 1 : 0)} million`;
+
 export function sayKm(km: number): string {
   return km < 1 ? `${Math.round(km * 1000)} m` : `${trim(km)} km`;
 }

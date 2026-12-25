@@ -142,6 +142,9 @@ export function projectBox(b: LngLatBox, proj: string): { left: number; right: n
   return { left, right, top, bottom };
 }
 
+/** Many graphics cards cannot show a picture that is longer than this on either side. */
+export const MOST_ACROSS = 8192;
+
 /**
  * Builds a pixel grid over an area. Pixels are lined up with the source (originX/originY) so that at full
  * detail every value is copied rather than blended. Large areas use bigger pixels to stay within maxPixels.
@@ -161,7 +164,7 @@ export function gridForArea(
   }
   const cols = (e.right - e.left) / source.resX;
   const rows = (e.top - e.bottom) / source.resY;
-  const step = Math.max(1, Math.ceil(Math.sqrt((cols * rows) / maxPixels) - 1e-6));
+  const step = Math.max(1, Math.ceil(Math.sqrt((cols * rows) / maxPixels) - 1e-6), Math.ceil((Math.max(cols, rows) + 1) / MOST_ACROSS));
   const resX = source.resX * step;
   const resY = source.resY * step;
   const left = source.originX + Math.floor((e.left - source.originX) / source.resX + 1e-6) * source.resX;
@@ -178,6 +181,11 @@ export function gridForArea(
     height: Math.max(1, Math.ceil((top - e.bottom) / resY - 1e-6)),
     ...(step > 1 ? { step } : {}),
   };
+}
+
+/** The same grid with pixels that many times larger. */
+export function coarsen(g: Grid, by: number): Grid {
+  return by === 1 ? g : { ...g, resX: g.resX * by, resY: g.resY * by, width: Math.ceil(g.width / by), height: Math.ceil(g.height / by), step: (g.step ?? 1) * by };
 }
 
 export function parseCoordinates(text: string): LngLat | null {

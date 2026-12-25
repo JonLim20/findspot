@@ -52,6 +52,14 @@ export function limits(values: Float32Array, style?: LayerStyle, clear: Uint8Arr
 /** Share of the pixels cut off at each end unless the user says otherwise. */
 export const USUAL_CUT = 0.02;
 
+const CURVE = 65_535;
+/** The brightness on the screen for shares from 0 to 1, in 65,536 steps. A power for every pixel would make the sliders lag on a large image. */
+function curve(gamma: number): Uint8ClampedArray {
+  const out = new Uint8ClampedArray(CURVE + 1);
+  for (let i = 0; i <= CURVE; i++) out[i] = 255 * (i / CURVE) ** gamma;
+  return out;
+}
+
 /** Paints a view of the image. brightness runs from -1 (darker) to 1 (brighter). clip is the share of pixels at each end of each band that go fully dark or bright, when several are mixed. A cutting takes its colours from the whole picture, "like". */
 export function renderView(scene: Scene, view: View, brightness: number, hideCloud: boolean, clip = 0.02, like = scene): Uint8ClampedArray<ArrayBuffer> {
   const n = scene.grid.width * scene.grid.height;
@@ -97,15 +105,19 @@ export function renderView(scene: Scene, view: View, brightness: number, hideClo
         // The ground is much darker than the few bright roofs that set the top of that scale. A screen shows light by about this curve.
         gamma *= 0.5;
       }
-      for (let i = 0; i < n; i++) {
-        const r = data[0][i];
-        const g = data[1][i];
-        const b = data[2][i];
+      const light = curve(gamma);
+      const [red, green, blue] = data;
+      const [r0, g0, b0] = tables.map((t) => t.lo);
+      const [r1, g1, b1] = tables.map((t) => CURVE / t.span);
+      const at = (x: number): number => (x <= 0 ? 0 : x >= CURVE ? CURVE : (x + 0.5) | 0);
+      for (let i = 0, o = 0; i < n; i++, o += 4) {
+        const r = red[i];
+        const g = green[i];
+        const b = blue[i];
         if (r !== r || g !== g || b !== b) continue;
-        const o = i * 4;
-        out[o] = 255 * Math.min(1, Math.max(0, (r - tables[0].lo) / tables[0].span)) ** gamma;
-        out[o + 1] = 255 * Math.min(1, Math.max(0, (g - tables[1].lo) / tables[1].span)) ** gamma;
-        out[o + 2] = 255 * Math.min(1, Math.max(0, (b - tables[2].lo) / tables[2].span)) ** gamma;
+        out[o] = light[at((r - r0) * r1)];
+        out[o + 1] = light[at((g - g0) * g1)];
+        out[o + 2] = light[at((b - b0) * b1)];
         out[o + 3] = 255;
       }
     }
@@ -124,11 +136,12 @@ export function invert(mask: Uint8Array): Uint8Array {
 export function paintScore(out: Uint8ClampedArray, v: Float32Array, [lo, hi]: [number, number], ramp: string[], brightness = 0, hideOutside = false): void {
   const table = rampTable(ramp);
   const span = hi > lo ? hi - lo : 1;
-  const gamma = 2 ** -brightness;
+  const light = brightness ? curve(2 ** -brightness) : null;
   for (let i = 0; i < v.length; i++) {
     const x = v[i];
     if (x !== x || (hideOutside && (x < lo || x > hi))) continue;
-    const t = Math.round(255 * Math.min(1, Math.max(0, (x - lo) / span)) ** gamma);
+    const share = Math.min(1, Math.max(0, (x - lo) / span));
+    const t = light ? light[Math.round(share * CURVE)] : Math.round(255 * share);
     out[i * 4] = table[t * 3];
     out[i * 4 + 1] = table[t * 3 + 1];
     out[i * 4 + 2] = table[t * 3 + 2];

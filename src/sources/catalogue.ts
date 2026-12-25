@@ -1,9 +1,10 @@
-import { boxCentre, boxesOverlap, converter, gridForArea, isGeographic, projForEpsg, utmEpsg } from '../core/geo';
+import { boxCentre, boxesOverlap, coarsen, converter, gridBox, gridForArea, isGeographic, projForEpsg, utmEpsg } from '../core/geo';
 import { openRaster, PlainError, rasterPixelSize, readOntoGrid, type OpenRaster } from '../core/raster';
 import { BAND_NAMES } from '../core/measures';
 import { boxMean } from '../core/stats';
 import type { Band, BandKey, Grid, LngLatBox, Scene, SensorKind, Units } from '../core/types';
-import { addTerrain, capital, MAX_PIXELS, type ReadOptions } from './local';
+import { inTurn, MANY_PIXELS, MAX_PIXELS, type Coarser } from './detail';
+import { addTerrain, capital, type ReadOptions } from './local';
 
 export type SensorId = 'sentinel2' | 'landsat' | 'landsat7' | 'landsatMss' | 'sentinel1' | 'naip' | 'dem';
 
@@ -312,6 +313,27 @@ export async function searchImages(
 const MOST_SCENES = 2000;
 const PAGE = 200;
 
+/** How long an archive may take over one page, in milliseconds, before the next archive is asked. They usually need 1 to 5 seconds. */
+const PATIENCE = 30_000;
+
+/** Asks an archive for one page. One that does not answer counts as one that is down. */
+async function ask(a: Archive, body: Record<string, unknown>, signal?: AbortSignal): Promise<StacPage> {
+  const late = new AbortController();
+  const timer = setTimeout(() => late.abort(new Error(`${a.name} did not answer`)), PATIENCE);
+  try {
+    const res = await fetch(a.search, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body), signal: signal ? AbortSignal.any([signal, late.signal]) : late.signal });
+    if (!res.ok) throw new Error(`${a.name} answered ${res.status}`);
+    return (await res.json()) as StacPage;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+interface StacPage {
+  features?: StacItem[];
+  links?: { rel: string; body?: Record<string, unknown> }[];
+}
+
 async function stacSearch(sensor: Sensor, a: Archive, area: LngLatBox, from: string, to: string, signal?: AbortSignal, onFound?: (scenes: number) => void): Promise<StacItem[]> {
   const wanted = [...new Set(Object.values(a.assets).map((x) => x!.split('#')[0])), a.cloudAsset, a.colourAsset].filter(Boolean);
   let body: Record<string, unknown> = {
@@ -322,7 +344,7 @@ async function stacSearch(sensor: Sensor, a: Archive, area: LngLatBox, from: str
       include: [
         'id', 'geometry', 'properties.datetime', 'properties.platform', 'properties.eo:cloud_cover', 'properties.proj:epsg', 'properties.proj:code',
         'properties.grid:code', 'properties.s2:mgrs_tile', 'properties.s2:processing_baseline', 'properties.earthsearch:boa_offset_applied',
-        'properties.sat:orbit_state', 'properties.sat:relative_orbit', 'properties.landsat:wrs_path', 'properties.landsat:wrs_row', 'properties.landsat:collection_category', 'properties.updated',
+        'properties.sat:orbit_state', 'properties.sat:relative_orbit', 'properties.landsat:wrs_path', 'properties.landsat:wrs_row', 'properties.landsat:collection_category', 'properties.updated', 'properties.gsd',
         ...wanted.map((x) => `assets.${x}`),
       ],
       exclude: ['links'],
@@ -335,9 +357,7 @@ async function stacSearch(sensor: Sensor, a: Archive, area: LngLatBox, from: str
   if (sensor.extraQuery) body.query = sensor.extraQuery;
   const found: StacItem[] = [];
   while (found.length < MOST_SCENES) {
-    const res = await fetch(a.search, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body), signal });
-    if (!res.ok) throw new Error(`${a.name} answered ${res.status}`);
-    const json = (await res.json()) as { features?: StacItem[]; links?: { rel: string; body?: Record<string, unknown> }[] };
+    const json = await ask(a, body, signal);
     const page = json.features ?? [];
     found.push(...page);
     onFound?.(found.length);
@@ -470,70 +490,114 @@ export function itemEpsg(it: Pick<StacItem, 'properties'>): number | null {
   return Number(code) || null;
 }
 
-/** Reads the chosen picture over the area, joining tiles where needed. */
+/** The tile that shows most of the area comes first, and one in the grid's own projection before one that is not. */
+function tilesFor(c: Candidate, grid: Grid): StacItem[] {
+  const box = gridBox(grid);
+  const rank = c.items.map((it) => ({ it, covers: coverageOf([it], box), same: itemEpsg(it) === grid.epsg }));
+  return rank.sort((a, b) => b.covers - a.covers || Number(b.same) - Number(a.same)).map((r) => r.it);
+}
+
+/** The smallest part of a grid that holds every pixel without a value. Null when there is none. */
+export function gapIn(values: Float32Array, { width, height }: Pick<Grid, 'width' | 'height'>): { left: number; top: number; width: number; height: number } | null {
+  let [left, right, top, bottom] = [width, -1, height, -1];
+  for (let y = 0; y < height; y++) {
+    const start = y * width;
+    let first = 0;
+    while (first < width && values[start + first] === values[start + first]) first++;
+    if (first === width) continue;
+    let last = width - 1;
+    while (values[start + last] === values[start + last]) last--;
+    left = Math.min(left, first);
+    right = Math.max(right, last);
+    top = Math.min(top, y);
+    bottom = y;
+  }
+  return right < 0 ? null : { left, top, width: right - left + 1, height: bottom - top + 1 };
+}
+
+/**
+ * Reads some bands of one file onto a grid from every tile that the satellite's pass was cut into. Neighbouring tiles
+ * overlap, so a later one is read only where the ones before it left a gap. Values come out in their own units.
+ */
+export async function joinTiles(
+  c: Candidate,
+  asset: string,
+  samples: number[],
+  grid: Grid,
+  open: (href: string) => Promise<OpenRaster>,
+  { categorical, signal, onProgress }: { categorical?: boolean; signal?: AbortSignal; onProgress?: (share: number) => void } = {},
+): Promise<Float32Array[]> {
+  let joined: Float32Array[] | null = null;
+  const tiles = tilesFor(c, grid).filter((it) => it.assets[asset]);
+  for (const [n, it] of tiles.entries()) {
+    const gap = joined ? gapIn(joined[0], grid) : { left: 0, top: 0, width: grid.width, height: grid.height };
+    if (!gap) break;
+    const part: Grid = joined ? { ...grid, left: grid.left + gap.left * grid.resX, top: grid.top - gap.top * grid.resY, width: gap.width, height: gap.height } : grid;
+    const r = await open(it.assets[asset].href);
+    const got = await readOntoGrid(r, samples, part, { categorical, smooth: !categorical && (rasterPixelSize(r).x > grid.resX * 1.5 || c.sensor.id === 'dem'), signal, onProgress: (p) => onProgress?.((n + p) / tiles.length) });
+    const { scale, offset } = categorical ? { scale: 1, offset: 0 } : calibration(c.sensor, c.archive, it);
+    // A cloud map says in its own code where it has nothing.
+    if (categorical) for (const g of got) for (let i = 0; i < g.length; i++) if (hasNoCode(asset, g[i])) g[i] = NaN;
+    if (scale !== 1 || offset !== 0) for (const g of got) for (let i = 0; i < g.length; i++) g[i] = g[i] * scale + offset;
+    if (!joined) {
+      joined = got;
+      continue;
+    }
+    got.forEach((g, k) => {
+      const all = joined![k];
+      for (let y = 0, i = 0; y < gap.height; y++) {
+        for (let x = 0, o = (gap.top + y) * grid.width + gap.left; x < gap.width; x++, i++, o++) if (all[o] !== all[o]) all[o] = g[i];
+      }
+    });
+  }
+  onProgress?.(1);
+  return joined ?? samples.map(() => new Float32Array(grid.width * grid.height).fill(NaN));
+}
+
+/** Reads the chosen picture over the area, joining tiles where needed. "coarser" makes its pixels that many times larger. */
 export async function loadCandidate(
   c: Candidate,
   area: LngLatBox,
-  options: Omit<ReadOptions, 'cache'> & { onProgress?: (done: number, total: number, what: string) => void } = {},
+  options: Omit<ReadOptions, 'cache'> & { coarser?: Coarser; onProgress?: (share: number, what: string) => void } = {},
 ): Promise<Scene> {
   const { sensor, archive, items } = c;
   const { signal, onProgress } = options;
+  onProgress?.(0, 'Finding the files');
   const opened = new Map<string, Promise<OpenRaster>>();
   const open = async (href: string): Promise<OpenRaster> => {
     if (!opened.has(href)) opened.set(href, signedHref(href, archive, signal).then((u) => openRaster(u, signal)));
     return opened.get(href)!;
   };
   const entries = Object.entries(archive.assets) as [BandKey, string][];
-  const grid = options.onto ?? (await gridFor(c, area, open));
+  const grid = options.onto ?? coarsen(await gridFor(c, area, open), options.coarser ?? 1);
 
   const files = new Map<string, { key: BandKey; sample: number }[]>();
   for (const [key, asset] of entries) {
     const [name, n] = asset.split('#');
     files.set(name, [...(files.get(name) ?? []), { key, sample: Number(n ?? 0) }]);
   }
-  const total = (files.size + (archive.cloudAsset ? 1 : 0)) * items.length;
-  let done = 0;
-  const tick = (what: string): void => onProgress?.(++done, total, what);
-  onProgress?.(0, total, 'Finding the files');
+  // How far each file has come, from 0 to 1.
+  const shares = new Array<number>(files.size + (archive.cloudAsset ? 1 : 0)).fill(0);
+  const teller = (n: number, what: string) => (p: number): void => {
+    shares[n] = p;
+    onProgress?.(shares.reduce((a, b) => a + b, 0) / shares.length, what);
+  };
 
   const data = new Map<BandKey, Float32Array>();
   let cloud: Uint8Array | null = null;
-  const jobs: Promise<void>[] = [];
-  for (const [asset, wants] of files) {
-    jobs.push(
-      (async () => {
-        const merged = wants.map(() => new Float32Array(grid.width * grid.height).fill(NaN));
-        for (const it of items) {
-          const r = await open(it.assets[asset].href);
-          const got = await readOntoGrid(r, wants.map((w) => w.sample), grid, { smooth: rasterPixelSize(r).x > grid.resX * 1.5 || sensor.id === 'dem', signal });
-          const { scale, offset } = calibration(sensor, archive, it);
-          got.forEach((g, k) => {
-            const m = merged[k];
-            for (let i = 0; i < m.length; i++) if (m[i] !== m[i] && g[i] === g[i]) m[i] = g[i] * scale + offset;
-          });
-          tick(capital(BAND_NAMES[wants[0].key] ?? asset));
-        }
-        wants.forEach((w, k) => data.set(w.key, merged[k]));
-      })(),
-    );
-  }
+  const jobs = [...files].map(([asset, wants], n) => async (): Promise<void> => {
+    const got = await joinTiles(c, asset, wants.map((w) => w.sample), grid, open, { signal, onProgress: teller(n, capital(BAND_NAMES[wants[0].key] ?? asset)) });
+    wants.forEach((w, k) => data.set(w.key, got[k]));
+  });
   if (archive.cloudAsset) {
     const asset = archive.cloudAsset;
-    jobs.push(
-      (async () => {
-        const mask = new Uint8Array(grid.width * grid.height);
-        for (const it of items) {
-          if (it.assets[asset]) {
-            const [q] = await readOntoGrid(await open(it.assets[asset].href), [0], grid, { categorical: true, signal });
-            for (let i = 0; i < mask.length; i++) if (isCloud(sensor.id, q[i])) mask[i] = 1;
-          }
-          tick('Cloud map');
-        }
-        cloud = mask;
-      })(),
-    );
+    jobs.push(async () => {
+      const [codes] = await joinTiles(c, asset, [0], grid, open, { categorical: true, signal, onProgress: teller(files.size, 'Cloud map') });
+      cloud = Uint8Array.from(codes, (q) => (isCloud(sensor.id, q) ? 1 : 0));
+    });
   }
-  await Promise.all(jobs);
+  // All files at once is quickest. Over a large area, the pieces on their way would fill the memory.
+  await inTurn(grid.width * grid.height > MANY_PIXELS ? 3 : jobs.length, jobs, (job) => job());
 
   const bands: Band[] = entries.map(([key]) => ({ key, label: capital(BAND_NAMES[key] ?? key), data: data.get(key)! }));
   if (sensor.kind === 'radar') {
@@ -567,7 +631,13 @@ export async function loadCandidate(
   };
 }
 
-export async function gridFor(c: Candidate, area: LngLatBox, open: (href: string) => Promise<OpenRaster>): Promise<Grid> {
+/** Pixel size of the sharpest of these pictures in metres. Aerial photos have become sharper over the years, and satellites stay the same. */
+export function finestOf(sensor: Sensor, candidates: Candidate[]): number {
+  const sizes = sensor.id === 'naip' ? candidates.map((c) => Number(c.items[0].properties.gsd)).filter((x) => x > 0) : [];
+  return sizes.length ? Math.min(...sizes) : sensor.res;
+}
+
+export async function gridFor(c: Candidate, area: LngLatBox, open: (href: string) => Promise<OpenRaster>, most = MAX_PIXELS): Promise<Grid> {
   const first = c.items[0];
   const asset = Object.values(c.archive.assets)[0]!.split('#')[0];
   let epsg = itemEpsg(first);
@@ -590,7 +660,7 @@ export async function gridFor(c: Candidate, area: LngLatBox, open: (href: string
     res = c.sensor.res;
     originX = originY = 0;
   }
-  return gridForArea(area, { proj, epsg: epsg ?? undefined, resX: res, resY: res, originX, originY }, MAX_PIXELS);
+  return gridForArea(area, { proj, epsg: epsg ?? undefined, resX: res, resY: res, originX, originY }, most);
 }
 
 /** Turns stored whole numbers into reflectance. */
@@ -603,6 +673,9 @@ export function calibration(sensor: Sensor, archive: Archive, it: Pick<StacItem,
   const removed = archive.name === 'Earth Search' && it.properties['earthsearch:boa_offset_applied'] === true;
   return { scale: 0.0001, offset: baseline >= 4 && !removed ? -0.1 : 0 };
 }
+
+/** Sentinel-2 writes 0 where it has no data, and Landsat sets the first bit. */
+const hasNoCode = (cloudAsset: string, q: number): boolean => (cloudAsset.toLowerCase() === 'scl' ? q === 0 : (q & 1) === 1);
 
 function isCloud(id: SensorId, q: number): boolean {
   if (id === 'sentinel2') return q === 3 || q === 8 || q === 9 || q === 10;

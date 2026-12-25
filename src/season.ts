@@ -13,7 +13,7 @@ import type { AnalysisResult, BandKey, Grid, LngLat, Scene } from './core/types'
 import { revealLayer } from './layers';
 import { searchImages, sensorById, type Candidate, type Sensor, type SensorId } from './sources/catalogue';
 import { choosePictures, glanceAt, judge, likeliest, megabytes, passOf, sayLost, SPECK_RADIUS, stackScale, type Glance } from './sources/mosaic';
-import { bandsFor, byDay, fileScale, metresOf, openSeasonFiles, readFiles, readPictures, seasonGrid, type Look, type SeasonFile } from './sources/season';
+import { bandsFor, byDay, fileScale, metresOf, MOST_READINGS, openSeasonFiles, readFiles, readPictures, seasonGrid, type Look, type SeasonFile } from './sources/season';
 import * as s from './state';
 import { runJob } from './worker/client';
 
@@ -183,11 +183,11 @@ export const seasonPlan = computed(() => {
   const m = seasonChoice();
   const has = followed.value.bands.map((b) => b.key);
   const keys = m ? bandsFor(m, has, seasonCloud.value.findMissed && followed.value.units === 'reflectance') : [];
-  const { grid, by } = seasonGrid(scene.grid, followed.value.nativeRes);
-  const common = { measure: m, keys, grid, by };
+  const gridOf = (dates: number) => seasonGrid(scene.grid, followed.value.nativeRes, dates);
+  const common = { measure: m, keys };
   if (sourceNow.value === 'files') {
     const days = byDay(seasonFiles.value.filter((f) => !fileProblem(f)));
-    return { ...common, from: 'files' as const, days, dates: days.map((d) => d.date), waiting: 0 };
+    return { ...common, ...gridOf(days.length), from: 'files' as const, days, dates: days.map((d) => d.date), waiting: 0 };
   }
   const { pool = [], covers = new Map<string, Uint8Array | null>() } = found.value ?? {};
   const judged = pool.filter((c) => covers.has(c.id)).map((candidate) => judge({ candidate, cover: covers.get(candidate.id)! }, seasonCloud.value.remove));
@@ -195,15 +195,17 @@ export const seasonPlan = computed(() => {
   const passes = pool.map(passOf);
   const pass = sensorNow.value.kind === 'radar' ? (['ascending', 'descending'].sort((a, b) => passes.filter((p) => p === b).length - passes.filter((p) => p === a).length)[0] ?? null) : null;
   const { chosen, passed } = choosePictures(judged, { ...seasonChoosing.value, months: null, pick: 'spread', pass, byHand: seasonByHand.value });
+  const pixels = gridOf(chosen.length);
   return {
     ...common,
+    ...pixels,
     from: 'online' as const,
     judged,
     chosen,
     passed,
     dates: chosen.map((g) => g.candidate.date!),
     waiting: pool.length - judged.length,
-    megabytes: chosen.length && keys.length ? megabytes(chosen.map((g) => g.candidate), gridBox(scene.grid), 1, keys) : 0,
+    megabytes: chosen.length && keys.length ? megabytes(chosen.map((g) => g.candidate), gridBox(scene.grid), pixelSizeM(pixels.grid).x, keys) : 0,
   };
 });
 
@@ -211,9 +213,6 @@ export const inRowNow = computed((): number => {
   const most = Math.max(1, (seasonPlan.value?.dates.length ?? 0) - 1);
   return Math.min(most, seasonInRow.value ?? usualInRow(seasonPlan.value?.dates.length ?? 0));
 });
-
-/** Pixels times dates. Each takes about 25 bytes at the busiest moment, which adds up to 2 GB. */
-const MOST_READINGS = 80e6;
 
 /** Null when everything is there to begin. */
 export function seasonMissing(): string | null {

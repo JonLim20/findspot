@@ -2,13 +2,14 @@ import { useRef, useState } from 'preact/hooks';
 import { openPractice, pickFile, setArea } from '../../actions';
 import { dropStudy } from '../../ownLayers';
 import { AddFiles, OwnLayers } from '../OwnLayers';
-import { sayDetail, sayKm } from '../../core/describe';
+import { sayKm } from '../../core/describe';
 import { boxAround, boxSizeKm } from '../../core/geo';
 import { findPlaces, placeFromCoordinates, type Place } from '../../sources/places';
-import { MAX_PIXELS } from '../../sources/local';
+import { MANY_PIXELS, pixelsIn } from '../../sources/detail';
 import * as s from '../../state';
 import { flyTo, visibleBox } from '../MapView';
 import { Button, Hint, Icon } from '../parts';
+import { SlowLabel } from './Detail';
 
 export function PlaceStep() {
   const file = useRef<HTMLInputElement>(null);
@@ -149,7 +150,6 @@ export function AreaSummary() {
   const a = s.area.value;
   if (!a) return <p class="muted small">Nothing chosen yet. An area of 5 to 15 km across is a good size to begin with.</p>;
   const size = boxSizeKm(a);
-  const fits = Math.sqrt((size.width * size.height * 1e6) / MAX_PIXELS);
   const huge = size.width > 400 || size.height > 400;
   return (
     <div class="summary">
@@ -172,7 +172,12 @@ export function AreaSummary() {
       {huge ? (
         <p class="small">This is a very large area. Pick something under 400 km across, or a single picture will not cover it.</p>
       ) : (
-        fits > 11 && <p class="small muted">This is a wide area, so Findspot will read it more coarsely. {sayDetail(fits)}. Choose a smaller area for finer detail.</p>
+        // By the 10 m pixels of Sentinel-2, the finest source for the whole world.
+        pixelsIn(a, 10) > MANY_PIXELS && (
+          <p class="small" id="wide-area">
+            <SlowLabel>Large area</SlowLabel> At full detail, a picture of it can take minutes to open. The next step says how much there is to download.
+          </p>
+        )
       )}
     </div>
   );

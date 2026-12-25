@@ -20,11 +20,12 @@ import { topThreshold } from './core/render';
 import { besideRing, sayOffset, type Offset } from './core/unusual';
 import { cutShapes, FEWEST_SHAPES, formLimit, formMatch, formScore, measureShapes, middles, SMALLEST_SHAPE, type Form, type Shape, type ShapeTree } from './core/shapes';
 import type { TrainingSet } from './core/forest';
-import { checkLocalCloud, loadCandidate, narrow, rankCandidates, searchImages, sensorById, type Candidate, type SensorId } from './sources/catalogue';
+import { checkLocalCloud, finestOf, loadCandidate, narrow, rankCandidates, searchImages, sensorById, type Candidate, type SensorId } from './sources/catalogue';
 import { LAYOUTS, type BandLayout } from './sources/bandNames';
+import { MANY_PIXELS, pixelsIn, stepFor, type Coarser } from './sources/detail';
 import { loadLocal, openLocal, type LocalImage } from './sources/local';
 import { readVectorFiles } from './sources/vectors';
-import { choosePictures, expectLooks, glanceAt, judge, likeliest, loadMosaic, megabytes, passOf, usualBlend, type Choosing, type Glance, type MosaicSettings } from './sources/mosaic';
+import { choosePictures, expectLooks, glanceAt, judge, likeliest, loadMosaic, megabytes, megabytesFor, passOf, pixelOf, usualBlend, type Choosing, type Glance, type MosaicSettings } from './sources/mosaic';
 import { readToMatch, type ReadPart, type RunResample } from './sources/resampled';
 import { addKept, addLayer, layerName, revealLayer } from './layers';
 import { seenLand, seenResult } from './pixels';
@@ -80,6 +81,7 @@ export function setArea(box: LngLatBox, name = '', study: s.StudyArea | null = n
       s.candidates.value = null;
       s.mosaicByHand.value = new Map();
       s.mosaicCovers.value = new Map();
+      s.coarser.value = 1;
       s.searchState.value = { state: 'idle' };
     }
   });
@@ -150,9 +152,11 @@ export async function search(): Promise<void> {
   s.candidates.value = null;
   try {
     const { from, to } = currentRange();
-    const { found } = await searchImages(sensorById(s.sensorId.value), area, from, to, control.signal, (n) => {
+    const sensor = sensorById(s.sensorId.value);
+    const { found } = await searchImages(sensor, area, from, to, control.signal, (n) => {
       if (!control.signal.aborted) s.searchState.value = { state: 'searching', found: n };
     });
+    if (found.length && sensor.hasCloud && !control.signal.aborted) s.searchState.value = { ...s.searchState.value, checking: true };
     const checked = await checkLocalCloud(found.slice(0, CHECKED), area, control.signal);
     if (control.signal.aborted) return;
     cloudChecked.clear();
@@ -181,16 +185,41 @@ export async function checkInView(shown: Candidate[]): Promise<void> {
   if (s.searchCount.value === search && s.candidates.value) s.candidates.value = s.candidates.value.map((c) => checked.get(c.id) ?? c);
 }
 
+type Report = (p: number | null, label: string) => void;
+
+/** Adds a guess at the time left to what is reported, once there is enough to go by and enough left to matter. */
+export function withTimeLeft(report: (p: number, label: string) => void): (p: number, what: string) => void {
+  const began = performance.now();
+  return (p, what) => {
+    const left = p > 0.08 ? ((performance.now() - began) / p) * (1 - p) : 0;
+    report(p, left > 8000 ? `${what}, about ${left > 90_000 ? `${Math.round(left / 60_000)} minutes` : `${Math.ceil(left / 10_000) * 10} seconds`} left` : what);
+  };
+}
+
+/** What it takes to open one picture of the area from the chosen source. */
+export const opening = computed(() => {
+  const area = s.area.value;
+  const sensor = sensorById(s.sensorId.value);
+  if (!area) return null;
+  const own = finestOf(sensor, s.candidates.value ?? []);
+  const finest = own * stepFor(area, own);
+  const large = pixelsIn(area, finest) > MANY_PIXELS;
+  const now: Coarser = large ? s.coarser.value : 1;
+  const metresAt = (by: Coarser): number => Number((finest * by).toFixed(2));
+  return { own, large, now, metresAt, pixels: pixelsIn(area, metresAt(now)), megabytes: megabytesFor({ ...sensor, res: own }, s.candidates.value?.[0]?.archive ?? sensor.archives[0], area, metresAt(now)) };
+});
+
 export function openCandidate(c: Candidate): Promise<void> {
+  const coarser = opening.value?.now ?? 1;
   return whileBusy(
     `Opening ${c.date ? sayDate(c.date) : c.sensor.name}`,
     async (signal, report) => {
       const area = s.area.value!;
-      const scene = await loadCandidate(c, area, { signal, onProgress: (d, t, what) => report(d / t, what) });
+      const scene = await loadCandidate(c, area, { coarser, signal, onProgress: withTimeLeft(report) });
       batch(() => {
         s.isPractice.value = false;
         s.wholeBox.value = area;
-        show(scene, { type: 'archive', candidate: c });
+        show(scene, { type: 'archive', candidate: c, coarser });
         s.step.value = 'look';
       });
     },
@@ -312,10 +341,12 @@ export function focusOn(box: LngLatBox): Promise<void> {
         await showLocal(src.image, src.layout, box, { signal, onProgress: (share) => report(share, 'Reading the bands') });
         s.placeName.value = name;
       } else {
+        // The whole comes back as it was, and any part of it in all its detail.
+        const coarser = (box === s.wholeBox.value && (src.type === 'mosaic' ? src.settings.coarser : src.coarser)) || 1;
         const scene =
           src.type === 'mosaic'
-            ? await blend(src.chosen, box, { ...src.settings, coarser: 1 }, signal, report)
-            : await loadCandidate(src.candidate, box, { signal, onProgress: (d, t, what) => report(d / t, what) });
+            ? await blend(src.chosen, box, { ...src.settings, coarser }, signal, report)
+            : await loadCandidate(src.candidate, box, { coarser, signal, onProgress: withTimeLeft(report) });
         batch(() => {
           s.area.value = box;
           s.candidates.value = null;
@@ -373,9 +404,10 @@ export function readerOf(source: s.Source, signal: AbortSignal, report: (p: numb
   const cache: BlockCache = new Map();
   return (onto, slice = false) => {
     // The slices are counted by whoever asks for them.
-    const tell = slice ? () => {} : report;
-    if (source.type === 'mosaic') return blend(source.chosen, gridBox(onto), source.settings, signal, tell, onto);
-    if (source.type === 'archive') return loadCandidate(source.candidate, gridBox(onto), { onto, slice, signal, onProgress: (d, t, what) => tell(d / t, what) });
+    const say: Report = slice ? () => {} : report;
+    const tell = withTimeLeft(say);
+    if (source.type === 'mosaic') return blend(source.chosen, gridBox(onto), source.settings, signal, say, onto);
+    if (source.type === 'archive') return loadCandidate(source.candidate, gridBox(onto), { onto, slice, signal, onProgress: tell });
     return loadLocal(source.image, source.layout, null, { onto, slice, cache: slice ? cache : undefined, signal, onProgress: (p) => tell(p, 'Reading the bands') });
   };
 }
@@ -1202,20 +1234,16 @@ export const mosaicPlan = computed(() => {
     passed,
     waiting: pool.length - judged.length,
     looks: expectLooks(chosen, settings.remove),
-    megabytes: chosen.length ? megabytes(chosen.map((g) => g.candidate), area, settings.coarser) : 0,
+    megabytes: chosen.length ? megabytes(chosen.map((g) => g.candidate), area, pixelOf(sensor, area, settings.coarser, chosen.length)) : 0,
   };
 });
 
 /** Reads and combines, with the worker doing the sums and a guess at the time left. */
 function blend(chosen: Candidate[], area: LngLatBox, settings: MosaicSettings, signal: AbortSignal, report: (p: number, label: string) => void, onto?: Grid): Promise<Scene> {
-  const began = performance.now();
   return loadMosaic(chosen, area, settings, {
     onto,
     signal,
-    onProgress: (p, what) => {
-      const left = p > 0.08 ? ((performance.now() - began) / p) * (1 - p) : 0;
-      report(p, left > 8000 ? `${what}, about ${left > 90_000 ? `${Math.round(left / 60_000)} minutes` : `${Math.ceil(left / 10_000) * 10} seconds`} left` : what);
-    },
+    onProgress: withTimeLeft(report),
     run: (input, onProgress) => runJob('mosaic', input, onProgress, signal, [...input.bands.flat(), ...(input.cover ?? [])].map((a) => a.buffer as ArrayBuffer)),
   });
 }

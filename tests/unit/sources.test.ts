@@ -1,5 +1,10 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { calibration, clearByMonth, groupItems, narrow, previewUrl, rankCandidates, reaches, sceneFacts, searchImages, SENSORS, sensorById, yearsOf } from '../../src/sources/catalogue';
+import { calibration, clearByMonth, groupItems, narrow, previewUrl, rankCandidates, reaches, sceneFacts, searchImages, SENSORS, sensorById, yearsOf, gapIn, joinTiles, finestOf, type Candidate } from '../../src/sources/catalogue';
+import { mostPixels, mostPixelsWith, stepFor } from '../../src/sources/detail';
+import { boxAround, gridBox, projForEpsg } from '../../src/core/geo';
+import { writeGeoTiff } from '../../src/core/geotiffWrite';
+import { openRaster } from '../../src/core/raster';
+import type { Grid } from '../../src/core/types';
 import { findDate, guessBands } from '../../src/sources/bandNames';
 
 const file = (bandCount: number, extra: object = {}) => ({ bandCount, descriptions: Array<string | null>(bandCount).fill(null), bits: 16, float: false, tags: {}, hasAlpha: false, ...extra });
@@ -162,9 +167,77 @@ describe('searching an archive', () => {
     expect(seen).toEqual([200, 230]);
     expect(asked[1]).toMatchObject({ next: 'second', collections: ['sentinel-2-l2a'] });
   });
+  it('turns to the next archive when the first one never answers', async () => {
+    vi.useFakeTimers();
+    vi.stubGlobal('fetch', (url: string, { signal }: { signal: AbortSignal }) =>
+      url.includes('earth-search')
+        ? new Promise((_, fail) => signal.addEventListener('abort', () => fail(signal.reason)))
+        : Promise.resolve({ ok: true, json: async () => ({ features: [] }) }),
+    );
+    const search = searchImages(s2, [0.1, 0.1, 0.9, 0.9], '2020-01-01', '2020-12-31');
+    await vi.advanceTimersByTimeAsync(31_000);
+    expect((await search).archive).toBe('Planetary Computer');
+    vi.useRealTimers();
+  });
   it('leaves out scenes whose files a browser cannot open', async () => {
     vi.stubGlobal('fetch', async () => ({ ok: true, json: async () => ({ features: [scene(1), scene(2, 's3')] }) }));
     const { found } = await searchImages(s2, [0.1, 0.1, 0.9, 0.9], '2020-01-01', '2020-12-31');
     expect(found.map((c) => c.date)).toEqual(['2020-01-01']);
+  });
+});
+
+describe('how much detail an image is opened with', () => {
+  const place = (km: number) => boxAround([103.87, 13.41], km);
+  it('keeps the satellite’s own pixels for as long as the computer can hold them', () => {
+    const plenty = mostPixelsWith(32);
+    expect([12, 30, 60].map((km) => stepFor(place(km), 10, plenty))).toEqual([1, 1, 1]);
+    expect(stepFor(place(70), 10, plenty)).toBe(2);
+    expect(stepFor(place(60), 10, mostPixelsWith(4))).toBe(2);
+    // Some browsers do not tell how much memory there is.
+    expect(mostPixelsWith(undefined)).toBe(mostPixelsWith(8));
+  });
+  it('never makes a picture longer than a graphics card can show', () => {
+    expect(stepFor([103, 13.4, 104.5, 13.41], 10, 40e6)).toBe(2);
+  });
+  it('goes by the sharpest of the aerial photos, which have become sharper over the years', () => {
+    const photos = [1, 0.3, 0.6].map((gsd) => ({ items: [{ properties: { gsd } }] })) as unknown as Candidate[];
+    expect(finestOf(sensorById('naip'), photos)).toBe(0.3);
+    expect(finestOf(sensorById('naip'), [])).toBe(1);
+    expect(finestOf(sensorById('sentinel2'), photos)).toBe(10);
+  });
+  it('gives an image with many bands fewer pixels', () => {
+    expect(mostPixels(8)).toBe(mostPixels(3));
+    expect(mostPixels(16)).toBe(mostPixels(8) / 2);
+  });
+});
+
+describe('joining the tiles of one pass', () => {
+  const whole: Grid = { proj: projForEpsg(32648)!, epsg: 32648, left: 400_000, top: 1_500_000, resX: 10, resY: 10, width: 60, height: 40 };
+  const tile = async (left: number, width: number, value: number) => {
+    const grid = { ...whole, left: whole.left + left * 10, width };
+    const file = await writeGeoTiff({ grid, data: new Float32Array(width * 40).fill(value), description: 'test' });
+    const [w, s, e, n] = gridBox(grid);
+    return { file: new Blob([file]), geometry: { type: 'Polygon' as const, coordinates: [[[w, s], [e, s], [e, n], [w, n], [w, s]]] } };
+  };
+  it('finds the gap that is left', () => {
+    const v = new Float32Array(20);
+    expect(gapIn(v, { width: 5, height: 4 })).toBeNull();
+    v[7] = v[13] = NaN;
+    expect(gapIn(v, { width: 5, height: 4 })).toEqual({ left: 2, top: 1, width: 2, height: 2 });
+  });
+  it('starts with the tile that shows most, and reads the others only where it left a gap', async () => {
+    const tiles = { small: await tile(35, 25, 1000), large: await tile(0, 45, 3000) };
+    const c = {
+      id: 'x', sensor: sensorById('sentinel2'), archive: { ...sensorById('sentinel2').archives[0] }, date: '2026-01-02', cloud: 0, coverage: 1,
+      items: Object.entries(tiles).map(([id, t]) => ({ id, geometry: t.geometry, assets: { red: { href: id } }, properties: { 'proj:epsg': 32648, 'earthsearch:boa_offset_applied': true } })),
+    } as Candidate;
+    const opened: string[] = [];
+    const [red] = await joinTiles(c, 'red', [0], whole, async (href) => {
+      opened.push(href);
+      return openRaster(tiles[href as keyof typeof tiles].file);
+    });
+    expect(opened).toEqual(['large', 'small']);
+    expect(red.some((v) => v !== v)).toBe(false);
+    expect([red[0], red[44], red[45], red[59], red[39 * 60 + 50]].map((v) => Number(v.toFixed(4)))).toEqual([0.3, 0.3, 0.1, 0.1, 0.1]);
   });
 });

@@ -2,12 +2,13 @@ import { effect } from '@preact/signals';
 import { sayPixel } from './core/describe';
 import { landOnto, methodFor, resultOnto, viewOnto, type Held, type Once, type Pixels } from './core/layerPixels';
 import { renderView } from './core/render';
+import { MOST_ACROSS } from './core/geo';
 import { gridOfSize, mapPixel, resampleMethod, sameSize, type ResampleId } from './core/resample';
 import type { Ground } from './core/slope';
 import type { AnalysisResult, Grid, Scene } from './core/types';
 import { viewOn } from './core/views';
 import { reliefNow } from './relief';
-import { MOST_ACROSS, wrongSize } from './sources/resampled';
+import { wrongSize } from './sources/resampled';
 import * as s from './state';
 
 /**

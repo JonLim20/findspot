@@ -5,9 +5,7 @@ import { BAND_NAMES } from '../core/measures';
 import { terrain } from '../core/terrain';
 import type { Band, BandKey, Grid, LngLatBox, Scene } from '../core/types';
 import { guessBands, type BandGuess, type BandLayout } from './bandNames';
-
-/** Enough detail for about 1,100 by 1,100 pixels, which older laptops can still analyse quickly. */
-export const MAX_PIXELS = 1_250_000;
+import { mostPixels } from './detail';
 
 export interface LocalImage {
   name: string;
@@ -42,16 +40,15 @@ export async function loadLocal(img: LocalImage, layout: BandLayout, area: LngLa
   const { raster: r, guess } = img;
   const size = rasterPixelSize(r);
   const extent = rasterExtent(r);
+  const count = Math.min(r.hasAlpha ? r.bandCount - 1 : r.bandCount, 16);
   const grid =
     options.onto ??
     gridForArea(
       area ?? img.box,
       { proj: r.proj, epsg: r.epsg, geoKeys: r.geoKeys, resX: size.x, resY: size.y, originX: extent.left, originY: extent.top },
-      MAX_PIXELS,
+      mostPixels(count),
       extent,
     );
-  const usable = r.hasAlpha ? r.bandCount - 1 : r.bandCount;
-  const count = Math.min(usable, 16);
   const samples = Array.from({ length: count }, (_, i) => i);
   const wanted = r.hasAlpha ? [...samples, r.bandCount - 1] : samples;
   const data = await readOntoGrid(r, wanted, grid, { signal: options.signal, onProgress: options.onProgress, cache: options.cache });

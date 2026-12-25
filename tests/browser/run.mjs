@@ -93,8 +93,8 @@ const isSoil = (x, y, year) => (Math.floor(x / 40) + Math.floor(y / 40)) % 2 ===
  * One band of one date, with a cloud that wanders. In the third month the archive's map misses the cloud, in the
  * fifth the whole picture is cloudy, and one bright roof is called cloud every time.
  */
-function photograph(year, month, asset) {
-  const { across, left, top, size } = GROUND;
+function photograph(year, month, asset, size = GROUND.size) {
+  const { across, left, top } = GROUND;
   const pixels = new Uint16Array(across * across);
   const cx = 150 + ((month * 97) % 300);
   const cy = 150 + ((month * 151) % 300);
@@ -469,7 +469,7 @@ const scenarios = {
     await answered(t, 'resampling');
     // Far too small is explained, not tried.
     await t.page.fill('#pixel-size', '0.5');
-    assert.match(await t.panel(), /Findspot can hold about 5 million/);
+    assert.match(await t.panel(), /Findspot can hold about 24 million/);
     assert.equal(await t.page.locator('#resample').getAttribute('aria-disabled'), 'true');
     // Larger pixels, for real.
     await t.page.fill('#pixel-size', '30');
@@ -2146,7 +2146,7 @@ const scenarios = {
     await t.page.fill('#formula', '(B8 - B6) / (B8 + B6)');
     await t.page.waitForSelector('text=This is plant health (NDVI)');
     await t.page.click('text=Suggested views');
-    // The whole scene is read coarsely at first, then a part of it in full detail.
+    // With little memory the whole scene is read coarsely at first, then a part of it in full detail.
     const zoom = () => t.page.evaluate(() => window.findspotMap.getZoom());
     const before = await zoom();
     await t.page.evaluate(() => {
@@ -2465,6 +2465,62 @@ const scenarios = {
     assert.equal(await t.page.inputValue('#date-from'), '2026-01-01');
     await t.page.click('.back');
     assert.equal(await t.page.locator('[data-source]').count(), 7);
+  },
+
+  /** Images open in full detail. A large area is labelled before anything is downloaded, and the wait for the list shows. */
+  async detail(t) {
+    const { page } = t;
+    const box = async (km) => {
+      await page.evaluate((km) => window.findspotMap.fitBounds([103.83 - km / 217, 13.43 - km / 221, 103.83 + km / 217, 13.43 + km / 221], { duration: 0, padding: { left: 470, right: 60, top: 90, bottom: 60 } }), km);
+      await t.settle();
+      await page.click('text=Draw a box on the map');
+      const [a, b] = await page.evaluate((km) => [[-1, 1], [1, -1]].map(([x, y]) => window.findspotMap.project([103.83 + (x * km) / 217, 13.43 + (y * km) / 221])), km);
+      await page.mouse.move(a.x, a.y);
+      await page.mouse.down();
+      await page.mouse.move(b.x, b.y, { steps: 4 });
+      await page.mouse.up();
+      await page.waitForSelector('.summary');
+    };
+    await archive(page, ['2026-01-10', '2026-02-10'], (day, asset) => photograph(2026, Number(day.slice(5, 7)), asset, 10));
+    let answer;
+    const asked = new Promise((go) => (answer = go));
+    await page.route('**/earth-search.aws.element84.com/**', async (r) => (await asked, r.fallback()));
+    await box(10);
+    assert.equal(await page.locator('#wide-area').count(), 0);
+    await box(32);
+    assert.match(await page.locator('#wide-area').innerText(), /^Large area/);
+    await tipped(t, 'Place, with a large area');
+    await page.click('#next');
+    await page.click('[data-source=sentinel2]');
+    // While the archive has not answered, the list shows where its pictures will stand.
+    await page.waitForSelector('.waiting-for:has-text("Asking Earth Search for pictures")');
+    assert.ok((await page.locator('.to-come li').count()) > 1);
+    assert.ok(await page.locator('.to-come .thumb').first().isVisible());
+    await t.shot('searching');
+    answer();
+    await page.waitForSelector('.pictures:not(.to-come) button');
+    await page.waitForSelector('.to-come', { state: 'detached' });
+    assert.equal(await page.locator('.waiting-for').count(), 0);
+    // The label says how much there is to download, and larger pixels need less.
+    const note = page.locator('#large-area');
+    const megabytes = async () => Number((await note.innerText()).match(/about (\d+) MB/)[1]);
+    assert.match(await note.innerText(), /^Large area[\s\S]*1\d million pixels of 10 m/);
+    const full = await megabytes();
+    await tipped(t, 'Image, with a large area');
+    await t.shot('label');
+    await note.locator('button:has-text("20 m")').click();
+    assert.match(await note.innerText(), /pixels of 20 m/);
+    assert.ok((await megabytes()) < full);
+    await page.click('.pictures button >> nth=0');
+    await page.waitForSelector('text=Take a look around');
+    await t.idle();
+    assert.match(await t.panel(), /Each pixel is 20 m/);
+    await page.click('.steps button:has-text("Image")');
+    await note.locator('button:has-text("10 m")').click();
+    await page.click('.pictures button >> nth=0');
+    await page.waitForFunction(() => /Each pixel is 10 m/.test(document.querySelector('.panel').innerText), null, { timeout: 90_000 });
+    await t.idle();
+    await t.shot('full');
   },
 
   /** Many cloudy dates become one clear picture, which must match the ground beneath them. */
@@ -3456,6 +3512,9 @@ const online = {
   },
 };
 
+/** Where a whole file opens coarsely, because the computer has little memory, and a part of it in full detail. */
+const SMALL_COMPUTER = ['planet', 'resamplefile'];
+
 async function tools(browser, name, address) {
   const context = await browser.newContext({ viewport: { width: 1440, height: 860 }, acceptDownloads: true });
   const page = await context.newPage();
@@ -3469,6 +3528,8 @@ async function tools(browser, name, address) {
       /\.(png|jpg)$/.test(new URL(r.request().url()).pathname) ? r.fulfill({ contentType: 'image/png', body: TILE, headers: { 'access-control-allow-origin': '*' } }) : r.abort(),
     );
   }
+  // How finely images open depends on the memory of the computer, so every run pretends to have the same.
+  await page.addInitScript((gigabytes) => Object.defineProperty(Navigator.prototype, 'deviceMemory', { get: () => gigabytes }), SMALL_COMPUTER.includes(name) ? 1 : 8);
   await page.goto(`${address}?debug`);
   await page.waitForFunction(() => window.findspotMap?.loaded());
   const t = {

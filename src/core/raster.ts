@@ -172,7 +172,8 @@ export function rasterPixelSize(r: OpenRaster): { x: number; y: number } {
   return { x: Math.hypot(a, d), y: Math.hypot(b, e) };
 }
 
-const MAX_SAMPLES_PER_READ = 48_000_000;
+/** Large images are read in slices, so that the pieces on their way do not fill the memory and the page keeps answering in between. */
+const MAX_SAMPLES_PER_READ = 16_000_000;
 
 /**
  * Reads bands onto a grid, whatever the source projection. Returns one array per requested band with NaN where
@@ -189,6 +190,8 @@ export async function readOntoGrid(
   const [a, b, c, d, e, f] = r.affine;
   const det = a * e - b * d;
   const direct = sameProjection(grid, r);
+  /** Rows and columns of both run the same way. */
+  const straight = direct && b === 0 && d === 0;
   const toGridLngLat = converter(grid.proj).toLngLat;
   const fromLngLat = converter(r.proj).fromLngLat;
 
@@ -260,8 +263,8 @@ export async function readOntoGrid(
       const w = win[2] - win[0];
       const h = win[3] - win[1];
       const from = { data, w, h, x0: win[0], y0: win[1], nodata: r.nodata };
-      if (options.smooth && sub === 1) for (let s = 0; s < samples.length; s++) blendBlock(from, data[s], at, out[s], grid.width, rowStart, rows);
-      else sampleBlock(from, at, out, grid.width, rowStart, rows, sub);
+      if (options.smooth && sub === 1) for (let s = 0; s < samples.length; s++) blendBlock(from, data[s], at, out[s], grid.width, rowStart, rows, straight);
+      else sampleBlock(from, at, out, grid.width, rowStart, rows, sub, straight);
     }
     rowStart += rows;
     options.onProgress?.(rowStart / grid.height);
@@ -319,13 +322,24 @@ interface Block {
 type Locate = (col: number, row: number) => [number, number];
 
 /** Fills rows of the grid with the source pixel at each place or, when "sub" is above 1, with the average of sub by sub of them. */
-function sampleBlock({ data, w, h, x0, y0, nodata }: Block, at: Locate, out: Float32Array[], width: number, rowStart: number, rows: number, sub: number): void {
+function sampleBlock({ data, w, h, x0, y0, nodata }: Block, at: Locate, out: Float32Array[], width: number, rowStart: number, rows: number, sub: number, straight: boolean): void {
   const each = sub * sub;
   // Finding a place takes longer than reading it, so each row's places are found once for all bands.
   const places = new Int32Array(width * each);
   const nudge = sub > 1 ? 0 : 1e-6;
+  // Where the rows run the same way, every one of them has its columns in the same places.
+  const columns = straight ? new Int32Array(width * sub) : null;
+  if (columns) for (let col = 0, k = 0; col < width; col++) for (let p = 0; p < sub; p++, k++) columns[k] = Math.floor(at(col + (p + 0.5) / sub, rowStart)[0] + nudge) - x0;
   for (let row = rowStart; row < rowStart + rows; row++) {
-    for (let col = 0, k = 0; col < width; col++) {
+    if (columns) {
+      for (let q = 0; q < sub; q++) {
+        const j = Math.floor(at(0, row + (q + 0.5) / sub)[1] + nudge) - y0;
+        const start = j < 0 || j >= h ? -1 : j * w;
+        for (let col = 0, c = 0; col < width; col++) {
+          for (let p = 0, k = col * each + q * sub; p < sub; p++, k++, c++) places[k] = start < 0 || columns[c] < 0 || columns[c] >= w ? -1 : start + columns[c];
+        }
+      }
+    } else for (let col = 0, k = 0; col < width; col++) {
       for (let q = 0; q < sub; q++) {
         for (let p = 0; p < sub; p++, k++) {
           const [u, v] = at(col + (p + 0.5) / sub, row + (q + 0.5) / sub);
@@ -355,15 +369,41 @@ function sampleBlock({ data, w, h, x0, y0, nodata }: Block, at: Locate, out: Flo
 }
 
 /** Fills rows of the grid by blending the four nearest source pixels. */
-function blendBlock({ w, h, x0, y0, nodata }: Block, src: ArrayLike<number>, at: Locate, dst: Float32Array, width: number, rowStart: number, rows: number): void {
+function blendBlock({ w, h, x0, y0, nodata }: Block, src: ArrayLike<number>, at: Locate, dst: Float32Array, width: number, rowStart: number, rows: number, straight: boolean): void {
   const get = (i: number, j: number): number => {
     if (i < 0 || j < 0 || i >= w || j >= h) return NaN;
     const v = src[j * w + i];
     return nodata !== null && v === nodata ? NaN : v;
   };
+  const none = nodata ?? NaN;
+  // Where the rows run the same way, every one of them has its columns in the same places.
+  const columns = straight ? Float64Array.from({ length: width }, (_, col) => at(col + 0.5, rowStart)[0]) : null;
   for (let row = rowStart; row < rowStart + rows; row++) {
+    const level = columns ? at(0, row + 0.5)[1] : 0;
+    const above = Math.floor(level - 0.5 - y0);
+    const lower = level - 0.5 - y0 - above;
     for (let col = 0; col < width; col++) {
-      const [u, v] = at(col + 0.5, row + 0.5);
+      if (columns && above >= 0 && above + 1 < h) {
+        // Nearly every pixel has four neighbours with a value, and then this is all there is to it.
+        const x = columns[col] - 0.5 - x0;
+        const i = Math.floor(x);
+        if (i >= 0 && i + 1 < w) {
+          const o = above * w + i;
+          const p = src[o];
+          const q = src[o + 1];
+          const r = src[o + w];
+          const z = src[o + w + 1];
+          if (p !== none && q !== none && r !== none && z !== none) {
+            const right = x - i;
+            const value = (p * (1 - right) + q * right) * (1 - lower) + (r * (1 - right) + z * right) * lower;
+            if (value === value) {
+              dst[row * width + col] = value;
+              continue;
+            }
+          }
+        }
+      }
+      const [u, v] = columns ? [columns[col], level] : at(col + 0.5, row + 0.5);
       const fu = u - 0.5 - x0;
       const fv = v - 0.5 - y0;
       const i = Math.floor(fu);

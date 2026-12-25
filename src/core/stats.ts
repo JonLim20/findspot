@@ -7,8 +7,8 @@ export function percentiles(data: Float32Array, shares: number[], mask?: Uint8Ar
     if (v === v && (!mask || mask[i])) picked.push(v);
   }
   if (picked.length === 0) return shares.map(() => 0);
-  picked.sort((a, b) => a - b);
-  return shares.map((p) => picked[Math.min(picked.length - 1, Math.max(0, Math.round(p * (picked.length - 1))))]);
+  const sorted = Float64Array.from(picked).sort();
+  return shares.map((p) => sorted[Math.min(sorted.length - 1, Math.max(0, Math.round(p * (sorted.length - 1))))]);
 }
 
 export function meanAndSd(data: Float32Array, mask: Uint8Array): { mean: number; sd: number } {

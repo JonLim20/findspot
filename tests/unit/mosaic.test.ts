@@ -1,12 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import { COVER, coverBits, dropMissed, dropSpecks, EMPTY, grow, mean, median } from '../../src/core/composite';
-import { projForEpsg } from '../../src/core/geo';
+import { boxAround, projForEpsg } from '../../src/core/geo';
 import { writeGeoTiff } from '../../src/core/geotiffWrite';
 import { openRaster } from '../../src/core/raster';
 import type { BandKey, Grid } from '../../src/core/types';
 import { guessBands } from '../../src/sources/bandNames';
 import { sensorById, type Candidate } from '../../src/sources/catalogue';
-import { choosePictures, coverOf, expectLooks, judge, likeliest, megabytes, usualBlend, type Choosing } from '../../src/sources/mosaic';
+import { choosePictures, coverOf, expectLooks, judge, likeliest, megabytes, pixelOf, usualBlend, type Choosing } from '../../src/sources/mosaic';
 import { blendRows, type BlendInput } from '../../src/worker/blend';
 import { runners } from '../../src/worker/jobs';
 import { seededRandom } from '../../src/core/stats';
@@ -197,7 +197,14 @@ describe('choosing dates', () => {
   it('asks for less data at coarser detail', () => {
     const area: [number, number, number, number] = [103.83, 13.38, 103.9, 13.45];
     const list = [picture('2025-01-01'), picture('2025-02-01')];
-    expect(megabytes(list, area, 4)).toBeLessThan(megabytes(list, area, 1) / 3);
+    expect(megabytes(list, area, 40)).toBeLessThan(megabytes(list, area, 10) / 3);
+  });
+  it('gives larger pixels to more dates, because all of them are held at once', () => {
+    const area = boxAround([103.87, 13.41], 40);
+    expect(pixelOf(s2, area, 1, 1)).toBe(10);
+    expect(pixelOf(s2, area, 1, 40)).toBe(20);
+    expect(pixelOf(s2, boxAround([103.87, 13.41], 11), 1, 40)).toBe(10);
+    expect(pixelOf(s2, area, 2, 1)).toBe(20);
   });
   it('starts from the average, except for photos that are not calibrated', () => {
     expect(usualBlend(s2)).toBe('mean');

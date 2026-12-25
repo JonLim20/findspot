@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { findChange } from '../../src/core/change';
 import { sayArea, seasonGap } from '../../src/core/describe';
 import { applyForest, countVotes, familiarGround, growTrees, joinLessons, packPixels, trainForest, unlikeExamples, type TrainingSet } from '../../src/core/forest';
-import { boxSizeKm, gridCorners, gridForArea, lngLatToPixel, parseCoordinates, pixelSizeM, pixelToLngLat, projForEpsg, utmEpsg } from '../../src/core/geo';
+import { boxSizeKm, gridCorners, gridForArea, lngLatToPixel, MOST_ACROSS, parseCoordinates, pixelSizeM, pixelToLngLat, projForEpsg, utmEpsg } from '../../src/core/geo';
 import { writeGeoTiff } from '../../src/core/geotiffWrite';
 import { guessFamily, nameGroups } from '../../src/core/groups';
 import { kmeans } from '../../src/core/kmeans';
@@ -46,6 +46,10 @@ describe('map positions', () => {
     expect(large.resX).toBeGreaterThan(50);
     expect(large.width * large.height).toBeLessThan(1_050_000);
     expect((small.left - 300000) % 10).toBe(0);
+    // A long, thin strip has few pixels, but no graphics card could show all of it at once.
+    const strip = gridForArea([103, 13.4, 104.5, 13.41], src, 40_000_000);
+    expect(strip.width).toBeLessThanOrEqual(MOST_ACROSS);
+    expect(strip.resX).toBe(20);
   });
   it('finds the right UTM zone on both sides of the equator', () => {
     expect(utmEpsg([103.8, 1.35])).toBe(32648);
@@ -89,6 +93,23 @@ describe('reading and writing GeoTIFFs', () => {
       if (direct[p.row * 800 + p.col] === moved[k]) same++;
     }
     expect(same / Math.ceil(moved.length / 97)).toBeGreaterThan(0.97);
+  });
+  it('reads rows that run straight the short way, and to the same values', async () => {
+    const r = await openRaster(file);
+    // The least turn sends it down the longer way that turned images need.
+    const [a, , c, , e, f] = r.affine;
+    const turned = { ...r, affine: [a, 1e-9, c, 1e-9, e, f] as typeof r.affine };
+    const grids: Grid[] = [utm48, { ...utm48, left: utm48.left - 700, top: utm48.top + 300 }, { ...utm48, resX: 30, resY: 30, width: 266, height: 240 }, { ...utm48, resX: 4, resY: 4, left: utm48.left + 1001, width: 500, height: 400 }];
+    for (const smooth of [false, true]) {
+      for (const grid of grids) {
+        const [short, long] = await Promise.all([r, turned].map((x) => readOntoGrid(x, [1, 4], grid, { smooth })));
+        for (const b of [0, 1]) {
+          let far = 0;
+          for (let i = 0; i < short[b].length; i++) if (Number.isNaN(short[b][i]) !== Number.isNaN(long[b][i]) || Math.abs(short[b][i] - long[b][i]) > 0.01) far++;
+          expect(far).toBe(0);
+        }
+      }
+    }
   });
   it('leaves blanks outside the image', async () => {
     const r = await openRaster(file);
