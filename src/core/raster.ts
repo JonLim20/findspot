@@ -47,10 +47,14 @@ export class PlainError extends Error {}
 // these two settings but leaves them out of its types.
 const REMOTE: Parameters<typeof fromUrl>[1] & { blockSize: number; cacheSize: number } = { allowFullFile: true, blockSize: 65_536, cacheSize: 64 };
 
-export async function openRaster(source: string | Blob, signal?: AbortSignal): Promise<OpenRaster> {
+/**
+ * Whoever reads many squares of a file at the same time has to keep room for all of them, in blocks of 64 KB: one that
+ * is dropped before its reader comes for it counts as a failed download.
+ */
+export async function openRaster(source: string | Blob, signal?: AbortSignal, blocks = REMOTE.cacheSize): Promise<OpenRaster> {
   let tiff: GeoTIFF;
   try {
-    tiff = typeof source === 'string' ? await fromUrl(source, REMOTE, signal) : await fromBlob(source, signal);
+    tiff = typeof source === 'string' ? await fromUrl(source, { ...REMOTE, cacheSize: Math.max(blocks, REMOTE.cacheSize) } as typeof REMOTE, signal) : await fromBlob(source, signal);
   } catch (e) {
     if (signal?.aborted) throw e;
     throw new PlainError(

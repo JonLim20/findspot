@@ -3,13 +3,16 @@ import { useEffect, useRef, useState } from 'preact/hooks';
 import { BLENDINGS, BLEND_GROUPS, blending, type BlendMode } from '../core/blend';
 import { LIGHTS, MOST_LIFT, type Light } from '../core/hillshade';
 import { LEAST_STEEP, MOST_STEEP, SLOPE_COLOURS, type SlopeColours } from '../core/slope';
+import { LEAST_TALL, LEAST_TALLEST, MOST_TALLEST, TREE_COLOURS, type TreeColours } from '../core/trees';
 import { RAMP_IDS, RAMPS, stopsFor, type RampId } from '../core/ramps';
 import { layerStops, SPOTLIGHT } from '../core/render';
 import { sayPixel } from '../core/describe';
+import { pixelSizeM } from '../core/geo';
 import { mapPixel } from '../core/resample';
 import { isLayer, type View } from '../core/views';
 import { bringBack, copyLayer, copyPicture, hiddenBy, isFull, isOn, isTrial, keepLayer, layerName, letShow, madeByHand, moveLayer, openLayer, pictureAlone, RELIEF_NAMES, removeLayer, showAlone, showPicture, toggleLayer, waiting } from '../layers';
 import { sayPixels } from '../pixels';
+import { readTrees, tallestOf, treesFound, treesNow } from '../trees';
 import { liftOf, readRelief, reliefNow, steepestOf, turnRelief } from '../relief';
 import * as s from '../state';
 import { AddLayer, FULL, viewShelves } from './AddLayer';
@@ -143,6 +146,7 @@ export function Layers() {
       <WhyPixels list={list} />
       {reliefNow() && list.some((l) => l.kind === 'relief' && l.shows === 'hillshade') && <ReadHillshade />}
       {reliefNow() && list.some((l) => l.kind === 'relief' && l.shows === 'slope') && <ReadSlope />}
+      {list.some((l) => l.kind === 'trees') && <ReadTrees />}
     </section>
   );
 }
@@ -183,7 +187,7 @@ function Row({ l, i, last, held, onGrab }: { l: s.Layer; i: number; last: boolea
   const on = isOn(l);
   const name = layerName(l);
   const active = s.layerId.value === l.id;
-  const kind = s.isResult(l) ? METHODS[l.result.method].name : l.kind === 'picture' ? kindOf(l.view) : reliefText();
+  const kind = s.isResult(l) ? METHODS[l.result.method].name : l.kind === 'picture' ? kindOf(l.view) : l.kind === 'trees' ? treesText() : reliefText();
   const move = (to: number): void => moveLayer(l.id, to, listed());
   const hidden = hiddenBy(l);
   const about = [kind !== name && kind, sayPixels(l)].filter(Boolean).join(' · ');
@@ -224,7 +228,7 @@ function Row({ l, i, last, held, onGrab }: { l: s.Layer; i: number; last: boolea
         type="button"
         class="layer-name"
         aria-current={active || undefined}
-        data-tip={waits(l) ? 'See it in Analyse, with its key, numbers and settings.' : s.isResult(l) ? 'See it by itself, with its key, numbers and settings on the left.' : l.kind === 'relief' && reliefNow() ? `See it over the picture alone. ${DETAIL[s.relief.value!.detail]}` : 'See it by itself.'}
+        data-tip={waits(l) ? 'See it in Analyse, with its key, numbers and settings.' : s.isResult(l) ? 'See it by itself, with its key, numbers and settings on the left.' : l.kind === 'relief' && reliefNow() ? `See it over the picture alone. ${DETAIL[s.relief.value!.detail]}` : l.kind === 'trees' ? 'See it over the picture alone.' : 'See it by itself.'}
         onClick={() => (waits(l) ? goTo(l.id) : s.isResult(l) ? openLayer(l.id) : showAlone(l.id))}
       >
         {label}
@@ -269,6 +273,7 @@ function Row({ l, i, last, held, onGrab }: { l: s.Layer; i: number; last: boolea
             <input type="range" class="layer-fade" aria-label={`Strength of ${name}`} data-tip="How strongly it covers or blends with what lies below. Slide left to let that show through." min={0} max={1} step={0.05} value={l.opacity} onInput={(e) => s.changeLayer(l.id, { opacity: Number(e.currentTarget.value) })} />
           </Named>
           {l.kind === 'relief' && <ReliefLook l={l} name={name} />}
+          {l.kind === 'trees' && <TreesLook l={l} name={name} />}
           {l.kind === 'picture' && (
             <Named is="Shows" wide={!isLayer(l.view)}>
               <OtherView l={l} name={name} />
@@ -413,6 +418,57 @@ function Steepness({ l, name }: { l: s.ReliefLayer; name: string }) {
   );
 }
 
+/** What the heights of the trees are, or why they are not there yet. */
+function treesText(): string {
+  const wait = s.treesWait.value;
+  if (wait) return 'progress' in wait ? `Reading tree heights, ${Math.round(wait.progress * 100)}%` : 'No tree heights yet';
+  const c = treesNow();
+  if (!c) return '';
+  return treesFound.value === 'no data' ? 'No data here' : treesFound.value === 'none' ? 'Nothing tall here, or no data' : `Estimates, every ${metres(Math.max(1.2, pixelSizeM(c.grid).x)).replace(' ', '\u00a0')}`;
+}
+
+/** The slider moves in equal steps of "how many times", because low scrub needs finer steps than a rainforest. */
+const tallToSlide = (m: number): number => Math.log(m / LEAST_TALLEST) / Math.log(MOST_TALLEST / LEAST_TALLEST);
+const slideToTall = (v: number): number => Math.round(LEAST_TALLEST * (MOST_TALLEST / LEAST_TALLEST) ** v);
+
+function TreesLook({ l, name }: { l: s.TreesLayer; name: string }) {
+  const wait = s.treesWait.value;
+  if (wait && 'failed' in wait) {
+    return (
+      <p class="small" role="alert">
+        {wait.failed}{' '}
+        <button type="button" class="link" data-tip="Asks the archive of tree heights once more." onClick={() => void readTrees()}>
+          Try again
+        </button>
+      </p>
+    );
+  }
+  if (!treesNow() || treesFound.value !== 'trees') return null;
+  const tallest = tallestOf(l);
+  return (
+    <>
+      <p class="small muted treetops">Estimated by a model from pictures of mostly 2018 to 2020. Ground without colour has no trees, or no data.</p>
+      <Named is="Colours">
+        <select class="slim tree-colours" aria-label={`Colours of ${name}`} data-tip="Greens look like trees. Yellow to purple stands out better over dark forest." value={l.colours} onChange={(e) => s.changeLayer(l.id, { colours: e.currentTarget.value as TreeColours })}>
+          {(Object.keys(TREE_COLOURS) as TreeColours[]).map((id) => (
+            <option key={id} value={id}>
+              {TREE_COLOURS[id].name}
+            </option>
+          ))}
+        </select>
+      </Named>
+      <p class="slope-key tree-key">
+        {LEAST_TALL} m <i style={{ background: `linear-gradient(90deg, ${TREE_COLOURS[l.colours].stops.join(', ')})` }} /> {tallest} m or taller
+      </p>
+      <label class="lift steepest small">
+        <span>Darkest from</span>
+        <input type="range" aria-label={`Darkest height of ${name}`} data-tip="How tall a tree must be for the darkest colour. Slide left to tell low trees and scrub apart, and right for tall forest. Double-click to go back to what Findspot suggests." min={0} max={1} step={0.01} value={tallToSlide(tallest)} onInput={(e) => s.changeLayer(l.id, { tallest: slideToTall(Number(e.currentTarget.value)) })} onDblClick={() => s.changeLayer(l.id, { tallest: null })} />
+        <span class="muted">{l.tallest === null && 'suggested'}</span>
+      </label>
+    </>
+  );
+}
+
 /** What a view is, in a word or two. */
 const kindOf = (v: View): string => (v.measure ? 'Index' : isLayer(v) ? 'One band' : 'Picture');
 
@@ -455,6 +511,7 @@ function BandColours({ l, name }: { l: s.PictureLayer; name: string }) {
 /** The colours of a layer, small. */
 function chip(l: s.Layer): string {
   if (l.kind === 'relief') return l.shows === 'slope' ? `linear-gradient(90deg, ${SLOPE_COLOURS[l.colours].stops.join(', ')})` : 'linear-gradient(135deg, #f6f6f2 45%, #4c5457 55%)';
+  if (l.kind === 'trees') return `linear-gradient(90deg, ${TREE_COLOURS[l.colours].stops.join(', ')})`;
   if (l.kind === 'picture') return isLayer(l.view) ? `linear-gradient(90deg, ${layerStops(l.view).join(', ')})` : 'linear-gradient(#a7c7d8 45%, #7d9a62 45%)';
   const { result: r, topShare } = l;
   if (r.kind === 'classes') {
@@ -573,6 +630,32 @@ function ReadSlope() {
   );
 }
 
+/** What an archaeologist can use tree heights for, and where they go wrong. */
+function ReadTrees() {
+  return (
+    <div class="prompts">
+      <Prompt id="read-trees" ask="What can tree heights tell me?">
+        <p>The darker, the taller. Rest the pointer on the map to read the metres. Each pixel is an average with the gaps between crowns in it.</p>
+        <ul class="plain">
+          <li>
+            <strong>Which banks are only woods.</strong> Satellite heights follow the treetops. If a step in a hillshade or slope map runs along the edge of tall trees, it is most likely the wood.
+          </li>
+          <li>
+            <strong>Where a forest has gaps.</strong> A straight line or a regular gap can be a track, a clearing or water. It is a lead to check, not a find.
+          </li>
+          <li>
+            <strong>Which ground you can see.</strong> Where trees are tall, the satellite saw leaves, and marks in crops or soil cannot show.
+          </li>
+        </ul>
+        <p>
+          A model estimated the heights from single satellite pictures. Checked against laser scans from aircraft, it was off by 3 m on average, and it makes the tallest trees too low. A wood felled or planted since the picture will not match yours. Its makers advise care in towns, on water and on bare ground.
+        </p>
+        <Papers list={[{ id: 'canopy', on: 'how the map was made and tested' }]} />
+      </Prompt>
+    </div>
+  );
+}
+
 const BUMPS = [
   { id: 'mound', name: 'A mound', say: 'Bright towards the light, dark behind.' },
   { id: 'pit', name: 'A hollow', say: 'The other way round.' },
@@ -587,12 +670,14 @@ function HowToBlend({ list }: { list: s.Layer[] }) {
   };
   const shade = seen.find((l) => l.kind === 'relief' && l.shows === 'hillshade');
   const slope = seen.find((l) => l.kind === 'relief' && l.shows === 'slope');
+  const trees = seen.find((l) => l.kind === 'trees');
   const map = seen.find((l) => s.isResult(l) && (l.result.kind === 'classes' || l.result.kind === 'colour'));
   const score = seen.find((l) => s.isResult(l) && l.result.kind === 'score' && l.topShare >= 1);
   const copy = seen.find((l) => l.kind === 'picture');
   offer(shade, 'hard-light', 0.6, 'Give the ground relief', 'Hard light. Slopes turn lighter or darker, and level ground keeps its colours. The hillshade goes above what it should light.');
   offer(slope, 'multiply', 0.7, 'Darken the steep ground', 'Multiply. Level ground keeps its colours, and banks and edges are drawn over the picture.');
   offer(slope, 'normal', 1, 'See the slope map by itself', 'Normal, at full strength. Its colours then match its key.');
+  offer(trees, 'color', 1, 'Tint the picture with the trees', 'Colour. The picture keeps its light and dark, so crowns and shadows still show through the heights.');
   offer(map, 'color', 1, `Tint the picture with “${map && layerName(map)}”`, 'Colour. The picture keeps its light and dark, so roads and field edges still show through the classes.');
   offer(score, 'multiply', 1, `See the picture through “${score && layerName(score)}”`, 'Multiply. High and low values colour the picture, and its dark lines stay.');
   offer(copy, 'normal', 0.5, `See “${copy && layerName(copy)}” and what lies below at once`, 'Normal, at half strength.');

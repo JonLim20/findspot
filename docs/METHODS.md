@@ -25,7 +25,7 @@
 | Find unusual | What does not fit in with its surroundings? | RX anomaly detection | [Reed and Yu 1990](https://doi.org/10.1109/29.60107); [Matteoli et al. 2010](https://doi.org/10.1109/MAES.2010.5546306); [Tilton et al. 2012](https://ntrs.nasa.gov/citations/20120011782) |
 | Find material | Where is there more of this, even a little? | Matched filter and adaptive cosine estimator (ACE) | [Manolakis et al. 2003](https://archive.ll.mit.edu/publications/journal/pdf/vol14_no1/14_1hyperspectralprocessing.pdf); [Kraut et al. 2001](https://doi.org/10.1109/78.890324); [Sivitskis et al. 2019](https://doi.org/10.3390/rs11243014) |
 | Unmix | How much plant, soil and water is in each pixel? | Linear spectral unmixing | [Keshava and Mustard 2002](https://doi.org/10.1109/79.974727); [Winter 1999](https://doi.org/10.1117/12.366289); [Heinz and Chang 2001](https://doi.org/10.1109/36.911111); [Small and Sousa 2022](https://doi.org/10.3390/rs14225748) |
-| Teach | Can I map land cover? | Random forest or support vector machine, with unreliable places marked | [Breiman 2001](https://doi.org/10.1023/A:1010933404324); [Cortes and Vapnik 1995](https://doi.org/10.1007/BF00994018); [Belgiu and Drăguţ 2016](https://doi.org/10.1016/j.isprsjprs.2016.01.011); [Orengo et al. 2020](https://doi.org/10.1073/pnas.2005583117) |
+| Teach | Can I map land cover? | Random forest or support vector machine, with unreliable places marked | [Breiman 2001](https://doi.org/10.1023/A:1010933404324); [Cortes and Vapnik 1995](https://doi.org/10.1007/BF00994018); [Belgiu and Drăguţ 2016](https://doi.org/10.1016/j.isprsjprs.2016.01.011); [Orengo et al. 2020](https://doi.org/10.1073/pnas.2005583117); [Brown et al. 2025](https://arxiv.org/abs/2507.22291) |
 | Compare | What has changed? | Index difference | [Singh 1989](https://doi.org/10.1080/01431168908903939); [Casana and Laugier 2017](https://doi.org/10.1371/journal.pone.0188589) |
 | Seasonal change | What shows for only part of the year? | Time series analysis | [Agapiou et al. 2013](https://doi.org/10.1016/j.jas.2012.10.036); [Abate et al. 2020](https://doi.org/10.3390/rs12081309); [Agapiou et al. 2023](https://doi.org/10.3390/rs15020464) |
 | Shapes | Is anything here a regular shape? | Superpixels and region merging, with form measures | [Achanta and Süsstrunk 2017](https://openaccess.thecvf.com/content_cvpr_2017/html/Achanta_Superpixels_and_Polygons_CVPR_2017_paper.html); [Beaulieu and Goldberg 1989](https://doi.org/10.1109/34.16711); [Trier et al. 2009](https://doi.org/10.1002/arp.339); [Zingman et al. 2016](https://scholarlypublications.universiteitleiden.nl/handle/1887/3156937) |
@@ -110,6 +110,25 @@ We tried both on six Sentinel-2 images of 8 by 8 km from 2021. The examples were
 | Saqqara, Egypt | 70% | 70% | 72% | 72% |
 
 Findspot tests each map on examples that had no part in making it, nor in choosing the settings. On average that score was within 2 points of the figures above.
+
+### With satellite fingerprints
+
+One image shows one day. **Learn from satellite fingerprints too** adds what [AlphaEarth Foundations](https://arxiv.org/abs/2507.22291), a model by Google DeepMind, worked out from a whole year of optical, radar and other satellite measurements: 64 numbers for every 10 m of land, for each year from 2017 to 2025. Ground that behaves alike through the year gets similar numbers. Findspot reads the part under your image from a public archive and says beforehand how much that is, about 125 MB for 8 by 8 km. Your image is not sent anywhere.
+
+We tried them on the same six areas, with images and fingerprints of 2021 and six draws for each figure. This test was set up separately. It counts every kind of ground that covers at least half a percent of an area, so compare its figures with each other and not with the table above. All are for a random forest.
+
+| Area | 8 examples a class, without | With fingerprints | 20 examples a class, without | With fingerprints |
+| --- | --- | --- | --- | --- |
+| Stonehenge, England | 74% | 88% | 80% | 90% |
+| Po plain, Italy | 70% | 82% | 72% | 85% |
+| Angkor, Cambodia | 66% | 78% | 71% | 82% |
+| Cahokia, Illinois | 64% | 76% | 68% | 79% |
+| Saqqara, Egypt | 60% | 73% | 64% | 76% |
+| Khabur valley, Syria | 55% | 67% | 62% | 74% |
+
+A support vector machine gained about as much. The stripes that mark unreliable places can be trusted more, too. With 8 examples a class, the ground without stripes was right 90% of the time with fingerprints and 76% without, and about as much of the map was striped, 28% with them and 26% without.
+
+They have limits. They describe a whole year, so a flood or a mark in crops that lasted for a few weeks may hardly show in them. A narrow road or bank inside a 10 m square shares its fingerprint with what lies beside it. They were not tested on archaeological sites, on images sharper than 10 m, or on images and fingerprints from different years. The WorldCover map that we scored them against was itself made from satellite images of the same year, which may flatter them.
 
 ## Seasonal change, and how far to trust it
 
@@ -232,6 +251,7 @@ These are the papers that the app names beside each method. The small print says
 
 **With either**
 
+- Brown, C. F., Kazmierski, M. R., Pasquarella, V. J. and others (2025). [AlphaEarth Foundations: An embedding field model for accurate and efficient global mapping from sparse label data](https://arxiv.org/abs/2507.22291). arXiv:2507.22291. Free to read. <sub>How the satellite fingerprints were made and tested.</sub>
 - Haralick, R. M., Shanmugam, K. and Dinstein, I. (1973). [Textural features for image classification](https://doi.org/10.1109/TSMC.1973.4309314). IEEE Transactions on Systems, Man, and Cybernetics SMC-3(6), 610–621. <sub>Measuring texture.</sub>
 - Meyer, H. and Pebesma, E. (2021). [Predicting into unknown space? Estimating the area of applicability of spatial prediction models](https://doi.org/10.1111/2041-210X.13650). Methods in Ecology and Evolution 12(9), 1620–1633. Free to read. <sub>Marking where a map is unreliable.</sub>
 - Huang, X., Lu, Q., Zhang, L. and Plaza, A. (2014). [New postprocessing methods for remote sensing image classification: A systematic study](https://doi.org/10.1109/TGRS.2014.2308192). IEEE Transactions on Geoscience and Remote Sensing 52(11), 7140–7159. <sub>Ways to tidy up a finished map, compared.</sub>

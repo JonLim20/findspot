@@ -22,7 +22,7 @@ export const buildsOn = (r: AnalysisResult): boolean => r.season !== undefined |
 /** Two results with the same key answer the same question, so the newer one takes the place of the older. Other settings ask another question. */
 function keyOf(r: AnalysisResult): string {
   if (r.season) return `season ${r.season.measure} ${r.settings.from} ${r.settings.to}`;
-  if (r.method === 'teach') return `teach ${r.settings.learner}`;
+  if (r.method === 'teach') return `teach ${r.settings.learner} ${Boolean(r.settings.fingerprints)}`;
   if (r.method === 'material') return `material ${r.settings.material} ${r.settings.scored_by}`;
   if (buildsOn(r)) return r.method;
   // Which part of it is on the map is not a setting of the run.
@@ -33,7 +33,7 @@ function keyOf(r: AnalysisResult): string {
 export function nameOf(r: AnalysisResult): string {
   if (r.pca) return r.pca.shown === 'mix' ? 'PCA in colour' : `PCA component ${r.pca.shown}`;
   if (r.outlines) return r.outlines.list.length === 1 ? r.outlines.list[0].name : `${r.outlines.list.length} traced features`;
-  if (r.method === 'teach') return `Land cover, ${r.settings.learner}`;
+  if (r.method === 'teach') return `Land cover, ${r.settings.learner}${r.settings.fingerprints ? ', with fingerprints' : ''}`;
   if (r.mixture) return `Unmix, ${typeof r.mixture.shown === 'number' ? lowerFirst(r.mixture.materials[r.mixture.shown - 1].name) : r.mixture.shown === 'mix' ? 'all materials' : 'misfit'}`;
   if (r.method === 'material') return `${r.title}, ${r.settings.scored_by === 'matched filter' ? 'how much' : 'how closely'}`;
   // Another year of the same place would otherwise have the same name.
@@ -42,11 +42,18 @@ export function nameOf(r: AnalysisResult): string {
 }
 
 export const RELIEF_NAMES = { hillshade: 'Hillshade', slope: 'Slope map' };
+export const TREES_NAME = 'Tree heights';
 
 /** What a layer is called in a list. */
 export function layerName(l: s.Layer): string {
-  const name = `${l.kind === 'result' ? nameOf(l.result) : l.kind === 'picture' ? l.view.name : RELIEF_NAMES[l.shows]}${l.nth ? ` (${l.nth})` : ''}`;
+  const name = `${l.kind === 'result' ? nameOf(l.result) : l.kind === 'picture' ? l.view.name : l.kind === 'trees' ? TREES_NAME : RELIEF_NAMES[l.shows]}${l.nth ? ` (${l.nth})` : ''}`;
   return l.copy ? `${name}, copy${l.copy > 1 ? ` ${l.copy}` : ''}` : name;
+}
+
+/** Numbers a layer after others that would have the same name. */
+export function numbered<L extends s.Layer>(l: L): L {
+  const same = s.layers.peek().filter((o) => o.id !== l.id && layerName({ ...o, copy: 0 }) === layerName({ ...l, copy: 0 }));
+  return { ...l, copy: same.length ? Math.max(...same.map((o) => o.copy)) + 1 : 0 };
 }
 
 /** How a layer joins what lies below, where that is not simply on top at full strength. */
@@ -63,13 +70,13 @@ function same(a: AnalysisResult, b: AnalysisResult): boolean {
   return x === y || (x?.length === y?.length && x!.every((v, i) => v === y![i] || (v !== v && y![i] !== y![i])));
 }
 
-/** Whether a layer hides, colours or replaces what lies below. A hillshade or slope map usually only shades it. */
-const fills = (l: s.Layer): boolean => l.kind !== 'relief' || (l.blend === 'normal' && l.opacity === 1);
+/** Whether a layer hides, colours or replaces what lies below. A hillshade or slope map usually only shades it, and trees leave open ground as it is. */
+const fills = (l: s.Layer): boolean => l.kind !== 'trees' && (l.kind !== 'relief' || (l.blend === 'normal' && l.opacity === 1));
 
 /** Whether nothing at all can be seen through a layer. Strongest places, single classes and outlines leave the rest open. */
 function hides(l: s.Layer): boolean {
   if (l.blend !== 'normal' || l.opacity < 1) return false;
-  if (!s.isResult(l)) return true;
+  if (!s.isResult(l)) return l.kind !== 'trees';
   return l.result.kind === 'score' ? l.topShare >= 1 : (l.result.kind === 'classes' && !l.result.dim && l.onlyClass === null) || l.result.kind === 'colour';
 }
 
@@ -271,7 +278,7 @@ export function revealLayer(id: number): void {
   });
 }
 
-/** Whether the eye beside a layer is open. Relief and faint copies of the picture show whenever the picture does. */
+/** Whether the eye beside a layer is open. Relief, trees and faint copies of the picture show whenever the picture does. */
 export const isOn = (l: s.Layer): boolean => (s.isResult(l) || s.covers(l) ? s.onMap.value.includes(l.id) : l.shown);
 
 /** Puts a layer on the map or takes it off. */

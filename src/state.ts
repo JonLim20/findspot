@@ -6,6 +6,7 @@ import type { Correction, Frame, PixelBox } from './core/outline';
 import type { AnalysisResult, BandKey, Grid, Learner, LngLat, LngLatBox, MethodId, OutlinedFeature, Scene, Spot } from './core/types';
 import type { Light } from './core/hillshade';
 import type { Ground, SlopeColours } from './core/slope';
+import type { Canopy, TreeColours } from './core/trees';
 import type { ResampleId } from './core/resample';
 import type { Pixels } from './core/layerPixels';
 import type { Form } from './core/shapes';
@@ -290,6 +291,9 @@ export const teachTrees = signal(100);
 /** Null while Findspot chooses the settings of the support vector machine by testing. */
 export const teachSetting = signal<Setting | null>(null);
 export const teachTexture = signal(true);
+/** Whether Teach learns from satellite fingerprints too, and from which year. Null follows the image. */
+export const teachPrints = signal(false);
+export const teachPrintYear = signal<number | null>(null);
 export const teachClasses = signal<TeachClass[]>([]);
 export const teachActive = signal<number | null>(null);
 export const examples = signal<Example[]>([]);
@@ -398,11 +402,18 @@ export interface ReliefLayer extends LayerBase {
   steepest: number | null;
   colours: SlopeColours;
 }
-export type Layer = ResultLayer | PictureLayer | ReliefLayer;
+/** How tall the trees are, from an open map of the whole world. */
+export interface TreesLayer extends LayerBase {
+  kind: 'trees';
+  /** Metres from which it has its darkest colour. Null takes what suits the place. */
+  tallest: number | null;
+  colours: TreeColours;
+}
+export type Layer = ResultLayer | PictureLayer | ReliefLayer | TreesLayer;
 export const isResult = (l: Layer): l is ResultLayer => l.kind === 'result';
 /** Whether it is a view that hides the picture completely. */
 export const covers = (l: Layer): boolean => l.kind === 'picture' && l.blend === 'normal' && l.opacity === 1;
-/** Everything over the picture: results made from the open image, views of the picture, the hillshade and the slope map. The first lies on top. */
+/** Everything over the picture: results made from the open image, views of the picture, the hillshade, the slope map and the trees. The first lies on top. */
 export const layers = signal<Layer[]>([]);
 /** The names of results that had to go when the last one came, because Layers was full. */
 export const madeRoom = signal<string[]>([]);
@@ -411,7 +422,7 @@ export const results = computed(() => layers.value.filter(isResult));
 /** The one being worked on. Its card is open, and the files are made from it. */
 export const layerId = signal<number | null>(null);
 export const layer = computed(() => results.value.find((l) => l.id === layerId.value) ?? null);
-export function changeLayer(id: number | null, part: Partial<Omit<ResultLayer, 'id' | 'kind'>> | Partial<Omit<PictureLayer, 'id' | 'kind'>> | Partial<Omit<ReliefLayer, 'id' | 'kind'>>): void {
+export function changeLayer(id: number | null, part: Partial<Omit<ResultLayer, 'id' | 'kind'>> | Partial<Omit<PictureLayer, 'id' | 'kind'>> | Partial<Omit<ReliefLayer, 'id' | 'kind'>> | Partial<Omit<TreesLayer, 'id' | 'kind'>>): void {
   if (layers.peek().some((l) => l.id === id)) layers.value = layers.peek().map((l) => (l.id === id ? ({ ...l, ...part } as Layer) : l));
 }
 
@@ -419,6 +430,10 @@ export function changeLayer(id: number | null, part: Partial<Omit<ResultLayer, '
 export const relief = signal<(Ground & { detail: Detail }) | null>(null);
 /** Why neither can be seen yet: its heights are being read, or could not be. */
 export const reliefWait = signal<{ progress: number } | { failed: string } | null>(null);
+/** The heights of the trees, once a layer has asked for them, and the pixels of the image that they were read for. */
+export const trees = signal<{ of: Grid; canopy: Canopy } | null>(null);
+/** Why they cannot be seen yet. */
+export const treesWait = signal<{ progress: number } | { failed: string } | null>(null);
 /** One property of the layer being worked on, to read and write like a signal. */
 function ofLayer<K extends keyof Omit<ResultLayer, 'id' | 'kind'>, None>(key: K, none: None) {
   const now = computed((): ResultLayer[K] | None => (layer.value ? layer.value[key] : none));
@@ -511,7 +526,7 @@ export const faces = computed((): { left: Face; right: Face } | null => {
   const v = view.value;
   if (!v) return null;
   const stack = peeking.value ? [] : layers.value.filter((l) => l.shown);
-  // Relief and faint copies of the picture belong to the picture, so they stay when the results are off. A view that covers it does not.
+  // Relief, trees and faint copies of the picture belong to the picture, so they stay when the results are off. A view that covers it does not.
   const bare: Face = { picture: 'main', view: v, layers: stack.filter((l) => !isResult(l) && !covers(l)), unsure: false, base: null };
   if (!split.value) {
     // Before Analyse there are no results to go back and forth with, so every other layer simply lies on the picture.
@@ -560,14 +575,14 @@ export const reachable = computed<Record<StepId, boolean>>(() => ({
   save: scene.value !== null,
 }));
 
-/** A copy of the picture can move to another date of the same satellite, and a hillshade or slope map to any picture of ground whose heights were read already. */
+/** A copy of the picture can move to another date of the same satellite, and a hillshade, a slope map or trees to any picture of ground that was asked about already. */
 function staysWith(next: Scene, before: Scene | null) {
   const box = gridBox(next.grid);
   const old = before && gridBox(before.grid);
   // A little beyond the edge is still the same ground. Asking for heights further away would tell the archive about a new place.
   const inside = old !== null && box.every((v, i) => (i < 2 ? old[i] - v : v - old[i]) < (old[i % 2 ? 3 : 2] - old[i % 2 ? 1 : 0]) * 0.03);
   const alike = before?.sensorId === next.sensorId && before.units === next.units;
-  return (l: Layer): boolean => (l.kind === 'relief' ? inside : l.kind === 'picture' && alike && viewOn(next, l.view) === l.view);
+  return (l: Layer): boolean => (l.kind === 'relief' || l.kind === 'trees' ? inside : l.kind === 'picture' && alike && viewOn(next, l.view) === l.view);
 }
 
 /** Shows a scene. Anything tied to the old picture is cleared; the user's examples and pins stay. */

@@ -15,12 +15,15 @@ import { isLayer, layerKey, PAIRS, type View } from '../core/views';
 import { blending } from '../core/blend';
 import { LIGHTS } from '../core/hillshade';
 import { SLOPE_COLOURS } from '../core/slope';
+import { LEAST_TALL, TREE_COLOURS } from '../core/trees';
 import { layerName, nameOf, sayBlend } from '../layers';
-import { canvasGrid, newPixels, placeOn, sayMadeInto, sayPixels, seenLand, seenResult, viewPainting } from '../pixels';
+import { canvasGrid, isReady, newPixels, placeOn, sayMadeInto, sayPixels, seenLand, seenResult, seenTrees, viewPainting } from '../pixels';
 import { liftOf, reliefNow, reliefPainting, steepestOf } from '../relief';
 import { HEIGHTS_CREDIT } from '../sources/heights';
+import { citeTrees, TREES_CREDIT } from '../sources/trees';
 import { accuracyFacts, outcome } from '../matrix';
 import * as s from '../state';
+import { tallestOf, treesNow, treesPainting } from '../trees';
 import { sayValue, unitOf } from './LayerControls';
 
 const VERSION = '0.1.0';
@@ -89,6 +92,10 @@ function paintLayer(l: s.Layer, noShade: boolean): { grid: Grid; paint: () => Ui
     const r = seenResult(l);
     return { grid: r.grid, paint: () => renderResult(r, { like: l.result, only: l.onlyClass, topShare: l.topShare, showUnreliable: l.showUnreliable, layer: s.styleOf(l), noShade }) };
   }
+  if (l.kind === 'trees') {
+    const canopy = seenTrees(l);
+    return canopy && { grid: canopy.grid, paint: treesPainting(l, canopy).paint };
+  }
   const land = seenLand(l);
   return land && { grid: land.grid, paint: reliefPainting(l, land).paint };
 }
@@ -122,12 +129,16 @@ function resampledFacts(l: s.Layer) {
   return p ? { method: p.method ?? 'none, as opened', from_pixels_of_m: metres(p.from), to_pixels_of_m: metres(p.to) } : undefined;
 }
 
-/** The hillshade, the slope map and the copies of the picture, for the recipe, and how every layer joins the ones below. */
+/** The hillshade, the slope map, the trees and the copies of the picture, for the recipe, and how every layer joins the ones below. */
 function layerFactsFor(l: s.Layer) {
   const base = { layer: layerName(l), on_the_map: l.shown, blend: blending(l.blend).name, strength: l.opacity, resampled: resampledFacts(l) };
   if (l.kind === 'relief') {
     const shown = l.shows === 'slope' ? { colours: `${SLOPE_COLOURS[l.colours].name.toLowerCase()}, white where level`, darkest_from_degrees: steepestOf(l) } : { light: l.light === 'several' ? 'several sides' : `${l.light}°`, heights_multiplied_by: liftOf(l) };
     return { ...base, ...shown, heights_from: `${HEIGHTS_CREDIT.name}, ${HEIGHTS_CREDIT.url}`, metres_between_heights: reliefNow() ? Number(reliefNow()!.spacing.toFixed(1)) : undefined };
+  }
+  if (l.kind === 'trees') {
+    const now = treesNow();
+    return { ...base, colours: TREE_COLOURS[l.colours].name.toLowerCase(), nothing_shown_below_m: LEAST_TALL, darkest_from_m: tallestOf(l), heights_from: `${TREES_CREDIT.name}, ${TREES_CREDIT.url}`, credit: citeTrees(), metres_between_heights: now ? Number(pixelSizeM(now.grid).x.toFixed(1)) : undefined };
   }
   return l.kind === 'picture' ? { ...base, view: l.view.name, bands: l.view.measure ? undefined : l.view.bands, formula: l.view.measure && measureById(l.view.measure).formula, clipped_at_each_end: l.clip, brightness: l.brightness } : base;
 }
@@ -167,13 +178,21 @@ function drawShapes(c: CanvasRenderingContext2D, shapes: Shape[], colour: string
   }
 }
 
+/** Everyone whose data is in the picture. */
+function creditsFor(scene: Scene, all: s.Layer[]): string {
+  const results = all.filter(s.isResult).flatMap((l) => [l.result.season?.credit, l.result.credit]);
+  const heights = all.some((l) => l.kind === 'relief') && `Heights: ${HEIGHTS_CREDIT.name} (${HEIGHTS_CREDIT.url.replace('https://', '')})`;
+  const trees = all.some((l) => l.kind === 'trees') && `Tree heights: ${citeTrees()}`;
+  return [...new Set([scene.credit, ...results]), heights, trees, 'Made with Findspot. Results are leads to check on the ground.'].filter(Boolean).join('. ');
+}
+
 /** A finished picture with title, key, scale bar and credit, ready for a report. */
 export async function makePicture(): Promise<Blob> {
   await document.fonts.ready;
   const scene = s.scene.value!;
   const stack = inPicture();
   /** Results, relief and copies of the picture. */
-  const everything = s.layers.value.filter((l) => (s.isResult(l) ? stack.includes(l) : l.shown && (l.kind !== 'relief' || reliefNow() !== null)));
+  const everything = s.layers.value.filter((l) => (s.isResult(l) ? stack.includes(l) : l.shown && isReady(l)));
   const alike = s.result.value?.method === 'alike';
   /** What the picture is about, and whether it is a list of places. */
   const r = stack[0]?.result ?? (alike ? s.result.value : null);
@@ -192,17 +211,20 @@ export async function makePicture(): Promise<Blob> {
   const keyWidth = own.length || everything.length > stack.length || (r ? stack.length > 1 || r.kind !== 'colour' || r.mixture !== undefined : isLayer(view) || colours.length > 0) ? Math.max(u * 18, W * 0.26) : 0;
   const canvas = document.createElement('canvas');
   canvas.width = Math.round(W + pad * 2 + keyWidth);
-  canvas.height = Math.round(H + pad * 2 + u * 7.4);
   const c = canvas.getContext('2d')!;
   const font = (size: number, weight = 400): void => void (c.font = `${weight} ${size}px "Figtree Variable", system-ui, sans-serif`);
+  font(u * 0.82);
+  // Licences ask for these names, so the picture grows until all of them fit.
+  const credits = rowsOf(c, creditsFor(scene, everything), canvas.width - pad * 2);
+  canvas.height = Math.round(H + pad * 2 + u * (7.4 + (credits.length - 1) * 1.15));
   c.fillStyle = '#fff';
   c.fillRect(0, 0, canvas.width, canvas.height);
   c.fillStyle = '#12282d';
   c.textBaseline = 'alphabetic';
   font(u * 1.9, 650);
   const place = s.hideLocation.value ? '' : s.placeName.value;
-  /** What hides the picture completely, so that the title is about that instead. */
-  const cover = r ? undefined : everything.find((l) => l.blend === 'normal' && l.opacity === 1);
+  /** What hides the picture completely, or is what the picture is about, so that the title names that instead. */
+  const cover = r ? undefined : everything.find((l) => l.blend === 'normal' && (l.opacity === 1 || l.kind === 'trees'));
   const title = cover ? layerName({ ...cover, copy: 0 }) : stack.length > 1 ? stack.map(layerName).join(' over ') : r ? (r.pca ? nameOf(r) : r.title) : view.name;
   c.fillText(fit(c, place ? `${title}, ${place}` : title, canvas.width - pad * 2), pad, pad + u * 1.6);
   c.fillStyle = '#55686d';
@@ -398,12 +420,13 @@ export async function makePicture(): Promise<Blob> {
       font(u * 0.95, 600);
       y = wrap(c, layerName(l), x, y, room, u * 1.25);
       font(u * 0.9);
-      const slope = l.kind === 'relief' && l.shows === 'slope';
-      const more = [l.kind === 'picture' ? 'copy of the picture' : l.kind === 'relief' && !slope ? sayLight(l) : null, sayMadeInto(l), how].filter(Boolean).join(', ');
+      const keyed = l.kind === 'trees' || (l.kind === 'relief' && l.shows === 'slope');
+      const more = [l.kind === 'picture' ? 'copy of the picture' : l.kind === 'relief' && !keyed ? sayLight(l) : null, sayMadeInto(l), how].filter(Boolean).join(', ');
       if (more) y = wrap(c, capital(more), x, y, room, u * 1.2);
-      y += s.isResult(l) || slope ? u * 0.9 : -u * 0.3;
+      y += s.isResult(l) || keyed ? u * 0.9 : -u * 0.3;
     }
     if (s.isResult(l)) drawKey(l);
+    else if (l.kind === 'trees') ramp(TREE_COLOURS[l.colours].stops, `${LEAST_TALL} m`, `${tallestOf(l)} m or taller`);
     else if (l.kind === 'relief' && l.shows === 'slope') ramp(SLOPE_COLOURS[l.colours].stops, '0°: level', `${steepestOf(l)}° or steeper`);
     y += u * 1.6;
   }
@@ -438,7 +461,7 @@ export async function makePicture(): Promise<Blob> {
   c.fillText(sayKm(len / 1000), pad + len / metresPerPx + u * 0.6, base + u * 0.45);
   c.fillStyle = '#55686d';
   font(u * 0.82);
-  c.fillText(fit(c, [...new Set([scene.credit, ...stack.map((l) => l.result.season?.credit)]), everything.some((l) => l.kind === 'relief') && `Heights: ${HEIGHTS_CREDIT.name} (${HEIGHTS_CREDIT.url.replace('https://', '')})`, 'Made with Findspot. Results are leads to check on the ground.'].filter(Boolean).join('. '), canvas.width - pad * 2), pad, base + u * 2);
+  credits.forEach((row, i) => c.fillText(row, pad, base + u * (2 + i * 1.15)));
   return new Promise((done, fail) => canvas.toBlob((b) => (b ? done(b) : fail(new Error('The picture could not be made.'))), 'image/png'));
 }
 
@@ -468,18 +491,26 @@ function fit(c: CanvasRenderingContext2D, text: string, room: number): string {
   return `${t.trimEnd()}…`;
 }
 
-function wrap(c: CanvasRenderingContext2D, text: string, x: number, y: number, room: number, line: number): number {
+/** Cuts a text between words into rows that fit. */
+function rowsOf(c: CanvasRenderingContext2D, text: string, room: number): string[] {
+  const rows: string[] = [];
   let row = '';
   for (const word of text.split(' ')) {
     const next = row ? `${row} ${word}` : word;
     if (c.measureText(next).width > room && row) {
-      c.fillText(row, x, y);
-      y += line;
+      rows.push(row);
       row = word;
     } else row = next;
   }
-  c.fillText(row, x, y);
-  return y + line;
+  return [...rows, row];
+}
+
+function wrap(c: CanvasRenderingContext2D, text: string, x: number, y: number, room: number, line: number): number {
+  for (const row of rowsOf(c, text, room)) {
+    c.fillText(row, x, y);
+    y += line;
+  }
+  return y;
 }
 
 export async function makeGeoTiff(): Promise<Blob> {
@@ -495,7 +526,7 @@ export async function makeGeoTiff(): Promise<Blob> {
     // Whatever part of it the map shows, the file holds every share, because they only mean something together.
     names: r.mixture ? [...r.mixture.materials.map((m) => `Share of ${m.name}`), 'Misfit'] : r.kind === 'colour' ? (r.season ? ['Early', 'Middle', 'Late'] : ['Component 1', 'Component 2', 'Component 3'].slice(0, r.pca!.explained.length)) : undefined,
     colours: r.kind === 'classes' ? new Map(r.classes!.map((c) => [c.value, c.color])) : undefined,
-    description: `${nameOf(r)} (${r.technical}). ${key ?? ''} Image: ${s.scene.value!.sensorName} ${period(s.scene.value)}.${made?.method ? ` Resampled from ${sayResampled({ grid: made.to, resampled: { from: made.from, method: made.method } })}.` : ''} Made with Findspot ${VERSION}.`,
+    description: `${nameOf(r)} (${r.technical}). ${key ?? ''} Image: ${s.scene.value!.sensorName} ${period(s.scene.value)}.${made?.method ? ` Resampled from ${sayResampled({ grid: made.to, resampled: { from: made.from, method: made.method } })}.` : ''}${r.credit ? ` ${r.credit}.` : ''} Made with Findspot ${VERSION}.`,
   });
   return new Blob([bytes], { type: 'image/tiff' });
 }
@@ -643,6 +674,7 @@ function resultFacts(l: s.ResultLayer, hide: boolean) {
     method: r.method,
     technical_name: r.technical,
     settings: r.settings,
+    credit: r.credit,
     resampled: resampledFacts(l),
     formula: r.settings.score && r.settings.score !== 'pca' ? measureById(String(r.settings.score)).formula : undefined,
     // The table of a principal component analysis: one entry for each component, the strongest first.

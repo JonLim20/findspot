@@ -131,12 +131,67 @@ async function archive(page, days, make) {
     const { pathname } = new URL(r.request().url());
     const [, day, asset] = pathname.match(/^\/([\d-]+)\/(\w+)\.tif$/);
     if (!made.has(pathname)) made.set(pathname, make(day, asset));
-    const all = made.get(pathname);
-    const [, a, b] = (r.request().headers().range ?? '').match(/bytes=(\d+)-(\d*)/) ?? [];
-    if (a === undefined) return r.fulfill({ body: all, headers: CORS });
-    const end = Math.min(all.length - 1, b ? Number(b) : all.length - 1);
-    return r.fulfill({ status: 206, body: all.subarray(Number(a), end + 1), headers: { ...CORS, 'content-range': `bytes ${a}-${end}/${all.length}` } });
+    return serve(r, made.get(pathname));
   });
+}
+
+/** Answers with the piece of a file that was asked for, or with all of it. */
+function serve(r, all) {
+  const [, a, b] = (r.request().headers().range ?? '').match(/bytes=(\d+)-(\d*)/) ?? [];
+  if (a === undefined) return r.fulfill({ body: all, headers: CORS });
+  const end = Math.min(all.length - 1, b ? Number(b) : all.length - 1);
+  return r.fulfill({ status: 206, body: all.subarray(Number(a), end + 1), headers: { ...CORS, 'content-range': `bytes ${a}-${end}/${all.length}` } });
+}
+
+/**
+ * A stand-in for the two archives of Source Cooperative that Findspot reads. How it answers can be changed on the way:
+ * it `works`, `fails`, or has `nothing`.
+ */
+async function cooperative(page, folder, make) {
+  const state = { answers: 'works', asked: new Set() };
+  await page.route(`https://s3.us-west-2.amazonaws.com/us-west-2.opendata.source.coop/tge-labs/${folder}/**`, (r) => {
+    if (r.request().method() === 'OPTIONS') return r.fulfill({ status: 204, headers: CORS });
+    if (state.answers !== 'works') return r.fulfill({ status: state.answers === 'fails' ? 503 : 404, headers: CORS });
+    const name = new URL(r.request().url()).pathname.split(`/${folder}/`)[1];
+    state.asked.add(name);
+    return serve(r, make(name));
+  });
+  return state;
+}
+
+/** Woods 20 m tall in squares of 1 km, with open ground between them, in the file of a zoom 10 square on a web map. */
+function woods(name) {
+  const across = 2048;
+  const size = 40075016.68557849 / 1024 / across;
+  const [, key] = name.match(/^chm\/([0-3]{10})\.tif$/);
+  const digits = [...key].map(Number);
+  const [col, row] = [1, 2].map((bit) => digits.reduce((sum, d) => sum * 2 + (d & bit ? 1 : 0), 0));
+  const left = (col - 512) * size * across;
+  const top = (512 - row) * size * across;
+  const pixels = new Uint8Array(across * across);
+  for (let i = 0; i < pixels.length; i++) pixels[i] = (Math.floor((left + (i % across) * size) / 1000) + Math.floor((top - Math.floor(i / across) * size) / 1000)) % 2 ? 20 : 0;
+  return tiff({ width: across, height: across, pixels, left, top, size, epsg: 3857, nodata: 0 });
+}
+
+/** Made-up fingerprints of the practice image, which follow its bands and are missing along its western edge. */
+async function madeUpPrints() {
+  const raw = readFileSync(join(root, 'public/practice/angkor-2026-01-02.tif'));
+  const image = await (await fromArrayBuffer(raw.buffer.slice(raw.byteOffset, raw.byteOffset + raw.length))).getImage();
+  const bands = await image.readRasters();
+  const [width, height] = [image.getWidth(), image.getHeight()];
+  const pixels = new Int8Array(width * height * 64);
+  for (let n = 0; n < 64; n++) {
+    const band = bands[n % bands.length];
+    const [low, high] = [0.02, 0.98].map((q) => Float64Array.from(band).sort()[Math.floor(q * band.length)]);
+    for (let y = 0, i = n * width * height; y < height; y++) {
+      for (let x = 0; x < width; x++, i++) {
+        const v = Math.min(1, Math.max(0, (band[(height - 1 - y) * width + x] - low) / (high - low)));
+        pixels[i] = x < 40 ? -128 : Math.round(120 * Math.cos(n + 2 * v));
+      }
+    }
+  }
+  const [left, top] = image.getOrigin();
+  return tiff({ width, height, pixels, left, top, size: 10, epsg: 32648, nodata: -128, apart: true, rising: true });
 }
 
 /** A stand-in for the archive of heights: one PMTiles file of the world, in which the same rolling hills repeat in every tile. */
@@ -1291,7 +1346,7 @@ const scenarios = {
     assert.equal(await page.locator('#add-slope').count(), 0, 'one is enough');
     await page.click('#add-hillshade');
     assert.deepEqual(await names(), ['Hillshade', 'Slope map']);
-    assert.equal(await page.locator('.add-relief').count(), 0);
+    assert.equal(await page.locator('#look-hillshade, #look-slope').count(), 0);
     assert.equal(asked.length, before, 'heights are read once for each image');
     await page.click('.ask:has-text("read a slope map")');
     await tipped(t, 'How do I read a slope map?');
@@ -1321,6 +1376,148 @@ const scenarios = {
     assert.match(saved.heights_from, /Mapterhorn/);
     writeFileSync(join(shots, 'slope-saved.png'), (await t.download('#save-picture')).data);
   },
+
+  /** Heights of trees from an open map, as a layer of their own. */
+  async trees(t) {
+    const { page } = t;
+    await t.practice(false);
+    const plain = await t.map();
+    const archive = await cooperative(page, 'meta-chm-v2', woods);
+    archive.answers = 'fails';
+    await page.click('#look-trees');
+    await page.waitForSelector('.look [role=alert]');
+    assert.match(await page.locator('.look [role=alert]').innerText(), /The archive of tree heights did not answer/);
+    archive.answers = 'works';
+    await page.click('.look [role=alert] button');
+    await page.waitForSelector('.tree-key');
+    const names = () => page.locator('.layers-window li strong').allInnerTexts();
+    assert.deepEqual(await names(), ['Tree heights']);
+    assert.equal(await page.locator('#look-trees').count(), 0, 'one is enough');
+    const green = await t.map();
+    assert.notEqual(green, plain);
+    await tipped(t, 'Tree heights');
+    await t.shot('usual');
+    const read = new Set();
+    for (let x = 700; x < 980; x += 5) {
+      await page.mouse.move(x, 440);
+      read.add(await page.locator('.under-pointer').innerText());
+    }
+    assert.ok(read.has('Trees about 20 m tall') && read.has('No trees, or no data'), [...read].join());
+    await page.waitForFunction(() => /Tree heights: Meta and WRI, imagery © 2016 Vantor/.test(document.querySelector('.maplibregl-ctrl-attrib').textContent));
+    // Colours and the limit change the picture, and the key follows.
+    const key = async () => Number((await page.locator('.tree-key').innerText()).match(/(\d+) m or taller/)[1]);
+    const usual = await key();
+    await page.selectOption('.tree-colours', 'bright');
+    assert.notEqual(await t.map(), green);
+    await page.selectOption('.tree-colours', 'green');
+    await page.locator('.steepest input').fill('0.9');
+    assert.ok((await key()) > 50);
+    assert.notEqual(await t.map(), green);
+    await page.locator('.steepest input').dblclick();
+    assert.equal(await key(), usual);
+    assert.equal(await t.map(), green);
+    await page.click('.ask:has-text("What can tree heights tell me?")');
+    await tipped(t, 'What can tree heights tell me?');
+    await t.shot('told');
+    await page.click('.ask:has-text("What can tree heights tell me?")');
+    // It blends with the picture, and stands on a side of the split screen, like every other layer.
+    await page.click('.layers-window .ask:has-text("blend")');
+    await page.click('.layers-window .options button:has-text("Tint the picture with the trees")');
+    await page.click('.layers-window .ask:has-text("blend")');
+    assert.notEqual(await t.map(), green);
+    await t.shot('tinted');
+    await page.click('#split');
+    await page.selectOption('#side-left', { label: 'Tree heights' });
+    assert.equal(await page.locator('.divider .left').innerText(), 'Tree heights');
+    await page.click('#split');
+    await page.click('.steps button:has-text("Download")');
+    const [saved] = JSON.parse((await t.download('#save-recipe')).data).layers_from_top;
+    assert.deepEqual([saved.layer, saved.blend, saved.strength, saved.darkest_from_m], ['Tree heights', 'Colour', 1, usual]);
+    assert.match(saved.credit, /^Meta and World Resources Institute \(WRI\) - 2026\. Version 2 High Resolution Canopy Height Maps \(CHMv2\)\. Source imagery for CHM © 2016 Vantor\. Accessed \d+ \w+ \d{4}$/);
+    writeFileSync(join(shots, 'trees-saved.png'), (await t.download('#save-picture')).data);
+    // They are read once for each image, and a place that the archive does not cover is said to have none.
+    const before = archive.asked.size;
+    await page.click('.steps button:has-text("Look")');
+    await page.click('[aria-label="Remove Tree heights"]');
+    assert.equal(await t.map(), plain);
+    await page.click('#look-trees');
+    await page.waitForSelector('.tree-key');
+    assert.equal(archive.asked.size, before);
+    archive.answers = 'nothing';
+    await t.drop({ 'sea.tif': tiff({ width: 200, height: 200, pixels: new Uint16Array(200 * 200 * 4).map((_, i) => 300 + (i % 97)), left: 500000, top: 900000, size: 10, epsg: 32648 }) });
+    await page.click('text=Yes, open it');
+    await page.waitForSelector('text=Take a look around');
+    if (!(await names()).includes('Tree heights')) await page.click('#look-trees');
+    await page.waitForSelector('.layers-window >> text=No data here');
+    await t.shot('none');
+  },
+
+  /** Teach with 64 more numbers for each pixel, from an archive that first does not answer. */
+  async fingerprints(t) {
+    const { page } = t;
+    const file = await madeUpPrints();
+    const archive = await cooperative(page, 'aef', () => file);
+    await t.practice();
+    await t.method('Teach');
+    await openLand(t);
+    const size = page.locator('#fingerprint-size');
+    assert.equal(await size.count(), 0, 'nothing is looked up before it is wanted');
+    await page.click('.ask:has-text("What are satellite fingerprints?")');
+    await tipped(t, 'What are satellite fingerprints?');
+    await t.shot('asked');
+    await page.click('.options button:has-text("Use them")');
+    await page.click('.ask:has-text("What are satellite fingerprints?")');
+    await page.waitForFunction(() => /About \d+ MB to download/.test(document.querySelector('#fingerprint-size')?.textContent ?? ''));
+    assert.equal(archive.asked.size, 0, 'the size is known before anything is read');
+    assert.equal(await page.locator('#fingerprint-year').inputValue(), '2025');
+    assert.match(await t.panel(), /Your image is from 2026, and the newest fingerprints are of 2025/);
+    await tipped(t, 'Teach with fingerprints');
+    archive.answers = 'fails';
+    await page.click('#run');
+    await page.waitForSelector('.problem >> text=The archive of satellite fingerprints did not answer');
+    await t.shot('no-answer');
+    await page.waitForTimeout(1500);
+    assert.equal(await page.locator('.working').count(), 0, 'no part of the download goes on by itself');
+    assert.match(t.errors.join(), /^\w+: The archive of satellite fingerprints did not answer/);
+    t.errors.length = 0;
+    archive.answers = 'works';
+    await t.run();
+    assert.equal(await page.locator('.problem').count(), 0);
+    assert.deepEqual([...archive.asked].map((x) => x.replace(/x\w{16}-/, 'x-')), ['v1/annual/2025/48N/x-0000000000-0000000000.tiff']);
+    const text = await t.panel();
+    assert.match(text, /Random forest classification with AlphaEarth embeddings/);
+    const [, right] = text.match(/it got (\d+) of 24 right/);
+    assert.ok(right >= 18, `only ${right} of 24 right`);
+    await page.waitForFunction(() => /Fingerprints: AlphaEarth Foundations, Google and Google DeepMind/.test(document.querySelector('.maplibregl-ctrl-attrib').textContent));
+    await tipped(t, 'A map made with fingerprints');
+    await t.shot('result');
+    // Another way to learn takes the fingerprints that are here already.
+    archive.answers = 'fails';
+    await page.click('text=Add examples');
+    assert.match(await size.innerText(), /^Downloaded already\./);
+    await page.click('.choice:has-text("Support vector machine"), button:has-text("Support vector machine")');
+    await t.run();
+    assert.match(await t.panel(), /Support vector machine[\s\S]*with AlphaEarth embeddings/);
+    // Without them it is a map of its own.
+    await page.click('text=Add examples');
+    await page.click('#fingerprints');
+    await t.run();
+    assert.doesNotMatch(await t.panel(), /AlphaEarth/);
+    assert.deepEqual(await page.locator('.stack .layer-name strong').allInnerTexts(), ['Land cover, support vector machine', 'Land cover, support vector machine, with fingerprints', 'Land cover, random forest, with fingerprints']);
+    await page.click('.layer-name:has-text("Land cover, random forest, with fingerprints")');
+    await page.click('.steps button:has-text("Download")');
+    const recipe = JSON.parse((await t.download('#save-recipe')).data);
+    assert.equal(recipe.result.settings.fingerprints, 2025);
+    assert.equal(recipe.result.credit, 'The AlphaEarth Foundations Satellite Embedding dataset is produced by Google and Google DeepMind');
+    // Ground without a fingerprint is left blank.
+    const map = await (await fromArrayBuffer((await t.download('#save-tiff')).buffer)).getImage();
+    const [labels] = await map.readRasters();
+    const blank = labels.reduce((n, v, i) => n + (v === 0 && i % map.getWidth() < 40 ? 1 : 0), 0);
+    assert.equal(blank, 40 * map.getHeight());
+    assert.ok(labels.filter((v) => v === 0).length < blank * 1.01);
+    writeFileSync(join(shots, 'fingerprints-saved.png'), (await t.download('#save-picture')).data);
+  },
+
   async outline(t) {
     await t.practice();
     await t.method('Outline');
@@ -3489,6 +3686,41 @@ const online = {
     await t.page.waitForSelector('text=Choose another date', { timeout: 90_000 });
     await t.run();
     await t.shot('change');
+  },
+
+  /** Tree heights and satellite fingerprints of the practice image, from their archives. */
+  async world(t) {
+    await t.practice(false);
+    await t.page.click('#look-trees');
+    await t.page.waitForSelector('.tree-key', { timeout: 120_000 });
+    await t.idle();
+    await t.shot('trees');
+    const seen = new Set();
+    for (let x = 700; x < 980; x += 20) {
+      await t.page.mouse.move(x, 440);
+      seen.add(await t.page.locator('.under-pointer').innerText());
+    }
+    assert.ok([...seen].some((x) => /^Trees about \d+ m tall$/.test(x)), [...seen].join());
+    await t.page.click('#next');
+    await t.method('Teach');
+    await openLand(t);
+    await t.run();
+    const score = async () => Number((await t.panel()).match(/it got (\d+) of 24 right/)[1]);
+    const before = await score();
+    await t.shot('without-fingerprints');
+    await t.page.click('text=Add examples');
+    await t.page.click('#fingerprints');
+    await t.page.waitForFunction(() => /About \d+ MB to download/.test(document.querySelector('#fingerprint-size')?.textContent ?? ''));
+    console.log(await t.page.locator('#fingerprint-size').innerText());
+    await t.shot('switched-on');
+    const began = Date.now();
+    await t.page.click('#run');
+    await t.page.waitForSelector('text=What it shows', { timeout: 200_000 });
+    await t.idle();
+    console.log(`${before} of 24 right without fingerprints, ${await score()} with them, ${((Date.now() - began) / 1000).toFixed(0)} s`);
+    assert.match(await t.panel(), /Random forest classification with AlphaEarth embeddings[\s\S]*It relied most on satellite fingerprints/);
+    assert.deepEqual(await t.page.locator('.stack .layer-name strong').allInnerTexts(), ['Land cover, random forest, with fingerprints', 'Land cover, random forest', 'Tree heights']);
+    await t.shot('with-fingerprints');
   },
 
   /** The streets of the Roman town of Venta Icenorum, which showed in the crops of the dry summer of 2018. */

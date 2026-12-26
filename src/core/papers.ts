@@ -200,6 +200,10 @@ export const PAPERS = {
   czajlik: { authors: 'Czajlik, Z., Árvai, M., Mészáros, J., Nagy, B., Rupnik, L. and Pásztor, L.', year: 2021, title: 'Cropmarks in aerial archaeology: New lessons from an old story', where: 'Remote Sensing 13(6), 1126', url: doi('10.3390/rs13061126'), free: true },
   agapiouPixel: { authors: 'Agapiou, A.', year: 2020, title: 'Optimal spatial resolution for the detection and discrimination of archaeological proxies in areas with spectral heterogeneity', where: 'Remote Sensing 12(1), 136', url: doi('10.3390/rs12010136'), free: true },
 
+  // Ready-made layers of the whole world
+  alphaEarth: { authors: 'Brown, C. F., Kazmierski, M. R., Pasquarella, V. J., Rucklidge, W. J., Samsikova, M., Zhang, C., Shelhamer, E., Lahera, E., Wiles, O., Ilyushchenko, S., Gorelick, N., Zhang, L. L., Alj, S., Schechter, E., Askay, S., Guinan, O., Moore, R., Boukouvalas, A. and Kohli, P.', year: 2025, title: 'AlphaEarth Foundations: An embedding field model for accurate and efficient global mapping from sparse label data', where: 'arXiv:2507.22291', url: 'https://arxiv.org/abs/2507.22291', free: true },
+  canopy: { authors: 'Brandt, J., Yi, S., Tolan, J., Li, X., Potapov, P., Ertel, J., Spore, J., Vo, H. V., Ramamonjisoa, M., Labatut, P., Bojanowski, P. and Couprie, C.', year: 2026, title: 'CHMv2: Improvements in Global Canopy Height Mapping using DINOv3', where: 'arXiv:2603.06382', url: 'https://arxiv.org/abs/2603.06382', free: true },
+
   // Choosing a method
   luo: { authors: 'Luo, L., Wang, X., Guo, H. and others', year: 2019, title: 'Airborne and spaceborne remote sensing for archaeological and cultural heritage applications: A review of the century (1907–2017)', where: 'Remote Sensing of Environment 232, 111280', url: doi('10.1016/j.rse.2019.111280'), free: true },
   casanaEye: { authors: 'Casana, J.', year: 2014, title: 'Regional-scale archaeological remote sensing in the age of big data: Automated site discovery vs. brute force methods', where: 'Advances in Archaeological Practice 2(3), 222–233', url: doi('10.7183/2326-3768.2.3.222') },
