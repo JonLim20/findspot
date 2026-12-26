@@ -12,6 +12,7 @@ import { mapPixel } from '../core/resample';
 import { isLayer, type View } from '../core/views';
 import { bringBack, copyLayer, copyPicture, hiddenBy, isFull, isOn, isTrial, keepLayer, layerName, letShow, madeByHand, moveLayer, openLayer, pictureAlone, RELIEF_NAMES, removeLayer, showAlone, showPicture, toggleLayer, waiting } from '../layers';
 import { sayPixels } from '../pixels';
+import { citeTrees, TREES_CREDIT } from '../sources/trees';
 import { readTrees, tallestOf, treesFound, treesNow } from '../trees';
 import { liftOf, readRelief, reliefNow, steepestOf, turnRelief } from '../relief';
 import * as s from '../state';
@@ -285,6 +286,7 @@ function Row({ l, i, last, held, onGrab }: { l: s.Layer; i: number; last: boolea
             </Named>
           )}
           <LayerPixels l={l} name={name} />
+          {l.kind === 'trees' && <TreesSource />}
         </div>
       )}
     </li>
@@ -447,7 +449,7 @@ function TreesLook({ l, name }: { l: s.TreesLayer; name: string }) {
   const tallest = tallestOf(l);
   return (
     <>
-      <p class="small muted treetops">Estimated by a model from pictures of mostly 2018 to 2020. Ground without colour has no trees, or no data.</p>
+      <p class="small muted treetops">Ground without colour has no trees, or no data.</p>
       <Named is="Colours">
         <select class="slim tree-colours" aria-label={`Colours of ${name}`} data-tip="Greens look like trees. Yellow to purple stands out better over dark forest." value={l.colours} onChange={(e) => s.changeLayer(l.id, { colours: e.currentTarget.value as TreeColours })}>
           {(Object.keys(TREE_COLOURS) as TreeColours[]).map((id) => (
@@ -466,6 +468,58 @@ function TreesLook({ l, name }: { l: s.TreesLayer; name: string }) {
         <span class="muted">{l.tallest === null && 'suggested'}</span>
       </label>
     </>
+  );
+}
+
+/** Who made the tree heights, and how. It is part of the layer and not a question, because the questions can be switched off. */
+function TreesSource() {
+  const c = treesNow();
+  if (!c) return null;
+  const apart = pixelSizeM(c.grid).x;
+  return (
+    <div class="about-pixels trees-source">
+      <p class="muted">
+        Source:{' '}
+        <a href={TREES_CREDIT.url} target="_blank" rel="noreferrer" data-tip="The page of this data, with who made it and how to download it. Opens in a new tab.">
+          Canopy Height Maps, version 2
+        </a>
+        , by Meta and the World Resources Institute. Estimates from pictures of mostly 2018 to 2020.
+      </p>
+      <More title="How these heights were made" tip="The pictures and the model behind them, how far off they are, and how to cite them.">
+        <p>
+          <strong>The pictures.</strong> Colour pictures from the satellites of Vantor, formerly Maxar, with pixels of about 0.6 m. About 80% are from 2018 to 2020, and some are older. Each height comes from a single picture.
+        </p>
+        <p>
+          <strong>The model.</strong> DINOv3, an image model that had learned from satellite pictures, was trained to read heights from them. The heights it learned from are laser scans made from aircraft in places such as the United States, Brazil, Indonesia, the Netherlands and Mozambique.
+        </p>
+        <p>
+          <strong>How far off they are.</strong> 3 m on average, when checked against laser scans. The tallest trees come out too low. Expect more mistakes in places unlike those the model learned from.
+        </p>
+        <p>
+          <strong>Look out for</strong> straight seams where two pictures meet, and gaps where there was cloud. The makers advise leaving out water, towns and bare ground.
+        </p>
+        <p>
+          <strong>What Findspot does.</strong> It reads the part of the map under your image, from the copy on{' '}
+          <a href="https://source.coop/tge-labs/meta-chm-v2" target="_blank" rel="noreferrer" data-tip="The copy that web pages can read, kept by Taylor Geospatial Engine Labs. Opens in a new tab.">
+            Source Cooperative
+          </a>
+          . {apart > 1.3 && `The map has a height every 1.2 m or less, and here they are averaged to one every ${metres(apart)}. `}Findspot corrects nothing.
+        </p>
+        <p>
+          <strong>To cite the data:</strong> {citeTrees()}. Free to use with this credit, under{' '}
+          <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noreferrer" data-tip="What this licence allows. Opens in a new tab.">
+            CC BY 4.0
+          </a>
+          .
+        </p>
+        <Papers
+          list={[
+            { id: 'canopy', on: 'how this version was made and tested' },
+            { id: 'tolan', on: 'the first version, and the method that this one builds on' },
+          ]}
+        />
+      </More>
+    </div>
   );
 }
 
@@ -648,9 +702,8 @@ function ReadTrees() {
           </li>
         </ul>
         <p>
-          A model estimated the heights from single satellite pictures. Checked against laser scans from aircraft, it was off by 3 m on average, and it makes the tallest trees too low. A wood felled or planted since the picture will not match yours. Its makers advise care in towns, on water and on bare ground.
+          These are estimates, 3 m off on average. A wood felled or planted since the pictures were taken will not match yours. “How these heights were made”, under the layer, says where they come from.
         </p>
-        <Papers list={[{ id: 'canopy', on: 'how the map was made and tested' }]} />
       </Prompt>
     </div>
   );

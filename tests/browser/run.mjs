@@ -890,7 +890,7 @@ const scenarios = {
   async keep(t) {
     const { page } = t;
     await t.practice(false);
-    const names = () => page.locator('.layers-window li strong').allInnerTexts();
+    const names = () => page.locator('.layers-window li .layer-name strong').allInnerTexts();
     const name = (n) => page.locator('.layers-window .layer-name').filter({ has: page.locator(`strong:text-is("${n}")`) });
     const add = async (what) => {
       await page.click('#add-layer');
@@ -1102,7 +1102,7 @@ const scenarios = {
     await t.practice();
     await t.score('Plant health');
     await t.run();
-    const names = () => t.page.locator('.layers-window li strong').allInnerTexts();
+    const names = () => t.page.locator('.layers-window li .layer-name strong').allInnerTexts();
     assert.deepEqual(await names(), [], 'nothing is kept yet');
     await t.page.click('#keep');
     assert.deepEqual(await names(), ['Plant health']);
@@ -1236,7 +1236,7 @@ const scenarios = {
     await t.shot('ways');
     await page.click('.layers-window .ask');
     // A copy lies right above and is lit from elsewhere, while the first one stays as it was.
-    const names = () => page.locator('.layers-window li strong').allInnerTexts();
+    const names = () => page.locator('.layers-window li .layer-name strong').allInnerTexts();
     await page.click('[aria-label="Copy Hillshade"]');
     assert.deepEqual(await names(), ['Hillshade, copy', 'Hillshade']);
     await page.locator('.light').first().selectOption('45');
@@ -1303,7 +1303,7 @@ const scenarios = {
     const asked = await hillyArchive(page);
     await page.click('#look-slope');
     await page.waitForSelector('.slope-colours');
-    const names = () => page.locator('.layers-window li strong').allInnerTexts();
+    const names = () => page.locator('.layers-window li .layer-name strong').allInnerTexts();
     const look = () => page.evaluate(() => ['.blend', '.layer-fade', '.shows'].map((q) => document.querySelector(`.look ${q}`).value));
     const key = async () => Number((await page.locator('.slope-key').innerText()).match(/([\d.]+)° or steeper/)[1]);
     assert.deepEqual(await names(), ['Slope map']);
@@ -1390,7 +1390,7 @@ const scenarios = {
     archive.answers = 'works';
     await page.click('.look [role=alert] button');
     await page.waitForSelector('.tree-key');
-    const names = () => page.locator('.layers-window li strong').allInnerTexts();
+    const names = () => page.locator('.layers-window li .layer-name strong').allInnerTexts();
     assert.deepEqual(await names(), ['Tree heights']);
     assert.equal(await page.locator('#look-trees').count(), 0, 'one is enough');
     const green = await t.map();
@@ -1420,6 +1420,19 @@ const scenarios = {
     await tipped(t, 'What can tree heights tell me?');
     await t.shot('told');
     await page.click('.ask:has-text("What can tree heights tell me?")');
+    // Where the heights come from is in plain sight, and how they were made is one click away, also for users who switched the questions off.
+    const source = page.locator('.trees-source');
+    assert.match(await source.locator('> p').innerText(), /^Source: Canopy Height Maps, version 2, by Meta and the World Resources Institute\./);
+    await source.locator('summary').click();
+    const method = await source.locator('.more-body').innerText();
+    for (const part of [/The pictures\..*Vantor/, /The model\..*laser scans/, /How far off they are\. 3 m on average/, /averaged to one every 3\.3 m\. Findspot corrects nothing/, /To cite the data: Meta and World Resources Institute.*Accessed \d+ \w+ \d{4}\. Free to use/, /Brandt and others,? \(?2026/, /Tolan and others,? \(?2024/]) assert.match(method, part);
+    const links = await source.locator('a').evaluateAll((all) => all.map((a) => a.href));
+    assert.ok(links.includes('https://registry.opendata.aws/dataforgood-fb-forestsv2/') && links.includes('https://creativecommons.org/licenses/by/4.0/') && links.includes('https://arxiv.org/abs/2603.06382'), links.join());
+    await tipped(t, 'How these heights were made');
+    assert.equal(await source.evaluate((e) => e.scrollWidth - e.clientWidth), 0, 'the method fits in its layer');
+    await source.locator('summary').scrollIntoViewIfNeeded();
+    await t.shot('method');
+    await source.locator('summary').click();
     // It blends with the picture, and stands on a side of the split screen, like every other layer.
     await page.click('.layers-window .ask:has-text("blend")');
     await page.click('.layers-window .options button:has-text("Tint the picture with the trees")');
@@ -1449,6 +1462,7 @@ const scenarios = {
     await page.waitForSelector('text=Take a look around');
     if (!(await names()).includes('Tree heights')) await page.click('#look-trees');
     await page.waitForSelector('.layers-window >> text=No data here');
+    assert.equal(await source.count(), 1, 'an empty answer has a source too');
     await t.shot('none');
   },
 
@@ -2925,7 +2939,7 @@ const scenarios = {
     assert.match(await t.page.locator('.layers-window').innerText(), /plant health[\s\S]*2025/i);
 
     // A season and its copy can show different things of the same dates, under a hillshade and beside a basemap.
-    const names = () => t.page.locator('.layers-window li strong').allInnerTexts();
+    const names = () => t.page.locator('.layers-window li .layer-name strong').allInnerTexts();
     await hillyArchive(t.page);
     await t.page.click('#add-layer');
     await t.page.click('#add-hillshade');
