@@ -124,7 +124,7 @@ const RELIEF_TIPS: Record<Relief, string> = {
 const sayRelief = (shows: Relief): string => `${RELIEF_TIPS[shows]} Findspot asks a public archive for the heights of this area. Your image is not sent anywhere.`;
 const missingRelief = (): Relief[] => (['hillshade', 'slope'] as const).filter((shows) => !s.layers.value.some((l) => l.kind === 'relief' && l.shows === shows));
 
-const TREES_TIP = 'Shows how tall the trees are, from an open map of the whole world that a model made from sharp satellite pictures. Good for telling woods from banks, and for finding gaps in forest. Findspot asks a public archive for the trees of this area. Your image is not sent anywhere.';
+const TREES_TIP = 'Shows how tall the trees are, from the open Canopy Height Maps of Meta and the World Resources Institute, which a model made from sharp satellite pictures. Good for telling woods from banks, and for finding gaps in forest. Findspot asks a public archive for the trees of this area. Your image is not sent anywhere.';
 const hasTrees = (): boolean => s.layers.value.some((l) => l.kind === 'trees');
 
 /** The way to a hillshade, a slope map and tree heights from the Look step, until all of them are there. */
