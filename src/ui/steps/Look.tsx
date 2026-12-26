@@ -17,7 +17,7 @@ import { OnHills, ScorePapers } from '../OnHills';
 import { Papers } from '../Papers';
 import { Button, Icon, More, Options, Prompt, Slider, Toggle, type Option } from '../parts';
 import { UNITS } from './Image';
-import { ChannelNote, Channels } from './Channels';
+import { ChannelNote, Channels, WhatIsAChannel } from './Channels';
 import { WhatIsABand } from './Bands';
 import { startIndex, OwnIndex } from './OwnIndex';
 import { OwnMix, startMix } from './OwnMix';
@@ -57,6 +57,7 @@ export function LookStep() {
       ))}
       <div class="prompts">
         <WhatIsABand />
+        <WhatIsAChannel view={s.view.value} />
       </div>
       <WaysToSee />
       <Covered />

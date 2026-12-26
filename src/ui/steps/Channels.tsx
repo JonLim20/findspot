@@ -1,9 +1,10 @@
 import { measureById } from '../../core/measures';
 import type { Band, BandKey } from '../../core/types';
-import { lower, type View } from '../../core/views';
+import { lower, PAIRS, type View } from '../../core/views';
 import * as s from '../../state';
 import { bandNote, shortBand } from '../bandNames';
-import { Hint } from '../parts';
+import { Papers } from '../Papers';
+import { Hint, Prompt } from '../parts';
 
 /** Which band a picture shows in red, in green and in blue, and which bands an index is worked out from. */
 
@@ -64,9 +65,9 @@ export function Channels({ view }: { view: View }) {
       ) : (
         <div class="lights">
           {LIGHTS.map((l, i) => (
-            <span key={l.name} data-tip={`The ${l.name.toLowerCase()} in this picture is ${lower(label(used[i]))}. ${strong}, the ${l.more} the place. Where all three are strong it looks white, and where all are weak it looks black.`}>
+            <span key={l.name} data-tip={`The ${l.name.toLowerCase()} channel shows ${lower(label(used[i]))}. ${strong}, the ${l.more} the place. Where all three are strong it looks white, and where all are weak it looks black.`}>
               <span>
-                <i class="dot-key" style={{ background: l.colour }} /> {l.name}
+                <i class="dot-key" style={{ background: l.colour }} /> {l.name} channel
               </span>
               <strong>{label(used[i])}</strong>
             </span>
@@ -74,6 +75,58 @@ export function Channels({ view }: { view: View }) {
         </div>
       )}
     </figure>
+  );
+}
+
+/** The bands that light up the red, the green and the blue of the screen. Null where a view shows one value for each place. */
+function fills(view: View | null): (BandKey | null)[] | null {
+  if (!view || view.measure || view.looks || view.bands.length < 2) return null;
+  if (!view.pair) return view.bands;
+  const { colours } = PAIRS[view.pair];
+  return LIGHTS.map((_, c) => view.bands.find((_, i) => colours[i].slice(1 + c * 2, 3 + c * 2) === 'ff') ?? null);
+}
+
+/** What a channel is, why there are three, and what each of them shows at the moment. */
+export function WhatIsAChannel({ view }: { view: View | null }) {
+  const scene = s.scene.value!;
+  const bands = scene.bands.filter((b) => b.key !== 'shade').length;
+  const now = fills(view);
+  return (
+    <Prompt id="what-channel" ask="What is a channel, and why are there three?">
+      <p>
+        A channel is one of the three lights in every dot of your screen: red, green or blue. A band is what was measured, and a channel is where the screen shows it.
+      </p>
+      <p>There are three because our eyes have three kinds of cells for seeing colour. By mixing three lights, a screen can make almost every colour that we can see.</p>
+      <div class="three-lights">
+        <svg viewBox="0 0 120 112" role="img" aria-label="Three lights that overlap. Red and green make yellow, green and blue make cyan, red and blue make magenta, and all three make white.">
+          <rect width="120" height="112" rx="10" fill="#10201f" />
+          {[[60, 40], [41, 72], [79, 72]].map(([x, y], i) => (
+            <circle key={i} cx={x} cy={y} r="32" fill={LIGHTS[i].colour} />
+          ))}
+        </svg>
+        <div>
+          {now ? (
+            <>
+              <strong>In this view</strong>
+              <ul>
+                {LIGHTS.map((l, i) => (
+                  <li key={l.name}>
+                    <i class="dot-key" style={{ background: l.colour }} /> {l.name} shows {now[i] ? lower(scene.bands.find((b) => b.key === now[i])!.label) : 'nothing'}
+                  </li>
+                ))}
+              </ul>
+            </>
+          ) : (
+            <p>The view you have open gives each place a single value. It needs no channels, because its colours come from one scale.</p>
+          )}
+        </div>
+      </div>
+      <p>Where red and green are both strong you see yellow. Where all three are strong you see white, and where all are weak, black.</p>
+      <p>
+        So a colour picture holds three bands at most. {bands > 3 && `This image has ${bands}, and each view is a choice of which to show. `}The methods in Analyse are not limited to three.
+      </p>
+      <Papers list={[{ id: 'horning', on: 'pixels, bands and channels explained for beginners' }, { id: 'kalloniatis', on: 'how our eyes see colour' }]} />
+    </Prompt>
   );
 }
 

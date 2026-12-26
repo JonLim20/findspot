@@ -5,7 +5,7 @@ import { boxCentre, boxSizeKm, coarsen, pixelSizeM, utmEpsg } from '../core/geo'
 import { openRaster, PlainError, type OpenRaster } from '../core/raster';
 import type { Band, BandKey, Grid, LngLatBox, Scene } from '../core/types';
 import type { BlendInput, BlendOutput } from '../worker/blend';
-import { gridFor, joinTiles, quickGrid, signedHref, type Archive, type Candidate, type Sensor } from './catalogue';
+import { gridFor, joinTiles, partsRead, quickGrid, signedHref, type Archive, type Candidate, type Sensor } from './catalogue';
 import { inTurn, MAX_PIXELS, stepFor, type Coarser } from './detail';
 import { capital } from './local';
 
@@ -189,8 +189,13 @@ export function pixelOf(sensor: Sensor, area: LngLatBox, coarser: number, dates:
   return sensor.res * coarser * stepFor(area, sensor.res, mostInMosaic(dates, Object.keys(sensor.archives[0].assets).length));
 }
 
-/** Roughly how much one picture of an area is to download in pixels of this size. Files are read in whole blocks, so small areas cost more than their size. */
-export function megabytesFor(sensor: Sensor, archive: Archive, area: LngLatBox, metres: number, keys = Object.keys(archive.assets) as BandKey[]): number {
+/** Roughly how much one picture of an area is to download in pixels of this size. A wide area lies on several tiles, which overlap. */
+export function megabytesFor(c: Candidate, area: LngLatBox, metres: number, keys?: BandKey[], sensor = c.sensor): number {
+  return partsRead(c.items, area).reduce((sum, part) => sum + megabytesOf(sensor, c.archive, part, metres, keys), 0);
+}
+
+/** The same for an area that lies on one tile. Files are read in whole blocks, so small areas cost more than their size. */
+export function megabytesOf(sensor: Sensor, archive: Archive, area: LngLatBox, metres: number, keys = Object.keys(archive.assets) as BandKey[]): number {
   const stored = STORED[archive.collection] ?? { block: 512, reduced: 512, bytes: 1.5 };
   const km = boxSizeKm(area);
   let total = 0;
@@ -203,7 +208,7 @@ export function megabytesFor(sensor: Sensor, archive: Archive, area: LngLatBox, 
   }
   return total / 1e6;
 }
-export const megabytes = (chosen: Candidate[], area: LngLatBox, metres: number, keys?: BandKey[]): number => chosen.length * megabytesFor(chosen[0].sensor, chosen[0].archive, area, metres, keys);
+export const megabytes = (chosen: Candidate[], area: LngLatBox, metres: number, keys?: BandKey[]): number => chosen.reduce((sum, c) => sum + megabytesFor(c, area, metres, keys), 0);
 
 /** Stack units in one unit of the finished picture, by kind of picture. */
 export const stackScale = (s: Sensor): number => (s.units === 'reflectance' ? 10_000 : s.units === 'decibels' ? 100 : 1);

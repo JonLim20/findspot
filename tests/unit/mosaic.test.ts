@@ -3,9 +3,9 @@ import { COVER, coverBits, dropMissed, dropSpecks, EMPTY, grow, mean, median } f
 import { boxAround, projForEpsg } from '../../src/core/geo';
 import { writeGeoTiff } from '../../src/core/geotiffWrite';
 import { openRaster } from '../../src/core/raster';
-import type { BandKey, Grid } from '../../src/core/types';
+import type { BandKey, Grid, LngLatBox } from '../../src/core/types';
 import { guessBands } from '../../src/sources/bandNames';
-import { sensorById, type Candidate } from '../../src/sources/catalogue';
+import { partsRead, sensorById, type Candidate } from '../../src/sources/catalogue';
 import { choosePictures, coverOf, expectLooks, judge, likeliest, megabytes, pixelOf, usualBlend, type Choosing } from '../../src/sources/mosaic';
 import { blendRows, type BlendInput } from '../../src/worker/blend';
 import { runners } from '../../src/worker/jobs';
@@ -198,6 +198,23 @@ describe('choosing dates', () => {
     const area: [number, number, number, number] = [103.83, 13.38, 103.9, 13.45];
     const list = [picture('2025-01-01'), picture('2025-02-01')];
     expect(megabytes(list, area, 40)).toBeLessThan(megabytes(list, area, 10) / 3);
+  });
+  it('counts what is read twice where the tiles of a picture overlap', () => {
+    const tile = (w: number, e: number) => ({ geometry: { type: 'Polygon', coordinates: [[[w, 13], [e, 13], [e, 14], [w, 14], [w, 13]]] } }) as unknown as Candidate['items'][number];
+    const [west, east] = [tile(103, 103.7), tile(103.6, 104.5)];
+    const onWest: LngLatBox = [103.1, 13.1, 103.5, 13.5];
+    expect(partsRead([west, east], onWest)).toEqual([onWest]);
+    // The tile that shows most comes first, and the other is read only where that one leaves a gap.
+    const parts = partsRead([west, east], [103.4, 13.1, 104.36, 13.5]);
+    expect(parts).toHaveLength(2);
+    expect(parts[0][0]).toBeCloseTo(103.6);
+    expect(parts[1][2]).toBeCloseTo(103.6);
+    // An area that no single tile spans from top to bottom or side to side is read in part twice.
+    const corner = (w: number, s: number) => ({ geometry: { type: 'Polygon', coordinates: [[[w, s], [w + 1, s], [w + 1, s + 1], [w, s + 1], [w, s]]] } }) as unknown as Candidate['items'][number];
+    const four = [corner(103, 13), corner(103.9, 13), corner(103, 13.9), corner(103.9, 13.9)];
+    const area: LngLatBox = [103.47, 13.47, 104.43, 14.43];
+    const size = ([w, s, e, n]: LngLatBox): number => (e - w) * (n - s);
+    expect(partsRead(four, area).reduce((sum, b) => sum + size(b), 0)).toBeGreaterThan(size(area) * 1.03);
   });
   it('gives larger pixels to more dates, because all of them are held at once', () => {
     const area = boxAround([103.87, 13.41], 40);

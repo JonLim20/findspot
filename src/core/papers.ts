@@ -47,6 +47,8 @@ export const PAPERS = {
   cropMarks: { authors: 'Agapiou, A., Hadjimitsis, D. G. and Alexakis, D. D.', year: 2012, title: 'Evaluation of broadband and narrowband vegetation indices for the identification of archaeological crop marks', where: 'Remote Sensing 4(12), 3892–3919', url: doi('10.3390/rs4123892'), free: true },
 
   // Views
+  horning: { authors: 'Horning, N.', year: 2004, title: 'Understanding pixels, bands and channels', where: 'American Museum of Natural History, Center for Biodiversity and Conservation', url: 'https://www.amnh.org/content/download/74350/1391420/file/understanding-pixels-bands-and-channels.pdf', free: true },
+  kalloniatis: { authors: 'Kalloniatis, M. and Luu, C.', year: 2007, title: 'The perception of color', where: 'Webvision: The organization of the retina and visual system, NCBI Bookshelf', url: 'https://www.ncbi.nlm.nih.gov/books/NBK11538/', free: true },
   sheffield: { authors: 'Sheffield, C.', year: 1985, title: 'Selecting band combinations from multispectral data', where: 'Photogrammetric Engineering and Remote Sensing 51(6), 681–687', url: 'https://www.asprs.org/wp-content/uploads/pers/1985journal/jun/1985_jun_681-687.pdf', free: true },
   riebeek: { authors: 'Riebeek, H.', year: 2014, title: 'Why is that forest red and that cloud blue? How to interpret a false-color satellite image', where: 'NASA Earth Observatory', url: 'https://science.nasa.gov/earth/earth-observatory/how-to-interpret-a-false-color-satellite-image/', free: true },
   verhoeven: { authors: 'Verhoeven, G. J.', year: 2012, title: 'Near-infrared aerial crop mark archaeology: from its historical use to current digital implementations', where: 'Journal of Archaeological Method and Theory 19(1), 132–160', url: doi('10.1007/s10816-011-9104-5') },

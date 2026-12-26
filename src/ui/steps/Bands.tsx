@@ -87,7 +87,7 @@ export function WhatIsABand() {
       )}
       <p>
         {bands.length > 2
-          ? 'A screen can show only three at a time, one as red, one as green and one as blue. That is all a view is. An index compares two or more of them and gives each place one number.'
+          ? 'A screen can show only three at a time, one in each of its channels: red, green and blue. That is all a view is. An index compares two or more of them and gives each place one number.'
           : 'A view puts them on the screen in colour, and an index turns them into one number for each place.'}
       </p>
     </Prompt>

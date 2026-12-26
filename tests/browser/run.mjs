@@ -2848,6 +2848,20 @@ const scenarios = {
     await t.page.locator('.band-pictures button').nth(3).click();
     assert.equal(await t.map(), known);
     await t.page.click('.ask:has-text("What is a band?")');
+    // What a channel is, and what each of the three shows in the view that is open.
+    const channel = t.page.locator('.prompt:has(.ask:has-text("What is a channel"))');
+    const shows = () => channel.locator('.three-lights').innerText();
+    await channel.locator('.ask').click();
+    assert.match(await channel.innerText(), /three kinds of cells/);
+    assert.match(await shows(), /Red shows red\s+Green shows green\s+Blue shows blue/);
+    await t.see('Plants glow red');
+    assert.match(await shows(), /Red shows near-infrared\s+Green shows red\s+Blue shows green/);
+    await channel.scrollIntoViewIfNeeded();
+    await tipped(t, 'channels');
+    await t.shot('what-is-a-channel');
+    await t.see('Built-up ground');
+    assert.match(await shows(), /needs no channels/);
+    await channel.locator('.ask').click();
     // The list opens on what is on the map, and the arrow keys step through it whether it is open or closed.
     await t.see('Towns and roads');
     assert.match(await t.panel(), /what is built stands out in purple/);

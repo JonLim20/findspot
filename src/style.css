@@ -278,6 +278,10 @@ textarea[aria-invalid='true'] { border-color: #c98a2b; }
 .spectrum .idle i { opacity: 0.3; }
 .channels svg { display: block; width: 100%; height: 24px; }
 .channels path { fill: none; stroke-width: 2; vector-effect: non-scaling-stroke; }
+.three-lights { display: grid; grid-template-columns: 118px 1fr; gap: 14px; align-items: center; }
+.three-lights svg { display: block; width: 100%; isolation: isolate; }
+.three-lights circle { mix-blend-mode: screen; }
+.three-lights ul:not(.options) { gap: 2px; margin-top: 3px; }
 .lights { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
 .lights > span, .one-score { padding: 4px 6px 5px; border-radius: 9px; background: var(--paper); text-align: center; line-height: 1.3; }
 .lights > span > span { display: block; color: var(--muted); }

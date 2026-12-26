@@ -418,6 +418,35 @@ export function coverageOf(items: StacItem[], [w, s, e, n]: LngLatBox): number {
   return hit / (N * N);
 }
 
+/**
+ * What is read of each tile of a picture, as boxes: a later tile is read only where the ones before it left a gap.
+ * This foretells what joinTiles will do, from the outlines of the tiles alone.
+ */
+export function partsRead(items: StacItem[], area: LngLatBox): LngLatBox[] {
+  const N = 24;
+  const [w, s, e, n] = area;
+  const at = (i: number, j: number): [number, number] => [w + ((i + 0.5) / N) * (e - w), s + ((j + 0.5) / N) * (n - s)];
+  const boxOf = (cells: number[]): LngLatBox => {
+    const [x, y] = [cells.map((c) => c % N), cells.map((c) => Math.floor(c / N))];
+    return [w + (Math.min(...x) / N) * (e - w), s + (Math.min(...y) / N) * (n - s), w + ((Math.max(...x) + 1) / N) * (e - w), s + ((Math.max(...y) + 1) / N) * (n - s)];
+  };
+  let gap = Array.from({ length: N * N }, (_, c) => c);
+  const parts: LngLatBox[] = [];
+  for (const it of [...items].sort((a, b) => coverageOf([b], area) - coverageOf([a], area))) {
+    if (!gap.length) break;
+    const [gw, gs, ge, gn] = boxOf(gap);
+    const shown = Array.from({ length: N * N }, (_, c) => c).filter((c) => {
+      const p = at(c % N, Math.floor(c / N));
+      return p[0] > gw && p[0] < ge && p[1] > gs && p[1] < gn && insideGeometry(p, it.geometry);
+    });
+    if (!shown.length) continue;
+    parts.push(boxOf(shown));
+    const seen = new Set(shown);
+    gap = gap.filter((c) => !seen.has(c));
+  }
+  return parts.length ? parts : [area];
+}
+
 function insideGeometry(p: [number, number], g: StacItem['geometry']): boolean {
   if (!g) return true;
   const polys = g.type === 'Polygon' ? [g.coordinates] : g.coordinates;

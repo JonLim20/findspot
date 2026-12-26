@@ -25,7 +25,7 @@ import { LAYOUTS, type BandLayout } from './sources/bandNames';
 import { MANY_PIXELS, pixelsIn, stepFor, type Coarser } from './sources/detail';
 import { loadLocal, openLocal, type LocalImage } from './sources/local';
 import { readVectorFiles } from './sources/vectors';
-import { choosePictures, expectLooks, glanceAt, judge, likeliest, loadMosaic, megabytes, megabytesFor, passOf, pixelOf, usualBlend, type Choosing, type Glance, type MosaicSettings } from './sources/mosaic';
+import { choosePictures, expectLooks, glanceAt, judge, likeliest, loadMosaic, megabytes, megabytesFor, megabytesOf, passOf, pixelOf, usualBlend, type Choosing, type Glance, type MosaicSettings } from './sources/mosaic';
 import { readToMatch, type ReadPart, type RunResample } from './sources/resampled';
 import { addKept, addLayer, layerName, revealLayer } from './layers';
 import { seenLand, seenResult } from './pixels';
@@ -206,7 +206,10 @@ export const opening = computed(() => {
   const large = pixelsIn(area, finest) > MANY_PIXELS;
   const now: Coarser = large ? s.coarser.value : 1;
   const metresAt = (by: Coarser): number => Number((finest * by).toFixed(2));
-  return { own, large, now, metresAt, pixels: pixelsIn(area, metresAt(now)), megabytes: megabytesFor({ ...sensor, res: own }, s.candidates.value?.[0]?.archive ?? sensor.archives[0], area, metresAt(now)) };
+  const at = { ...sensor, res: own };
+  const first = s.candidates.value?.[0];
+  const megabytes = first ? megabytesFor(first, area, metresAt(now), undefined, at) : megabytesOf(at, sensor.archives[0], area, metresAt(now));
+  return { own, large, now, metresAt, pixels: pixelsIn(area, metresAt(now)), megabytes };
 });
 
 export function openCandidate(c: Candidate): Promise<void> {
