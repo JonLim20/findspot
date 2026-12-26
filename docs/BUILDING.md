@@ -22,6 +22,7 @@ npm run dev
 | `npm run build` | Builds the site into `dist` |
 | `npm run test:browser` | Walks through the built site in Chrome |
 | `npm run test:browser -- live` | Does the same with the real satellite archives |
+| `npm run test:browser -- world` | Does the same with the real archives of tree heights and satellite fingerprints, about 130 MB |
 
 Every push to `main` is tested, built and published to GitHub Pages by `.github/workflows/pages.yml`.
 
@@ -34,4 +35,5 @@ Every push to `main` is tested, built and published to GitHub Pages by `.github/
 | `src/worker` | Runs the slow methods in the background, on all processor cores and the graphics card |
 | `src/ui` | The five steps, the map and the downloads |
 | `public/practice` | The practice images |
+| `public/fingerprints` | Lists that say which file holds the satellite fingerprints of a place, and how to make them again |
 | `public/models` | The models behind Outline and Find alike, each with its licence and where it came from |

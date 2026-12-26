@@ -245,6 +245,8 @@ export interface AnalysisResult {
   settings: Record<string, string | number | boolean | string[]>;
   /** The study area that the method was kept inside, if any. */
   inside?: { name: string; areas: LngLat[][][] };
+  /** Whom to credit for what went into it besides the open image. */
+  credit?: string;
   /** Where the examples lay that taught it. A test at the same spots would flatter the map. */
   taught?: LngLat[];
   /** Extra numbers for the recipe file. */

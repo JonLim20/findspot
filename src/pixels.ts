@@ -5,9 +5,11 @@ import { renderView } from './core/render';
 import { MOST_ACROSS } from './core/geo';
 import { gridOfSize, mapPixel, resampleMethod, sameSize, type ResampleId } from './core/resample';
 import type { Ground } from './core/slope';
+import { canopyOnto, type Canopy } from './core/trees';
 import type { AnalysisResult, Grid, Scene } from './core/types';
 import { viewOn } from './core/views';
 import { reliefNow } from './relief';
+import { treesNow } from './trees';
 import { wrongSize } from './sources/resampled';
 import * as s from './state';
 
@@ -22,6 +24,7 @@ type Which = 'main' | 'second';
 export function heldBy(l: s.Layer): Held | null {
   if (l.kind === 'picture') return 'bands';
   if (l.kind === 'relief') return !reliefNow() ? null : l.shows === 'slope' ? 'values' : 'lean';
+  if (l.kind === 'trees') return treesNow() && 'values';
   const r = l.result;
   if (r.shapes || r.outlines) return null;
   return r.kind === 'classes' ? 'classes' : r.mixture ? 'shares' : 'values';
@@ -31,7 +34,7 @@ export function heldBy(l: s.Layer): Held | null {
 const openedPicture = (which: Which): Scene => (which === 'second' ? (s.opened.value?.second ?? s.second.value!.scene) : (s.opened.value?.scene ?? s.scene.value!));
 
 /** The pixels that a layer is made from. */
-export const madeWith = (l: s.Layer, which: Which = 'main'): Grid => (s.isResult(l) ? l.result.grid : l.kind === 'picture' ? openedPicture(which).grid : s.scene.value!.grid);
+export const madeWith = (l: s.Layer, which: Which = 'main'): Grid => (s.isResult(l) ? l.result.grid : l.kind === 'picture' ? openedPicture(which).grid : ((l.kind === 'trees' && treesNow()?.grid) || s.scene.value!.grid));
 
 export interface NewPixels {
   from: Grid;
@@ -100,6 +103,18 @@ export function seenLand(l: s.ReliefLayer): Ground | null {
   const { to, method } = p;
   return once(`${l.id} main`, 'land', [land, to, method], () => landOnto(land!, to, method));
 }
+
+/** The trees as a layer shows them. Null until their heights are there. */
+export function seenTrees(l: s.TreesLayer): Canopy | null {
+  const all = treesNow();
+  const p = all && newPixels(l);
+  if (!p?.method) return all;
+  const { to, method } = p;
+  return once(`${l.id} main`, 'trees', [all, to, method], () => canopyOnto(all!, to, method));
+}
+
+/** Whether what a layer shows is there to be painted. Heights are read when the first layer asks for them. */
+export const isReady = (l: s.Layer): boolean => (l.kind === 'relief' ? reliefNow() !== null : l.kind !== 'trees' || treesNow() !== null);
 
 /** A view of the picture on the pixels of its layer: everything that decides how it looks, and how to paint it. */
 export function viewPainting(l: s.PictureLayer, which: Which): { grid: Grid; from: unknown[]; paint: () => Uint8ClampedArray<ArrayBuffer> } {

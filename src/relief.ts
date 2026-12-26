@@ -4,7 +4,7 @@ import { lngLatToPixel } from './core/geo';
 import { levelGrey, paintShade, usualLift } from './core/hillshade';
 import { paintSlope, usualSteepest, type Ground } from './core/slope';
 import type { Grid, LngLat } from './core/types';
-import { isFull, layerName, showWhere } from './layers';
+import { isFull, numbered, showWhere } from './layers';
 import { readHeights } from './sources/heights';
 import * as s from './state';
 import { runJob } from './worker/client';
@@ -15,12 +15,6 @@ type Shows = s.ReliefLayer['shows'];
 
 /** The look with which each begins. Both leave level ground as it is, and let the picture show through on slopes. */
 const USUAL: Record<Shows, { blend: BlendMode; opacity: number }> = { hillshade: { blend: 'hard-light', opacity: 0.6 }, slope: { blend: 'multiply', opacity: 0.7 } };
-
-/** Numbers a layer after others that would have the same name. */
-const numbered = (l: s.ReliefLayer): s.ReliefLayer => {
-  const same = s.layers.peek().filter((o) => o.id !== l.id && layerName({ ...o, copy: 0 }) === layerName({ ...l, copy: 0 }));
-  return { ...l, copy: same.length ? Math.max(...same.map((o) => o.copy)) + 1 : 0 };
-};
 
 export function addRelief(shows: Shows): void {
   if (isFull()) return;

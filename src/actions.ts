@@ -9,6 +9,7 @@ import { computeMeasure, measureById, measureProblem, MEASURES } from './core/me
 import { readPattern } from './core/patterns';
 import { paintComponent } from './core/pca';
 import { covers } from './core/outline';
+import { NO_PRINT, printAt, PRINT_VALUES, type Prints } from './core/prints';
 import { RAMPS } from './core/ramps';
 import { PlainError } from './core/raster';
 import { sayPixel } from './core/season';
@@ -22,14 +23,17 @@ import { cutShapes, FEWEST_SHAPES, formLimit, formMatch, formScore, measureShape
 import type { TrainingSet } from './core/forest';
 import { checkLocalCloud, finestOf, loadCandidate, narrow, rankCandidates, searchImages, sensorById, type Candidate, type SensorId } from './sources/catalogue';
 import { LAYOUTS, type BandLayout } from './sources/bandNames';
+import { PRINTS_CREDIT } from './sources/fingerprints';
 import { MANY_PIXELS, pixelsIn, stepFor, type Coarser } from './sources/detail';
 import { loadLocal, openLocal, type LocalImage } from './sources/local';
 import { readVectorFiles } from './sources/vectors';
 import { choosePictures, expectLooks, glanceAt, judge, likeliest, loadMosaic, megabytes, megabytesFor, megabytesOf, passOf, pixelOf, usualBlend, type Choosing, type Glance, type MosaicSettings } from './sources/mosaic';
 import { readToMatch, type ReadPart, type RunResample } from './sources/resampled';
 import { addKept, addLayer, layerName, revealLayer } from './layers';
-import { seenLand, seenResult } from './pixels';
+import { fingerprintsOf } from './prints';
+import { seenLand, seenTrees, seenResult } from './pixels';
 import { saySteepness } from './relief';
+import { sayTrees } from './trees';
 import * as s from './state';
 import { isOutOfDate } from './version';
 import { runJob } from './worker/client';
@@ -40,11 +44,13 @@ const isAbort = (e: unknown): boolean => e instanceof DOMException && e.name ===
 export async function whileBusy(title: string, work: (signal: AbortSignal, report: (p: number | null, label: string) => void) => Promise<void>, retry?: () => void): Promise<void> {
   const control = new AbortController();
   const cancel = (): void => control.abort();
+  let over = false;
   s.problem.value = null;
   s.busy.value = { title, label: '', progress: null, cancel };
   try {
     await work(control.signal, (progress, label) => {
-      if (!control.signal.aborted) s.busy.value = { title, label, progress, cancel };
+      // One of several downloads can still have something to say after another has failed.
+      if (!over && !control.signal.aborted) s.busy.value = { title, label, progress, cancel };
     });
   } catch (e) {
     if (!isAbort(e) && !control.signal.aborted) {
@@ -52,6 +58,7 @@ export async function whileBusy(title: string, work: (signal: AbortSignal, repor
       s.problem.value = await explain(title, e, retry);
     }
   } finally {
+    over = true;
     s.busy.value = null;
   }
 }
@@ -778,9 +785,15 @@ export async function openExamples(files: File[]): Promise<void> {
   }
 }
 
-export function buildTraining(scene: Scene, bands: Float32Array[], hide: Uint8Array | null): { training: TrainingSet; classes: s.TeachClass[] } {
+/** The classes with enough examples in the image to learn from. */
+const taughtClasses = (scene: Scene): s.TeachClass[] => {
   const inside = examplesInside(scene);
-  const classes = s.teachClasses.value.filter((c) => (inside.get(c.id)?.length ?? 0) >= MIN_EXAMPLES);
+  return s.teachClasses.value.filter((c) => (inside.get(c.id)?.length ?? 0) >= MIN_EXAMPLES);
+};
+
+export function buildTraining(scene: Scene, bands: Float32Array[], hide: Uint8Array | null, prints: Prints | null = null): { training: TrainingSet; classes: s.TeachClass[] } {
+  const inside = examplesInside(scene);
+  const classes = taughtClasses(scene);
   const x: number[] = [];
   const y: number[] = [];
   const group: number[] = [];
@@ -797,7 +810,10 @@ export function buildTraining(scene: Scene, bands: Float32Array[], hide: Uint8Ar
           if (col < 0 || row < 0 || col >= width || row >= height) continue;
           const i = row * width + col;
           if (hide?.[i] || !bands.every((b) => Number.isFinite(b[i]))) continue;
+          const print = prints ? printAt(prints, col, row) : 0;
+          if (prints && prints.numbers[0][print] === NO_PRINT) continue;
           for (const b of bands) x.push(b[i]);
+          if (prints) for (const n of prints.numbers) x.push(PRINT_VALUES[n[print] + 128]);
           y.push(ci);
           group.push(g);
           any = true;
@@ -806,12 +822,13 @@ export function buildTraining(scene: Scene, bands: Float32Array[], hide: Uint8Ar
       if (any) g++;
     }
   });
-  return { training: { x: Float32Array.from(x), y: Uint8Array.from(y), group: Int32Array.from(group), features: bands.length, classes: classes.length }, classes };
+  return { training: { x: Float32Array.from(x), y: Uint8Array.from(y), group: Int32Array.from(group), features: bands.length + (prints?.numbers.length ?? 0), classes: classes.length }, classes };
 }
 
 export function runTeach(): Promise<void> {
   const scene = s.scene.value!;
   return whileBusy('Learning from your examples', async (signal, report) => {
+    if (taughtClasses(scene).length < 2) throw new PlainError(`Findspot needs at least two classes with ${MIN_EXAMPLES} examples each, inside the picture and away from cloud.`);
     const hide = hideMask(scene);
     // Examples from outside the study area still teach what their kind of ground looks like.
     const cloud = cloudMask(scene);
@@ -823,11 +840,12 @@ export function runTeach(): Promise<void> {
     const ground = s.teachTexture.value ? await runJob('texture', { bands: bands.map((b) => b.data), hide: cloud, width, height }, report, signal) : null;
     const features = [...bands.map((b) => b.data), ...extra.map((m) => computeMeasure(m, scene)), ...(ground ? [ground.rough, ground.even] : [])];
     const names = [...bands.map((b) => b.label), ...extra.map((m) => m.name), ...(ground ? ['How rough the ground looks', 'How even the ground looks'] : [])];
-    const { training, classes } = buildTraining(scene, features, cloud);
-    if (classes.length < 2) throw new PlainError(`Findspot needs at least two classes with ${MIN_EXAMPLES} examples each, inside the picture and away from cloud.`);
+    const read = s.teachPrints.value ? await fingerprintsOf(scene, signal, report) : null;
+    const prints = read?.prints ?? null;
+    const { training, classes } = buildTraining(scene, features, cloud, prints);
     const svm = s.teachBy.value === 'svm';
     const trees = s.teachTrees.value;
-    const r = await runJob('teach', { bands: features, hide, training, by: svm ? { learner: 'svm', setting: s.teachSetting.value } : { learner: 'forest', trees }, tidy: s.tidy.value, width, height }, report, signal);
+    const r = await runJob('teach', { bands: features, prints, hide, training, by: svm ? { learner: 'svm', setting: s.teachSetting.value } : { learner: 'forest', trees }, tidy: s.tidy.value, width, height }, report, signal);
 
     const right = r.confusion.reduce((a, row, i) => a + row[i], 0);
     const tested = r.confusion.flat().reduce((a, b) => a + b, 0);
@@ -844,7 +862,10 @@ export function runTeach(): Promise<void> {
       }
     }
     const share = bad / (seen || 1);
-    const top = r.importance.map((v, i) => ({ v, i })).sort((a, b) => b.v - a.v).slice(0, 2).map((t) => names[t.i].toLowerCase());
+    // One of the 64 numbers by itself means nothing to anyone, so they are judged together.
+    const relied: [string, number][] = names.map((n, i) => [n, r.importance[i]]);
+    if (prints) relied.push(['Satellite fingerprints', r.importance.slice(names.length).reduce((a, b) => a + b, 0)]);
+    const top = [...relied].sort((a, b) => b[1] - a[1]).slice(0, 2).map(([n]) => n.toLowerCase());
     const meaning = [
       `When tested on examples it had not seen, it got ${right} of ${tested} right.`,
       `${sayShare(share)} of the map is marked as unreliable, because the ground there looks unlike your examples or the method was torn between classes.`,
@@ -852,6 +873,7 @@ export function runTeach(): Promise<void> {
     ];
     const clicks = new Set(training.group).size;
     if (r.machine && r.machine.clicks < clicks) meaning.push(`It learned from ${r.machine.clicks.toLocaleString('en-GB')} of your ${clicks.toLocaleString('en-GB')} examples, taken evenly from every class, because a support vector machine slows down steeply with more. A random forest uses them all.`);
+    if (s.teachPrints.value && !read) meaning.push('There are no satellite fingerprints of this place, so the map was made without them.');
     const checks: string[] = [];
     if (worst.n > 0) checks.push(`It most often mistook ${classes[worst.a].name} for ${classes[worst.b].name}. A few more examples of both would help.`);
     if (share > 0.15) checks.push('Add examples inside the striped areas, then run it again. The map should improve.');
@@ -860,7 +882,7 @@ export function runTeach(): Promise<void> {
     showResult({
       method: 'teach',
       title: 'Your land cover map',
-      technical: svm ? 'Support vector machine classification' : 'Random forest classification',
+      technical: `${svm ? 'Support vector machine classification' : 'Random forest classification'}${read ? ' with AlphaEarth embeddings' : ''}`,
       grid: scene.grid,
       kind: 'classes',
       labels: r.labels,
@@ -870,9 +892,10 @@ export function runTeach(): Promise<void> {
       unreliableShare: share,
       meaning,
       checks,
-      settings: { ...(r.machine ? { learner: 'support vector machine', cost: r.machine.cost, gamma: Number(r.machine.gamma.toPrecision(4)), settings_chosen_by_testing: s.teachSetting.value === null } : { learner: 'random forest', trees }), texture: ground !== null, tidy: s.tidy.value, bands: bands.map((b) => b.key) },
+      settings: { ...(r.machine ? { learner: 'support vector machine', cost: r.machine.cost, gamma: Number(r.machine.gamma.toPrecision(4)), settings_chosen_by_testing: s.teachSetting.value === null } : { learner: 'random forest', trees }), texture: ground !== null, fingerprints: read ? read.plan.year : false, tidy: s.tidy.value, bands: bands.map((b) => b.key) },
+      credit: read ? PRINTS_CREDIT.text : undefined,
       taught: s.examples.value.filter((e) => classes.some((c) => c.id === e.classId)).map((e) => e.at),
-      figures: { classes: classes.map((c) => c.name), confusion: r.confusion, importance: Object.fromEntries(names.map((n, i) => [n, r.importance[i]])), machine: r.machine },
+      figures: { classes: classes.map((c) => c.name), confusion: r.confusion, importance: Object.fromEntries(relied), machine: r.machine },
     });
   });
 }
@@ -1108,7 +1131,10 @@ export function describeAt(at: LngLat, layers: s.Layer[]): string[] {
   const slope = layers.find((l): l is s.ReliefLayer => l.kind === 'relief' && l.shows === 'slope');
   const land = slope && seenLand(slope);
   const steep = land ? saySteepness(land, at) : null;
-  return [...said.map(({ l, text }) => (said.length > 1 && l.result.kind !== 'score' ? `${layerName(l)}: ${text}` : text!)), ...(steep ? [steep] : [])];
+  const wood = layers.find((l) => l.kind === 'trees');
+  const canopy = wood && seenTrees(wood);
+  const tall = canopy ? sayTrees(canopy, at) : null;
+  return [...said.map(({ l, text }) => (said.length > 1 && l.result.kind !== 'score' ? `${layerName(l)}: ${text}` : text!)), ...[steep, tall].filter((t) => t !== null)];
 }
 
 /** What a result says about a place. "made" is the grid it was made on, which can have other pixels than the one it is shown with. */

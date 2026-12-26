@@ -1,0 +1,21 @@
+2017 2018 2019 2020 2021 2022 2023 2024 2025
+2,4 - - - - - - 843pylittaahuinki 8xh9iyx0ip6duxv15 8ztl398nsrxri8aio
+2,5 - - - - - - ah4n96kfp33cw3b8j abfrdkj48b89s3xri a2mz6e78ho7vluwj2
+2,6 - - - - - - ab46j6hafbvv838d6 adshn80w2tfd0pdnt a1h1ui62050v2o2s1
+2,7 atw6ncky7ly9dai33 adjt9cex69n5jh1jt ala1g7uwk7ss5ep46 ahppbicbhsb0dqzvs aonjs6k4ot601ut02 asvdo3ydfyp37mb9z akppqe5rnpw1vnoq9 azx2vzxejkyagqrdq aassy3vk2j1wujxsr
+2,8 a3fvz5xta54jr6nvw a218mzo6uy69557u5 azqz38myq5o3nhulg afs41fhqt2w8hnroz abw5nxmkwbvk8mch9 ae64ixqfux0r33p5x aejig23pqwacm6c3h aa353vk0yzzicqd0k aopzespyfpomdn8t6
+2,9 e1r2ucf07njwk4vsg e2v8clmhiwb7tggyy e9szg2sp2y7o8t0ws eh6bac6yge5wiaka7 ew721rmpozqzf5yky ecows67cq1nqqfmg3 ec7p12f59z1kkezq5 ehajbl5owcq701s9q eato2yq0xntarv7xr
+2,10 fj72yobbq3nmvzsi3 flixfv0kgvgoeo5ub fa2vi2dynkevetun0 fn0ab1svefhfxn1f6 fkazspbrkl5eei2so fk453cny6d1rjlduj ftcmb2l15sjjcuk7c fktbv1o6odc9c8dqa fvexff19rr74y2o36
+2,11 bymkdzb1svcih46ko bf5b23gch8dgz149u blsftg0botmtqbfc5 b0j1ct77nh1d9i657 b9n55bixain6kk1lp bv4ucqn5ngl0c7wdn b6nas4jn7qznuna3w b5mn26e6aku101vkr brlx8vjlbe7z8gxdf
+2,12 abo57busgvm8xf2xr a3e6in8anfbks8i1i a1b0qh1ij08ewlzd0 aj6m507c4vzqk2whx a71hiy6rds9ayh6xm a98cb5crofp7ojzes ang8d142jvrl57fw0 auangn24t4cn2sn26 ag7tgzql7k14lmfqc
+3,4 - - - - - - 4x98ew6ys8d0mr4hf 4slnwq6owtsjapupe 40b5xk025r0tt894r
+3,5 - - - - - - 56c403lklsmxmi7fh 51c3qxfkqmcg1mj6d 5rfecmgm33jp7ykvv
+3,6 - - - - - - 5ia69u9ii5vpvorfz 5o9tphsjf21zgne0h 5d113110y9tlr3zlb
+3,7 5lxe2iig2kr9cn1ev 5g17fa1xahhoab0f7 5oyfnxqqi735buua7 5qr2o9di62wdgdsqh 5czt9o632l4zhg8pa 5rp6n61utn8y7j12f 53f1tnbbx9jbh3dks 5hxdjwu0q071lk040 5zz5mzpsir59i76rd
+3,8 5qh67x7ydtswgyiy7 5vuur3nztdidt10a0 56zef99307abxlz5y 5v6mdwvqp10xl6hjr 5onjepmmmc5oroo82 5p2rwcmq91ojdc0cg 51vjo8fyj1g6cl94p 514mphtusbojwav3x 50yqpz088a5e4aha5
+3,9 d5r0qgm612lhnwvxp dug39o6nuytxm56zl dkbkn4xpee5ubytm3 dnmkitb34dahh7vy1 did5dc2e2dyuf8kcm di6ete3uyeld1ikrw dpkcx4ru16i6omj09 do0ztvrnw1ktilgev dyygxsqxvygy4shlw
+3,10 frzr53tveym9ufomw fth40mof4wm4y6jn6 fegqr4vuk209p4os8 flnb4077d5dxjfx1a fuxw8otwn3y04un93 fivjjo6gvvygptapn f9zjsjeo74u1mprk2 f317oc2x4zyh4gwhf fg1c076s71oq0zfat
+3,11 153nejqt3597op0gk 1i22jz5nn3wb6zwxc 18jqj010zamggtxz3 1p5qgn4zpcmhd1fbc 1lapwvu7jh2t4o0wt 1fr7d74iskxi1p7si 1rke98lkblxkjqazi 10u59cs6y21n8b0vb 16te3ndgidso6b57h
+3,12 5dmao1vltyimt4yfy 5hkaveq39wbant4b0 5edxg9hzbx0ybgbva 5bryjehhdn0d1wv92 5y5afcz5pc81q5gdq 5qvg22t9vt6v6qf82 55hcgd2mgfy9zzr46 50xuq0uwoqhoapldw 5tjnml4zl6elq2zcc
+3,42 8hi8vrydmjookk960 8ezzdv4fr6ne38nt0 8qnt0men1mf3n7kwb 8dhpxggp7vq5s6wl7 8wmdvnrcuvsleruc6 8ufsqiy30es2kmtf5 825rl5rkaudp31am3 828lkqq21vp1qzjxc 80dn7mjw4cy0hwe0t
+4,42 4jc5g733gsbn6io9o 4s2hnh5ypvhm5ce7l 4tb6o3fsvsocfq57n 4ckkunoaumw2w0u1r 4f868yj88iscbh3zx 4ktrzecws17vdfy9f 4mjdpxdv0sheqmbcq 47y0cfetgxrrj6pdk 4pe492y6h4w0vc804

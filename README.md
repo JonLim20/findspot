@@ -79,7 +79,8 @@ Findspot is a lightweight remote sensing laboratory that lives in your web brows
 - cloud-free mosaics, which combine the clear parts of many dates into one picture
 - ready-made views, your own band mixes and indices, colour ramps, and resampling to larger or smaller pixels
 - eleven ways to find patterns, from principal components to small deep learning models, each with a diagram of how it works and links to the published research behind it
-- layers that you can stack, blend, and fade, a split screen, and a hillshade and slope map of anywhere in the world
+- satellite fingerprints, which sum up a whole year of satellite measurements, so that *Teach* can learn more from few examples
+- layers that you can stack, blend, and fade, a split screen, and a hillshade, slope map, and tree heights of anywhere in the world
 - your own points, lines, and areas from KML, KMZ, GeoJSON, GPX, GeoPackage, or shapefiles, also as your study area
 - a guided accuracy assessment with a confusion matrix, and a paragraph for your methods section
 - downloads for reports and for other software: pictures with a key and scale bar, GeoTIFFs for QGIS and ArcGIS, map files, and a recipe that records how each result was made
@@ -95,7 +96,7 @@ New to remote sensing? Small questions sit beside every choice, such as *How muc
 | **Find unusual** | What does not fit in with its surroundings? | RX anomaly detection | [Reed and Yu 1990](https://doi.org/10.1109/29.60107); [Matteoli et al. 2010](https://doi.org/10.1109/MAES.2010.5546306); [Tilton et al. 2012](https://ntrs.nasa.gov/citations/20120011782) |
 | **Find material** | Where is there more of this, even a little? | Matched filter and adaptive cosine estimator (ACE) | [Manolakis et al. 2003](https://archive.ll.mit.edu/publications/journal/pdf/vol14_no1/14_1hyperspectralprocessing.pdf); [Kraut et al. 2001](https://doi.org/10.1109/78.890324); [Sivitskis et al. 2019](https://doi.org/10.3390/rs11243014) |
 | **Unmix** | How much plant, soil, and water is in each pixel? | Linear spectral unmixing | [Keshava and Mustard 2002](https://doi.org/10.1109/79.974727); [Winter 1999](https://doi.org/10.1117/12.366289); [Heinz and Chang 2001](https://doi.org/10.1109/36.911111); [Small and Sousa 2022](https://doi.org/10.3390/rs14225748) |
-| **Teach** | Can I map land cover? | Random forest or support vector machine | [Breiman 2001](https://doi.org/10.1023/A:1010933404324); [Cortes and Vapnik 1995](https://doi.org/10.1007/BF00994018); [Belgiu and Drăguţ 2016](https://doi.org/10.1016/j.isprsjprs.2016.01.011); [Orengo et al. 2020](https://doi.org/10.1073/pnas.2005583117) |
+| **Teach** | Can I map land cover? | Random forest or support vector machine | [Breiman 2001](https://doi.org/10.1023/A:1010933404324); [Cortes and Vapnik 1995](https://doi.org/10.1007/BF00994018); [Belgiu and Drăguţ 2016](https://doi.org/10.1016/j.isprsjprs.2016.01.011); [Orengo et al. 2020](https://doi.org/10.1073/pnas.2005583117); [Brown et al. 2025](https://arxiv.org/abs/2507.22291) |
 | **Compare** | What has changed? | Index difference | [Singh 1989](https://doi.org/10.1080/01431168908903939); [Casana and Laugier 2017](https://doi.org/10.1371/journal.pone.0188589) |
 | **Seasonal change** | What shows for only part of the year? | Time series analysis | [Agapiou et al. 2013](https://doi.org/10.1016/j.jas.2012.10.036); [Abate et al. 2020](https://doi.org/10.3390/rs12081309); [Agapiou et al. 2023](https://doi.org/10.3390/rs15020464) |
 | **Shapes** | Is anything here a regular shape? | Superpixels and region merging, with form measures | [Achanta and Süsstrunk 2017](https://openaccess.thecvf.com/content_cvpr_2017/html/Achanta_Superpixels_and_Polygons_CVPR_2017_paper.html); [Beaulieu and Goldberg 1989](https://doi.org/10.1109/34.16711); [Trier et al. 2009](https://doi.org/10.1002/arp.339); [Zingman et al. 2016](https://scholarlypublications.universiteitleiden.nl/handle/1887/3156937) |
@@ -136,6 +137,8 @@ All the images that Findspot finds for you are free to use, also **commercially*
 | **Sentinel-1 RTC** (10 m, 2014 to now) | Radar, which sees through cloud | Yes | Yes | *Contains modified Copernicus Sentinel data [year], processed by Catalyst, from the Microsoft Planetary Computer* · CC BY 4.0 |
 | **Copernicus DEM GLO-30** (30 m) | Elevation | Yes | Yes | *Produced using Copernicus WorldDEM-30 © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018 provided under COPERNICUS by the European Union and ESA; all rights reserved* |
 | **Mapterhorn** (30 m, and finer where a country publishes it) | Hillshade and slope map | Yes | Yes | *Heights: Mapterhorn (mapterhorn.com/attribution)*, which lists the national surveys and their licences |
+| **AlphaEarth Foundations** (10 m, one set a year from 2017 to 2025) | Satellite fingerprints in *Teach* | Yes | Yes | *The AlphaEarth Foundations Satellite Embedding dataset is produced by Google and Google DeepMind.* · CC BY 4.0 |
+| **Canopy Height Maps v2** (1.2 m, from pictures of mostly 2018 to 2020) | Tree heights | Yes | Yes | *Meta and World Resources Institute (WRI) - 2026. Version 2 High Resolution Canopy Height Maps (CHMv2). Source imagery for CHM © 2016 Vantor. Accessed [day month year]* · CC BY 4.0 |
 | **OpenStreetMap** (the default basemap) | Street map behind the image | Yes | Yes | *© OpenStreetMap contributors* |
 | **EOxCloudless 2020** (the satellite basemap) | Satellite picture behind the image | Yes | **No** | *EOxCloudless https://cloudless.eox.at by EOX IT Services GmbH (Contains modified Copernicus Sentinel data 2020)* · CC BY-NC-SA 4.0 |
 
@@ -147,7 +150,7 @@ All the images that Findspot finds for you are free to use, also **commercially*
 
 ### Other services and built-in data
 
-- **Where the images are read from**: [Earth Search](https://github.com/Element84/earth-search) and the [Microsoft Planetary Computer](https://planetarycomputer.microsoft.com). These services can see which area you asked about. For a sensitive site, open your own file and skip the search.
+- **Where the images are read from**: [Earth Search](https://github.com/Element84/earth-search) and the [Microsoft Planetary Computer](https://planetarycomputer.microsoft.com). Heights, tree heights, and satellite fingerprints are read from [Source Cooperative](https://source.coop). These services can see which area you asked about. For a sensitive site, open your own file and skip the search.
 - **Place search**: [Nominatim](https://nominatim.org), with [Photon](https://photon.komoot.io) in reserve (© OpenStreetMap contributors, ODbL).
 - **Practice images of Angkor**: contain modified Copernicus Sentinel data 2020 and 2026.
 - **Colour ramps**: Viridis, Magma, and Cividis from [Matplotlib](https://matplotlib.org) (CC0), Batlow and Vik from Fabio Crameri's [Scientific colour maps](https://www.fabiocrameri.ch/colourmaps/) (MIT), and Turbo from [Google](https://research.google/blog/turbo-an-improved-rainbow-colormap-for-visualization/) (Apache 2.0). Two sets of colours for change are from [ColorBrewer](https://colorbrewer2.org) by Cynthia Brewer, Mark Harrower, and Pennsylvania State University (Apache 2.0).
@@ -216,6 +219,7 @@ src/worker/                       runs the slow methods in the background, on al
                                   cores and the graphics card
 src/ui/                           the five steps, the map, and the downloads
 public/practice/                  the practice images of Angkor
+public/fingerprints/              lists that say which file holds the satellite fingerprints of a place
 public/models/                    the models behind Outline and Find alike, each with its
                                   licence and where it came from
 tests/                            checks of the calculations, and walks through the built site
@@ -256,6 +260,8 @@ These packages (from npm, at the versions pinned in `package-lock.json`) are the
 - NAIP: U.S. Department of Agriculture, from the [Microsoft Planetary Computer](https://planetarycomputer.microsoft.com/dataset/naip).
 - Copernicus DEM GLO-30: © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018, provided under COPERNICUS by the European Union and ESA; all rights reserved. [Licence](https://documentation.dataspace.copernicus.eu/APIs/SentinelHub/Data/DEM/resources/license/License-COPDEM-30.pdf).
 - [Mapterhorn](https://mapterhorn.com/attribution): the Copernicus DEM joined with open national surveys, read from [Source Cooperative](https://source.coop/mapterhorn/mapterhorn).
+- AlphaEarth Foundations: Brown et al. (2025), [arXiv:2507.22291](https://arxiv.org/abs/2507.22291). The AlphaEarth Foundations Satellite Embedding dataset is produced by Google and Google DeepMind, under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). It is read from the copy on [Source Cooperative](https://source.coop/tge-labs/aef), which Google does not officially support. Findspot turns its whole numbers back into values and resamples them to your image.
+- Canopy Height Maps v2: Brandt et al. (2026), [arXiv:2603.06382](https://arxiv.org/abs/2603.06382). Meta and World Resources Institute (WRI) - 2026. Version 2 High Resolution Canopy Height Maps (CHMv2). Source imagery for CHM © 2016 Vantor. Under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), from the [Registry of Open Data on AWS](https://registry.opendata.aws/dataforgood-fb-forestsv2/), and read from the copy on Source Cooperative. Findspot averages its heights over the pixels it shows.
 - [EOxCloudless](https://cloudless.eox.at) by EOX IT Services GmbH, containing modified Copernicus Sentinel data 2020, under CC BY-NC-SA 4.0. [Terms](https://cloudless.eox.at/documentation/license).
 - [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors, under the Open Database License.
 - MobileSAM: Zhang et al. (2023), [arXiv:2306.14289](https://arxiv.org/abs/2306.14289), which builds on [Segment Anything](https://github.com/facebookresearch/segment-anything) by Kirillov et al. (2023). The converted files come from [Acly/MobileSAM](https://huggingface.co/Acly/MobileSAM).
@@ -268,7 +274,17 @@ These packages (from npm, at the versions pinned in `package-lock.json`) are the
 
 ## Acknowledgements
 
-This software would not have been possible without open data from the European Union's Copernicus programme, NASA, the U.S. Geological Survey, and the U.S. Department of Agriculture, and without the people who keep it online for anyone to read: Element 84's Earth Search, the Microsoft Planetary Computer, Mapterhorn, and Source Cooperative. It also stands on the published research and the open source packages and models listed above.
+This software would not have been possible without open data from the European Union's Copernicus programme, NASA, the U.S. Geological Survey, and the U.S. Department of Agriculture, and without the people who keep it online for anyone to read: Element 84's Earth Search, the Microsoft Planetary Computer, Mapterhorn, and Source Cooperative. Google and Google DeepMind, and Meta and the World Resources Institute, made their maps of the whole world open to everyone. It also stands on the published research and the open source packages and models listed above.
+
+### GeoAI
+
+**[GeoAI](https://github.com/opengeos/geoai)** is an open source Python package by [Qiusheng Wu](https://github.com/giswqs) and its [contributors](https://github.com/opengeos/geoai/graphs/contributors), under the [MIT licence](https://github.com/opengeos/geoai/blob/main/LICENSE). It brings artificial intelligence to geospatial data, from downloading images to training models and mapping with them. Two features of Findspot come from a review of what GeoAI offers: **satellite fingerprints** in *Teach*, and **tree heights** as a layer. GeoAI works with both kinds of open data, and that is where the idea came from.
+
+Findspot reads that data with code of its own, and contains no code or models from GeoAI. If you want to go further than a browser can, with your own trained models, object detection, or large areas, GeoAI and its [QGIS plugin](https://opengeoai.org/qgis_plugin/) are the place to look.
+
+If GeoAI helps your research, please cite it as its author asks:
+
+> Wu, Q. (2026). GeoAI: A Python package for integrating artificial intelligence with geospatial data analysis and visualization. *Journal of Open Source Software*, 11(118), 9605. https://doi.org/10.21105/joss.09605
 
 ## AI use statement
 

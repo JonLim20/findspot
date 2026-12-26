@@ -12,14 +12,17 @@ import { renderResult, renderView, SPOTLIGHT } from '../core/render';
 import type { Grid, LngLat, LngLatBox, Scene } from '../core/types';
 import { viewOn, type View } from '../core/views';
 import { addWanted } from '../alike';
-import { canvasGrid, placeOn, seenLand, seenResult, viewPainting } from '../pixels';
-import { reliefNow, reliefPainting } from '../relief';
+import { canvasGrid, isReady, placeOn, seenLand, seenResult, seenTrees, viewPainting } from '../pixels';
+import { reliefPainting } from '../relief';
 import { lookAhead, stopOutliner, traceAt, traceBox, undoOutline } from '../outlining';
+import { PRINTS_CREDIT } from '../sources/fingerprints';
 import { HEIGHTS_CREDIT } from '../sources/heights';
+import { TREES_CREDIT } from '../sources/trees';
 import { addMaterialAt, awaitingMaterial, changePlaces, MATERIAL_COLOUR, materialReadings, undoPlace } from '../spectral';
 import { readingSeason } from '../season';
 import * as a from '../accuracy';
 import * as s from '../state';
+import { treesPainting } from '../trees';
 import { docked, dockWidth } from './dock';
 import { truthClick, truthOnMap } from './accuracy/onMap';
 
@@ -410,13 +413,19 @@ function start(container: HTMLElement): () => void {
         const working = s.step.value === 'analyse';
         const piece = (l: s.Layer, { picture, unsure }: s.Face, side: Piece['side'], noShade: boolean): Piece | null => {
           const { blend } = l;
-          // Relief and copies of the picture belong to the picture, so they fade to the map with it.
+          // Relief, trees and copies of the picture belong to the picture, so they fade to the map with it.
           const opacity = s.isResult(l) ? l.opacity : l.opacity * s.imageOpacity.value;
           if (l.kind === 'relief') {
             const land = seenLand(l);
             if (!land) return null;
             const { from, paint } = reliefPainting(l, land);
             return { picture: results.get(l.id, land.grid, from, paint), grid: land.grid, opacity, blend, side };
+          }
+          if (l.kind === 'trees') {
+            const canopy = seenTrees(l);
+            if (!canopy) return null;
+            const { from, paint } = treesPainting(l, canopy);
+            return { picture: results.get(l.id, canopy.grid, from, paint), grid: canopy.grid, opacity, blend, side };
           }
           if (l.kind === 'picture') {
             const { grid, from, paint } = viewPainting(l, picture);
@@ -442,15 +451,20 @@ function start(container: HTMLElement): () => void {
       }),
       effect(() => {
         // The map names those whose work is on it.
-        const wanted = s.layers.value.some((l) => l.kind === 'relief' && l.shown) && reliefNow() !== null;
-        if (wanted === Boolean(m.getSource('heights'))) return;
-        if (wanted) {
-          m.addSource('heights', { type: 'geojson', data: EMPTY, attribution: `Heights: <a href="${HEIGHTS_CREDIT.url}">${HEIGHTS_CREDIT.name}</a>` });
-          m.addLayer({ id: 'heights', type: 'line', source: 'heights' }, 'own');
-        } else {
-          m.removeLayer('heights');
-          m.removeSource('heights');
-        }
+        const credit = (id: string, wanted: boolean, attribution: string): void => {
+          if (wanted === Boolean(m.getSource(id))) return;
+          if (wanted) {
+            m.addSource(id, { type: 'geojson', data: EMPTY, attribution });
+            m.addLayer({ id, type: 'line', source: id }, 'own');
+          } else {
+            m.removeLayer(id);
+            m.removeSource(id);
+          }
+        };
+        const on = (kind: s.Layer['kind']): boolean => s.layers.value.some((l) => l.kind === kind && l.shown && isReady(l));
+        credit('heights', on('relief'), `Heights: <a href="${HEIGHTS_CREDIT.url}">${HEIGHTS_CREDIT.name}</a>`);
+        credit('trees', on('trees'), `Tree heights: <a href="${TREES_CREDIT.url}">${TREES_CREDIT.name}</a>, imagery © 2016 Vantor`);
+        credit('prints', s.results.value.some((l) => l.result.credit && s.onMap.value.includes(l.id)), `Fingerprints: <a href="${PRINTS_CREDIT.url}">AlphaEarth Foundations</a>, Google and Google DeepMind`);
       }),
       effect(() => {
         void s.divider.value;
@@ -562,7 +576,7 @@ function start(container: HTMLElement): () => void {
 }
 
 /** Whether anything on the map blends with what lies below it. */
-const blends = ({ left, right }: { left: s.Face; right: s.Face }): boolean => [...left.layers, ...right.layers].some((l) => l.blend !== 'normal' && (l.kind !== 'relief' || reliefNow() !== null));
+const blends = ({ left, right }: { left: s.Face; right: s.Face }): boolean => [...left.layers, ...right.layers].some((l) => l.blend !== 'normal' && isReady(l));
 
 /** Everything about a view that changes its picture. */
 const viewKey = (v: View): string => JSON.stringify([v.id, v.bands, v.pair, v.measure, v.looks, v.style]);

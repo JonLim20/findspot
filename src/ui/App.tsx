@@ -3,6 +3,8 @@ import { confirmFile, layoutChoices, studyPart, undoExample } from '../actions';
 import { undoOutline } from '../outlining';
 import { capital } from '../sources/local';
 import { HEIGHTS_CREDIT } from '../sources/heights';
+import { PRINTS_CREDIT } from '../sources/fingerprints';
+import { TREES_CREDIT } from '../sources/trees';
 import { SAY_FORMATS } from '../sources/vectors';
 import { gridBox } from '../core/geo';
 import { BAND_NAMES } from '../core/measures';
@@ -539,7 +541,8 @@ function Help() {
         Satellite pictures come from <a href="https://github.com/Element84/earth-search" target="_blank" rel="noreferrer" data-tip="About the Earth Search archive.">Earth Search</a> and{' '}
         <a href="https://planetarycomputer.microsoft.com" target="_blank" rel="noreferrer" data-tip="About Microsoft Planetary Computer.">Microsoft Planetary Computer</a>, which need no account. The Image step lists every source with who made it and which archive it is read from. The map is by{' '}
         <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer" data-tip="About OpenStreetMap.">OpenStreetMap</a> contributors, and place search is by <a href="https://nominatim.org" target="_blank" rel="noreferrer" data-tip="About the Nominatim place search.">Nominatim</a>. The heights behind a hillshade or a slope map are from{' '}
-        <a href={HEIGHTS_CREDIT.url} target="_blank" rel="noreferrer" data-tip="The surveys and agencies that these open heights come from.">{HEIGHTS_CREDIT.name}</a>, which joins the Copernicus DEM with what about 30 countries have published. Findspot itself is{' '}
+        <a href={HEIGHTS_CREDIT.url} target="_blank" rel="noreferrer" data-tip="The surveys and agencies that these open heights come from.">{HEIGHTS_CREDIT.name}</a>, which joins the Copernicus DEM with what about 30 countries have published. Tree heights are from the <a href={TREES_CREDIT.url} target="_blank" rel="noreferrer" data-tip="About the Canopy Height Maps of Meta and the World Resources Institute.">Canopy Height Maps</a> of Meta and the World Resources Institute, and satellite fingerprints from{' '}
+        <a href={PRINTS_CREDIT.url} target="_blank" rel="noreferrer" data-tip="About the satellite fingerprints of Google and Google DeepMind.">{PRINTS_CREDIT.name}</a> by Google and Google DeepMind. Findspot itself is{' '}
         <a href="https://github.com/JonLim20/findspot" target="_blank" rel="noreferrer" data-tip="See the code on GitHub.">open source</a>.
       </p>
       <Button kind="main" tip="Close this and carry on." onClick={() => (s.helpOpen.value = false)}>

@@ -4,9 +4,10 @@ import { addComponent, analysed } from '../actions';
 import { finely } from '../core/patterns';
 import type { Scene } from '../core/types';
 import { bandView, lower, type View } from '../core/views';
-import { addView, buildsOn, isFull, isOn, isTrial, keepLayer, keptView, layerName, MOST_LAYERS, RELIEF_NAMES, showPicture } from '../layers';
+import { addView, buildsOn, isFull, isOn, isTrial, keepLayer, keptView, layerName, MOST_LAYERS, RELIEF_NAMES, showPicture, TREES_NAME } from '../layers';
 import { addRelief } from '../relief';
 import * as s from '../state';
+import { addTrees } from '../trees';
 import { Button, Hint, Icon } from './parts';
 import { SHOWS } from './bandNames';
 
@@ -51,7 +52,7 @@ export function AddLayer() {
   };
   return (
     <div class="add-layer" ref={box}>
-      <Button id="add-layer" pressed={open} disabled={full} tip={full ? FULL : 'Lay something else over what is on the map: one band, another view, an index, a hillshade or a slope map. What you have stays below it.'} onClick={() => setOpen(!open)}>
+      <Button id="add-layer" pressed={open} disabled={full} tip={full ? FULL : 'Lay something else over what is on the map: one band, another view, an index, a hillshade, a slope map or tree heights. What you have stays below it.'} onClick={() => setOpen(!open)}>
         <Icon name="plus" /> Add a layer
       </Button>
       {open && !full && (
@@ -79,13 +80,18 @@ export function AddLayer() {
               )}
             </Shelf>
           )}
-          {ground.length > 0 && (
-            <Shelf title="The ground" tip="The lie of the land, from open heights of the whole world.">
+          {(ground.length > 0 || !hasTrees()) && (
+            <Shelf title="The ground" tip="The lie of the land and the trees on it, from open maps of the whole world.">
               {ground.map((shows) => (
                 <button type="button" key={shows} id={`add-${shows}`} data-tip={sayRelief(shows)} onClick={add(() => addRelief(shows))}>
                   {RELIEF_NAMES[shows]}
                 </button>
               ))}
+              {!hasTrees() && (
+                <button type="button" id="add-trees" data-tip={TREES_TIP} onClick={add(addTrees)}>
+                  {TREES_NAME}
+                </button>
+              )}
             </Shelf>
           )}
         </div>
@@ -118,10 +124,13 @@ const RELIEF_TIPS: Record<Relief, string> = {
 const sayRelief = (shows: Relief): string => `${RELIEF_TIPS[shows]} Findspot asks a public archive for the heights of this area. Your image is not sent anywhere.`;
 const missingRelief = (): Relief[] => (['hillshade', 'slope'] as const).filter((shows) => !s.layers.value.some((l) => l.kind === 'relief' && l.shows === shows));
 
-/** The way to a hillshade or a slope map from the Look step, until both are there. */
+const TREES_TIP = 'Shows how tall the trees are, from an open map of the whole world that a model made from sharp satellite pictures. Good for telling woods from banks, and for finding gaps in forest. Findspot asks a public archive for the trees of this area. Your image is not sent anywhere.';
+const hasTrees = (): boolean => s.layers.value.some((l) => l.kind === 'trees');
+
+/** The way to a hillshade, a slope map and tree heights from the Look step, until all of them are there. */
 export function AddRelief() {
   const missing = missingRelief();
-  if (!s.scene.value || !missing.length) return null;
+  if (!s.scene.value || (!missing.length && hasTrees())) return null;
   const full = isFull();
   return (
     <div class="add-relief">
@@ -130,6 +139,11 @@ export function AddRelief() {
           <Icon name="plus" /> Add a {RELIEF_NAMES[shows].toLowerCase()}
         </Button>
       ))}
+      {!hasTrees() && (
+        <Button kind="quiet" id="look-trees" disabled={full} tip={full ? FULL : TREES_TIP} onClick={addTrees}>
+          <Icon name="plus" /> Add {TREES_NAME.toLowerCase()}
+        </Button>
+      )}
     </div>
   );
 }

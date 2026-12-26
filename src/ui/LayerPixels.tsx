@@ -10,8 +10,8 @@ import { Papers } from './Papers';
 import { More, Named, Options, Prompt, type Option } from './parts';
 import { FAMILIES, readSize, sizeIdeas, type SizeIdea } from './pixelSizes';
 
-/** The width of the pixels that a layer has unless the user gives it others. A picture follows the open image. */
-const usualWidth = (l: s.Layer): number => mapPixel(s.isResult(l) ? l.result.grid : s.scene.value!.grid).x;
+/** The width of the pixels that a layer has unless the user gives it others. A picture follows the open image, and trees are read with pixels of their own. */
+const usualWidth = (l: s.Layer): number => mapPixel(l.kind === 'picture' ? s.scene.value!.grid : madeWith(l)).x;
 
 /** The pixel size of one layer and, once it has one of its own, the method behind it. */
 export function LayerPixels({ l, name }: { l: s.Layer; name: string }) {
@@ -43,7 +43,7 @@ export function LayerPixels({ l, name }: { l: s.Layer; name: string }) {
       <Named is="Pixels">
         <select class="slim pixels-of" aria-label={`Pixels of ${name}`} data-tip="How wide its pixels are on the ground. Another size changes this layer alone, and the first choice puts it back." value={typing ? 'other' : chosen ? String(ideas.find((x) => sameSize(x.metres, chosen))!.metres) : 'made'} onChange={(e) => pick(e.currentTarget.value)}>
           <option value="made">
-            {sayPixel(usual)}, {s.isResult(l) ? 'as made' : 'as the image'}
+            {sayPixel(usual)}, {s.isResult(l) ? 'as made' : l.kind === 'trees' ? 'as read' : 'as the image'}
           </option>
           {smaller.length > 0 && <optgroup label="Smaller">{smaller.map(size)}</optgroup>}
           {larger.length > 0 && <optgroup label="Larger">{larger.map(size)}</optgroup>}
@@ -107,7 +107,7 @@ function About({ l, method, smaller }: { l: s.Layer; method: ResampleId; smaller
   const m = resampleMethod(method);
   const { grid } = s.scene.value!;
   // Only the whole image can be read again from its source.
-  const finer = !s.isResult(l) && mapPixel(ownGrid(grid)).x < mapPixel(grid).x * 0.99;
+  const finer = !s.isResult(l) && l.kind !== 'trees' && mapPixel(ownGrid(grid)).x < mapPixel(grid).x * 0.99;
   return (
     <div class="about-pixels">
       {smaller && (
@@ -153,7 +153,7 @@ export function WhyPixels({ list }: { list: s.Layer[] }) {
     items.push({ label, why, on: now !== null && now.method === method && sameSize(mapPixel(now.to).x, metres), pick: () => choose(l, { metres, method }) });
   };
   const map = able.find((l) => heldBy(l) === 'classes');
-  const other = able.find((l) => l.kind !== 'relief' && (heldBy(l) === 'values' || heldBy(l) === 'bands'));
+  const other = able.find((l) => l.kind !== 'relief' && l.kind !== 'trees' && (heldBy(l) === 'values' || heldBy(l) === 'bands'));
   if (map) offer(map, usualWidth(map) * 2, 'majority', `Calm the speckle in “${layerName(map)}”`, 'Pixels twice as wide, by Majority. Single odd pixels give way to the class around them, and so do things that really are that small.');
   if (other && usualWidth(other) < 20) offer(other, 30, 'average', `See “${layerName(other)}” about as Landsat would`, 'Pixels of 30 m, by Average. If a feature still shows, it is worth looking for in the free Landsat images, which go back to the 1980s.');
   return (

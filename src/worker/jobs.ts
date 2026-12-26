@@ -5,6 +5,7 @@ import type { Heights } from '../core/hillshade';
 import { kmeans } from '../core/kmeans';
 import { matchMaterial, oddClicks, standsOut, type MatchBy, type MaterialClick } from '../core/material';
 import { pca, type PcaResult } from '../core/pca';
+import { printBands, printMask, type Prints } from '../core/prints';
 import { resampleRows, type NewRows } from '../core/resample';
 import { buildShapes, type ShapeTree } from '../core/shapes';
 import { groundOnto, type Ground } from '../core/slope';
@@ -39,7 +40,8 @@ export interface Jobs {
   group: { in: { bands: Float32Array[]; hide: Uint8Array | null; k: number; tidy: number; width: number; height: number }; out: { labels: Uint8Array; centres: number[][] } };
   pca: { in: { bands: Float32Array[]; hide: Uint8Array | null; width: number }; out: PcaResult };
   teach: {
-    in: { bands: Float32Array[]; hide: Uint8Array | null; training: TrainingSet; by: LearnBy; tidy: number; width: number; height: number };
+    /** The numbers of the fingerprints come after the bands, both here and in the training set. */
+    in: { bands: Float32Array[]; prints?: Prints | null; hide: Uint8Array | null; training: TrainingSet; by: LearnBy; tidy: number; width: number; height: number };
     out: { labels: Uint8Array; unlike: Uint8Array; unsure: Uint8Array; importance: number[]; confusion: number[][]; machine?: MachineFacts };
   };
   texture: { in: { bands: Float32Array[]; hide: Uint8Array | null; width: number; height: number }; out: { rough: Float32Array; even: Float32Array } };
@@ -146,13 +148,15 @@ export const runners: { [K in JobName]: (input: Jobs[K]['in'], report: Report) =
     report(0.2, 'Finding the strongest patterns');
     return pca(bands, validMask(bands, hide), width);
   },
-  async teach({ bands, hide, training, by, tidy, width, height }, report) {
+  async teach({ bands, prints, hide, training, by, tidy, width, height }, report) {
     const mask = validMask(bands, hide);
+    if (prints) printMask(prints, width, height).forEach((has, i) => has || (mask[i] = 0));
     const size = mask.length;
     const work: Work = {
       cores: new Cores(size * (by.learner === 'forest' ? by.trees : training.y.length) > WORTH_SHARING),
       size,
-      cut: (piece) => ({ bands: slices(bands, piece), mask: mask.slice(piece.from, piece.to) }),
+      // Written out as bands, the fingerprints of a whole image would not fit in the memory.
+      cut: (piece) => ({ bands: [...slices(bands, piece), ...(prints ? printBands(prints, width, piece.from, piece.to) : [])], mask: mask.slice(piece.from, piece.to) }),
       labels: new Uint8Array(size),
       unsure: new Uint8Array(size),
       report,
