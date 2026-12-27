@@ -31,3 +31,9 @@ export function tellingBands(scene: Scene, count: 2 | 3): BandKey[] | null {
   // Longest wavelength first, so that it shows as red, the way the usual mixes do it.
   return best.length ? best.reverse().map((i) => bands[i].key) : null;
 }
+
+/** The coastal blue of Sentinel-2 has pixels of 60 m, where the other bands have 10 or 20 m. It is there to look at. */
+export const tooCoarse = (sensorId: string, key: BandKey): boolean => sensorId === 'sentinel2' && key === 'coastal';
+
+/** Bands that the methods leave out until the user puts them back, because they would blur the others. */
+export const leftOutAtFirst = (scene: Scene): BandKey[] => scene.bands.map((b) => b.key).filter((k) => tooCoarse(scene.sensorId, k));

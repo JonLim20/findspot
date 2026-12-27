@@ -147,7 +147,7 @@ describe('searching an archive', () => {
   const scene = (n: number, scheme = 'https') => ({
     id: `scene-${n}`,
     geometry: { type: 'Polygon', coordinates: [[[0, 0], [1, 0], [1, 1], [0, 1], [0, 0]]] },
-    assets: Object.fromEntries(['blue', 'green', 'red', 'rededge1', 'nir', 'swir16', 'swir22'].map((k) => [k, { href: `${scheme}://files/${k}.tif` }])),
+    assets: Object.fromEntries(['coastal', 'blue', 'green', 'red', 'rededge1', 'nir', 'swir16', 'swir22'].map((k) => [k, { href: `${scheme}://files/${k}.tif` }])),
     properties: { datetime: new Date(Date.UTC(2020, 0, n)).toISOString(), 'grid:code': 'T1' },
   });
 

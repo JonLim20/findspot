@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { tellingBands } from '../../src/core/bandsets';
+import { leftOutAtFirst, tellingBands } from '../../src/core/bandsets';
 import { alike, FormulaError, readFormula, trial } from '../../src/core/formula';
 import { formulaOf, ownId, recognise } from '../../src/core/indices';
 import { computeMeasure, measureById, measureProblem, MEASURES, MORE_MEASURES, onHills, type Measure } from '../../src/core/measures';
@@ -204,6 +204,28 @@ describe('one, two or three bands', () => {
     expect(planet).toContain('pisi');
     expect(planet).not.toContain('ndbi');
   });
+  it('offers the well-known mixes wherever the image has their bands', () => {
+    const mixes = (x: Scene): string[] => viewsFor(x).filter((v) => v.bands.length === 3).map((v) => v.bands.join(' '));
+    const all = scene({ coastal: [1], blue: [1], green: [1], red: [1], rededge: [1], nir: [1], swir1: [1], swir2: [1] });
+    // From gisgeography.com for Sentinel-2 and from Esri for Landsat 8, in the order red, green, blue.
+    const known = ['red green blue', 'nir red green', 'swir2 nir red', 'swir1 nir blue', 'swir2 swir1 blue', 'red green coastal', 'swir2 swir1 red', 'swir2 swir1 nir', 'nir swir1 blue', 'nir swir1 red', 'swir2 nir green', 'swir1 nir red'];
+    expect(mixes(all)).toEqual(expect.arrayContaining(known));
+    expect(new Set(mixes(all)).size).toBe(mixes(all).length);
+    const names = viewsFor(all).map((v) => v.name);
+    expect(new Set(names).size).toBe(names.length);
+    // PlanetScope has coastal blue and no shortwave infrared, and Landsat the other way round.
+    const planet = viewsFor(scene({ coastal: [1], blue: [1], green: [1], red: [1], rededge: [1], nir: [1] }));
+    expect(planet.filter((v) => v.group === 'more').map((v) => v.id)).toEqual(['depth']);
+    const landsat = viewsFor(scene({ blue: [1], green: [1], red: [1], nir: [1], swir1: [1], swir2: [1] })).map((v) => v.id);
+    expect(landsat).toContain('haze');
+    expect(landsat).not.toContain('depth');
+  });
+  it('leaves the coarse coastal blue of Sentinel-2 out of the methods until it is asked for', () => {
+    const bands = { coastal: [1], blue: [1], red: [1], nir: [1] };
+    expect(leftOutAtFirst(scene(bands))).toEqual(['coastal']);
+    expect(leftOutAtFirst(scene({ blue: [1], red: [1] }))).toEqual([]);
+    expect(leftOutAtFirst(scene(bands, { sensorId: 'file-planet8' })), 'as sharp as the others on PlanetScope').toEqual([]);
+  });
   it('has ramps with even ends and plain descriptions', () => {
     for (const id of RAMP_IDS) {
       expect(RAMPS[id].stops.every((c) => /^#[\da-f]{6}$/.test(c)), id).toBe(true);
@@ -239,7 +261,7 @@ describe('papers', () => {
       expect(new Set(both).size, `${m.name} names a paper twice`).toBe(both.length);
     }
     for (const m of RESAMPLE_METHODS) expect(m.papers.length, m.name).toBeGreaterThan(0);
-    const all = scene(Object.fromEntries((['blue', 'green', 'red', 'rededge', 'nir', 'swir1', 'swir2'] as const).map((k) => [k, [1]])));
+    const all = scene(Object.fromEntries((['coastal', 'blue', 'green', 'red', 'rededge', 'nir', 'swir1', 'swir2'] as const).map((k) => [k, [1]])));
     for (const v of viewsFor(all)) expect(v.papers?.length, v.id).toBeGreaterThan(0);
   });
   it('have an address, a year and a place each, once', () => {

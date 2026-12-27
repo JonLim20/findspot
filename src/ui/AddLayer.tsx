@@ -31,7 +31,7 @@ export function viewShelves(scene: Scene): ViewShelf[] {
   const of = (...groups: View['group'][]): View[] => s.views.value.filter((v) => groups.includes(v.group) && !single(v));
   return [
     { id: 'bands' as const, title: 'One band', tip: 'The picture in a single kind of light, or a single measurement, from dark to bright.', views: bands },
-    { id: 'colours' as const, title: 'Colour pictures', tip: 'Two or three bands together, each in a colour of its own.', views: of('colour', 'mix', 'dates') },
+    { id: 'colours' as const, title: 'Colour pictures', tip: 'Two or three bands together, each in a colour of its own.', views: of('colour', 'more', 'mix', 'dates') },
     { id: 'scores' as const, title: 'Indices', tip: 'Several bands turned into one score for each place. Highlight has more of them, with a key and a map file to download.', views: of('score', 'catalogue', 'own', 'index') },
   ].filter((x) => x.views.length);
 }

@@ -61,7 +61,8 @@ export function blendRows(all: BlendInput, above: number, below: number): BlendR
 
   let pick: Uint8Array | null = null;
   if (o.blend === 'newest') pick = firstUsable(use, Array.from({ length: dates }, (_, d) => dates - 1 - d));
-  if (o.blend === 'typical') pick = mostTypical(o.bands, use);
+  // Coastal blue has the largest pixels, so it has no say in which date is the most typical.
+  if (o.blend === 'typical') pick = mostTypical(o.bands.filter((_, b) => o.keys[b] !== 'coastal'), use);
   const bands = o.bands.map((stack) => {
     const v = pick ? take(stack, pick) : o.blend === 'mean' ? mean(stack, use, o.decibels) : median(stack, use);
     for (let i = 0; i < size; i++) v[i] /= o.scale;
