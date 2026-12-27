@@ -12,7 +12,7 @@ export interface View {
   /** What it is good for, in a few words. */
   use: string;
   /** Which part of the list it stands in. */
-  group: 'colour' | 'more' | 'score' | 'own' | 'dates' | 'mix' | 'index';
+  group: 'colour' | 'more' | 'score' | 'catalogue' | 'own' | 'dates' | 'mix' | 'index';
   /** Three bands shown as red, green and blue, two shown in the colours of a pair, or one shown on a ramp. */
   bands: BandKey[];
   /** The colours of two bands. */
@@ -92,20 +92,24 @@ export interface Own {
   index?: string | null;
   /** Indices kept for later. */
   kept?: string[];
+  /** Published indices picked from the long list. */
+  picked?: string[];
 }
 
-const scoreView = (id: string, group: View['group'], as = id): View => {
+/** A score as something to look at. */
+export const scoreView = (id: string, group: View['group'], as = id): View => {
   const m = measureById(id);
   return { id: as, name: m.name, technical: m.technical, tip: m.what, use: m.goodFor, group, bands: [], measure: id, papers: m.papers };
 };
 
 /** Every view this image can show, with the user's own ones last. Falls back to its first bands when none are recognised. */
-export function viewsFor(scene: Scene, { mix, index, kept = [] }: Own = {}): View[] {
+export function viewsFor(scene: Scene, { mix, index, kept = [], picked = [] }: Own = {}): View[] {
   const has = (k: BandKey): boolean => scene.bands.some((b) => b.key === k);
   const works = (id: string): boolean => measureById(id).kinds.includes(scene.kind) && !measureProblem(measureById(id), scene);
   const views: View[] = COLOUR_VIEWS.filter((v) => v.kinds.includes(scene.kind) && v.bands.every(has)).map((v) => ({ ...v, group: 'colour' }));
   if (scene.kind === 'optical') views.push(...MORE_VIEWS.filter((v) => v.bands.every(has)).map((v): View => ({ ...v, group: 'more' })));
   for (const id of ['ndvi', 'ndwi', 'ndmi', 'ndbi', 'pisi', 'bsi']) if (works(id)) views.push(scoreView(id, 'score'));
+  for (const id of picked) if (works(id) && !views.some((v) => v.id === id)) views.push(scoreView(id, 'catalogue'));
   if (scene.mosaic) {
     views.push({ id: 'looks', name: 'Clear dates', technical: `0 to ${scene.mosaic.dates.length} per pixel`, tip: 'Shows how many clear dates stand behind each pixel. Pale places rest on few dates, so cloud or haze may remain there. Click the picture to read the number.', use: 'Where to trust the mosaic less.', group: 'dates', bands: [], looks: true });
   }

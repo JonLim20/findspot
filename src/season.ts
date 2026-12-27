@@ -3,7 +3,8 @@ import { classTable, showResult, showSecond, today, whileBusy } from './actions'
 import type { Cover } from './core/composite';
 import { sayDate, sayShare, trim } from './core/describe';
 import { boxesOverlap, gridBox, lngLatToPixel, pixelSizeM } from './core/geo';
-import { measureById, measureProblem, type Measure } from './core/measures';
+import { onSensor } from './core/library';
+import { idForWorker, measureById, measureProblem, type Measure } from './core/measures';
 import { RAMPS } from './core/ramps';
 import { PlainError } from './core/raster';
 import { contrastMap, dayOf, FAINT, FEWEST_LOOKS, followPlace, isoOf, longestGap, NEVER, partsOf, spreadOut, together, usualInRow, type Looking, type PlaceCourse, type Season, type SeasonView } from './core/season';
@@ -157,21 +158,21 @@ export async function findDates(signal: AbortSignal): Promise<void> {
 // ---------- What would be run ----------
 
 /** What the dates are made of, in the same terms as an open image, so that scores can say whether they work on them. */
-export const followed = computed((): Pick<Scene, 'bands' | 'units' | 'kind' | 'nativeRes'> => {
+export const followed = computed((): Pick<Scene, 'bands' | 'units' | 'kind' | 'nativeRes' | 'sensorId'> => {
   const make = (keys: BandKey[]): Scene['bands'] => keys.map((key) => ({ key, label: key, data: new Float32Array(0) }));
   if (sourceNow.value === 'files') {
     const first = seasonFiles.value.find((f) => !fileProblem(f)) ?? seasonFiles.value[0];
-    if (first) return { bands: make(first.layout.bands), units: first.layout.kind === 'radar' ? 'decibels' : first.image.guess.units, kind: first.layout.kind, nativeRes: metresOf(first.image) };
+    if (first) return { bands: make(first.layout.bands), units: first.layout.kind === 'radar' ? 'decibels' : first.image.guess.units, kind: first.layout.kind, nativeRes: metresOf(first.image), sensorId: `file-${first.layout.id}` };
   }
   const x = sensorNow.value;
-  return { bands: make(Object.keys(x.archives[0].assets) as BandKey[]), units: x.units, kind: x.kind, nativeRes: x.res };
+  return { bands: make(Object.keys(x.archives[0].assets) as BandKey[]), units: x.units, kind: x.kind, nativeRes: x.res, sensorId: x.id };
 });
 
 export function seasonChoice(): Measure | null {
   const about = followed.value;
   const chosen = seasonMeasure.value;
   if (chosen) {
-    const m = measureById(chosen);
+    const m = measureById(onSensor(chosen, about.sensorId));
     if (m.kinds.includes(about.kind) && !measureProblem(m, about)) return m;
   }
   return bestMeasure(s.goal.value, about) ?? bestMeasure('unsure', about);
@@ -285,7 +286,7 @@ export function runSeason(): Promise<void> {
         const out = await runJob(
           'score',
           {
-            measure: m.id,
+            measure: idForWorker(m),
             keys,
             bands: keys.map((k) => used.map((u) => looks.get(u.id)!.bands.get(k)!)),
             cover: covers.every((c) => c !== null) ? (covers as Uint8Array[]) : null,

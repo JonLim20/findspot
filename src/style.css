@@ -161,6 +161,42 @@ input[role='switch']:checked::after { translate: 17px; }
 select.slim { width: auto; min-height: 34px; padding: 3px 8px; font-size: 14px; }
 .fine { font-size: 13px; line-height: 1.35; }
 
+/* The list of indices */
+.browse { display: flex; align-items: center; gap: 11px; width: 100%; padding: 8px 12px 9px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--wash); line-height: 1.35; text-align: left; }
+.browse:hover { border-color: var(--accent); background: var(--accent-soft); }
+.browse .icon { flex: none; color: var(--accent-deep); }
+.browse > span { flex: 1; }
+.browse strong { display: block; color: var(--accent-deep); font-weight: 580; }
+.library { display: flex; flex-direction: column; gap: 14px; }
+.library > div:first-child { margin: -4px 0 -6px -10px; }
+.library .search input { height: 44px; font-size: 16px; }
+.library .search .icon { top: 12px; }
+.library .search > .btn { top: 3px; }
+.topics { gap: 5px; }
+.topics button { flex: 0 1 auto; padding: 4px 8px; }
+.sort-by { display: flex; align-items: baseline; gap: 9px; }
+.sort-by .chips { flex: 1; }
+.sort-by .chips button { padding: 3px 9px; }
+.index-list { display: flex; flex-direction: column; gap: 2px; margin: 0 -10px; }
+.index-list > li { border-radius: 14px; }
+.index-list > li.open { padding-bottom: 12px; background: var(--wash); }
+.index-card { display: flex; align-items: flex-start; gap: 12px; width: 100%; padding: 8px 10px; border: 0; border-radius: 14px; background: none; line-height: 1.35; text-align: left; }
+.index-card:hover { background: var(--wash); }
+.index-card canvas, .no-picture { flex: none; width: 64px; height: 64px; border-radius: 10px; background: #e6eceb; }
+.chosen .index-card canvas { outline: 3px solid var(--accent); outline-offset: 1px; }
+.index-name { display: block; font-size: 15px; }
+.index-name strong { margin-right: 3px; color: var(--accent-deep); font-weight: 640; overflow-wrap: anywhere; }
+.index-use { display: block; color: var(--muted); font-size: 14px; }
+.index-gap { display: flex; align-items: center; gap: 9px; margin-top: 3px; font-size: 13px; font-variant-numeric: tabular-nums; }
+.index-gap > i { flex: 1; max-width: 110px; height: 6px; border-radius: 4px; background: #dfe8e7; overflow: hidden; }
+.index-gap > i > i { display: block; height: 100%; border-radius: 4px; background: var(--accent); }
+.about-index { display: flex; flex-direction: column; gap: 9px; margin: 4px 14px 0 12px; }
+.about-index .ramp { margin-top: 0; }
+.about-index .ends { align-items: flex-start; gap: 20px; }
+.about-index .links { flex-wrap: wrap; gap: 4px 16px; }
+.missing .index-card { color: var(--muted); }
+
+.licence { white-space: pre-line; }
 /* Questions that open an answer */
 .prompts { display: flex; flex-direction: column; gap: 2px; }
 .prompts.side { flex-flow: row wrap; column-gap: 14px; }

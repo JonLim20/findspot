@@ -213,7 +213,19 @@ export const PAPERS = {
   casanaEye: { authors: 'Casana, J.', year: 2014, title: 'Regional-scale archaeological remote sensing in the age of big data: Automated site discovery vs. brute force methods', where: 'Advances in Archaeological Practice 2(3), 222–233', url: doi('10.7183/2326-3768.2.3.222') },
 } satisfies Record<string, Paper>;
 
-export type PaperId = keyof typeof PAPERS;
+/** The papers behind the index catalogue have ids of their own and come from library.ts, so that whatever does not need them stays small. */
+export type PaperId = keyof typeof PAPERS | `asi-${string}`;
+
+const more = new Map<string, Paper>();
+export function addPapers(list: Record<string, Paper>): void {
+  for (const [id, p] of Object.entries(list)) more.set(id, p);
+}
+
+export function paper(id: PaperId): Paper {
+  const p = (PAPERS as Record<string, Paper>)[id] ?? more.get(id);
+  if (!p) throw new Error(`Unknown paper ${id}`);
+  return p;
+}
 
 /** A paper and what it is worth reading for. */
 export interface Reading {
@@ -234,7 +246,7 @@ export function cloudReading(sensor?: string): Reading[] {
 
 /** "Zhu and Woodcock 2014", the way a sentence cites it. */
 export function cite(id: PaperId): string {
-  const p: Paper = PAPERS[id];
+  const p = paper(id);
   const plain = p.authors.replace(/ \(editors\)$/, '');
   if (plain.endsWith(' and others')) return `${plain.split(',')[0]} and others ${p.year}`;
   // Family names stand before initials, and only initials hold a full stop.
@@ -245,6 +257,6 @@ export function cite(id: PaperId): string {
 
 /** The whole reference, as a reference list gives it. */
 export function reference(id: PaperId): string {
-  const p: Paper = PAPERS[id];
+  const p = paper(id);
   return `${p.authors} (${p.year}). ${p.title}. ${p.where}.`;
 }

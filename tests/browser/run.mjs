@@ -3430,6 +3430,158 @@ const scenarios = {
     await t.see('Marks');
   },
 
+  /** The long list of published indices: found by word, by topic and by two spots, and taken to wherever an index is asked for. */
+  async catalogue(t) {
+    const cards = () => t.page.locator('.index-list:not(.missing) .index-card').evaluateAll((all) => all.map((e) => e.dataset.index));
+    const open = (id) => t.page.click(`.index-list:not(.missing) [data-index="${id}"]`);
+    await t.page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
+    await t.practice(false);
+    const first = await t.map();
+    await t.page.locator('#browse-indices').scrollIntoViewIfNeeded();
+    const was = await t.page.locator('.panel .body').evaluate((e) => e.scrollTop);
+    await t.page.click('#browse-indices');
+    await t.page.waitForSelector('h1:text-is("Find an index")');
+    await t.page.waitForSelector('#library-credit a:text-is("Awesome Spectral Indices")');
+    assert.match(await t.page.locator('#library-credit').innerText(), /Montero and others 2023, MIT licence/);
+    assert.equal((await cards())[0], 'NDVI', 'the usual ones first');
+    await tipped(t, 'The list of indices');
+    await answered(t, 'The list of indices');
+    await t.shot('list');
+    // Every small picture shows ground.
+    const empty = await t.page.locator('.index-card canvas').evaluateAll((all) => all.filter((c) => c.getContext('2d').getImageData(0, 0, c.width, c.height).data.filter((_, i) => i % 4 === 3).some((a) => a === 0)).length);
+    assert.equal(empty, 0);
+
+    // By a word, and by a topic. A click shows it on the map, and Look keeps it.
+    await t.page.fill('#find-index', 'moisture');
+    assert.ok((await cards()).includes('MSI'));
+    await open('MSI');
+    await t.page.waitForSelector('.about-index:has-text("Plants short of water. High where")');
+    assert.notEqual(await t.map(), first);
+    const about = await t.page.locator('.about-index').innerText();
+    assert.match(about, /SWIR1 ÷ NIR/);
+    assert.match(about, /Findspot has not tested this index/);
+    assert.match(about, /Montero and others 2023/);
+    await tipped(t, 'One index');
+    await t.shot('one');
+    await t.page.click('#copy-references');
+    await t.page.waitForSelector('#copy-references:text-is("Copied")');
+    assert.match(await t.page.evaluate(() => navigator.clipboard.readText()), /^Hunt[^]*https:\/\/doi\.org\/[^]*Montero, D\.[^]*10\.1038\/s41597-023-02096-0$/);
+    await t.page.fill('#find-index', 'nothing like this');
+    await t.page.waitForSelector('.note:has-text("No index matches that")');
+    await t.page.click('.library >> text=Clear');
+    await t.page.click('.topics >> text=Snow');
+    assert.ok((await cards()).includes('S3'));
+    await t.page.click('.topics >> text=All');
+    await t.page.click('#order-name');
+    const names = await cards();
+    assert.deepEqual(names, [...names].sort((a, b) => a.localeCompare(b, 'en')));
+    assert.equal(names.length, 20);
+    await t.page.click('#more-indices-shown');
+    assert.equal((await cards()).length, 40);
+    // What this image cannot make stays in sight, with the reason and the source.
+    await t.page.click('#missing-indices');
+    await t.page.click('.missing [data-index="CARI"]');
+    assert.match(await t.page.locator('.missing').innerText(), /Needs a spectrometer[^]*Zhou and others 2017/);
+    await tipped(t, 'Indices that this image cannot make');
+    await t.shot('missing');
+    await t.page.click('#missing-indices');
+
+    // By two spots on the map, which can be clicked while the list is open.
+    await t.page.click('#order-apart');
+    await t.page.waitForSelector('#need-spots');
+    await t.clickImage(0.55, 0.745);
+    await t.clickImage(0.72, 0.4);
+    await t.page.waitForSelector('#apart-note');
+    assert.match(await t.page.locator('#order-apart').innerText(), /Tells A from B/);
+    const shares = await t.page.locator('.index-gap > i > i').evaluateAll((all) => all.map((e) => Math.round(parseFloat(e.style.width) / 5)));
+    assert.ok(shares[0] >= 18, 'water and forest lie at the two ends of the best score');
+    assert.deepEqual(shares, [...shares].sort((a, b) => b - a));
+    await tipped(t, 'Indices by two spots');
+    await t.shot('apart');
+    const water = await cards();
+    // Another pair gives another order.
+    await t.clickImage(0.1, 0.72);
+    assert.notDeepEqual(await cards(), water);
+    assert.match(await t.page.locator('#order-apart').innerText(), /Tells B from C/);
+    // Going back finds the panel where it was, with what was looked at last on the map and in the menu.
+    await t.page.click('#library-back');
+    assert.ok(Math.abs((await t.page.locator('.panel .body').evaluate((e) => e.scrollTop)) - was) < 2);
+    assert.match(await t.page.locator('#view').innerText(), /Moisture Stress Index\s*MSI/);
+    assert.match(await t.panel(), /Hunt/);
+    await t.shot('look');
+    // The card of the spots leads to the same order.
+    await t.page.click('#sort-indices');
+    await t.page.waitForSelector('#apart-note');
+    await t.page.fill('#find-index', 'GVMI');
+    await open('GVMI');
+    await t.page.click('#take-index');
+    assert.match(await t.page.locator('#view').innerText(), /Global Vegetation Moisture Index/);
+
+    // Its formula can be changed, and is still known for what it is.
+    await t.page.click('#browse-indices');
+    await t.page.fill('#find-index', 'WDRVI');
+    await open('WDRVI');
+    await t.page.click('#change-index');
+    assert.match(await t.page.inputValue('#formula'), /^\(0\.1 \* NIR - red\)/);
+    assert.match(await t.panel(), /This is wide dynamic range vegetation index \(WDRVI\)/);
+    await t.page.click('#browse-indices');
+    await t.page.fill('#find-index', 'BNDVI');
+    await open('BNDVI');
+    await t.page.click('#take-index');
+    assert.equal(await t.page.inputValue('#formula'), '(NIR - blue) / (NIR + blue)');
+    await t.page.click('text=Suggested views');
+
+    // Layers, Highlight and Compare take one too.
+    await t.page.click('#add-layer');
+    await t.page.click('#more-layers');
+    await t.page.fill('#find-index', 'EVI2');
+    await open('EVI2');
+    await t.page.click('#take-index');
+    assert.match(await t.page.locator('.layers-window').innerText(), /Two-Band Enhanced Vegetation Index/);
+    await t.page.click('#next');
+    await t.method('Highlight');
+    await t.page.click('#browse-indices');
+    await tipped(t, 'The list of indices, from Highlight');
+    await t.page.fill('#find-index', 'EMBI');
+    await open('EMBI');
+    await t.shot('highlight');
+    await t.page.click('#take-index');
+    assert.match(await t.page.locator('#more-scores').innerText(), /Enhanced Modified Bare Soil Index/);
+    await t.run();
+    assert.match(await t.panel(), /Enhanced Modified Bare Soil Index/);
+    await t.page.click('.steps button:has-text("Download")');
+    const recipe = JSON.parse((await t.download('#save-recipe')).data);
+    assert.match(recipe.result.formula, /SWIR1/);
+    assert.match(recipe.result.formula_from[0], /https:\/\/doi\.org\//);
+    assert.match(recipe.result.formula_from[1], /^Montero, D\./);
+    await t.page.click('.steps button:has-text("Analyse")');
+    await t.page.click('.back');
+    await t.method('Compare');
+    await t.page.click('text=Use the practice image from January 2020');
+    await t.page.waitForSelector('#run:not([aria-disabled])');
+    await t.page.click('#browse-indices');
+    await t.page.fill('#find-index', 'MSI');
+    await open('MSI');
+    await t.page.click('#take-index');
+    // Leaving for another step puts the list away.
+    await t.page.click('#browse-indices');
+    await t.page.click('.steps button:has-text("Look")');
+    await t.page.waitForSelector('text=Take a look around');
+    await t.page.click('.steps button:has-text("Analyse")');
+    await t.run();
+    assert.match(await t.panel(), /Change in moisture stress index/i);
+    // What was looked at is there on the next visit.
+    t.page.on('dialog', (d) => d.accept());
+    await t.page.reload();
+    await t.practice(false);
+    await t.see('Moisture Stress Index');
+    // Help cites the catalogue and every paper behind it.
+    await t.page.click('header >> text=Help');
+    await t.page.click('text=/The \\d+ papers behind its indices/');
+    assert.ok((await t.page.locator('.help .references li').count()) > 330);
+    await t.shot('help');
+  },
+
   /** Every method names its sources, whatever the user has folded away or switched off, and so does every result. */
   async reading(t) {
     await t.practice();

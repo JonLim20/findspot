@@ -12,6 +12,7 @@ import * as s from '../../state';
 import { focusOnView, placeInView } from '../MapView';
 import { LayerControls, unitOf } from '../LayerControls';
 import { AddRelief, Covered, KeepView } from '../AddLayer';
+import { BrowseIndices } from '../Library';
 import { Menu } from '../Menu';
 import { OnHills, ScorePapers } from '../OnHills';
 import { Papers } from '../Papers';
@@ -249,6 +250,7 @@ const GROUPS: { id: View['group']; title: string }[] = [
   { id: 'colour', title: 'Colour pictures' },
   { id: 'more', title: 'More colour pictures' },
   { id: 'score', title: 'Indices, one score for each pixel' },
+  { id: 'catalogue', title: 'Other indices you looked at' },
   { id: 'own', title: 'Your own indices' },
   { id: 'dates', title: 'This mosaic' },
 ];
@@ -265,6 +267,7 @@ function ReadyViews({ view }: { view: View }) {
         groups={GROUPS.map((g) => ({ title: g.title, items: s.views.value.filter((v) => v.group === g.id).map((v) => ({ id: v.id, name: v.name, note: v.technical, listNote: v.bands.length === 3 ? <ChannelNote view={v} /> : undefined, about: v.use, tip: v.tip })) }))}
         onPick={(id) => (s.viewId.value = id)}
       />
+      <BrowseIndices use="look" />
       <Channels view={view} />
       <div class="explain">
         <p>{view.tip}</p>

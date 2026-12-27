@@ -5,6 +5,7 @@ import {
 } from '../../actions';
 import { CLASS_IDEAS, colourSets, isUsing, tooAlike } from '../../core/classColours';
 import { sayArea, sayShare, sayWhen } from '../../core/describe';
+import { onSensor } from '../../core/library';
 import { MEASURES, measureById, measureProblem, MORE_MEASURES, type Measure } from '../../core/measures';
 import { stopsFor } from '../../core/ramps';
 import { limits, SPOTLIGHT, topThreshold } from '../../core/render';
@@ -26,7 +27,8 @@ import { pixelSide, runMaterial, runUnmix } from '../../spectral';
 import { flyToPixels, flyToPoint, visibleBox } from '../MapView';
 import { KeepResult } from '../AddLayer';
 import { StayInside } from '../OwnLayers';
-import { Menu } from '../Menu';
+import { BrowseIndices } from '../Library';
+import { Menu, type MenuItem } from '../Menu';
 import { LEARNERS, METHODS, PATTERNS } from '../methods';
 import { OnHills, ScorePapers } from '../OnHills';
 import { Papers } from '../Papers';
@@ -309,12 +311,12 @@ const SHELVES: { id: Measure['about'] | 'all'; title: string }[] = [
 ];
 
 /** What scores need to know about the bands they would be worked out from. */
-type Scored = Pick<Scene, 'bands' | 'units' | 'kind'>;
+type Scored = Pick<Scene, 'bands' | 'units' | 'kind' | 'sensorId'>;
 
 /** Every score, sorted by what it is about, with its technical name beside it. */
-function Scores({ label, value, withPca, suggested, about, onChange }: { label: string; value: string; withPca: boolean; suggested: string | null; about?: Scored; onChange: (id: string) => void }) {
+function Scores({ use, label, value, withPca, suggested, about, onChange }: { use: 'highlight' | 'compare' | 'season'; label: string; value: string; withPca: boolean; suggested: string | null; about?: Scored; onChange: (id: string) => void }) {
   const options = measureOptions(withPca, suggested, about);
-  const more = moreScores(about);
+  const more = moreScores(value, about);
   const beyond = more.flatMap((g) => g.items).some((x) => x.id === value);
   return (
     <div class="scores" role="radiogroup" aria-label={label}>
@@ -342,15 +344,24 @@ function Scores({ label, value, withPca, suggested, about, onChange }: { label: 
           <Menu id="more-scores" label="More indices" tip="More published indices, and those you made in Look." value={beyond ? value : null} empty="More indices, such as CIg and EVI" groups={more} onPick={onChange} />
         </div>
       </div>
+      <BrowseIndices use={use} about={about} />
     </div>
   );
 }
 
 /** Published indices beyond the short list, after the user's own. */
-function moreScores(scene: Scored = s.scene.value!) {
-  const mine = [...new Set([...s.keptIndices.value, ...(s.indexId.value ? [s.indexId.value] : [])])].map(measureById).filter((m) => m.kinds.includes(scene.kind));
+function moreScores(value: string, scene: Scored = s.scene.value!) {
+  const lines = (ids: string[], note: (m: Measure) => string): MenuItem[] =>
+    [...new Set(ids)]
+      .map(measureById)
+      .filter((m) => m.kinds.includes(scene.kind))
+      .map((m) => ({ id: m.id, name: m.name, note: note(m), about: measureProblem(m, scene) ?? undefined, tip: `${m.what} ${m.formula}`, off: measureProblem(m, scene) !== null }));
+  const short = [...MEASURES, ...MORE_MEASURES].map((m) => m.id);
+  // The one that is chosen now stays in sight, even when others have been looked at since.
+  const picked = [...(value.startsWith('asi-') ? [value] : []), ...s.pickedIndices.value.map((id) => onSensor(id, scene.sensorId))].filter((id) => !short.includes(id));
   return [
-    { title: 'Your own', items: mine.map((m) => ({ id: m.id, name: m.name, note: m.formula, about: measureProblem(m, scene) ?? undefined, tip: `${m.what} ${m.formula}`, off: measureProblem(m, scene) !== null })) },
+    { title: 'Your own', items: lines([...s.keptIndices.value, ...(s.indexId.value ? [s.indexId.value] : [])], (m) => m.formula) },
+    { title: 'Other indices you looked at', items: lines(picked, (m) => m.technical) },
     ...publishedIndices(scene, MORE_MEASURES),
   ];
 }
@@ -393,7 +404,7 @@ function HighlightSettings() {
   return (
     <>
       {first && <p class="label">Or go straight to one score</p>}
-      <Scores label="What to highlight" value={chosen} withPca={!first} suggested={bestMeasure(s.goal.value, scene)?.id ?? null} onChange={(id) => (s.highlightMeasure.value = id)} />
+      <Scores use="highlight" label="What to highlight" value={chosen} withPca={!first} suggested={bestMeasure(s.goal.value, scene)?.id ?? null} onChange={(id) => (s.highlightMeasure.value = id)} />
       {m && (
         <div class="explain">
           <p>{m.high ? `${m.what} High scores mean ${m.high[0].toLowerCase()}${m.high.slice(1)}.` : `${m.what} ${m.misleads}`}</p>
@@ -415,7 +426,7 @@ function SeasonSettings() {
           <p class="label">
             Score to follow <Hint tip="Worked out for every date. The curve of each place shows how it rose and fell." />
           </p>
-          <Scores label="Score to follow" value={chosen.id} withPca={false} suggested={bestMeasure(s.goal.value, followed.value)?.id ?? null} about={followed.value} onChange={(id) => (seasonMeasure.value = id)} />
+          <Scores use="season" label="Score to follow" value={chosen.id} withPca={false} suggested={bestMeasure(s.goal.value, followed.value)?.id ?? null} about={followed.value} onChange={(id) => (seasonMeasure.value = id)} />
           <div class="explain">
             <p>{chosen.what}</p>
             <Papers list={chosen.papers} />
@@ -600,7 +611,7 @@ function CompareSettings() {
           <p class="label">
             Compare by <Hint tip="The score worked out for both dates before one is taken from the other." />
           </p>
-          <Scores label="Compare by" value={chosen} withPca={false} suggested={suggested} onChange={(id) => (s.compareMeasure.value = id)} />
+          <Scores use="compare" label="Compare by" value={chosen} withPca={false} suggested={suggested} onChange={(id) => (s.compareMeasure.value = id)} />
           <div class="explain">
             <p>{measureById(chosen).what}</p>
             <Papers list={measureById(chosen).papers} />
@@ -759,7 +770,7 @@ function TryAnother() {
   if (r.odd || r.mixture || r.method === 'material') return <SpectralAgain r={r} />;
   if (r.method !== 'highlight' && r.method !== 'compare' && r.method !== 'season') return null;
   const [about, choice, run] = r.method === 'season' ? [followed.value, seasonMeasure, runSeason] : [s.scene.value!, r.method === 'compare' ? s.compareMeasure : s.highlightMeasure, r.method === 'compare' ? runCompare : runHighlight];
-  const options = [...measureOptions(r.method === 'highlight', null, about), ...moreScores(about).flatMap((g) => g.items.map((x) => ({ ...x, short: x.note })))].filter((o) => !o.off);
+  const options = [...measureOptions(r.method === 'highlight', null, about), ...moreScores(String(r.settings.score), about).flatMap((g) => g.items.map((x) => ({ ...x, short: x.note })))].filter((o) => !o.off);
   return (
     <label class="row small again" for="again">
       Try another score

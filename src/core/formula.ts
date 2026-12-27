@@ -18,7 +18,7 @@ export interface Formula {
 export class FormulaError extends Error {}
 
 type Node = { is: 'number'; v: number } | { is: 'band'; k: BandKey } | { is: 'sum'; op: Op; of: Node[] };
-type Op = '+' | '-' | '*' | '/' | '^' | 'neg' | 'sqrt' | 'abs' | 'ln' | 'log' | 'exp' | 'min' | 'max';
+type Op = '+' | '-' | '*' | '/' | '^' | 'neg' | 'sqrt' | 'abs' | 'ln' | 'log' | 'exp' | 'tanh' | 'min' | 'max';
 
 const SUMS: Record<Op, (a: number, b: number) => number> = {
   '+': (a, b) => a + b,
@@ -32,6 +32,7 @@ const SUMS: Record<Op, (a: number, b: number) => number> = {
   ln: Math.log,
   log: Math.log10,
   exp: Math.exp,
+  tanh: Math.tanh,
   min: Math.min,
   max: Math.max,
 };
@@ -43,6 +44,7 @@ const CALLS: Partial<Record<string, { op: Op; takes: 1 | 2 }>> = {
   log: { op: 'log', takes: 1 },
   log10: { op: 'log', takes: 1 },
   exp: { op: 'exp', takes: 1 },
+  tanh: { op: 'tanh', takes: 1 },
   min: { op: 'min', takes: 2 },
   max: { op: 'max', takes: 2 },
 };
