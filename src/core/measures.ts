@@ -1,6 +1,6 @@
 import type { Reading } from './papers';
 import { readFormula } from './formula';
-import { fromFormula, INDICES, ownIndex } from './indices';
+import { fromFormula, INDICES, ownId, ownIndex } from './indices';
 import { BURN, PLANTS, RADAR, SOIL, TOWN, WATER } from './ramps';
 import type { BandKey, Scene } from './types';
 
@@ -363,12 +363,19 @@ export const MORE_MEASURES: Measure[] = INDICES.map(fromFormula);
 
 const byId = new Map([...MEASURES, ...MORE_MEASURES].map((m) => [m.id, m]));
 
+let elsewhere: ((id: string) => Measure | null) | null = null;
+/** Lets a longer list of scores be found by id too. The workers go without it, because it is large. */
+export const lookAlsoIn = (find: (id: string) => Measure | null): void => void (elsewhere = find);
+
 /** Any score by its id. The id of a user's own index is its name and formula, so it needs no list to be found in. */
 export function measureById(id: string): Measure {
   let m = byId.get(id);
-  if (!m) byId.set(id, (m = ownIndex(id, [...MEASURES, ...MORE_MEASURES])));
+  if (!m) byId.set(id, (m = elsewhere?.(id) ?? ownIndex(id, [...MEASURES, ...MORE_MEASURES])));
   return m;
 }
+
+/** An id by which a worker finds the score as well: its name and formula, if it comes from the longer list. */
+export const idForWorker = (m: Measure): string => (m.id.startsWith('asi-') ? ownId(m.technical, { text: m.typed }) : m.id);
 
 /** Null when the measure works on this image; otherwise a plain sentence saying what is missing. */
 export function measureProblem(m: Measure, scene: Pick<Scene, 'bands' | 'units' | 'kind'>): string | null {

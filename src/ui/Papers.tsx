@@ -1,4 +1,4 @@
-import { cite, PAPERS, reference, type Paper, type PaperId, type Reading } from '../core/papers';
+import { cite, paper, reference, type PaperId, type Reading } from '../core/papers';
 
 /**
  * Published work to follow up, each with what it is worth reading for. Stands under the description it belongs to.
@@ -34,7 +34,7 @@ export function Papers({ list, title = 'Read more', brief = false }: { list: Rea
 }
 
 export function PaperLink({ id, on }: { id: PaperId; on?: string }) {
-  const p: Paper = PAPERS[id];
+  const p = paper(id);
   const why = on ? `${on[0].toUpperCase()}${on.slice(1)}. ` : '';
   return (
     <>

@@ -1,6 +1,7 @@
 import type { ComponentChildren } from 'preact';
 import { useRef, useState } from 'preact/hooks';
 import { addComponent, analysed } from '../actions';
+import { countFor } from '../core/library';
 import { finely } from '../core/patterns';
 import type { Scene } from '../core/types';
 import { bandView, lower, type View } from '../core/views';
@@ -8,6 +9,7 @@ import { addView, buildsOn, isFull, isOn, isTrial, keepLayer, keptView, layerNam
 import { addRelief } from '../relief';
 import * as s from '../state';
 import { addTrees } from '../trees';
+import { openLibrary } from './Library';
 import { Button, Hint, Icon } from './parts';
 import { SHOWS } from './bandNames';
 
@@ -30,7 +32,7 @@ export function viewShelves(scene: Scene): ViewShelf[] {
   return [
     { id: 'bands' as const, title: 'One band', tip: 'The picture in a single kind of light, or a single measurement, from dark to bright.', views: bands },
     { id: 'colours' as const, title: 'Colour pictures', tip: 'Two or three bands together, each in a colour of its own.', views: of('colour', 'mix', 'dates') },
-    { id: 'scores' as const, title: 'Indices', tip: 'Several bands turned into one score for each place. Highlight has more of them, with a key and a map file to download.', views: of('score', 'own', 'index') },
+    { id: 'scores' as const, title: 'Indices', tip: 'Several bands turned into one score for each place. Highlight has more of them, with a key and a map file to download.', views: of('score', 'catalogue', 'own', 'index') },
   ].filter((x) => x.views.length);
 }
 
@@ -64,6 +66,11 @@ export function AddLayer() {
                   {v.name}
                 </button>
               ))}
+              {x.id === 'scores' && countFor(scene) > 0 && (
+                <button type="button" id="more-layers" data-tip="Opens every published index that this image can make, to search and to sort, in the panel." onClick={add(() => openLibrary('layer'))}>
+                  Find another…
+                </button>
+              )}
             </Shelf>
           ))}
           {pca && (

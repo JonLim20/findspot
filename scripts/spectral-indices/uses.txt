@@ -1,0 +1,288 @@
+# What each index is for, in Findspot's own words. One line each: acronym | topic | ends | use.
+# topic: plants, water, burnt, snow, towns, soil, rock, cloud, radar.
+# ends: what a high and a low score mean, from the list ENDS in texts.mjs, or - to say which bands are stronger.
+# An index that Findspot cannot work out yet has a line only when its use is worth knowing.
+
+AFRI1600 | plants | cover | Plant cover seen through smoke and haze, which shortwave infrared passes.
+AFRI2100 | plants | cover | Plant cover seen through smoke and haze, with the longer shortwave infrared band.
+ARI | plants | - | Red and purple pigments in leaves, as in autumn or under stress.
+ARI2 | plants | - | Red and purple pigments in leaves, corrected for how thick and dense the leaves are.
+ARVI | plants | cover | Plant cover, with blue light used to take out haze.
+IAVI | plants | cover | Plant cover, with blue light used to take out haze.
+ATSAVI | plants | cover | Plant cover over bare soil, once you set the line that your own soil follows.
+AVI | plants | cover | How dense a forest is.
+AshburnVI | plants | cover | An early score for telling green crops from other ground.
+BCC | plants | - | The share of blue in the colour of a place.
+GCC | plants | green | The share of green in the colour of a place. It follows leaves through the year.
+RCC | plants | - | The share of red in the colour of a place. It shows leaves that turn.
+BNDVI | plants | cover | Plant cover with blue in place of red, made for rice.
+BWDRVI | plants | cover | Leaf growth in dense crops, from blue light. Made for alfalfa.
+CCI | plants | - | The balance of chlorophyll and orange pigments in evergreen trees, which follows their seasons.
+CIG | plants | chl | How well fed and vigorous a crop is.
+CIRE | plants | chl | Small differences in dense, green crops.
+CRSWIR | plants | dry | Forest under stress, such as spruce after bark beetles.
+CVI | plants | - | Chlorophyll in crops whose leaves lie flat.
+OCVI | plants | - | Chlorophyll in the leaves of a crop, with a setting to match how the leaves stand.
+DRS | plants | dry | Early signs of bark beetle in spruce forest.
+DSI | plants | dry | Plants short of water, first used on longleaf pine.
+MSI | plants | dry | Plants short of water.
+DSWI1 | plants | wet | Crops short of water or diseased, made for rust in sugar cane.
+DSWI2 | plants | - | Crops short of water or diseased, from shortwave infrared and green.
+DSWI3 | plants | - | Crops short of water or diseased, from shortwave infrared and red.
+DSWI4 | plants | green | Crops short of water or diseased, from green and red.
+DSWI5 | plants | wet | Crops short of water or diseased, from four bands.
+DVI | plants | cover | Plant cover as a plain difference. Sun and shade change it too.
+DVIplus | plants | cover | The start of spring growth in tundra and grassland, little upset by snow.
+NDGI | plants | cover | Green leaves in grassland and tundra, little upset by snow.
+EBI | plants | - | Orchards and fields in bloom.
+ENDVI | plants | cover | The condition of plants from blue, green and near-infrared, for drone pictures of grassland.
+EVI | plants | cover | Dense forest, and places with a little haze.
+EVI2 | plants | cover | Dense plants, as EVI shows them, without a blue band.
+EVIv | plants | cover | How fast plants take up carbon, from plant cover and brightness together.
+bNIRv | plants | cover | How fast plants take up carbon, with blue in place of red.
+sNIRvLSWI | plants | cover | How fast plants take up carbon, with the water in their leaves counted in.
+sNIRvNDPI | plants | cover | How fast plants take up carbon, with soil and snow taken down.
+sNIRvNDVILSWIP | plants | cover | How fast plants take up carbon, from greenness times leaf water.
+sNIRvNDVILSWIS | plants | cover | How fast plants take up carbon, from greenness plus leaf water.
+sNIRvSWIR | plants | cover | How fast plants take up carbon, with shortwave infrared beside red.
+ExG | plants | green | Green plants in ordinary colour photos, as for finding weeds.
+ExGR | plants | green | Green plants against soil and straw in colour photos.
+ExR | plants | - | Soil against plants in colour photos, by its red tone.
+FCVI | plants | cover | How much light the leaves catch. Made for measuring the faint glow of plants.
+GARI | plants | chl | Chlorophyll in plants, with haze taken out.
+GRARI | plants | - | Chlorophyll in plants, with haze taken out, from green and red together.
+GBNDVI | plants | cover | Leaf area of rice, from green and blue against near-infrared.
+GRNDVI | plants | cover | Leaf area of rice, from green and red against near-infrared.
+GDVI | plants | cover | Thin plant cover in dry lands.
+GEMI | plants | cover | Plants over large areas and many dates, through haze.
+GLI | plants | green | Green plants in ordinary colour pictures.
+GNDVI | plants | cover | Ripening and well-grown crops, with only four bands.
+GOSAVI | plants | cover | How much nitrogen maize still needs, with soil evened out.
+GSAVI | plants | cover | How much nitrogen maize still needs, with soil evened out more strongly.
+GRVI | plants | cover | How much nitrogen maize still needs, as a plain ratio.
+SR2 | plants | chl | Chlorophyll in leaves.
+GreenDVI | plants | cover | How much nitrogen maize still needs, as a plain difference.
+NormG | plants | - | The share of green among green, red and near-infrared.
+NormNIR | plants | cover | The share of near-infrared among green, red and near-infrared.
+NormR | plants | - | The share of red among green, red and near-infrared.
+GVMI | plants | wet | How much water plants hold.
+IKAW | plants | - | Chlorophyll in leaves from a colour photo.
+IPVI | plants | cover | Plant health as a share from 0 to 1.
+IRGBVI | plants | green | Green plants in drone photos without near-infrared.
+KDI | plants | - | Kochia, a weed, among crops.
+MCARI | plants | - | Chlorophyll in maize leaves.
+TCARI | plants | - | Chlorophyll in crops, little changed by leaf area.
+MCARIOSAVI | plants | - | Chlorophyll in crops, with the effect of soil and leaf area taken down.
+TCARIOSAVI | plants | - | Chlorophyll in crops, with the effect of soil and leaf area taken down. Low values mean more.
+MCARI1 | plants | cover | Leaf area in crops, little changed by chlorophyll.
+MTVI1 | plants | cover | Leaf area in crops, little changed by chlorophyll.
+MCARI2 | plants | cover | Leaf area in crops, corrected for soil.
+MTVI2 | plants | cover | Growth in crops, apart from their colour.
+MCARI705 | plants | - | Chlorophyll in crops, from the red edge.
+MCARIOSAVI705 | plants | - | Chlorophyll in crops, from the red edge, with soil taken down.
+TCARIOSAVI705 | plants | - | Chlorophyll in crops, from the red edge, with soil taken down.
+MSR705 | plants | - | Chlorophyll in crops, from the red edge.
+MTCI | plants | - | Chlorophyll in crops and forest, from the red edge.
+TCI | plants | - | Chlorophyll in crops.
+MGRVI | plants | green | Growth of barley in drone photos without near-infrared.
+RGBVI | plants | green | Growth of barley in drone photos, from all three colours.
+MI | plants | - | Mangrove and its condition.
+MVI | plants | - | Mangrove against other plants.
+MNDVI | plants | wet | Frost damage in crops.
+MNLI | plants | cover | Leaf area in forest, corrected for soil.
+NDVISR | plants | cover | Leaf area in forest.
+SAVISR | plants | cover | Leaf area in forest, corrected for soil.
+MRBVI | plants | - | Chlorophyll and yield of maize from drone photos in colour.
+MSAVI | plants | cover | Thin plant cover, with the soil correction worked out for each pixel.
+MSAVI2 | plants | cover | Dry places and thin crops, where bare soil shows between plants.
+MSR | plants | cover | Leaf area in northern forest.
+NDDI | plants | - | Drought in grassland.
+NDII | plants | wet | Water in the leaves of marsh plants.
+NDMI | plants | wet | Forest cut or thinned, by the moisture that is lost.
+LSWI | plants | wet | Water in leaves and soil, used in models of forest growth.
+NDPI | plants | cover | The start of spring in leafy forest, little upset by snow.
+NDREI | plants | chl | Crops that are already dense, where plant health levels off.
+NDVI | plants | cover | Plants of every kind, and how they change.
+NDVI705 | plants | - | Chlorophyll in leaves, from the red edge.
+ND705 | plants | - | Chlorophyll in leaves, from the red edge.
+RENDVI | plants | - | Leaves losing their green in autumn, from the red edge.
+SR555 | plants | - | Chlorophyll in leaves, red edge over green.
+SR705 | plants | - | Chlorophyll in leaves, as a ratio of two red edge bands.
+mND705 | plants | - | Chlorophyll in leaves of any shape, with their shine taken out.
+mSR705 | plants | - | Chlorophyll in leaves of any shape, with their shine taken out.
+GM1 | plants | - | Chlorophyll in leaves, red edge over green.
+GM2 | plants | - | Chlorophyll in leaves, from two red edge bands.
+NDVI4RE | plants | - | Living plant cover from Sentinel-2, with four red and red edge bands.
+RVI4RE | plants | - | Living plant cover from Sentinel-2, as a ratio of red edge bands.
+SAVI4RE | plants | - | Living plant cover from Sentinel-2, corrected for soil.
+NDTI4RE | plants | - | Dead plant cover, such as straw and litter, from Sentinel-2.
+SNDTI4RE | plants | - | Dead plant cover from Sentinel-2, corrected for soil.
+STI4RE | plants | - | Dead plant cover from Sentinel-2, as a ratio.
+NDYI | plants | - | Yellow flowers of oilseed rape.
+NRFIg | plants | - | Oilseed rape in flower, from green light.
+NRFIr | plants | - | Oilseed rape in flower, from red light.
+NGRDI | plants | green | Green plants from ordinary colours.
+VIG | plants | green | The share of ground covered by plants, from ordinary colours.
+NIRv | plants | cover | How much plants grow, little upset by the soil between them.
+NLI | plants | cover | Leaf area and light caught by plants, thin and dense alike.
+RDVI | plants | cover | Leaf area and light caught by plants, thin and dense alike.
+NMDI | plants | - | Drought in soil and plants.
+NPCI | plants | - | Crops short of nitrogen or water, made for sunflower.
+OSAVI | plants | cover | Plant cover in farmland, with a fixed soil correction.
+IRECI | plants | - | Chlorophyll and leaf area in crops, from Sentinel-2.
+S2REP | plants | - | Where the red edge lies, which follows chlorophyll.
+REDSI | plants | - | Yellow rust in wheat.
+RGRI | plants | - | Chlorophyll in rice leaves from ordinary colours.
+RI | soil | - | Red soils and laterite, and correcting plant scores for red ground.
+RVI | plants | - | How green turf is.
+SARVI | plants | cover | Plant cover, corrected for soil and haze.
+SAVI | plants | cover | Fields where soil shows between the rows.
+SAVI2 | plants | cover | Plant cover, once you set the line that your own soil follows.
+TSAVI | plants | cover | Plant cover, once you set the line that your own soil follows.
+WDVI | plants | cover | Leaf area over damp or dry soil, once you set the line that your own soil follows.
+SEVI | plants | - | Plants on hills, with shadows taken out.
+SI | plants | - | How dark the shade is, for the density of forest.
+SIPI | plants | - | Leaves under stress, by their orange pigments against their chlorophyll.
+SLAVI | plants | cover | How thick or thin leaves are.
+SNDTI | plants | - | Dead plant litter in dry grassland.
+SR | plants | cover | Differences inside dense crops.
+SRVI | plants | cover | Plants against everything else, by a formula that a computer search found.
+SeLI | plants | chl | Leaf area of crops, from the red edge.
+TDVI | plants | cover | Plant cover, made not to level off in dense growth.
+TGI | plants | - | Chlorophyll in leaves from ordinary colours.
+TMTCgreenness | plants | cover | Green plants against the brightness of the ground.
+TMTCwetness | soil | - | Moisture in soil and plants.
+TMTCbrightness | soil | - | Overall brightness, highest over bare soil.
+TMTCfourth | soil | - | What is left after brightness, greenness and wetness. Mostly haze.
+TMTCfifth | soil | - | What is left over. Rarely useful by itself.
+TMTCsixth | soil | - | What is left over. Rarely useful by itself.
+TRRVI | plants | - | Water in fruit trees.
+TTVI | plants | - | Leaf area of winter wheat.
+TVI | plants | cover | The first form of plant health, with a square root.
+TriVI | plants | cover | Leaf area and chlorophyll in crops.
+VARI | plants | green | Green plants in colour photos from the air.
+VARI700 | plants | - | The share of ground covered by plants, from the red edge.
+VI700 | plants | - | The share of ground covered by plants, from the red edge and red.
+WCI1 | plants | - | Wheat early in its growth, by a formula that a computer search found.
+WCI2 | plants | - | Wheat halfway through its growth, by a formula that a computer search found.
+WCI3 | plants | - | Wheat late in its growth, by a formula that a computer search found.
+WDRVI | plants | cover | Dense plants, where plant health levels off.
+kNDVI | plants | cover | Plant growth, made to level off less in dense cover.
+kIPVI | plants | cover | Plant growth, made to level off less in dense cover, as a share.
+kRVI | plants | cover | Plant growth, made to level off less in dense cover, as a ratio.
+kEVI | plants | - | Plant growth in dense cover, with haze taken out.
+kVARI | plants | - | Plants in ordinary colour pictures, with a kernel.
+
+ANDWI | water | water | Open water, with all visible bands against all infrared ones.
+AWEInsh | water | water | Open water, where there are no shadows to confuse it with.
+AWEIsh | water | water | Open water, kept apart from shadow and dark buildings.
+CWI | water | - | The water's edge along coasts.
+DDWI | water | water | Shorelines in sharp pictures.
+FAI | water | - | Algae floating on open water.
+FDI | water | - | Plastic and debris floating at sea.
+FWEI | water | water | Floods and open water, without shortwave infrared.
+MBWI | water | water | Open water, kept apart from shadow and dark buildings.
+MLSWI26 | water | water | Flooded rice fields.
+MLSWI27 | water | water | Flooded rice fields, with the longer shortwave infrared band.
+MNDWI | water | water | Rivers, moats and canals that run through a town.
+MuWIR | water | water | Open water in Sentinel-2 pictures, in fine detail.
+NDCI | water | - | Algae in murky lakes and coasts, by their chlorophyll.
+NDPonI | water | land | Ponds in dry country.
+NDTI | water | - | Muddy water in ponds.
+NDVIMNDWI | water | land | Water where plants, soil and water mix.
+NDWI | water | water | Moats, ponds, canals and flooded ground.
+NDWIns | water | water | Lakes, kept apart from snow and glaciers.
+NWI | water | water | Open water, blue against all infrared.
+OSI | water | - | Oil on the sea.
+PI | water | - | Plastic floating on the sea.
+RNDVI | water | - | Plastic floating on the sea.
+RWI | water | water | Water in towns.
+S2WI | water | water | Open water in Sentinel-2 pictures, from the red edge.
+SCoWI | water | water | The water's edge along coasts.
+SRWI | water | water | Open water, by a formula that a computer search found.
+SWM | water | water | Open water in Sentinel-2 pictures.
+TWI | water | - | Open water in Sentinel-2 pictures, kept apart from shadow.
+VAWI | water | - | Flooded fields and open water among crops.
+VAWIND | water | - | Flooded fields among crops, as a normalised difference.
+VAWIlog | water | - | Flooded fields among crops, as a logarithm.
+VAWInorm | water | - | Flooded fields among crops, scaled by plant cover.
+VAWIweighted | water | - | Flooded fields among crops, weighted by plant cover.
+WI1 | water | water | The water's edge along coasts, from green light.
+WI2 | water | water | The water's edge along coasts, from blue light.
+WI2015 | water | water | Open water in Landsat pictures, fitted in eastern Australia.
+WRI | water | water | Open water in Landsat pictures.
+
+BAI | burnt | burnt | Recent fires, when there is no shortwave infrared.
+BAIM | burnt | burnt | Recent burns, from near and longer shortwave infrared. Made for the MODIS satellites.
+IBAIM | burnt | burnt | Recent burns, a later version of BAIM.
+BAIS2 | burnt | - | Recent burns in Sentinel-2 pictures, using its red edge bands.
+CSI | burnt | unburnt | Charred ground against bare soil, for how severe a fire was.
+MIRBI | burnt | burnt | Burnt savannah and shrub.
+NBR | burnt | unburnt | Burnt ground, and plants growing back. Low values mean burnt.
+NBR2 | burnt | - | Recovery after fire, as water returns to the plants.
+NBRSWIR | burnt | - | Burnt area, from two shortwave infrared bands.
+NBRplus | burnt | burnt | Burnt ground in Sentinel-2 pictures, with fewer mistakes over water and cloud.
+NDSWIR | burnt | unburnt | Fire scars in northern forest. Low values mean burnt.
+
+NBSIMS | snow | snow | Snow, also where it is mixed with other ground.
+NDGlaI | snow | - | Ice on glaciers against rock debris.
+NDSI | snow | snow | Snow cover, and telling snow from cloud.
+NDSII | snow | snow | Snow and ice on glaciers against rock debris.
+NDSIITM | snow | snow | Snow and ice.
+NDSaII | snow | snow | Snow and ice.
+NDSInw | snow | - | Snow, kept apart from lakes.
+S3 | snow | snow | Snow, also where plants stand in it.
+SWI | snow | snow | Snow, kept apart from water.
+
+BLFEI | towns | - | Buildings and roads in Landsat 8 pictures.
+BRBA | towns | - | Built-up ground, red over shortwave infrared.
+IBI | towns | - | Built-up ground, from scores of buildings, plants and water combined.
+NBAI | towns | - | Built-up ground in Landsat pictures.
+NDBI | towns | town | Towns and roads, and how they spread.
+NHFD | towns | - | Buildings and other made things in WorldView pictures.
+PISI | towns | - | Towns and roads, without shortwave infrared.
+SUI | towns | - | Buildings and paving, kept apart from bare soil.
+UI | towns | - | Built-up ground, with the longer shortwave infrared band.
+VIBI | towns | - | Built-up ground, with buildings weighed against plants.
+VgNIRBI | towns | - | Built-up ground without shortwave infrared, from green light.
+VrNIRBI | towns | - | Built-up ground without shortwave infrared, from red light.
+
+BI | soil | bare | Bare soil, earthworks and cleared ground.
+BITM | soil | - | How bright the ground is in visible light, for the colour of soil.
+BIXS | soil | - | How bright the ground is in green and red light, for the colour of soil.
+BaI | soil | bare | Bare ground around towns.
+DBSI | soil | bare | Bare soil in dry climates.
+EMBI | soil | bare | Bare soil, kept apart from paving and buildings.
+MBI | soil | bare | Bare fields between crops.
+NDSIWV | soil | - | Bare soil in WorldView pictures.
+NDSoI | soil | bare | Soil against paving and buildings.
+NSDS | soil | - | Moisture of bare soil.
+NSDSI1 | soil | - | Moisture of bare soil, over the first shortwave infrared band.
+NSDSI2 | soil | - | Moisture of bare soil, over the second shortwave infrared band.
+NSDSI3 | soil | - | Moisture of bare soil.
+NDTillI | soil | - | Straw left on fields, which tells ploughed from unploughed.
+STI | soil | - | Straw left on fields, as a ratio.
+RI4XS | soil | - | Red soils.
+
+CSM | rock | - | Clay and altered rock.
+FII | rock | - | Rocks and soils with ferrous iron.
+IOR | rock | - | Red soils, laterite and weathered rock.
+
+CI1SWIR | cloud | - | Cloud. Values near 1 mean light equally strong in every band, as cloud is.
+CI1woSWIR | cloud | - | Cloud, without shortwave infrared. Values near 1 mean light equally strong in every band.
+CI2SWIR | cloud | - | Cloud, by how bright a place is over all bands.
+CI2woSWIR | cloud | - | Cloud, by how bright a place is, without shortwave infrared.
+CSISWIR | cloud | - | Cloud shadow, by how dark a place is in near and shortwave infrared.
+CSIwoSWIR | cloud | - | Cloud shadow, by how dark a place is in near-infrared.
+CLOSDI | cloud | - | Cloud shadow in Sentinel-2 pictures. High values mean shadow or other dark ground.
+
+DpRVIVV | radar | - | Plant cover from radar, day and night and through cloud.
+DPDD | radar | - | How much plant matter there is, from radar.
+VDDPI | radar | - | How much plant matter there is, from radar.
+VHVVD | radar | - | Crop height and cover, from radar.
+VVVHR | radar | - | Crop height and cover, from radar.
+VHVVP | radar | - | Growth of maize, from radar.
+VHVVR | radar | - | Growth of maize, from radar.
+VVVHD | radar | - | Growth of maize, from radar.
+VVVHS | radar | - | Growth of maize, from radar.
+NDPolI | radar | - | Landslides and other hazards in the ground, from radar.

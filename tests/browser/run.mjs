@@ -3249,6 +3249,39 @@ const scenarios = {
     await t.see('Marks');
   },
 
+  /** The long list of published indices: found by word, by topic and by two spots, and taken to wherever an index is asked for. */
+  async catalogue(t) {
+    await t.practice(false);
+    const first = await t.map();
+    await t.page.click('#browse-indices');
+    await t.page.waitForSelector('h1:text-is("Find an index")');
+    await t.shot('list');
+    await tipped(t, 'The list of indices');
+    await t.page.click('[data-index=NDMI]');
+    await t.shot('open');
+    await t.page.fill('#find-index', 'mosture');
+    await t.shot('none');
+    await t.page.fill('#find-index', 'moisture');
+    await t.shot('moisture');
+    await t.page.locator('.index-card').nth(3).click();
+    await t.shot('moisture-open');
+    await t.page.click('.library >> text=Clear');
+    await t.page.click('#order-apart');
+    await t.shot('ask');
+    await t.clickImage(0.55, 0.745);
+    await t.clickImage(0.72, 0.4);
+    await t.shot('apart');
+    await t.page.locator('.index-card').nth(1).click();
+    await t.shot('apart-open');
+    await t.page.click('text=Which one should I pick?');
+    await t.shot('which');
+    await t.page.click('#missing-indices');
+    await t.page.locator('.missing .index-card').first().click();
+    await t.shot('missing');
+    await t.page.locator('.missing').evaluate((e) => e.scrollIntoView());
+    await t.shot('missing2');
+  },
+
   /** Every method names its sources, whatever the user has folded away or switched off, and so does every result. */
   async reading(t) {
     await t.practice();

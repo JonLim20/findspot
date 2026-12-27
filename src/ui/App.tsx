@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'preact/hooks';
+import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { confirmFile, layoutChoices, studyPart, undoExample } from '../actions';
 import { undoOutline } from '../outlining';
 import { capital } from '../sources/local';
@@ -7,8 +7,10 @@ import { PRINTS_CREDIT } from '../sources/fingerprints';
 import { TREES_CREDIT } from '../sources/trees';
 import { SAY_FORMATS } from '../sources/vectors';
 import { gridBox } from '../core/geo';
+import { sayDate } from '../core/describe';
+import { ENTRY_COUNT, INDEX_PAPER_IDS, SOURCE } from '../core/library';
 import { BAND_NAMES } from '../core/measures';
-import { PAPERS, reference, type Paper, type PaperId } from '../core/papers';
+import { paper, PAPERS, reference, type PaperId } from '../core/papers';
 import type { BandKey } from '../core/types';
 import * as a from '../accuracy';
 import { canUndoPlace, materialReadings, undoPlace } from '../spectral';
@@ -17,6 +19,7 @@ import { splitToCheck } from '../layers';
 import { AccuracyButton, AccuracyWindow } from './accuracy/Accuracy';
 import { docked, dockWidth, LIST, reachable } from './dock';
 import { Layers } from './Layers';
+import { leftAt, Library } from './Library';
 import { MapBar, sideName } from './MapBar';
 import { flyTo, MapView, middleOfMap, zoomBy } from './MapView';
 import { openAndGo } from './OwnLayers';
@@ -66,6 +69,13 @@ function Workspace() {
   useEffect(() => {
     body.current?.scrollTo(0, 0);
   }, [step, s.sourceChosen.value, s.openMethod.value, s.methodFace.value, s.pendingFile.value]);
+  const library = s.library.value !== null;
+  useLayoutEffect(() => {
+    if (!library) return;
+    body.current?.scrollTo(0, 0);
+    // Coming back, the user finds the panel as they left it.
+    return () => body.current?.scrollTo(0, leftAt());
+  }, [library]);
   useEffect(() => {
     // Comes after the one above, which goes to the top of every new page.
     if (s.sought.value) document.getElementById(`section-${s.sought.value}`)?.scrollIntoView();
@@ -124,10 +134,10 @@ function Workspace() {
         <Steps />
         <div class="body" ref={body}>
           <Problem />
-          {s.pendingFile.value ? <ConfirmBands /> : <CurrentStep />}
+          {s.pendingFile.value ? <ConfirmBands /> : s.library.value && s.scene.value ? <Library use={s.library.value} /> : <CurrentStep />}
         </div>
         <Working />
-        {!s.pendingFile.value && <Footer />}
+        {!s.pendingFile.value && !s.library.value && <Footer />}
       </aside>
       <div class="map-top">
         <MapBar />
@@ -519,22 +529,21 @@ function Help() {
       <h2>What to read</h2>
       <p>The published work behind a technique stands under its description. This is the whole list.</p>
       <More title={`All ${Object.keys(PAPERS).length} references`} tip="Every paper and guide that Findspot points to, in order of name.">
-        <ul class="references">
-          {(Object.keys(PAPERS) as PaperId[])
-            .sort((a, b) => reference(a).localeCompare(reference(b), 'en'))
-            .map((id) => {
-              const p: Paper = PAPERS[id];
-              return (
-                <li key={id}>
-                  {p.authors} ({p.year}).{' '}
-                  <a href={p.url} target="_blank" rel="noreferrer" data-tip={`${p.free ? 'Free to read. ' : ''}Opens in a new tab.`}>
-                    {p.title}
-                  </a>
-                  . {p.where}.
-                </li>
-              );
-            })}
-        </ul>
+        <References of={Object.keys(PAPERS) as PaperId[]} />
+      </More>
+      <h2>The index catalogue</h2>
+      <p>
+        The formulas, constants and references under “Find another index” come from{' '}
+        <a href={SOURCE.url} target="_blank" rel="noreferrer" data-tip="The catalogue on GitHub. Opens in a new tab.">
+          {SOURCE.name}
+        </a>
+        , made by David Montero Loaiza and contributors and shared under the MIT licence. Findspot holds the {ENTRY_COUNT} indices it had on {sayDate(SOURCE.taken)}. If one of them helps your work, please cite its own paper and the catalogue: {reference('montero')}{' '}
+        <a href={paper('montero').url} target="_blank" rel="noreferrer" data-tip="The paper about the catalogue, free to read. Opens in a new tab.">
+          {paper('montero').url.replace('https://', '')}
+        </a>
+      </p>
+      <More title={`The ${INDEX_PAPER_IDS.length} papers behind its indices`} tip="The source of each index in the catalogue that is not on the list above, in order of name.">
+        <References of={INDEX_PAPER_IDS} />
       </More>
       <h2>Where the images come from</h2>
       <p>
@@ -559,5 +568,26 @@ function Help() {
         Got it
       </Button>
     </dialog>
+  );
+}
+
+function References({ of }: { of: PaperId[] }) {
+  return (
+    <ul class="references">
+      {[...of]
+        .sort((a, b) => reference(a).localeCompare(reference(b), 'en'))
+        .map((id) => {
+          const p = paper(id);
+          return (
+            <li key={id}>
+              {p.authors} ({p.year}).{' '}
+              <a href={p.url} target="_blank" rel="noreferrer" data-tip={`${p.free ? 'Free to read. ' : ''}Opens in a new tab.`}>
+                {p.title}
+              </a>
+              . {p.where}.
+            </li>
+          );
+        })}
+    </ul>
   );
 }

@@ -3,7 +3,7 @@ import { tellingBands } from '../../src/core/bandsets';
 import { alike, FormulaError, readFormula, trial } from '../../src/core/formula';
 import { formulaOf, ownId, recognise } from '../../src/core/indices';
 import { computeMeasure, measureById, measureProblem, MEASURES, MORE_MEASURES, onHills, type Measure } from '../../src/core/measures';
-import { cite, PAPERS, reference, type PaperId } from '../../src/core/papers';
+import { cite, paper, PAPERS, reference, type PaperId } from '../../src/core/papers';
 import { RAMP_IDS, RAMPS } from '../../src/core/ramps';
 import { layerRange, renderView } from '../../src/core/render';
 import { RESAMPLE_METHODS } from '../../src/core/resample';
@@ -244,12 +244,12 @@ describe('papers', () => {
   });
   it('have an address, a year and a place each, once', () => {
     for (const id of ids) {
-      const p = PAPERS[id];
+      const p = paper(id);
       expect(p.url, id).toMatch(/^https:\/\/\S+$/);
       expect(p.year, id).toBeGreaterThan(1950);
       expect(reference(id)).toContain(p.title);
     }
-    expect(new Set(ids.map((id) => PAPERS[id].url)).size).toBe(ids.length);
+    expect(new Set(ids.map((id) => paper(id).url)).size).toBe(ids.length);
   });
   it('are cited the way a sentence does it', () => {
     expect(cite('tucker')).toBe('Tucker 1979');

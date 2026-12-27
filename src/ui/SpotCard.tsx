@@ -1,8 +1,10 @@
 import { useLayoutEffect, useState } from 'preact/hooks';
+import { countFor } from '../core/library';
 import { compareReadings } from '../core/separate';
 import * as s from '../state';
 import { shortBand } from './bandNames';
 import { docked, layersShown, NARROW } from './dock';
+import { openLibrary } from './Library';
 import { LETTERS, onMap, SPOT_COLOURS } from './MapView';
 import { Papers } from './Papers';
 import { Button, Hint, More, Prompt } from './parts';
@@ -198,6 +200,7 @@ function Verdict() {
           </>
         )}
       </p>
+      <div class="row wrap">
       {m && (
         <Button
           kind="quiet"
@@ -211,6 +214,12 @@ function Verdict() {
           Try it in Highlight
         </Button>
       )}
+      {countFor(scene) > 0 && s.library.value === null && (
+        <Button kind="quiet" id="sort-indices" tip={`Opens every published index that this image can make, with those that set ${pair} furthest apart first.`} onClick={() => openLibrary('look', 'apart')}>
+          Sort every index by this
+        </Button>
+      )}
+      </div>
     </div>
   );
 }

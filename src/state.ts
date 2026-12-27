@@ -15,6 +15,8 @@ import type { Reading } from './core/separate';
 import type { GoalId } from './core/suggest';
 import type { Setting } from './core/svm';
 import { formulaOf, ownIndex } from './core/indices';
+import { onSensor } from './core/library';
+import { measureById } from './core/measures';
 import type { LayerStyle } from './core/ramps';
 import { gridBox, sharedBox } from './core/geo';
 import { outsideMask, type Rings, type VectorLayer } from './core/vectors';
@@ -216,6 +218,29 @@ function readable(id: unknown): boolean {
     return false;
   }
 }
+/** Published indices that the user looked at lately, the newest first, on this computer. */
+export const pickedIndices = kept<string[]>('picked', []);
+if (!Array.isArray(pickedIndices.value) || !pickedIndices.value.every(findable)) pickedIndices.value = [];
+function findable(id: unknown): boolean {
+  try {
+    return typeof id === 'string' && Boolean(measureById(id));
+  } catch {
+    return false;
+  }
+}
+const MOST_PICKED = 8;
+/** Puts an index at the top of the menus. One that is there already stays where it is. */
+export function pickIndex(id: string): void {
+  if (!pickedIndices.value.includes(id)) pickedIndices.value = [id, ...pickedIndices.value].slice(0, MOST_PICKED);
+}
+/** What the long list of indices was opened for. It takes the place of the step until the user goes back. */
+export type LibraryUse = 'look' | 'highlight' | 'compare' | 'season' | 'layer' | 'formula';
+export const library = signal<LibraryUse | null>(null);
+// It belongs to the step it was opened on.
+effect(() => {
+  void step.value;
+  library.value = null;
+});
 /** Colours and limits the user gave to a single band or score, by band or score. They hold wherever it is shown. */
 export const layerStyles = signal<Record<string, LayerStyle>>({});
 /** Colours the user gave to classes that other runs find too, such as “Dropped a lot”. New results take them over. */
@@ -478,7 +503,7 @@ export interface Problem {
 export const problem = signal<Problem | null>(null);
 export const helpOpen = signal(false);
 
-export const views = computed(() => (scene.value ? viewsFor(scene.value, { mix: mix.value, index: indexId.value, kept: keptIndices.value }) : []));
+export const views = computed(() => (scene.value ? viewsFor(scene.value, { mix: mix.value, index: indexId.value, kept: keptIndices.value, picked: pickedIndices.value.map((id) => onSensor(id, scene.value?.sensorId)) }) : []));
 /** A view with the colours and limits that the user gave it. */
 export const styledView = (v: View): View => styled(v)!;
 const styled = (v: View | null): View | null => {

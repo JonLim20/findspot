@@ -2,6 +2,7 @@ import { wantedInside } from '../alike';
 import { boxesOverlap, converter, gridBox, lngLatToPixel, pixelSizeM } from '../core/geo';
 import { sayArea, sayKm, sayShare, sayWhen } from '../core/describe';
 import { writeGeoTiff } from '../core/geotiffWrite';
+import { citationsFor } from '../core/library';
 import { measureById } from '../core/measures';
 import { stopsFor } from '../core/ramps';
 import { layerRange, layerStops, limits, renderResult, renderView, SPOTLIGHT, USUAL_CUT } from '../core/render';
@@ -67,9 +68,16 @@ function bandColours(scene: Scene, view: View): { colour: string; name: string }
   return view.bands.map((k, i) => ({ colour: colours[i], name: scene.bands.find((b) => b.key === k)!.label }));
 }
 
+/** The formula of a score and whom to cite for it. */
+function formulaFacts(score?: string) {
+  if (!score) return {};
+  const m = measureById(score);
+  return { formula: m.formula, formula_from: m.papers.length ? citationsFor(m) : undefined };
+}
+
 /** The picture on the map and how it is coloured, so that someone else can make the same one. */
 function viewFacts(scene: Scene, view: View) {
-  const facts = { name: view.name, bands: view.measure ? measureById(view.measure).needs : view.bands, formula: view.measure && measureById(view.measure).formula, two_band_colours: view.pair && PAIRS[view.pair].name, brightness: s.brightness.value };
+  const facts = { name: view.name, bands: view.measure ? measureById(view.measure).needs : view.bands, ...formulaFacts(view.measure), two_band_colours: view.pair && PAIRS[view.pair].name, brightness: s.brightness.value };
   if (!isLayer(view)) return { ...facts, clipped_at_each_end: view.looks ? undefined : s.clip.value };
   return { ...facts, ...layerFacts(layerKey(view), layerRange(scene, view, s.hideCloud.value)) };
 }
@@ -140,7 +148,7 @@ function layerFactsFor(l: s.Layer) {
     const now = treesNow();
     return { ...base, colours: TREE_COLOURS[l.colours].name.toLowerCase(), nothing_shown_below_m: LEAST_TALL, darkest_from_m: tallestOf(l), heights_from: `${TREES_CREDIT.name}, ${TREES_CREDIT.url}`, credit: citeTrees(), metres_between_heights: now ? Number(pixelSizeM(now.grid).x.toFixed(1)) : undefined };
   }
-  return l.kind === 'picture' ? { ...base, view: l.view.name, bands: l.view.measure ? undefined : l.view.bands, formula: l.view.measure && measureById(l.view.measure).formula, clipped_at_each_end: l.clip, brightness: l.brightness } : base;
+  return l.kind === 'picture' ? { ...base, view: l.view.name, bands: l.view.measure ? undefined : l.view.bands, ...formulaFacts(l.view.measure), clipped_at_each_end: l.clip, brightness: l.brightness } : base;
 }
 
 /** The user's own layers that are switched on and reach into the image, the topmost first. */
@@ -676,7 +684,7 @@ function resultFacts(l: s.ResultLayer, hide: boolean) {
     settings: r.settings,
     credit: r.credit,
     resampled: resampledFacts(l),
-    formula: r.settings.score && r.settings.score !== 'pca' ? measureById(String(r.settings.score)).formula : undefined,
+    ...formulaFacts(r.settings.score && r.settings.score !== 'pca' ? String(r.settings.score) : undefined),
     // The table of a principal component analysis: one entry for each component, the strongest first.
     components: r.pca?.explained.map((share, c) => ({ share: Number(share.toFixed(4)), pattern: Number(r.pca!.pattern[c].toFixed(4)), loadings: Object.fromEntries(r.pca!.bands.map((b, j) => [b, Number(r.pca!.loadings[c][j].toFixed(4))])) })),
     colours: r.kind === 'score' ? layerFacts(s.styleName(l), s.styleOf(l) ? limits(l.result.values!, s.styleOf(l)) : r.range!) : undefined,

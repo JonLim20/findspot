@@ -2,10 +2,12 @@ import type { ComponentChildren } from 'preact';
 import { useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { FormulaError, readFormula, typedBand, type Formula } from '../../core/formula';
 import { formulaOf, ownId, recognise } from '../../core/indices';
+import { everyMeasure } from '../../core/library';
 import { BAND_NAMES, measureById, measureProblem, MEASURES, MORE_MEASURES, type Measure } from '../../core/measures';
 import type { BandKey, Scene } from '../../core/types';
 import { isLayer, type View } from '../../core/views';
 import * as s from '../../state';
+import { BrowseIndices } from '../Library';
 import { Menu, type MenuItem } from '../Menu';
 import { OnHills, ScorePapers } from '../OnHills';
 import { Papers } from '../Papers';
@@ -25,7 +27,7 @@ const pairText = ([a, b]: [BandKey, BandKey]): string => `(${typedBand(a)} - ${t
 /** The user's name for it, the one written before an equals sign, or the published one. */
 function nameOf(d: s.IndexDraft, f: Formula): string {
   const before = d.by === 'formula' ? /^([^=]{1,30})=/.exec(d.text)?.[1].trim() : '';
-  return d.name.trim() || before || recognise(f, [...MEASURES, ...MORE_MEASURES])?.technical || 'My index';
+  return d.name.trim() || before || recognise(f, everyMeasure())?.technical || 'My index';
 }
 
 /** Checks a draft. Returns what is wrong with it, or null once it can be used. Its picture goes on the map unless show is false. */
@@ -42,6 +44,14 @@ function tryDraft(d: s.IndexDraft, show = true): string | null {
     if (e instanceof FormulaError) return e.message;
     throw e;
   }
+}
+
+/** Opens with a published formula in the box, to be changed. */
+export function startFrom(m: Measure): void {
+  const bands = usable().map((b) => b.key);
+  const d: s.IndexDraft = { by: 'formula', pair: s.indexDraft.value?.pair ?? [bands[0], bands[1] ?? bands[0]], text: m.typed, name: m.technical };
+  s.indexDraft.value = d;
+  tryDraft(d);
 }
 
 /** Opens on the index already on the map, or on a sensible first one for this kind of image. */
@@ -130,7 +140,7 @@ export function OwnIndex({ children }: { children?: ComponentChildren }) {
   };
   const id = s.indexId.value;
   const m = id ? measureById(id) : null;
-  const same = m && recognise(readFormula(m.typed), [...MEASURES, ...MORE_MEASURES]);
+  const same = m && recognise(readFormula(m.typed), everyMeasure());
   const isKept = id !== null && s.keptIndices.value.includes(id);
   const fixed = m && scene.units === 'raw' && !readFormula(m.typed).scaleFree;
   return (
@@ -178,9 +188,10 @@ export function OwnIndex({ children }: { children?: ComponentChildren }) {
               change({ text: x.typed, name: x.technical });
             }}
           />
+          <BrowseIndices use="formula" />
           <div class="field">
             <label for="formula">
-              Formula <Hint tip="Use band names, numbers, brackets and + - * / ^ (to the power of). Also sqrt( ), abs( ), min( , ), max( , ), ln( ), log( ) and exp( ). Capital letters make no difference." />
+              Formula <Hint tip="Use band names, numbers, brackets and + - * / ^ (to the power of). Also sqrt( ), abs( ), min( , ), max( , ), ln( ), log( ), exp( ) and tanh( ). Capital letters make no difference." />
             </label>
             <textarea id="formula" ref={field} rows={d.text.length > 80 ? 4 : 2} spellcheck={false} autocomplete="off" value={d.text} aria-invalid={wrong !== null} data-tip="Type any formula. The picture follows as you type." onInput={(e) => change({ text: e.currentTarget.value }, 450)} />
             {wrong && (
@@ -266,7 +277,7 @@ export function OwnIndex({ children }: { children?: ComponentChildren }) {
             </li>
           </ul>
           <p class="small">
-            Esri lists many more, with their formulas, in its{' '}
+            Many published ones are under “Find another index”. Esri lists some with their formulas too, in its{' '}
             <a href="https://pro.arcgis.com/en/pro-app/3.6/help/data/imagery/indices-gallery.htm" target="_blank" rel="noreferrer" data-tip="Opens Esri’s page in a new tab. Its formulas can be typed in here.">
               indices gallery
             </a>
