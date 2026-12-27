@@ -172,6 +172,8 @@ export const source = signal<Source | null>(null);
 /** Everything the open image covers, kept so the user can return after focusing on a part. */
 export const wholeBox = signal<LngLatBox | null>(null);
 export const scene = signal<Scene | null>(null);
+/** Goes up when bands that were read later arrive in an open picture, so that whatever may use them is worked out again. */
+export const moreRead = signal(0);
 /** Too few pixels to analyse on their own. */
 const FEWEST_INSIDE = 60;
 /** How the outline of the study area falls on the open image. Null when no part of it does. */
@@ -232,7 +234,9 @@ function findable(id: unknown): boolean {
 const MOST_PICKED = 8;
 /** Puts an index at the top of the menus. One that is there already stays where it is. */
 export function pickIndex(id: string): void {
-  if (!pickedIndices.value.includes(id)) pickedIndices.value = [id, ...pickedIndices.value].slice(0, MOST_PICKED);
+  // What follows the @ goes with one image, and the index is the same one.
+  const same = (k: string): boolean => k === id || (id.startsWith('asi-') && k.split('@')[0] === id.split('@')[0]);
+  pickedIndices.value = pickedIndices.value.some(same) ? pickedIndices.value.map((k) => (same(k) ? id : k)) : [id, ...pickedIndices.value].slice(0, MOST_PICKED);
 }
 /** What the long list of indices was opened for. It takes the place of the step until the user goes back. */
 export type LibraryUse = 'look' | 'highlight' | 'compare' | 'season' | 'layer' | 'formula';
@@ -504,7 +508,11 @@ export interface Problem {
 export const problem = signal<Problem | null>(null);
 export const helpOpen = signal(false);
 
-export const views = computed(() => (scene.value ? viewsFor(scene.value, { mix: mix.value, index: indexId.value, kept: keptIndices.value, picked: pickedIndices.value.map((id) => onSensor(id, scene.value?.sensorId)) }) : []));
+export const views = computed(() => {
+  const now = scene.value;
+  void moreRead.value;
+  return now ? viewsFor(now, { mix: mix.value, index: indexId.value, kept: keptIndices.value, picked: pickedIndices.value.map((id) => onSensor(id, now)) }) : [];
+});
 /** A view with the colours and limits that the user gave it. */
 export const styledView = (v: View): View => styled(v)!;
 const styled = (v: View | null): View | null => {

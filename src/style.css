@@ -182,6 +182,8 @@ select.slim { width: auto; min-height: 34px; padding: 3px 8px; font-size: 14px; 
 .index-list > li.open { padding-bottom: 12px; background: var(--wash); }
 .index-card { display: flex; align-items: flex-start; gap: 12px; width: 100%; padding: 8px 10px; border: 0; border-radius: 14px; background: none; line-height: 1.35; text-align: left; }
 .index-card:hover { background: var(--wash); }
+.waiting-bands { display: grid; gap: 6px; justify-items: start; }
+.waiting-bands .bar { width: 100%; }
 .index-card canvas, .no-picture { flex: none; width: 64px; height: 64px; border-radius: 10px; background: #e6eceb; }
 .chosen .index-card canvas { outline: 3px solid var(--accent); outline-offset: 1px; }
 .index-name { display: block; font-size: 15px; }

@@ -31,6 +31,7 @@ import { readVectorFiles } from './sources/vectors';
 import { choosePictures, expectLooks, glanceAt, judge, likeliest, loadMosaic, megabytes, megabytesFor, megabytesOf, passOf, pixelOf, usualBlend, type Choosing, type Glance, type MosaicSettings } from './sources/mosaic';
 import { readToMatch, type ReadPart, type RunResample } from './sources/resampled';
 import { addKept, addLayer, layerName, revealLayer } from './layers';
+import { readFor } from './moreBands';
 import { fingerprintsOf } from './prints';
 import { seenLand, seenTrees, seenResult } from './pixels';
 import { saySteepness } from './relief';
@@ -980,6 +981,7 @@ export function runCompare(): Promise<void> {
   return whileBusy('Comparing the two dates', async (signal, report) => {
     if (!id) throw new PlainError('This image has no bands that Compare can score. Name its bands first, or use Group.');
     const m = measureById(id);
+    await readFor(m, signal);
     const missing = measureProblem(m, other);
     if (missing) throw new PlainError(`The second image cannot be scored for ${m.name.toLowerCase()}. ${missing}`);
     const mainFirst = !main.date || !other.date || main.date <= other.date;

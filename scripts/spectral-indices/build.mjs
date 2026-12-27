@@ -4,7 +4,7 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { readFormula } from '../../src/core/formula.ts';
 import { PAPERS } from '../../src/core/papers.ts';
 import { FREE, PAPER_FIXES } from './papers.mjs';
-import { BANDS, BUILT_IN, CARE, CORRECTED, ENDS, FORMULAS, TAKE_CARE, TO_BE_SET, WAVE_FORMULAS, WAVES, WHY, WHY_NOT } from './texts.mjs';
+import { BANDS, BUILT_IN, CARE, CORRECTED, ENDS, FORMULAS, HEAT, HEAT_AS, STRETCH, TAKE_CARE, TO_BE_SET, WAVE_FORMULAS, WAVES, WHY, WHY_NOT } from './texts.mjs';
 
 const COMMIT = 'c90cdce0f3f93b8ab167188e05b0547d2efa49a6';
 const TAKEN = '2026-12-01';
@@ -131,17 +131,25 @@ function typed(x) {
   if (why) return { why };
   if (WAVE_FORMULAS[x.acronym]) {
     const { of, write } = WAVE_FORMULAS[x.acronym];
-    return Object.fromEntries(Object.entries(WAVES).filter(([, w]) => of.every((k) => w[k])).map(([sensor, w]) => [sensor, write(w)]));
+    return Object.fromEntries(Object.entries(WAVES).filter(([, w]) => of.every((k) => w[k])).map(([sensor, w]) => [sensor, write(w, sensor === 'sentinel2' ? 'NIRnarrow' : 'NIR')]));
   }
   if (CORRECTED[x.acronym]) return { any: CORRECTED[x.acronym][0] };
   if (FORMULAS[x.acronym]) return { any: FORMULAS[x.acronym] };
+  // The narrow near-infrared band is a band of its own on Sentinel-2, and the only one on Landsat 8 and PlanetScope.
+  const forms = x.bands.includes('N2') ? (x.bands.some((b) => /^RE[23]$/.test(b)) ? { any: 'NIRnarrow' } : { sentinel2: 'NIRnarrow', other: 'NIR' }) : { any: 'NIR' };
+  return Object.fromEntries(Object.entries(forms).map(([sensor, narrow]) => [sensor, inWords(x, narrow)]));
+}
+
+function inWords(x, narrow) {
   const text = x.formula.replace(/[A-Za-z_][A-Za-z_\d]*/g, (w) => {
     if (w in x.constants) return NUMBER(x.constants[w].default_value);
+    if (w === 'N2') return narrow;
+    if (/^T1?$/.test(w)) return HEAT_AS[HEAT[x.acronym]];
     if (w in BANDS) return BANDS[w];
     if (w === 'log') return 'ln';
     throw new Error(`${x.acronym}: ${w} is not known. Add it to FORMULAS or WHY_NOT in texts.mjs.`);
   });
-  return { any: TO_BE_SET.includes(x.acronym) ? text : tidy(text) };
+  return TO_BE_SET.includes(x.acronym) ? text : tidy(text);
 }
 
 /** Works out what is only numbers, as in (1 - 0.74), and leaves out "1 *". Indices whose numbers are there to be changed keep them in sight. */
@@ -162,26 +170,24 @@ function whyNot(x) {
   if (WHY_NOT[x.acronym]) return WHY_NOT[x.acronym];
   const uses = [...x.bands, ...x.polarizations];
   if (uses.some((b) => /^R\d/.test(b))) return 'narrow';
-  if (uses.some((b) => /^T\d?$/.test(b))) return 'heat';
   if (uses.some((b) => /^H|^VH$/.test(b)) && uses.some((b) => /^H/.test(b))) return 'waves';
-  if (uses.some((b) => b === 'RE2' || b === 'RE3')) return 'edges';
   return null;
 }
 
 // ---------- How each one behaves on typical ground ----------
 
-const KEYS = ['coastal', 'blue', 'greenI', 'green', 'yellow', 'red', 'rededge', 'nir', 'swir1', 'swir2', 'vv', 'vh'];
+const KEYS = ['coastal', 'blue', 'greenI', 'green', 'yellow', 'red', 'rededge', 'nir', 'swir1', 'swir2', 'vv', 'vh', 'rededge2', 'rededge3', 'nirNarrow', 'heat'];
 /** Rough reflectance of common ground, only used to check the texts and to see which way each band pulls. */
 const GROUND = {
-  forest: [0.02, 0.03, 0.04, 0.05, 0.045, 0.03, 0.08, 0.35, 0.16, 0.07, -8, -14],
-  crop: [0.03, 0.04, 0.07, 0.09, 0.07, 0.045, 0.13, 0.48, 0.22, 0.11, -9, -15],
-  sparse: [0.06, 0.07, 0.09, 0.1, 0.11, 0.11, 0.15, 0.26, 0.27, 0.19, -12, -19],
-  soil: [0.09, 0.11, 0.14, 0.16, 0.2, 0.22, 0.25, 0.31, 0.39, 0.34, -13, -22],
-  town: [0.12, 0.13, 0.135, 0.14, 0.15, 0.155, 0.165, 0.19, 0.21, 0.19, -3, -11],
-  clear: [0.06, 0.055, 0.045, 0.04, 0.025, 0.02, 0.014, 0.01, 0.006, 0.004, -20, -28],
-  muddy: [0.06, 0.07, 0.09, 0.1, 0.1, 0.09, 0.075, 0.035, 0.01, 0.006, -20, -28],
-  snow: [0.9, 0.91, 0.92, 0.92, 0.91, 0.9, 0.88, 0.8, 0.1, 0.07, -15, -22],
-  burnt: [0.035, 0.04, 0.045, 0.05, 0.055, 0.06, 0.07, 0.09, 0.17, 0.2, -13, -21],
+  forest: [0.02, 0.03, 0.04, 0.05, 0.045, 0.03, 0.08, 0.35, 0.16, 0.07, -8, -14, 0.24, 0.32, 0.36, 295],
+  crop: [0.03, 0.04, 0.07, 0.09, 0.07, 0.045, 0.13, 0.48, 0.22, 0.11, -9, -15, 0.36, 0.45, 0.49, 297],
+  sparse: [0.06, 0.07, 0.09, 0.1, 0.11, 0.11, 0.15, 0.26, 0.27, 0.19, -12, -19, 0.2, 0.23, 0.27, 308],
+  soil: [0.09, 0.11, 0.14, 0.16, 0.2, 0.22, 0.25, 0.31, 0.39, 0.34, -13, -22, 0.27, 0.29, 0.32, 315],
+  town: [0.12, 0.13, 0.135, 0.14, 0.15, 0.155, 0.165, 0.19, 0.21, 0.19, -3, -11, 0.175, 0.185, 0.195, 312],
+  clear: [0.06, 0.055, 0.045, 0.04, 0.025, 0.02, 0.014, 0.01, 0.006, 0.004, -20, -28, 0.012, 0.011, 0.009, 292],
+  muddy: [0.06, 0.07, 0.09, 0.1, 0.1, 0.09, 0.075, 0.035, 0.01, 0.006, -20, -28, 0.06, 0.045, 0.03, 293],
+  snow: [0.9, 0.91, 0.92, 0.92, 0.91, 0.9, 0.88, 0.8, 0.1, 0.07, -15, -22, 0.86, 0.83, 0.77, 268],
+  burnt: [0.035, 0.04, 0.045, 0.05, 0.055, 0.06, 0.07, 0.09, 0.17, 0.2, -13, -21, 0.075, 0.082, 0.095, 318],
 };
 const NAMES = Object.keys(GROUND);
 let seed = 7;
@@ -190,7 +196,7 @@ const chance = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
 const MIXED = Array.from({ length: 1500 }, () => {
   const [a, b] = [GROUND[NAMES[Math.floor(chance() * NAMES.length)]], GROUND[NAMES[Math.floor(chance() * NAMES.length)]]];
   const w = chance();
-  return a.map((v, i) => (v * w + b[i] * (1 - w)) * (i < 10 ? 0.85 + 0.3 * chance() : 0.95 + 0.1 * chance()));
+  return a.map((v, i) => (v * w + b[i] * (1 - w)) * (KEYS[i] === 'heat' ? 0.99 + 0.02 * chance() : KEYS[i][0] === 'v' ? 0.95 + 0.1 * chance() : 0.85 + 0.3 * chance()));
 });
 const on = (f, rows, change = (v) => v) => f.run((k) => Float32Array.from(rows, (r) => change(r[KEYS.indexOf(k)], k)));
 
@@ -200,7 +206,7 @@ function pulls(f) {
   const up = [];
   const down = [];
   for (const k of f.bands) {
-    const more = on(f, MIXED, (v, key) => (key === k ? v + (k[0] === 'v' ? 0.2 : 0.004) : v));
+    const more = on(f, MIXED, (v, key) => (key === k ? v + (k[0] === 'v' ? 0.2 : k === 'heat' ? 1 : 0.004) : v));
     let plus = 0;
     let minus = 0;
     for (let i = 0; i < base.length; i++) {
@@ -216,7 +222,7 @@ function pulls(f) {
 const CHECKS = {
   cover: [['forest', 'crop'], ['soil', 'clear']], green: [['crop'], ['soil']], chl: [['forest', 'crop'], ['soil', 'clear']], wet: [['forest', 'crop'], ['soil', 'sparse']], dry: [['soil', 'sparse'], ['forest', 'crop']],
   water: [['clear', 'muddy'], ['forest', 'crop', 'soil', 'town']], land: [['forest', 'crop', 'soil', 'town'], ['clear', 'muddy']], snow: [['snow'], ['forest', 'crop', 'soil']], burnt: [['burnt'], ['forest', 'crop']], unburnt: [['forest', 'crop'], ['burnt', 'soil']],
-  town: [['town'], ['forest', 'crop', 'clear']], bare: [['soil'], ['forest', 'crop', 'clear']],
+  town: [['town'], ['forest', 'crop', 'clear']], hard: [['town', 'soil'], ['forest', 'crop']], bare: [['soil'], ['forest', 'crop', 'clear']],
 };
 function checkEnds(id, ends, f) {
   const v = on(f, NAMES.map((n) => GROUND[n]));
@@ -261,11 +267,12 @@ const entries = all.map((x) => {
     if (e.ends) checkEnds(e.id, e.ends, f);
     const sorted = [...e.values].filter(Number.isFinite).sort((a, b) => a - b);
     const middle = sorted[Math.floor(sorted.length * 0.95)] - sorted[Math.floor(sorted.length * 0.05)];
-    e.care = [...(TAKE_CARE[x.acronym] ?? []), ...(sorted.at(-1) - sorted[0] > 12 * middle ? ['wild'] : [])];
+    e.care = [...(TAKE_CARE[x.acronym] ?? []), ...(HEAT[x.acronym] ? ['heat', ...(CARE[HEAT[x.acronym]] ? [HEAT[x.acronym]] : [])] : []), ...(sorted.at(-1) - sorted[0] > 12 * middle ? ['wild'] : [])];
     if (!e.care.length) delete e.care;
     if (Object.keys(e.typed).length === 1) e.typed = Object.values(e.typed)[0];
   }
   e.published = x.formula;
+  if (HEAT[x.acronym] === 'image') e.stretch = true;
   if (CORRECTED[x.acronym]) e.corrected = CORRECTED[x.acronym][1];
   const set = Object.entries(x.constants).filter(([, c]) => c.default_value !== undefined);
   if (set.length) e.set = set.map(([k, c]) => [k, c.default_value, clean(c.description), said(c)]);
@@ -307,7 +314,7 @@ for (const e of standing) {
 
 const say = (v) => (typeof v === 'string' ? `'${v.replace(/\\/g, '\\\\').replace(/'/g, "\\'")}'` : Array.isArray(v) ? `[${v.map(say).join(', ')}]` : typeof v === 'object' ? `{ ${Object.entries(v).map(([k, x]) => `${/^\w+$/.test(k) ? k : say(k)}: ${say(x)}`).join(', ')} }` : String(v));
 const line = (e, keys) => `  { ${keys.filter((k) => e[k] !== undefined && e[k] !== '').map((k) => `${k}: ${say(e[k])}`).join(', ')} },`;
-const KEPT = ['id', 'name', 'topic', 'ends', 'use', 'typed', 'why', 'up', 'down', 'care', 'corrected', 'published', 'set', 'paper', 'cited', 'by', 'built', 'as', 'twin'];
+const KEPT = ['id', 'name', 'topic', 'ends', 'use', 'typed', 'stretch', 'why', 'up', 'down', 'care', 'corrected', 'published', 'set', 'paper', 'cited', 'by', 'built', 'as', 'twin'];
 
 const table = `/*
  * GENERATED by scripts/spectral-indices/build.mjs. Change the files there, not this one.
@@ -338,7 +345,9 @@ export interface Entry {
   ends?: keyof typeof ENDS;
   use?: string;
   /** The formula as Findspot reads it, or one for each satellite whose wavelengths it needs. */
-  typed?: string | Partial<Record<'sentinel2' | 'landsat' | 'planet', string>>;
+  typed?: string | Partial<Record<'sentinel2' | 'landsat' | 'planet' | 'other', string>>;
+  /** Its formula holds STRETCH, in which the coolest and hottest ground of an image belong. */
+  stretch?: true;
   /** Why Findspot cannot work it out. */
   why?: keyof typeof WHY;
   /** The bands that raise the score, and those that lower it, on nearly all ground. */
@@ -381,6 +390,9 @@ export const LICENCE = ${say(LICENCE.trim()).replace(/\n/g, '\\n')};
 export const ENDS = {
 ${Object.entries(ENDS).map(([k, v]) => `  ${k}: ${say(v)},`).join('\n')}
 } as const;
+
+/** Heat from 0 to 1, for the 40 kelvin above 280 until the numbers of an image take their place. */
+export const STRETCH = ${say(readFormula(STRETCH).text)};
 
 export const WHY = {
 ${Object.entries(WHY).map(([k, v]) => `  ${k}: ${say(v)},`).join('\n')}

@@ -165,14 +165,14 @@ export const followed = computed((): Pick<Scene, 'bands' | 'units' | 'kind' | 'n
     if (first) return { bands: make(first.layout.bands), units: first.layout.kind === 'radar' ? 'decibels' : first.image.guess.units, kind: first.layout.kind, nativeRes: metresOf(first.image), sensorId: `file-${first.layout.id}` };
   }
   const x = sensorNow.value;
-  return { bands: make(Object.keys(x.archives[0].assets) as BandKey[]), units: x.units, kind: x.kind, nativeRes: x.res, sensorId: x.id };
+  return { bands: make([...Object.keys(x.archives[0].assets), ...Object.keys(x.archives[0].more ?? {})] as BandKey[]), units: x.units, kind: x.kind, nativeRes: x.res, sensorId: x.id };
 });
 
 export function seasonChoice(): Measure | null {
   const about = followed.value;
   const chosen = seasonMeasure.value;
   if (chosen) {
-    const m = measureById(onSensor(chosen, about.sensorId));
+    const m = measureById(onSensor(chosen, about));
     if (m.kinds.includes(about.kind) && !measureProblem(m, about)) return m;
   }
   return bestMeasure(s.goal.value, about) ?? bestMeasure('unsure', about);

@@ -1,4 +1,4 @@
-import { countLooks, dropMissed, EMPTY, usable, type MaskOptions } from '../core/composite';
+import { countLooks, dropMissed, EMPTY, inStack, usable, type MaskOptions } from '../core/composite';
 import { measureById } from '../core/measures';
 import { followCourse, standOut, strongestRuns, type Course, type Looking, type Marks, type Ordinary, type Steps } from '../core/season';
 import type { BandKey } from '../core/types';
@@ -49,7 +49,12 @@ export function scoreRows(all: ScoreInput, above: number, below: number): ScoreR
   }
   const m = measureById(all.measure);
   const values = use.map((u, d) => {
-    const v = m.compute(m.needs.map((k) => Float32Array.from(stack(k)![d], (x) => x / scale)));
+    const v = m.compute(
+      m.needs.map((k) => {
+        const unit = inStack(k, scale);
+        return Float32Array.from(stack(k)![d], (x) => x / unit);
+      }),
+    );
     for (let i = 0; i < size; i++) if (!u[i]) v[i] = NaN;
     return v;
   });

@@ -1,8 +1,9 @@
+import { list } from './describe';
 import type { Reading } from './papers';
 import { readFormula } from './formula';
 import { fromFormula, INDICES, ownId, ownIndex } from './indices';
 import { BURN, PLANTS, RADAR, SOIL, TOWN, WATER } from './ramps';
-import type { BandKey, Scene } from './types';
+import type { Band, BandKey, Scene } from './types';
 
 /** A score worked out for each pixel from a few bands. */
 export interface Measure {
@@ -378,9 +379,9 @@ export function measureById(id: string): Measure {
 export const idForWorker = (m: Measure): string => (m.id.startsWith('asi-') ? ownId(m.technical, { text: m.typed }) : m.id);
 
 /** Null when the measure works on this image; otherwise a plain sentence saying what is missing. */
-export function measureProblem(m: Measure, scene: Pick<Scene, 'bands' | 'units' | 'kind'>): string | null {
-  const missing = m.needs.filter((k) => !scene.bands.some((b) => b.key === k));
-  if (missing.length) return `Needs ${missing.map((k) => BAND_NAMES[k] ?? k).join(' and ')}, which this image does not have.`;
+export function measureProblem(m: Measure, scene: Pick<Scene, 'bands' | 'more' | 'units' | 'kind'>): string | null {
+  const missing = m.needs.filter((k) => !bandOf(scene, k));
+  if (missing.length) return `Needs ${list(missing.map((k) => BAND_NAMES[k] ?? k))}, which this image does not have.`;
   if (m.needsReflectance && scene.units !== 'reflectance') return 'Needs calibrated surface reflectance. This image holds raw brightness.';
   return null;
 }
@@ -405,8 +406,17 @@ export function onHills(m: Measure): { evens: boolean; say: string; tip: string 
       };
 }
 
-export function computeMeasure(m: Measure, scene: Pick<Scene, 'bands'>): Float32Array {
-  return m.compute(m.needs.map((k) => scene.bands.find((b) => b.key === k)!.data));
+/** A band of a picture, whether it was opened with the picture or read later. */
+export const bandOf = (scene: Pick<Scene, 'bands' | 'more'>, key: BandKey): Band | undefined => scene.bands.find((b) => b.key === key) ?? scene.more?.find((b) => b.key === key);
+
+/** Bands of this score that the source of the picture has and that have not been read yet. Empty when others are missing as well. */
+export function bandsToRead(m: Pick<Measure, 'needs'>, scene: Pick<Scene, 'bands' | 'more' | 'canRead'>): BandKey[] {
+  const missing = m.needs.filter((k) => !bandOf(scene, k));
+  return missing.every((k) => scene.canRead?.includes(k)) ? missing : [];
+}
+
+export function computeMeasure(m: Measure, scene: Pick<Scene, 'bands' | 'more'>): Float32Array {
+  return m.compute(m.needs.map((k) => bandOf(scene, k)!.data));
 }
 
 export const BAND_NAMES: Partial<Record<string, string>> = {
@@ -417,10 +427,14 @@ export const BAND_NAMES: Partial<Record<string, string>> = {
   yellow: 'yellow',
   red: 'red',
   rededge: 'red edge',
+  rededge2: 'red edge 2',
+  rededge3: 'red edge 3',
   nir: 'near-infrared',
+  nirNarrow: 'narrow near-infrared',
   nir2: 'near-infrared 2',
   swir1: 'shortwave infrared 1',
   swir2: 'shortwave infrared 2',
+  heat: 'surface temperature',
   vv: 'radar VV',
   vh: 'radar VH',
   height: 'height',

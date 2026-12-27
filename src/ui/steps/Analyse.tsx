@@ -358,7 +358,7 @@ function moreScores(value: string, scene: Scored = s.scene.value!) {
       .map((m) => ({ id: m.id, name: m.name, note: note(m), about: measureProblem(m, scene) ?? undefined, tip: `${m.what} ${m.formula}`, off: measureProblem(m, scene) !== null }));
   const short = [...MEASURES, ...MORE_MEASURES].map((m) => m.id);
   // The one that is chosen now stays in sight, even when others have been looked at since.
-  const picked = [...(value.startsWith('asi-') ? [value] : []), ...s.pickedIndices.value.map((id) => onSensor(id, scene.sensorId))].filter((id) => !short.includes(id));
+  const picked = [...(value.startsWith('asi-') ? [value] : []), ...s.pickedIndices.value.map((id) => onSensor(id, scene))].filter((id) => !short.includes(id));
   return [
     { title: 'Your own', items: lines([...s.keptIndices.value, ...(s.indexId.value ? [s.indexId.value] : [])], (m) => m.formula) },
     { title: 'Other indices you looked at', items: lines(picked, (m) => m.technical) },
