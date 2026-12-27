@@ -72,7 +72,7 @@ Files can be in any coordinate system that names itself. Findspot moves old nati
 
 ## Bands and indices
 
-- **Suggested views.** Natural colour, infrared, towns and roads, and ready indices for plants, water, bare soil and built-up ground. A small drawing shows which band of your image goes to the red, green and blue of the picture, or which bands an index is worked out from.
+- **Suggested views.** Natural colour, infrared, towns and roads, and ready indices for plants, water, moisture, bare soil and built-up ground. Under **More colour pictures** stand other well-known mixes for [Sentinel-2](https://gisgeography.com/sentinel-2-bands-combinations/) and [Landsat](https://www.esri.com/arcgis-blog/products/product/imagery/band-combinations-for-landsat-8), such as one that sees through haze and one for shallow water. The list holds only what your image has the bands for. A small drawing shows which band of your image goes to the red, green and blue of the picture, or which bands an index is worked out from.
 - **Mix your own bands.** Show one, two or three bands. With one band or one index you also choose the colour ramp, and clip its values by a share of pixels, by exact numbers or by dragging the ends of a histogram.
 - **Make your own index.** Compare two bands, or type any formula, such as `CIg = NIR / green - 1`. A list of published ones can be used as they are or changed. Findspot reads the formula itself and never runs it as code. Your index then works in Highlight and Compare too, and you can keep it for later visits.
 
