@@ -1063,6 +1063,11 @@ const scenarios = {
     const { page } = t;
     await page.click('button:text-is("Help")');
     assert.equal(await page.locator('.help').evaluate((d) => d.scrollTop), 0, 'Help begins at its beginning');
+    // Who made it, where the code is, and how to write to them.
+    const about = page.locator('.help address');
+    assert.deepEqual(await about.locator('a').evaluateAll((all) => all.map((a) => a.href)), ['https://github.com/JonLim20/findspot', 'mailto:jl2695@cam.ac.uk']);
+    await about.scrollIntoViewIfNeeded();
+    await t.shot('about');
     await page.click('button:text-is("Got it")');
     await t.practice();
     // One view hides the other. The list says so, and one click shows both.

@@ -689,6 +689,7 @@ ol.stack .copy .icon { width: 16px; height: 16px; }
 .help ol { display: flex; flex-direction: column; gap: 5px; }
 .help .btn { align-self: flex-start; margin-top: 6px; }
 .help dl { gap: 5px 14px; }
+.help address { display: flex; flex-direction: column; align-items: flex-start; gap: 3px; font-style: normal; }
 kbd { padding: 1px 7px; border: 1px solid #c5d5d3; border-bottom-width: 2px; border-radius: 6px; background: var(--wash); font: 600 13px 'Figtree Variable', system-ui, sans-serif; }
 .too-small { min-height: 100%; display: flex; flex-direction: column; justify-content: center; gap: 14px; max-width: 420px; margin: auto; padding: 32px; }
 .too-small .logo { width: 44px; height: 44px; }

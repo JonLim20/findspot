@@ -542,9 +542,19 @@ function Help() {
         <a href="https://planetarycomputer.microsoft.com" target="_blank" rel="noreferrer" data-tip="About Microsoft Planetary Computer.">Microsoft Planetary Computer</a>, which need no account. The Image step lists every source with who made it and which archive it is read from. The map is by{' '}
         <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer" data-tip="About OpenStreetMap.">OpenStreetMap</a> contributors, and place search is by <a href="https://nominatim.org" target="_blank" rel="noreferrer" data-tip="About the Nominatim place search.">Nominatim</a>. The heights behind a hillshade or a slope map are from{' '}
         <a href={HEIGHTS_CREDIT.url} target="_blank" rel="noreferrer" data-tip="The surveys and agencies that these open heights come from.">{HEIGHTS_CREDIT.name}</a>, which joins the Copernicus DEM with what about 30 countries have published. Tree heights are from the <a href={TREES_CREDIT.url} target="_blank" rel="noreferrer" data-tip="About the Canopy Height Maps of Meta and the World Resources Institute.">Canopy Height Maps</a> of Meta and the World Resources Institute (“How these heights were made”, under the layer, explains the method), and satellite fingerprints from{' '}
-        <a href={PRINTS_CREDIT.url} target="_blank" rel="noreferrer" data-tip="About the satellite fingerprints of Google and Google DeepMind.">{PRINTS_CREDIT.name}</a> by Google and Google DeepMind. Findspot itself is{' '}
-        <a href="https://github.com/JonLim20/findspot" target="_blank" rel="noreferrer" data-tip="See the code on GitHub.">open source</a>.
+        <a href={PRINTS_CREDIT.url} target="_blank" rel="noreferrer" data-tip="About the satellite fingerprints of Google and Google DeepMind.">{PRINTS_CREDIT.name}</a> by Google and Google DeepMind.
       </p>
+      <h2 id="about">About</h2>
+      <address>
+        Software by Dr Jonathan S. Lim
+        <a href="https://github.com/JonLim20/findspot" target="_blank" rel="noreferrer" data-tip="The code of Findspot, which is open source. Opens in a new tab.">
+          github.com/JonLim20/findspot
+        </a>
+        <span>McDonald Institute for Archaeology, University of Cambridge</span>
+        <a href="mailto:jl2695@cam.ac.uk" data-tip="Write an email.">
+          jl2695@cam.ac.uk
+        </a>
+      </address>
       <Button kind="main" tip="Close this and carry on." onClick={() => (s.helpOpen.value = false)}>
         Got it
       </Button>
