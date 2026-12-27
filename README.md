@@ -55,7 +55,7 @@ Show Findspot a few examples of each kind of ground. It will map everything else
   <img src="docs/images/teach-a-map.webp" width="800" alt="Clicking examples of desert, fields, town, and water around Saqqara, and the land cover map made from them" />
 </p>
 
-This is one of eleven methods. Others sort the ground into groups for you, point out what does not fit in, compare two dates, trace the edge of a feature, or look for more places like one that you already know. Even a change of season can be enough:
+This is one of twelve methods. Others sort the ground into groups for you, point out what does not fit in, compare two dates, trace the edge of a feature, or look for more places like one that you already know. Even a change of season can be enough:
 
 <p align="center">
   <img src="docs/images/before-after.jpg" width="100%" alt="The same field in May and in July 2018, with the streets of a Roman town showing in July" />
@@ -79,7 +79,7 @@ Findspot is a lightweight remote sensing laboratory that lives in your web brows
 - cloud-free mosaics, which combine the clear parts of many dates into one picture
 - ready-made views, your own band mixes and indices, colour ramps, and resampling to larger or smaller pixels
 - more than 200 [published indices](docs/INDICES.md) to search by topic or word, each with a small picture of your own ground and its own paper, or sorted by what tells two spots of yours apart
-- eleven ways to find patterns, from principal components to small deep learning models, each with a diagram of how it works and links to the published research behind it
+- twelve ways to find patterns, from principal components to deep learning models, each with a diagram of how it works and links to the published research behind it
 - satellite fingerprints, which sum up a whole year of satellite measurements, so that *Teach* can learn more from few examples
 - layers that you can stack, blend, and fade, a split screen, and a hillshade, slope map, and tree heights of anywhere in the world
 - your own points, lines, and areas from KML, KMZ, GeoJSON, GPX, GeoPackage, or shapefiles, also as your study area
@@ -103,6 +103,7 @@ New to remote sensing? Small questions sit beside every choice, such as *How muc
 | **Shapes** | Is anything here a regular shape? | Superpixels and region merging, with form measures | [Achanta and Süsstrunk 2017](https://openaccess.thecvf.com/content_cvpr_2017/html/Achanta_Superpixels_and_Polygons_CVPR_2017_paper.html); [Beaulieu and Goldberg 1989](https://doi.org/10.1109/34.16711); [Trier et al. 2009](https://doi.org/10.1002/arp.339); [Zingman et al. 2016](https://scholarlypublications.universiteitleiden.nl/handle/1887/3156937) |
 | **Outline** | Where exactly is the edge of this feature? | Segment Anything, a deep learning model | [Kirillov et al. 2023](https://openaccess.thecvf.com/content/ICCV2023/html/Kirillov_Segment_Anything_ICCV_2023_paper.html); [Zhang et al. 2023](https://arxiv.org/abs/2306.14289); [Osco et al. 2023](https://doi.org/10.1016/j.jag.2023.103540) |
 | **Find alike** | Where else is there something like this? | Similarity search with a deep learning model | [Maninis et al. 2025](https://arxiv.org/abs/2410.16512); [Guo et al. 2025](https://doi.org/10.1109/JSTARS.2025.3619423) |
+| **Find by name** | Can it find every one if I say what to look for? | Segment Anything 3, a deep learning model | [Carion et al. 2026](https://arxiv.org/abs/2511.16719); [Dabaja and Celik 2026](https://arxiv.org/abs/2607.09583) |
 
 Most of these were tested against known maps and sites. [docs/METHODS.md](docs/METHODS.md) gives the scores and the [full references](docs/METHODS.md#published-sources), and says where each method goes wrong.
 
@@ -156,7 +157,7 @@ All the images that Findspot finds for you are free to use, also **commercially*
 - **Practice images of Angkor**: contain modified Copernicus Sentinel data 2020 and 2026.
 - **Colour ramps**: Viridis, Magma, and Cividis from [Matplotlib](https://matplotlib.org) (CC0), Batlow and Vik from Fabio Crameri's [Scientific colour maps](https://www.fabiocrameri.ch/colourmaps/) (MIT), and Turbo from [Google](https://research.google/blog/turbo-an-improved-rainbow-colormap-for-visualization/) (Apache 2.0). Two sets of colours for change are from [ColorBrewer](https://colorbrewer2.org) by Cynthia Brewer, Mark Harrower, and Pennsylvania State University (Apache 2.0).
 - **Published indices**: formulas, constants, and references from [Awesome Spectral Indices](https://github.com/awesome-spectral-indices/awesome-spectral-indices) (MIT). [How to cite them](#awesome-spectral-indices).
-- **Deep learning models**: [MobileSAM](https://github.com/ChaoningZhang/MobileSAM) for Outline (Apache 2.0), and [TIPS](https://github.com/google-deepmind/tips) for Find alike (weights under CC BY 4.0). Each downloads about 25 MB the first time you use it, and then runs on your own computer.
+- **Deep learning models**: [MobileSAM](https://github.com/ChaoningZhang/MobileSAM) for Outline (Apache 2.0), and [TIPS](https://github.com/google-deepmind/tips) for Find alike (weights under CC BY 4.0). Each downloads about 25 MB the first time you use it, and then runs on your own computer. Find by name uses [SAM 3](https://github.com/facebookresearch/sam3) by Meta, with a smaller word reader from [SAM3-LiteText](https://huggingface.co/vil-uob/sam3-litetext-s0). It needs a graphics card and downloads about 390 MB once. SAM 3 is not open source: its [licence](public/models/sam3/LICENSE) allows commercial use, forbids military and some other uses, and asks you to name SAM in anything you publish with it.
 
 ## Best practices for use
 
@@ -223,8 +224,8 @@ src/worker/                       runs the slow methods in the background, on al
 src/ui/                           the five steps, the map, and the downloads
 public/practice/                  the practice images of Angkor
 public/fingerprints/              lists that say which file holds the satellite fingerprints of a place
-public/models/                    the models behind Outline and Find alike, each with its
-                                  licence and where it came from
+public/models/                    the models behind Outline, Find alike and Find by name, each
+                                  with its licence and where it came from
 scripts/spectral-indices/         turns the Awesome Spectral Indices catalogue into Findspot's list
 tests/                            checks of the calculations, and walks through the built site
 docs/                             the documentation
@@ -247,7 +248,7 @@ These packages (from npm, at the versions pinned in `package-lock.json`) are the
 | [Proj4js](http://proj4js.org) | MIT | Converting between coordinate systems |
 | [PMTiles](https://github.com/protomaps/PMTiles) | BSD-3-Clause | Reading the heights behind the hillshade and slope map |
 | [toGeoJSON](https://github.com/placemark/togeojson), [shpjs](https://github.com/calvinmetcalf/shapefile-js), [sql.js](https://sql.js.org), and [fflate](https://github.com/101arrowz/fflate) | BSD-2-Clause, MIT | Opening KML, GPX, shapefiles, GeoPackages, and zipped files |
-| [ONNX Runtime Web](https://onnxruntime.ai) | MIT | Running the models behind Outline and Find alike |
+| [ONNX Runtime Web](https://onnxruntime.ai) | MIT | Running the models behind Outline, Find alike and Find by name |
 | [Preact](https://preactjs.com) and its [signals](https://github.com/preactjs/signals) | MIT | The panels and controls |
 | [Figtree](https://github.com/erikdkennedy/figtree) | OFL-1.1 | The typeface |
 
@@ -270,6 +271,7 @@ These packages (from npm, at the versions pinned in `package-lock.json`) are the
 - [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors, under the Open Database License.
 - MobileSAM: Zhang et al. (2023), [arXiv:2306.14289](https://arxiv.org/abs/2306.14289), which builds on [Segment Anything](https://github.com/facebookresearch/segment-anything) by Kirillov et al. (2023). The converted files come from [Acly/MobileSAM](https://huggingface.co/Acly/MobileSAM).
 - TIPS: Maninis et al. (2025), [arXiv:2410.16512](https://arxiv.org/abs/2410.16512). The weights were converted for Findspot, as [its notes](public/models/tips-s14/README.md) explain.
+- SAM 3: Carion et al. (2026), [arXiv:2511.16719](https://arxiv.org/abs/2511.16719), by Meta, under the [SAM License](public/models/sam3/LICENSE). The smaller word reader is from SAM3-LiteText, Zeng et al. (2026), [arXiv:2602.12173](https://arxiv.org/abs/2602.12173). The files were converted for Findspot, as [its notes](public/models/sam3/README.md) explain, and the largest is read from [Hugging Face](https://huggingface.co/ai-babai/sam3-text-onnx).
 - The pictures in this README contain modified Copernicus Sentinel data 2018 and 2026. Their maps are © OpenStreetMap contributors.
 
 </details>
@@ -282,9 +284,9 @@ This software would not have been possible without open data from the European U
 
 ### GeoAI
 
-**[GeoAI](https://github.com/opengeos/geoai)** is an open source Python package by [Qiusheng Wu](https://github.com/giswqs) and its [contributors](https://github.com/opengeos/geoai/graphs/contributors), under the [MIT licence](https://github.com/opengeos/geoai/blob/main/LICENSE). It brings artificial intelligence to geospatial data, from downloading images to training models and mapping with them. Two features of Findspot come from a review of what GeoAI offers: **satellite fingerprints** in *Teach*, and **tree heights** as a layer. GeoAI works with both kinds of open data, and that is where the idea came from.
+**[GeoAI](https://github.com/opengeos/geoai)** is an open source Python package by [Qiusheng Wu](https://github.com/giswqs) and its [contributors](https://github.com/opengeos/geoai/graphs/contributors), under the [MIT licence](https://github.com/opengeos/geoai/blob/main/LICENSE). It brings artificial intelligence to geospatial data, from downloading images to training models and mapping with them. Three features of Findspot come from a review of what GeoAI offers: **satellite fingerprints** in *Teach*, **tree heights** as a layer, and ***Find by name***. GeoAI works with both kinds of open data and with SAM 3, the model behind *Find by name*, and that is where the ideas came from.
 
-Findspot reads that data with code of its own, and contains no code or models from GeoAI. If you want to go further than a browser can, with your own trained models, object detection, or large areas, GeoAI and its [QGIS plugin](https://opengeoai.org/qgis_plugin/) are the place to look.
+Findspot reads the data and runs the model with code of its own, and contains no code or models from GeoAI. If you want to go further than a browser can, with your own trained models, object detection, or large areas, GeoAI and its [QGIS plugin](https://opengeoai.org/qgis_plugin/) are the place to look.
 
 If GeoAI helps your research, please cite it as its author asks:
 

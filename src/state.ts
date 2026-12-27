@@ -368,6 +368,18 @@ export const searchWhere = signal<'image' | 'screen'>('image');
 export const onScreen = signal<LngLatBox | null>(null);
 /** Seconds this computer takes to read one part of an image, once it has read any. */
 export const readingPace = kept<number | null>('reading-pace', null);
+/** Find by name: whether it goes by a word or by the boxes in "wanted", the word, and how far it looks. */
+export const askBy = signal<'word' | 'example'>('word');
+export const askWord = signal('');
+export const lookWhere = signal<'screen' | 'image'>('screen');
+/** What the browser says about the graphics card. Null until it has been asked. */
+export const card = signal<{ name: string; builtIn: boolean } | { missing: 'card' | 'browser' } | null>(null);
+/** Whether the large file of that model is in this browser already. */
+export const modelHere = signal(false);
+/** Whether the user has read what running it asks of their computer. */
+export const modelAgreed = kept('model-agreed', false);
+/** Seconds this computer takes to read one part for Find by name, once it has read any. */
+export const lookingPace = kept<number | null>('looking-pace', null);
 /** How each round of suggestions went: places judged, and how many of them were right. */
 export const alikeRounds = signal<{ judged: number; right: number }[]>([]);
 /** Number of the first place in the present round. */

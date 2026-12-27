@@ -22,6 +22,7 @@ import { Papers } from '../Papers';
 import { Options, Prompt, type Option } from '../parts';
 import { WhatAreFingerprints } from './Fingerprints';
 import { otherWay, WhichLearner } from './Learner';
+import { NamedPrompts, NamedResultPrompts } from './Named';
 import { MaterialPrompts, SpectralResultPrompts, UnmixPrompts, UnusualPrompts } from './Spectral';
 import { SeasonPrompts, SeasonResultPrompts } from './Season';
 
@@ -125,6 +126,8 @@ export function MethodPrompts({ id }: { id: MethodId }) {
       {id === 'outline' && <WhichView />}
       {id === 'alike' && <GoodExample />}
       {id === 'alike' && <WhichPicture />}
+      {id === 'named' && <NamedPrompts />}
+      {id === 'named' && <WhichPicture />}
       {id === 'season' && <SeasonPrompts />}
       <WhenToUse id={id} />
     </div>
@@ -445,7 +448,7 @@ function explain(n: Notice, id: MethodId): { ask: string; say: string; options: 
   switch (n.id) {
     case 'cloud':
       return n.hidden
-        ? { ask: `${sayShare(n.share)} of this image is under cloud. Does that matter?`, say: `Findspot leaves those places blank. Thin edges often slip past, though, and can turn into ${id === 'shapes' ? 'shapes' : id === 'outline' ? 'edges' : id === 'alike' ? 'finds' : id === 'highlight' || id === 'material' ? 'high or low scores' : id === 'unusual' ? 'unusual places' : id === 'unmix' ? 'a material' : 'classes'} of their own. If your site lies near a gap, a clearer date is safer.`, options: otherPicture }
+        ? { ask: `${sayShare(n.share)} of this image is under cloud. Does that matter?`, say: `Findspot leaves those places blank. Thin edges often slip past, though, and can turn into ${id === 'shapes' ? 'shapes' : id === 'outline' ? 'edges' : id === 'alike' || id === 'named' ? 'finds' : id === 'highlight' || id === 'material' ? 'high or low scores' : id === 'unusual' ? 'unusual places' : id === 'unmix' ? 'a material' : 'classes'} of their own. If your site lies near a gap, a clearer date is safer.`, options: otherPicture }
         : { ask: `Cloud is included right now (${sayShare(n.share)}). Is that what you want?`, say: 'The method will treat cloud and its shadow as if they were ground. That is only useful when the cloud map is wrong, for example when it has taken a bright roof for cloud.', options: [{ label: 'Leave cloud out', why: 'Uses the satellite’s own cloud map.', pick: () => void (s.hideCloud.value = true) }] };
     case 'season':
       return { ask: `These dates are about ${Math.round(n.days / 30.4)} months apart in the year. Does that matter?`, say: 'Usually yes. Plants, damp ground and shadows all change with the season, so much of the change you find may only be the time of year. Specialists keep the season the same, unless the season is the point, as with marks in crops.', options: otherSecond };
@@ -510,9 +513,10 @@ export function ResultPrompts({ r }: { r: AnalysisResult }) {
         </Prompt>
       )}
       <SpectralResultPrompts r={r} />
-      {r.outlines && <WhatIsTheEdge />}
-      {r.outlines && <WhichView />}
-      {r.outlines && (
+      {r.naming && <NamedResultPrompts />}
+      {r.method === 'outline' && <WhatIsTheEdge />}
+      {r.method === 'outline' && <WhichView />}
+      {r.method === 'outline' && (
         <Prompt id="better-outline" ask="How do I get a better outline?">
           <ul class="plain">
             <li>
@@ -609,6 +613,14 @@ function NextStep({ r }: { r: AnalysisResult }) {
       { label: 'Trace the right ones', why: 'Outline. It gives each find an edge, a size and a name, which a point does not.', pick: goTo('outline') },
       { label: 'Look for them on another date', why: 'Open another date of this place in Look, then search again. Your examples stay where they are. A find that comes back on a second date is a stronger lead.', pick: () => void (s.step.value = 'look') },
       { label: 'Check them against what is known', why: 'Download the places found, and lay them over your site records in QGIS. What you called wrong is in the file too, because it says how good the search was.', pick: () => void (s.step.value = 'save') },
+    ],
+    named: [
+      { label: 'Ask in another way', why: 'Another word, or a boxed example. A place that comes back both times is a stronger lead.', pick: again },
+      { label: 'Set it beside Find alike', why: 'Find alike goes by another model. Your boxed examples are there already.', pick: goTo('alike') },
+      { label: 'See whether they are there on another date', why: 'Open another date of this place in Look, then run it again. A mound is there both times. A shadow or a heap of hay is not.', pick: () => void (s.step.value = 'look') },
+      { label: 'Correct an edge by hand', why: 'Outline. Its model traces one thing at a time, and your clicks correct it.', pick: goTo('outline') },
+      ...testIt('Count how many are right', 'It asks you about places drawn at random, inside and outside the outlines, so you also learn how much was missed.'),
+      save,
     ],
     unusual: [
       { label: 'See whether they come back on another date', why: 'Open another date of this place in Look, then run it again. A thing in the ground is there both times. A vehicle, a glint or a wisp of cloud is not.', pick: () => void (s.step.value = 'look') },
