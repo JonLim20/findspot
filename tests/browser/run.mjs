@@ -335,6 +335,11 @@ const KML = `<?xml version="1.0" encoding="UTF-8"?>
   <Placemark><name>Walk</name><LineString><coordinates>103.83,13.40 103.84,13.41 103.85,13.405</coordinates></LineString></Placemark>
   <Placemark><name>Phnom Bakheng</name><Point><coordinates>103.8562,13.4238,65</coordinates></Point></Placemark>
 </Document></kml>`;
+/** Finds in a table of their own, with a column to label them by. */
+const FINDS = JSON.stringify({
+  type: 'FeatureCollection',
+  features: [['Sherd', 'Iron Age', [103.85, 13.445]], ['Axe', 'Neolithic', [103.865, 13.435]], ['Lintel', 'Angkorian', [103.88, 13.442]]].map(([name, period, coordinates]) => ({ type: 'Feature', properties: { name, period }, geometry: { type: 'Point', coordinates } })),
+});
 const pinned = (name, spots) => spots.map((p) => `<Placemark><name>${name}</name><Point><coordinates>${p}</coordinates></Point></Placemark>`).join('');
 const EXAMPLES = `<kml xmlns="http://www.opengis.net/kml/2.2"><Document>${pinned('Water', ['103.860,13.410', '103.860,13.415'])}${pinned('Trees', ['103.866,13.410', '103.868,13.415'])}</Document></kml>`;
 
@@ -2536,6 +2541,149 @@ const scenarios = {
     const hidden = (await t.download('#save-recipe')).data.toString();
     assert.doesNotMatch(hidden, /103\.8\d|Moat|Survey/i);
     writeFileSync(join(shots, 'own-picture-hidden.png'), (await t.download('#save-picture')).data);
+  },
+
+  /** A click on one of the user's own files opens the settings of its look, and a click on any name brings the map there. */
+  async ownlook(t) {
+    const { page } = t;
+    await t.practice();
+    await t.drop({ 'Survey.kml': KML, 'finds.geojson': FINDS });
+    const row = (n) => page.locator('.layers-window .own-layers > li').filter({ has: page.locator(`strong:text-is("${n}")`) });
+    const on = (id, name) => page.evaluate(([i, n]) => {
+      const m = window.findspotMap;
+      const layer = m.getStyle().layers.filter((l) => l.id.endsWith(` ${i}`) && l.id.startsWith('own ')).at(n);
+      return { ...layer.paint, ...layer.layout };
+    }, [id, name]);
+    const seen = (part, n) => page.evaluate(([p, i]) => {
+      const m = window.findspotMap;
+      const layer = m.getStyle().layers.filter((l) => l.id.endsWith(` ${p}`) && l.id.startsWith('own ')).at(i);
+      return m.queryRenderedFeatures({ layers: [layer.id] }).map((f) => f.properties.text ?? f.properties.name);
+    }, [part, n]);
+    const zoom = () => page.evaluate(() => window.findspotMap.getZoom());
+    const set = (label, value) => page.locator(`.own-layers [aria-label="${label}"]`).fill(String(value));
+
+    // The click goes there, and opens the settings for what is in the file.
+    const whole = await zoom();
+    await row('Survey').locator('.layer-name').click();
+    await t.settle();
+    assert.notEqual(await zoom(), whole);
+    assert.deepEqual(await row('Survey').locator('.named > span').allInnerTexts(), ['Colour', 'Line', 'Width', 'Fill colour', 'Fill strength', 'Point size', 'Point shape', 'Labels']);
+    await tipped(t, 'the look of a file');
+    await t.shot('open');
+
+    // Every setting shows on the map at once.
+    let before = await t.map();
+    const changes = async (what) => {
+      const now = await t.map();
+      assert.notEqual(now, before, `${what} did not show on the map`);
+      before = now;
+    };
+    await set('Colour of Survey', '#ffe600');
+    await changes('the colour');
+    await row('Survey').locator('[aria-label="Dashed"]').click();
+    await changes('dashes');
+    await set('Line width of Survey', 4);
+    await changes('the width');
+    await set('Fill colour of Survey', '#00c2ff');
+    await changes('the colour of the fill');
+    assert.equal((await on('fill', 0))['fill-opacity'], 0.3, 'a fill that nobody could see gets stronger');
+    await set('Fill strength of Survey', 0.6);
+    await changes('the strength of the fill');
+    assert.equal((await on('line', 0))['line-color'], '#ffe600');
+    await row('Survey').locator('[aria-label="Star"]').click();
+    await set('Point size of Survey', 24);
+    await changes('the point');
+    assert.deepEqual(await seen('mark', 0), ['Phnom Bakheng']);
+    assert.deepEqual(await seen('point', 0), []);
+    await page.selectOption('.own-layers [aria-label="Labels of Survey"]', { label: 'Names' });
+    await changes('the labels');
+    assert.deepEqual((await seen('label', 0)).sort(), ['City', 'Moat', 'Phnom Bakheng', 'Walk']);
+    await t.shot('changed');
+
+    // Another file has settings of its own, for what is in it. Only one is open at a time.
+    await row('finds').locator('.layer-name').click();
+    assert.equal(await page.locator('.own-layers .look').count(), 1);
+    assert.deepEqual(await row('finds').locator('.named > span').allInnerTexts(), ['Colour', 'Point size', 'Point shape', 'Labels']);
+    assert.deepEqual(await page.locator('.own-layers [aria-label="Labels of finds"] option').allInnerTexts(), ['None', 'Names', 'period']);
+    await row('finds').locator('[aria-label="Triangle"]').click();
+    await page.selectOption('.own-layers [aria-label="Labels of finds"]', { label: 'period' });
+    await t.settle();
+    assert.deepEqual((await seen('label', 1)).sort(), ['Angkorian', 'Iron Age', 'Neolithic']);
+    await t.shot('second');
+    // The second click closes them, and leaves the map where it is.
+    await t.zoomTo(0.4, 0.4, 1);
+    const near = await zoom();
+    await row('finds').locator('.layer-name').click();
+    await t.settle();
+    assert.equal(await page.locator('.own-layers .look').count(), 0);
+    assert.equal(await zoom(), near);
+
+    // A newer version of the file keeps the look that the user gave it.
+    await t.drop({ 'Survey.kml': KML });
+    assert.equal((await on('line', 0))['line-color'], '#ffe600');
+    assert.equal((await on('label', 0)).visibility, 'visible');
+
+    // The saved picture and the recipe have the same look, and a secret place has no names in it.
+    await page.click('.steps button:has-text("Download")');
+    writeFileSync(join(shots, 'ownlook-picture.png'), (await t.download('#save-picture')).data);
+    const looks = JSON.parse((await t.download('#save-recipe')).data).own_layers.map((l) => l.look);
+    assert.deepEqual(looks[0], { colour: '#ffe600', line: 'dashed', line_width: 4, fill_colour: '#00c2ff', fill_strength: 0.6, point_shape: 'star', point_size: 24, labels: 'names' });
+    assert.deepEqual(looks[1], { colour: looks[1].colour, point_shape: 'triangle', point_size: 11, labels: 'period' });
+    await page.click('#hide-location');
+    writeFileSync(join(shots, 'ownlook-picture-hidden.png'), (await t.download('#save-picture')).data);
+
+    // Names in a script that the map cannot write by itself are there too.
+    await t.drop({ 'moats.zip': readFileSync(join(here, '../files/moats-indian-1960.zip')) });
+    await row('moats_indian1960').locator('.layer-name').click();
+    await page.selectOption('.own-layers [aria-label="Labels of moats_indian1960"]', { label: 'Names' });
+    await t.settle();
+    const khmer = (await seen('label', 2)).find((x) => /[\u1780-\u17ff]/.test(x));
+    assert.ok(khmer);
+    assert.ok(await page.evaluate((x) => window.findspotMap.hasImage(`label ${x}`), khmer));
+    await t.shot('khmer');
+
+    // One click undoes it all but the colour. An area without a fill still says its name.
+    await row('Survey').locator('.layer-name').click();
+    await page.click('text=Put the usual look back');
+    assert.equal(await page.locator('text=Put the usual look back').count(), 0);
+    assert.equal((await on('line', 0))['line-dasharray'], undefined);
+    await set('Fill strength of Survey', 0);
+    await t.settle();
+    const at = await page.evaluate(() => window.findspotMap.project([103.8685, 13.4182]));
+    await page.mouse.move(at.x, at.y);
+    await page.waitForSelector('.under-pointer:has-text("Moat")');
+  },
+
+  /** A click on the name of a picture or a result shows all of it. The eye leaves the map where it is. */
+  async gothere(t) {
+    const { page } = t;
+    await t.practice();
+    const place = () => page.evaluate(() => { const m = window.findspotMap; return [m.getZoom(), ...m.getCenter().toArray()].map((v) => Number(v.toFixed(3))); });
+    const whole = await place();
+    const name = (n) => page.locator('.layers-window .layer-name').filter({ has: page.locator(`strong:text-is("${n}")`) });
+    const comesBack = async (what, click) => {
+      await t.zoomTo(0.2, 0.3, 2);
+      assert.notDeepEqual(await place(), whole);
+      await click();
+      await t.settle();
+      assert.deepEqual(await place(), whole, `${what} did not bring the map to it`);
+    };
+    await comesBack('the open image', () => page.click('#picture-alone'));
+    await t.score('Plant health');
+    await t.run();
+    await comesBack('a try', () => name('Plant health').click());
+    await page.click('.keep-it');
+    await comesBack('a result', () => name('Plant health').click());
+    await page.click('.steps button:has-text("Look")');
+    await comesBack('a result, from Look', () => name('Plant health').click());
+    await page.waitForSelector(ON_ANALYSE);
+    // The eye is for comparing one spot, so it stays there.
+    await t.zoomTo(0.2, 0.3, 2);
+    const close = await place();
+    await page.locator('.stack .eye').first().click();
+    await page.locator('.stack .eye').first().click();
+    await t.settle();
+    assert.deepEqual(await place(), close);
   },
 
   /** A large image of the user's own opens at the study area, and the examples for Teach come from any file. */
