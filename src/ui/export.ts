@@ -11,6 +11,7 @@ import { mapPixel, sayResampled } from '../core/resample';
 import { capital } from '../sources/local';
 import type { AnalysisResult, Grid, LngLat, Scene } from '../core/types';
 import { sayContents, type Shape } from '../core/vectors';
+import { cornersOf, dashes, EDGE, fillOf, kindsIn, LABEL, labelsOf, type VectorStyle } from '../core/vectorStyle';
 import { isLayer, layerKey, PAIRS, type View } from '../core/views';
 import { blending } from '../core/blend';
 import { LIGHTS } from '../core/hillshade';
@@ -148,34 +149,87 @@ const ownInPicture = (g: Grid): s.OwnLayer[] => s.ownLayers.value.filter((l) => 
 /** A single point has no width, and would overlap nothing. */
 const padded = (b: s.OwnLayer['box']): s.OwnLayer['box'] => [b[0] - 1e-6, b[1] - 1e-6, b[2] + 1e-6, b[3] + 1e-6];
 
+/** How large a pixel of the screen is in the picture, as a share of its unit. */
+const SCREEN = 0.073;
+
 /** Draws the user's own shapes as the map does. The place is where a position falls in the picture. */
-function drawShapes(c: CanvasRenderingContext2D, shapes: Shape[], colour: string, place: (p: GeoJSON.Position) => [number, number], u: number): void {
-  const path = new Path2D();
+function drawShapes(c: CanvasRenderingContext2D, shapes: Shape[], look: VectorStyle, place: (p: GeoJSON.Position) => [number, number], u: number): void {
+  const px = u * SCREEN;
+  const edges = new Path2D();
   const dots: [number, number][] = [];
-  const line = (list: GeoJSON.Position[]): void => list.forEach((p, i) => (i ? path.lineTo(...place(p)) : path.moveTo(...place(p))));
+  const trace = (path: Path2D, list: GeoJSON.Position[]): void => list.forEach((p, i) => (i ? path.lineTo(...place(p)) : path.moveTo(...place(p))));
+  c.save();
   for (const x of shapes) {
     if (x.type === 'Point') dots.push(place(x.coordinates));
     else if (x.type === 'MultiPoint') dots.push(...x.coordinates.map(place));
-    else if (x.type === 'LineString') line(x.coordinates);
-    else if (x.type === 'MultiPolygon') x.coordinates.flat().forEach(line);
-    else x.coordinates.forEach(line);
+    else if (x.type === 'LineString') trace(edges, x.coordinates);
+    else if (x.type === 'MultiLineString') x.coordinates.forEach((l) => trace(edges, l));
+    else {
+      const area = new Path2D();
+      (x.type === 'MultiPolygon' ? x.coordinates.flat() : x.coordinates).forEach((r) => trace(area, r));
+      c.globalAlpha = look.fillStrength;
+      c.fillStyle = fillOf(look);
+      c.fill(area, 'evenodd');
+      edges.addPath(area);
+    }
   }
   c.lineJoin = c.lineCap = 'round';
-  c.lineWidth = u * 0.32;
-  c.strokeStyle = 'rgba(18,40,45,.5)';
-  c.stroke(path);
-  c.lineWidth = u * 0.16;
-  c.strokeStyle = colour;
-  c.stroke(path);
-  c.fillStyle = colour;
-  c.strokeStyle = '#12282d';
-  c.lineWidth = u * 0.11;
+  if (look.width > 0) {
+    c.setLineDash((dashes(look.stroke, look.width) ?? []).map((d) => d * px));
+    c.globalAlpha = EDGE.lineStrength;
+    c.lineWidth = (look.width + EDGE.line) * px;
+    c.strokeStyle = EDGE.color;
+    c.stroke(edges);
+    c.globalAlpha = 1;
+    c.lineWidth = look.width * px;
+    c.strokeStyle = look.color;
+    c.stroke(edges);
+    c.setLineDash([]);
+  }
+  c.globalAlpha = 1;
+  c.fillStyle = look.color;
+  c.strokeStyle = EDGE.color;
+  c.lineWidth = EDGE.mark * 2 * px;
+  const r = (look.size / 2) * px;
+  const corners = cornersOf(look.mark);
   for (const [x, y] of dots) {
     c.beginPath();
-    c.arc(x, y, u * 0.38, 0, Math.PI * 2);
-    c.fill();
+    if (corners) corners.forEach(([a, b], i) => (i ? c.lineTo(x + a * r, y + b * r) : c.moveTo(x + a * r, y + b * r)));
+    else c.arc(x, y, r, 0, Math.PI * 2);
+    c.closePath();
+    // The edge lies around the mark, as on the map, so the half of it that falls inside is painted over.
     c.stroke();
+    c.fill();
   }
+  c.restore();
+}
+
+/** Writes the labels of the user's own layers inside a frame. One that would cover another is left out, as on the map. */
+function drawLabels(c: CanvasRenderingContext2D, own: s.OwnLayer[], place: (p: GeoJSON.Position) => [number, number], u: number, frame: [number, number, number, number]): void {
+  const px = u * SCREEN;
+  const taken: (typeof frame)[] = [];
+  const meet = (a: typeof frame, b: typeof frame): boolean => a[0] < b[2] && a[2] > b[0] && a[1] < b[3] && a[3] > b[1];
+  const high = LABEL.size * px;
+  c.save();
+  c.font = `400 ${high}px "Figtree Variable", system-ui, sans-serif`;
+  c.textBaseline = 'middle';
+  c.lineJoin = 'round';
+  c.lineWidth = LABEL.haloWidth * 2 * px;
+  c.strokeStyle = LABEL.halo;
+  c.fillStyle = LABEL.color;
+  for (const l of own) {
+    for (const { text, at, beside } of labelsOf(l)) {
+      const [x, y] = place(at);
+      const wide = c.measureText(text).width;
+      const left = beside ? x + (l.size / 2) * px + 0.35 * high : x - wide / 2;
+      const box: typeof frame = [left, y - high * 0.6, left + wide, y + high * 0.6];
+      if (!meet(box, frame) || taken.some((b) => meet(box, b))) continue;
+      taken.push(box);
+      c.strokeText(text, left, y);
+      c.fillText(text, left, y);
+    }
+  }
+  c.restore();
 }
 
 /** Everyone whose data is in the picture. */
@@ -247,12 +301,13 @@ export async function makePicture(): Promise<Blob> {
     c.beginPath();
     c.rect(pad, top, W, H);
     c.clip();
-    for (const l of [...own].reverse()) {
-      drawShapes(c, l.features.map((f) => f.shape), l.color, ([lng, lat]) => {
-        const [mx, my] = fromLngLat(lng, lat);
-        return [pad + ((mx - g.left) / g.resX) * zoom, top + ((g.top - my) / g.resY) * zoom];
-      }, u);
-    }
+    const place = ([lng, lat]: GeoJSON.Position): [number, number] => {
+      const [mx, my] = fromLngLat(lng, lat);
+      return [pad + ((mx - g.left) / g.resX) * zoom, top + ((g.top - my) / g.resY) * zoom];
+    };
+    for (const l of [...own].reverse()) drawShapes(c, l.features.map((f) => f.shape), l, place, u);
+    // Names can give a place away.
+    if (!s.hideLocation.value) drawLabels(c, own, place, u, [pad, top, pad + W, top + H]);
     c.restore();
   }
   // What the user called wrong stays out of the picture. The file of places still has it.
@@ -271,9 +326,12 @@ export async function makePicture(): Promise<Blob> {
   let y = top + u;
   const room = keyWidth - u * 2;
   own.slice(0, MOST_OWN_KEYS).forEach((l, i) => {
-    const kinds = new Set(l.features.map((f) => f.shape.type.replace('Multi', '')));
-    const mark: Shape = kinds.has('Polygon') || kinds.has('LineString') ? { type: 'LineString', coordinates: [[x + u * 0.1, y - u * 0.3], [x + u * 1.3, y - u * 0.3]] } : { type: 'Point', coordinates: [x + u * 0.7, y - u * 0.35] };
-    drawShapes(c, [mark], l.color, ([a, b]) => [a, b], u);
+    const has = kindsIn(l.features);
+    const [west, east, north, south] = [x + u * 0.1, x + u * 1.4, y - u * 0.85, y + u * 0.15];
+    const sample: Shape[] = has.has('area') ? [{ type: 'Polygon', coordinates: [[[west, north], [east, north], [east, south], [west, south], [west, north]]] }] : has.has('line') ? [{ type: 'LineString', coordinates: [[west, y - u * 0.35], [east, y - u * 0.35]] }] : [];
+    if (has.has('point')) sample.push({ type: 'Point', coordinates: [x + u * 0.75, y - u * 0.35] });
+    // Thick lines and large points would run into the name beside them.
+    drawShapes(c, sample, { ...l, width: Math.min(l.width, has.has('area') ? 2.4 : 6), size: Math.min(l.size, has.size > 1 ? 9 : 18) }, ([a, b]) => [a, b], u);
     c.fillStyle = '#12282d';
     font(u * 1.05, 550);
     // The name of a file can give a place away.
@@ -688,6 +746,22 @@ function resultFacts(l: s.ResultLayer, hide: boolean) {
   };
 }
 
+/** The look of one of the user's own layers, as far as it matters to what is in it. */
+function lookFacts(l: s.OwnLayer) {
+  const has = kindsIn(l.features);
+  const edged = has.has('line') || has.has('area');
+  return {
+    colour: l.color,
+    line: edged ? l.stroke : undefined,
+    line_width: edged ? l.width : undefined,
+    fill_colour: has.has('area') ? fillOf(l) : undefined,
+    fill_strength: has.has('area') ? l.fillStrength : undefined,
+    point_shape: has.has('point') ? l.mark : undefined,
+    point_size: has.has('point') ? l.size : undefined,
+    labels: l.labels === 'none' ? undefined : l.labels.replace(/^column /, ''),
+  };
+}
+
 /** Everything needed to repeat the work or cite it. */
 export function recipe(): Blob {
   const scene = s.scene.value!;
@@ -705,7 +779,7 @@ export function recipe(): Blob {
     area_west_south_east_north: box,
     image: { ...facts(scene), units: scene.units, bands: scene.bands.map((b) => b.key), pixel_size: [scene.grid.resX, scene.grid.resY], projection: scene.grid.epsg ? `EPSG:${scene.grid.epsg}` : scene.grid.proj, cloud_hidden: Boolean(scene.cloud) && s.hideCloud.value },
     view: viewFacts(scene, s.view.value!),
-    own_layers: s.ownLayers.value.length && !hide ? s.ownLayers.value.map((l) => ({ name: l.name, format: l.format, contents: sayContents(l.features), on_the_map: l.shown })) : undefined,
+    own_layers: s.ownLayers.value.length && !hide ? s.ownLayers.value.map((l) => ({ name: l.name, format: l.format, contents: sayContents(l.features), on_the_map: l.shown, look: lookFacts(l) })) : undefined,
     second_image: r?.method === 'compare' && s.second.value ? facts(s.second.value.scene) : undefined,
     result: s.layer.value && resultFacts(s.layer.value, hide),
     // The order on the map, for a picture that shows several.

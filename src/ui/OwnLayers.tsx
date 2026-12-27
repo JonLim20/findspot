@@ -6,6 +6,7 @@ import { SAY_FORMATS, VECTOR_FILES } from '../sources/vectors';
 import * as s from '../state';
 import { flyTo } from './MapView';
 import { Button, Icon, Toggle } from './parts';
+import { Sample, VectorLook } from './VectorLook';
 
 /** Opens files wherever they came from, and shows where they are. */
 export async function openAndGo(files: File[]): Promise<void> {
@@ -40,10 +41,12 @@ export function AddFiles({ id, kind = 'plain', children }: { id: string; kind?: 
 
 /** The user's own points, lines and areas, the topmost first. */
 export function OwnLayers() {
+  // One at a time, so that the list stays short.
+  const [open, setOpen] = useState<number | null>(null);
   return (
     <ul class="own-layers">
       {[...s.ownLayers.value].reverse().map((l) => (
-        <Row key={l.id} l={l} />
+        <Row key={l.id} l={l} open={open === l.id} onOpen={(yes) => setOpen(yes ? l.id : null)} />
       ))}
     </ul>
   );
@@ -52,7 +55,7 @@ export function OwnLayers() {
 /** Beyond this a menu is no way to find anything. */
 const MOST_CHOICES = 500;
 
-function Row({ l }: { l: s.OwnLayer }) {
+function Row({ l, open, onOpen }: { l: s.OwnLayer; open: boolean; onOpen: (yes: boolean) => void }) {
   const areas = enclosing(l);
   const now = s.studyArea.value?.layer === l.id ? s.studyArea.value : null;
   const [picked, setPicked] = useState<number | null>(null);
@@ -65,18 +68,32 @@ function Row({ l }: { l: s.OwnLayer }) {
       <button type="button" class="eye" aria-pressed={l.shown} aria-label={`Show ${l.name}`} data-tip={l.shown ? 'On the map. Click to take it off.' : 'Not on the map. Click to put it back.'} onClick={() => changeOwn(l.id, { shown: !l.shown })}>
         <Icon name={l.shown ? 'eye' : 'closed'} />
       </button>
-      <input type="color" value={l.color} aria-label={`Colour of ${l.name}`} data-tip="Change its colour on the map." onInput={(e) => changeOwn(l.id, { color: e.currentTarget.value })} />
-      <button type="button" class="layer-name" data-tip="Go to it on the map. Rest the pointer on a shape there to see its name." onClick={() => flyTo(l.box)}>
+      <button
+        type="button"
+        class="layer-name"
+        aria-expanded={open}
+        data-tip={open ? 'Close these settings.' : 'Go to it on the map, and change its colour, lines, fill, points or labels here. Rest the pointer on a shape on the map to see its name.'}
+        onClick={() => {
+          onOpen(!open);
+          if (open) return;
+          // Settings for something out of sight would seem to do nothing.
+          if (!l.shown) changeOwn(l.id, { shown: true });
+          flyTo(l.box);
+        }}
+      >
+        <Sample l={l} />
         <span>
           <strong>{l.name}</strong>
           <span class="small muted">
             {l.format}, {sayContents(l.features)}
           </span>
         </span>
+        <Icon name={open ? 'up' : 'down'} />
       </button>
       <button type="button" class="gone" aria-label={`Remove ${l.name}`} data-tip="Take it off the map and off this list. Your file is not touched." onClick={() => removeOwn(l.id)}>
         ×
       </button>
+      {open && <VectorLook l={l} />}
       {/* Points and lines can only say where to look for an image, and here one is open already. */}
       {(areas.length > 0 || !working()) && (
         <div class="as-area">

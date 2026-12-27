@@ -10,6 +10,7 @@ import { converter, gridBox, gridCorners, sharedBox } from '../core/geo';
 import { blending, type BlendMode } from '../core/blend';
 import { renderResult, renderView, SPOTLIGHT } from '../core/render';
 import type { Grid, LngLat, LngLatBox, Scene } from '../core/types';
+import { dashes, EDGE, fillOf, LABEL, labelsOf, MARK_RADIUS, markPicture, MARKS, needsShaping } from '../core/vectorStyle';
 import { viewOn, type View } from '../core/views';
 import { addWanted } from '../alike';
 import { canvasGrid, isReady, placeOn, seenLand, seenResult, seenTrees, viewPainting } from '../pixels';
@@ -246,16 +247,113 @@ const boxFeature = (b: LngLatBox): GeoJSON.Feature => ({
 });
 
 /** The parts that draw one of the user's own layers, from the lowest to the topmost. */
-const OWN_PARTS = ['fill', 'halo', 'line', 'point'] as const;
-const ownPart = (id: number, part: (typeof OWN_PARTS)[number]): string => `own ${id} ${part}`;
+const OWN_PARTS = ['fill', 'halo', 'line', 'point', 'mark', 'label'] as const;
+type OwnPart = (typeof OWN_PARTS)[number];
+const ownPart = (id: number, part: OwnPart): string => `own ${id} ${part}`;
+const ownSource = (id: number, part?: OwnPart): string => (part === 'label' ? `own ${id} labels` : `own ${id}`);
+
+const NOT_POINTS: maplibregl.FilterSpecification = ['!=', ['geometry-type'], 'Point'];
+const POINTS: maplibregl.FilterSpecification = ['==', ['geometry-type'], 'Point'];
+/** Points shrink as the map moves away, or they would hide each other and the ground. Each value is for a point of full size. */
+const byZoom = (v: number): maplibregl.ExpressionSpecification => ['interpolate', ['linear'], ['zoom'], 6, v * 0.55, 13, v];
+
+/** One part of a layer in the words of the map. */
+function ownLook(l: s.OwnLayer, part: OwnPart): Pick<maplibregl.AddLayerObject & { filter?: maplibregl.FilterSpecification }, 'type' | 'filter'> & { layout: Record<string, unknown>; paint: Record<string, unknown> } {
+  const visible = (on: boolean): 'visible' | 'none' => (l.shown && on ? 'visible' : 'none');
+  const line = (width: number): Record<string, unknown> => ({ 'line-width': width, 'line-dasharray': dashes(l.stroke, l.width)?.map((d) => d / width) });
+  const round = { 'line-join': 'round', 'line-cap': 'round' };
+  switch (part) {
+    case 'fill':
+      // Even an open area has one, because it lets the pointer find the area anywhere inside it.
+      return { type: 'fill', filter: ['==', ['geometry-type'], 'Polygon'], layout: { visibility: visible(true) }, paint: { 'fill-color': fillOf(l), 'fill-opacity': l.fillStrength } };
+    case 'halo':
+      return { type: 'line', filter: NOT_POINTS, layout: { visibility: visible(l.width > 0), ...round }, paint: { 'line-color': EDGE.color, 'line-opacity': EDGE.lineStrength, ...line(l.width + EDGE.line) } };
+    case 'line':
+      return { type: 'line', filter: NOT_POINTS, layout: { visibility: visible(l.width > 0), ...round }, paint: { 'line-color': l.color, ...line(l.width) } };
+    case 'point':
+      return { type: 'circle', filter: POINTS, layout: { visibility: visible(l.mark === 'circle') }, paint: { 'circle-radius': byZoom(l.size / 2), 'circle-color': l.color, 'circle-stroke-color': EDGE.color, 'circle-stroke-width': EDGE.mark } };
+    case 'mark': {
+      const scale = l.size / 2 / MARK_RADIUS;
+      return {
+        type: 'symbol',
+        filter: POINTS,
+        layout: { visibility: visible(l.mark !== 'circle'), 'icon-image': `mark ${l.mark}`, 'icon-size': byZoom(scale), 'icon-allow-overlap': true, 'icon-ignore-placement': true },
+        // The picture of a mark knows only 6 pixels around it, so the edge of a very small one is thinner.
+        paint: { 'icon-color': l.color, 'icon-halo-color': EDGE.color, 'icon-halo-width': ['interpolate', ['linear'], ['zoom'], 6, Math.min(EDGE.mark, 5 * scale * 0.55), 13, Math.min(EDGE.mark, 5 * scale)] },
+      };
+    }
+    case 'label': {
+      const aside = l.size / 2 / LABEL.size + 0.35;
+      const anchor = ['case', ['get', 'beside'], 'left', 'center'];
+      const drawn = { 'icon-image': ['case', ['get', 'drawn'], ['concat', LABEL_PICTURE, ['get', 'text']], ''], 'icon-anchor': anchor, 'icon-offset': ['case', ['get', 'beside'], ['literal', [aside * LABEL.size - LABEL_ROOM, 0]], ['literal', [0, 0]]] };
+      return {
+        type: 'symbol',
+        layout: { visibility: visible(l.labels !== 'none'), ...drawn, 'text-field': ['case', ['get', 'drawn'], '', ['get', 'text']], 'text-font': ['Figtree Variable'], 'text-size': LABEL.size, 'text-anchor': anchor, 'text-offset': ['case', ['get', 'beside'], ['literal', [aside, 0]], ['literal', [0, 0]]], 'text-justify': 'auto' },
+        paint: { 'text-color': LABEL.color, 'text-halo-color': LABEL.halo, 'text-halo-width': LABEL.haloWidth },
+      };
+    }
+  }
+}
+
+/** What the names of such pictures begin with. The map asks for each one when it first needs it. */
+const LABEL_PICTURE = 'label ';
+/** Room around the letters for their light edge. */
+const LABEL_ROOM = 3;
+
+/** A label that the browser wrote, in the look of the others. */
+function labelPicture(text: string): { picture: ImageData; pixelRatio: number } {
+  const pixelRatio = Math.max(2, Math.ceil(window.devicePixelRatio));
+  const c = document.createElement('canvas').getContext('2d')!;
+  const font = `${LABEL.size}px "Figtree Variable", system-ui, sans-serif`;
+  c.font = font;
+  const high = LABEL.size * 1.7;
+  c.canvas.width = Math.ceil((c.measureText(text).width + LABEL_ROOM * 2) * pixelRatio);
+  c.canvas.height = Math.ceil((high + LABEL_ROOM * 2) * pixelRatio);
+  c.scale(pixelRatio, pixelRatio);
+  Object.assign(c, { font, textAlign: 'left', textBaseline: 'middle', lineJoin: 'round', lineWidth: LABEL.haloWidth * 2, strokeStyle: LABEL.halo, fillStyle: LABEL.color });
+  // Text from right to left would otherwise begin at the other end.
+  c.direction = 'ltr';
+  c.strokeText(text, LABEL_ROOM, LABEL_ROOM + high / 2);
+  c.fillText(text, LABEL_ROOM, LABEL_ROOM + high / 2);
+  return { picture: c.getImageData(0, 0, c.canvas.width, c.canvas.height), pixelRatio };
+}
 
 /** Lays the user's own points, lines and areas over the pictures and results. */
 function ownLayers(m: MapLibre): () => void {
   const drawn = new Map<number, s.OwnLayer>();
+  for (const mark of MARKS) if (mark !== 'circle') m.addImage(`mark ${mark}`, markPicture(mark), { sdf: true });
+  m.on('styleimagemissing', ({ id }) => {
+    if (!id.startsWith(LABEL_PICTURE) || m.hasImage(id)) return;
+    const { picture, pixelRatio } = labelPicture(id.slice(LABEL_PICTURE.length));
+    m.addImage(id, picture, { pixelRatio });
+  });
   const remove = (id: number): void => {
     for (const p of OWN_PARTS) m.removeLayer(ownPart(id, p));
-    m.removeSource(`own ${id}`);
+    for (const source of [ownSource(id), ownSource(id, 'label')]) m.removeSource(source);
     drawn.delete(id);
+  };
+  const shapes = (l: s.OwnLayer): GeoJSON.FeatureCollection => ({ type: 'FeatureCollection', features: l.features.map((f) => ({ type: 'Feature', properties: { name: f.name }, geometry: f.shape })) });
+  const labels = (l: s.OwnLayer): GeoJSON.FeatureCollection => ({ type: 'FeatureCollection', features: labelsOf(l).map(({ text, at, beside }) => ({ type: 'Feature', properties: { text, beside, drawn: needsShaping(text) }, geometry: { type: 'Point', coordinates: at } })) });
+  const add = (l: s.OwnLayer): void => {
+    // Labels lie over the shapes of every file, so that no filled area hides them.
+    const over = [...drawn.keys()].map((id) => ownPart(id, 'label'))[0] ?? 'area-halo';
+    m.addSource(ownSource(l.id), { type: 'geojson', data: shapes(l), tolerance: 0.2 });
+    m.addSource(ownSource(l.id, 'label'), { type: 'geojson', data: labels(l) });
+    for (const p of OWN_PARTS) {
+      const { type, filter, layout, paint } = ownLook(l, p);
+      const given = Object.fromEntries(Object.entries(paint).filter(([, v]) => v !== undefined));
+      m.addLayer({ id: ownPart(l.id, p), type, source: ownSource(l.id, p), ...(filter && { filter }), layout, paint: given } as maplibregl.AddLayerObject, p === 'label' ? 'area-halo' : over);
+    }
+  };
+  const change = (old: s.OwnLayer, l: s.OwnLayer): void => {
+    if (old.features !== l.features) (m.getSource(ownSource(l.id)) as GeoJSONSource).setData(shapes(l));
+    if (old.features !== l.features || old.labels !== l.labels) (m.getSource(ownSource(l.id, 'label')) as GeoJSONSource).setData(labels(l));
+    for (const p of OWN_PARTS) {
+      const [was, now] = [ownLook(old, p), ownLook(l, p)];
+      const changed = (kind: 'layout' | 'paint') => Object.entries(now[kind]).filter(([k, v]) => JSON.stringify(v) !== JSON.stringify(was[kind][k])) as [never, never][];
+      for (const [k, v] of changed('layout')) m.setLayoutProperty(ownPart(l.id, p), k, v);
+      for (const [k, v] of changed('paint')) m.setPaintProperty(ownPart(l.id, p), k, v);
+    }
   };
   return effect(() => {
     const all = s.ownLayers.value;
@@ -263,26 +361,8 @@ function ownLayers(m: MapLibre): () => void {
     for (const l of all) {
       const old = drawn.get(l.id);
       if (old === l) continue;
-      const data = (): GeoJSON.FeatureCollection => ({ type: 'FeatureCollection', features: l.features.map((f) => ({ type: 'Feature', properties: { name: f.name }, geometry: f.shape })) });
-      const visibility = l.shown ? 'visible' : 'none';
-      if (!old) {
-        const source = `own ${l.id}`;
-        m.addSource(source, { type: 'geojson', data: data(), tolerance: 0.2 });
-        const flat: maplibregl.FilterSpecification = ['!=', ['geometry-type'], 'Point'];
-        // The fill can hardly be seen. It lets the pointer find an area anywhere inside it.
-        m.addLayer({ id: ownPart(l.id, 'fill'), type: 'fill', source, filter: ['==', ['geometry-type'], 'Polygon'], layout: { visibility }, paint: { 'fill-color': l.color, 'fill-opacity': 0.06 } }, 'area-halo');
-        m.addLayer({ id: ownPart(l.id, 'halo'), type: 'line', source, filter: flat, layout: { visibility, 'line-join': 'round', 'line-cap': 'round' }, paint: { 'line-color': '#12282d', 'line-width': 4.5, 'line-opacity': 0.5 } }, 'area-halo');
-        m.addLayer({ id: ownPart(l.id, 'line'), type: 'line', source, filter: flat, layout: { visibility, 'line-join': 'round', 'line-cap': 'round' }, paint: { 'line-color': l.color, 'line-width': 2.2 } }, 'area-halo');
-        m.addLayer({ id: ownPart(l.id, 'point'), type: 'circle', source, filter: ['==', ['geometry-type'], 'Point'], layout: { visibility }, paint: { 'circle-radius': ['interpolate', ['linear'], ['zoom'], 6, 3, 13, 5.5], 'circle-color': l.color, 'circle-stroke-color': '#12282d', 'circle-stroke-width': 1.5 } }, 'area-halo');
-      } else {
-        if (old.features !== l.features) (m.getSource(`own ${l.id}`) as GeoJSONSource).setData(data());
-        if (old.shown !== l.shown) for (const p of OWN_PARTS) m.setLayoutProperty(ownPart(l.id, p), 'visibility', visibility);
-        if (old.color !== l.color) {
-          m.setPaintProperty(ownPart(l.id, 'fill'), 'fill-color', l.color);
-          m.setPaintProperty(ownPart(l.id, 'line'), 'line-color', l.color);
-          m.setPaintProperty(ownPart(l.id, 'point'), 'circle-color', l.color);
-        }
-      }
+      if (old) change(old, l);
+      else add(l);
       drawn.set(l.id, l);
     }
   });
@@ -290,7 +370,7 @@ function ownLayers(m: MapLibre): () => void {
 
 /** Names of the user's own features under the pointer, the topmost first. */
 function ownNamesAt(m: MapLibre, { x, y }: { x: number; y: number }): string[] {
-  const layers = s.ownLayers.value.filter((l) => l.shown).flatMap((l) => OWN_PARTS.filter((p) => p !== 'halo').map((p) => ownPart(l.id, p))).filter((id) => m.getLayer(id));
+  const layers = s.ownLayers.value.filter((l) => l.shown).flatMap((l) => OWN_PARTS.filter((p) => p !== 'halo' && p !== 'label').map((p) => ownPart(l.id, p))).filter((id) => m.getLayer(id));
   if (!layers.length) return [];
   const found = m.queryRenderedFeatures([[x - 4, y - 4], [x + 4, y + 4]], { layers }).map((f) => String(f.properties.name ?? ''));
   return [...new Set(found.filter(Boolean))].slice(0, 4);

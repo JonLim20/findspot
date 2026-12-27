@@ -7,7 +7,7 @@ import { LEAST_TALL, LEAST_TALLEST, MOST_TALLEST, TREE_COLOURS, type TreeColours
 import { RAMP_IDS, RAMPS, stopsFor, type RampId } from '../core/ramps';
 import { layerStops, SPOTLIGHT } from '../core/render';
 import { sayPixel } from '../core/describe';
-import { pixelSizeM } from '../core/geo';
+import { gridBox, pixelSizeM } from '../core/geo';
 import { mapPixel } from '../core/resample';
 import { isLayer, type View } from '../core/views';
 import { bringBack, copyLayer, copyPicture, hiddenBy, isFull, isOn, isTrial, keepLayer, layerName, letShow, madeByHand, moveLayer, openLayer, pictureAlone, RELIEF_NAMES, removeLayer, showAlone, showPicture, toggleLayer, waiting } from '../layers';
@@ -19,6 +19,7 @@ import * as s from '../state';
 import { AddLayer, FULL, viewShelves } from './AddLayer';
 import { layersShown, listable } from './dock';
 import { LayerPixels, ToWholeImage, WhyPixels } from './LayerPixels';
+import { flyTo } from './MapView';
 import { METHODS } from './methods';
 import { AddFiles, OwnLayers } from './OwnLayers';
 import { Papers } from './Papers';
@@ -36,6 +37,12 @@ const goTo = (id: number): void =>
     s.step.value = 'analyse';
     openLayer(id);
   });
+
+/** A click on a name also brings the map to it. Every layer covers the open image. The eyes leave the map where it is, for comparing one place. */
+const goThere = (show: () => void): void => {
+  show();
+  flyTo(gridBox(s.scene.value!.grid));
+};
 
 /** The user's own points, lines and areas, and under them everything that lies over the picture, the topmost first. */
 export function Layers() {
@@ -83,7 +90,7 @@ export function Layers() {
     <section class="layers-window" aria-label="Layers">
       <header class="row between">
         <h2>
-          Layers <Hint tip="What lies over the picture, from the top down. Click a name to see that one by itself, and a result with its settings too. Open more than one eye to lay them over each other." />
+          Layers <Hint tip="What lies over the picture, from the top down. Click a name to go to that one and see it by itself, and a result with its settings too. The eyes put layers on the map and take them off, and leave the map where it is." />
         </h2>
         <Button kind="quiet" id="close-layers" tip="Folds this list up, and gives its room to the map. Click “Layers” in the same place to open it again." onClick={() => (s.layersOpen.value = false)}>
           Hide
@@ -104,7 +111,7 @@ export function Layers() {
       </ol>}
       {s.view.value && (
         <div class="layer-base small">
-          <button type="button" id="picture-alone" class="layer-name" data-tip="The image you opened, below everything else, in the view that Look gives it. Click to see it without the layers that hide it." onClick={showPicture}>
+          <button type="button" id="picture-alone" class="layer-name" data-tip="The image you opened, below everything else, in the view that Look gives it. Click to go to it and see it without the layers that hide it." onClick={() => goThere(showPicture)}>
             <i class="chip picture-chip" />
             <span>
               <strong>The open image</strong>
@@ -141,7 +148,7 @@ export function Layers() {
       )}
       {s.madeRoom.value.length > 0 && <p class="note small">Layers was full, so {s.madeRoom.value.map((x) => `“${x}”`).join(' and ')} had to go. Run it again to get it back.</p>}
       {!list.length && !trial && <p class="small muted">Nothing lies over the picture yet. Add a layer here, or press “Keep in Layers” on a view or a result that you want to see again.</p>}
-      {list.length > elsewhere && !away && <p class="small muted">Click a name to see it by itself. Open more than one eye to lay them over each other.</p>}
+      {list.length > elsewhere && !away && <p class="small muted">Click a name to go to it and see it by itself. Open more than one eye to lay them over each other.</p>}
       {results.length > 1 && !elsewhere && <WhatOnTop />}
       {list.length > elsewhere && <HowToBlend list={list} />}
       <WhyPixels list={list} />
@@ -170,7 +177,7 @@ function Trial({ l, full }: { l: s.ResultLayer; full: boolean }) {
       <button type="button" class="eye" aria-pressed={on} aria-label={`Show ${name}`} data-tip={on ? 'On the map. Click to take it off.' : 'Not on the map. Click to put it there, over or under the others.'} onClick={() => toggleLayer(l.id)}>
         <Icon name={on ? 'eye' : 'closed'} />
       </button>
-      <button type="button" class="layer-name" data-tip="Go to this result. The next thing you try in Highlight takes its place, unless you keep it." onClick={() => openLayer(l.id)}>
+      <button type="button" class="layer-name" data-tip="Go to this result. The next thing you try in Highlight takes its place, unless you keep it." onClick={() => goThere(() => openLayer(l.id))}>
         <i class="chip" style={{ background: chip(l) }} />
         <span>
           <strong>{name}</strong>
@@ -229,8 +236,8 @@ function Row({ l, i, last, held, onGrab }: { l: s.Layer; i: number; last: boolea
         type="button"
         class="layer-name"
         aria-current={active || undefined}
-        data-tip={waits(l) ? 'See it in Analyse, with its key, numbers and settings.' : s.isResult(l) ? 'See it by itself, with its key, numbers and settings on the left.' : l.kind === 'relief' && reliefNow() ? `See it over the picture alone. ${DETAIL[s.relief.value!.detail]}` : l.kind === 'trees' ? 'See it over the picture alone.' : 'See it by itself.'}
-        onClick={() => (waits(l) ? goTo(l.id) : s.isResult(l) ? openLayer(l.id) : showAlone(l.id))}
+        data-tip={waits(l) ? 'See it in Analyse, with its key, numbers and settings.' : s.isResult(l) ? 'Go to it and see it by itself, with its key, numbers and settings on the left.' : l.kind === 'relief' && reliefNow() ? `Go to it and see it over the picture alone. ${DETAIL[s.relief.value!.detail]}` : l.kind === 'trees' ? 'Go to it and see it over the picture alone.' : 'Go to it and see it by itself.'}
+        onClick={() => goThere(() => (waits(l) ? goTo(l.id) : s.isResult(l) ? openLayer(l.id) : showAlone(l.id)))}
       >
         {label}
       </button>
