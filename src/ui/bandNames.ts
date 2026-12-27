@@ -8,6 +8,7 @@ export const shortBand = (k: string): string => SHORT[k as BandKey] ?? k.replace
 
 /** What stands out in each kind of light, in the few words that fit under a small picture. */
 export const SHOWS: Partial<Record<BandKey, string>> = {
+  coastal: 'Haze and shallow seabeds show',
   blue: 'Haze shows first',
   green: 'Close to what we see',
   red: 'Plants are dark',

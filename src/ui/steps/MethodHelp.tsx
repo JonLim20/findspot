@@ -2,6 +2,7 @@ import { batch } from '@preact/signals';
 import { addClass, examplesInside, findSpots, highlightChoice, showComponent } from '../../actions';
 import { wantedInside } from '../../alike';
 import { notice, type Notice } from '../../core/checks';
+import { leftOutAtFirst } from '../../core/bandsets';
 import { list, sayDate, sayShare } from '../../core/describe';
 import { GOALS, suggestMethods } from '../../core/suggest';
 import { measureById, measureProblem } from '../../core/measures';
@@ -281,7 +282,13 @@ function WhichBands() {
     return { pick: () => void (s.bandsLeftOut.value = present), on: s.bandsLeftOut.value.join() === present.join() };
   };
   const has = (k: string): boolean => scene.bands.some((b) => b.key === k);
-  const items: Option[] = [{ label: 'Use all of them', why: 'The right start. More kinds of light usually separate more kinds of ground.', ...leaveOut([]) }];
+  const first = leftOutAtFirst(scene);
+  const items: Option[] = first.length
+    ? [
+        { label: 'All but coastal blue', why: 'The right start here. Its pixels are 60 m across, so it would blur what the other bands show.', ...leaveOut(first) },
+        { label: 'Use all of them', why: 'When you look for something several hundred metres wide, such as shallow seabeds or muddy water.', ...leaveOut([]) },
+      ]
+    : [{ label: 'Use all of them', why: 'The right start. More kinds of light usually separate more kinds of ground.', ...leaveOut([]) }];
   if (has('blue') && scene.bands.length > 3) items.push({ label: 'Leave out blue', why: 'When there is haze. Blue light scatters most in the air, so haze shows there first.', ...leaveOut(['coastal', 'blue']) });
   if (has('height')) items.push({ label: 'Leave out height', why: 'To go by the form of the land. With height in, a hill and a valley floor differ even when both are flat.', ...leaveOut(['height']) });
   return (

@@ -86,7 +86,7 @@ const CORS = { 'access-control-allow-origin': '*', 'access-control-allow-headers
 
 /** The made-up land that the mosaic scenario photographs: fields in squares, and a clearing that appears in 2025. */
 const GROUND = { left: 370000, top: 1488000, size: 20, across: 600 };
-const SHADES = { blue: [500, 700], green: [800, 1000], red: [600, 1300], rededge1: [1500, 1700], nir: [3200, 2400], swir16: [1800, 2600], swir22: [900, 1700] };
+const SHADES = { coastal: [400, 600], blue: [500, 700], green: [800, 1000], red: [600, 1300], rededge1: [1500, 1700], nir: [3200, 2400], swir16: [1800, 2600], swir22: [900, 1700] };
 const isSoil = (x, y, year) => (Math.floor(x / 40) + Math.floor(y / 40)) % 2 === 1 || (year >= 2025 && x > 260 && x < 340 && y > 260 && y < 340);
 
 /**
@@ -2634,7 +2634,7 @@ const scenarios = {
     const scene = (n) => ({
       id: `S2B_48PUV_${n}`,
       geometry: { type: 'Polygon', coordinates: [[[103, 13], [105, 13], [105, 14], [103, 14], [103, 13]]] },
-      assets: Object.fromEntries(['blue', 'green', 'red', 'rededge1', 'nir', 'swir16', 'swir22', 'scl', 'visual'].map((k) => [k, { href: `https://files.test/${n}/${k}.tif` }])),
+      assets: Object.fromEntries(['coastal', 'blue', 'green', 'red', 'rededge1', 'nir', 'swir16', 'swir22', 'scl', 'visual'].map((k) => [k, { href: `https://files.test/${n}/${k}.tif` }])),
       // Clear in the first four months of the year and cloudy otherwise.
       properties: { datetime: day(n).toISOString(), platform: 'sentinel-2b', 'grid:code': 'MGRS-48PUV', 'proj:epsg': 32648, 'eo:cloud_cover': day(n).getUTCMonth() < 4 ? 3 : 75 },
     });
@@ -2786,6 +2786,21 @@ const scenarios = {
     await t.clickImage(0.5, 0.5);
     assert.match(await t.page.locator('.spot-card').innerText(), /from \d+ clear dates/);
     await t.shot('looks');
+    // Coastal blue is there to look at. Its pixels are coarse, so the methods leave it out until the user asks for it.
+    await t.see('Shallow water');
+    assert.deepEqual(await t.page.locator('.lights strong').allInnerTexts(), ['Red', 'Green', 'Coastal blue']);
+    await t.shot('shallow-water');
+    await t.page.click('#next');
+    await t.method('Group');
+    const picked = () => t.page.locator('.chips[aria-label="Bands to use"] button.on').allInnerTexts();
+    await t.page.click('text=Fine settings');
+    assert.deepEqual(await picked(), ['Blue', 'Green', 'Red', 'Red edge', 'Near-infrared', 'Shortwave infrared 1', 'Shortwave infrared 2']);
+    await t.page.click('.ask:has-text("Which bands should I use?")');
+    await t.page.click('.options button:has-text("Use all of them")');
+    assert.equal((await picked()).length, 8);
+    await t.page.click('.options button:has-text("All but coastal blue")');
+    assert.equal((await picked()).length, 7);
+    await t.page.click('.back');
 
     await t.page.click('.steps button >> nth=4');
     const file = await t.download('#save-bands');
@@ -2793,7 +2808,7 @@ const scenarios = {
     const image = await (await fromArrayBuffer(file.buffer)).getImage();
     const [left, top] = image.getOrigin();
     const [step] = image.getResolution();
-    const [, green, red] = await image.readRasters();
+    const [, , green, red] = await image.readRasters();
     let worst = 0;
     for (let y = 0; y < image.getHeight(); y++) {
       for (let x = 0; x < image.getWidth(); x++) {
@@ -3081,6 +3096,24 @@ const scenarios = {
     // The list opens on what is on the map, and the arrow keys step through it whether it is open or closed.
     await t.see('Towns and roads');
     assert.match(await t.panel(), /what is built stands out in purple/);
+    // The mixes that others know by name, each with its own description and papers. This image has no coastal blue.
+    for (const [name, red, green, blue] of [
+      ['Plants and bare ground', 'Shortwave infrared 2', 'Near-infrared', 'Red'],
+      ['Near natural, less haze', 'Shortwave infrared 2', 'Near-infrared', 'Green'],
+      ['Through haze', 'Shortwave infrared 2', 'Shortwave infrared 1', 'Near-infrared'],
+      ['Plants glow orange', 'Near-infrared', 'Shortwave infrared 1', 'Blue'],
+      ['Shades of green', 'Shortwave infrared 1', 'Near-infrared', 'Red'],
+      ['Land and water', 'Near-infrared', 'Shortwave infrared 1', 'Red'],
+    ]) {
+      await t.see(name);
+      assert.deepEqual(await t.page.locator('.lights strong').allInnerTexts(), [red, green, blue], name);
+      assert.ok((await t.page.locator('.explain .papers a').count()) >= 2, name);
+    }
+    await t.shot('more-mixes');
+    await t.page.click('#view');
+    assert.equal(await t.page.locator('[data-name="Shallow water"]').count(), 0);
+    await t.page.keyboard.press('Escape');
+    await t.see('Towns and roads');
     await t.page.press('#view', 'ArrowUp');
     assert.match(await t.page.locator('#view').innerText(), /Fields and moisture/);
     // Each view says which band it shows in red, green and blue, in the list and in a drawing.

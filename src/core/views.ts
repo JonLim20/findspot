@@ -12,7 +12,7 @@ export interface View {
   /** What it is good for, in a few words. */
   use: string;
   /** Which part of the list it stands in. */
-  group: 'colour' | 'score' | 'own' | 'dates' | 'mix' | 'index';
+  group: 'colour' | 'more' | 'score' | 'own' | 'dates' | 'mix' | 'index';
   /** Three bands shown as red, green and blue, two shown in the colours of a pair, or one shown on a ramp. */
   bands: BandKey[];
   /** The colours of two bands. */
@@ -59,6 +59,24 @@ const COLOUR_VIEWS: (Omit<View, 'group'> & { kinds: Scene['kind'][] })[] = [
   { id: 'height', name: 'Height', technical: 'elevation in metres', tip: 'Dark is low and light is high.', use: 'Which ground floods and which stays dry.', bands: ['height'], kinds: ['elevation'], papers: [{ id: 'kokalj', on: 'choosing how to show relief in archaeology' }] },
 ];
 
+const LANDSAT: Reading = { id: 'esriBands', on: 'this and other well-known mixes' };
+const SENTINEL: Reading = { id: 'gisGeography', on: 'this and other mixes for Sentinel-2' };
+const HAZE: Reading = { id: 'chavez', on: 'why haze is worst in blue light' };
+
+/**
+ * Other well-known mixes, for those who know them by name or want a second opinion. They stand below the first ones.
+ * The colours in the descriptions were checked on Sentinel-2 and Landsat pictures of farmland, forest, towns and coasts.
+ */
+const MORE_VIEWS: Omit<View, 'group'>[] = [
+  { id: 'swir', name: 'Plants and bare ground', technical: 'shortwave infrared', tip: 'Plants look green. Bare and built-up ground looks pink, purple or brown, and water is nearly black.', use: 'Where plants end and open or built-up ground begins.', bands: ['swir2', 'nir', 'red'], papers: [SENTINEL, LANDSAT] },
+  { id: 'clear', name: 'Near natural, less haze', technical: 'natural with atmospheric removal', tip: 'Plants look green and water dark, much as you would expect, though bare ground can turn pink. It leaves out blue, the light that haze scatters most, so a hazy picture looks clearer than in natural colour.', use: 'An easy picture to read when the air is a little hazy.', bands: ['swir2', 'nir', 'green'], papers: [LANDSAT, HAZE] },
+  { id: 'haze', name: 'Through haze', technical: 'atmospheric penetration', tip: 'Made from infrared light alone, which haze scatters far less than the light we see. Plants look blue, bare ground yellow or brown, and water black. Thick cloud still hides everything below it.', use: 'Streets, fields and rivers that haze hides in natural colour.', bands: ['swir2', 'swir1', 'nir'], papers: [LANDSAT, HAZE] },
+  { id: 'glow', name: 'Plants glow orange', technical: 'healthy vegetation', tip: 'Plants look orange or red, and the lusher they are, the brighter. Bare ground looks green or pale blue, towns grey or blue, and water black or deep blue.', use: 'Seeing at a glance where plants are, and how lush.', bands: ['nir', 'swir1', 'blue'], papers: [LANDSAT, NASA] },
+  { id: 'greens', name: 'Shades of green', technical: 'vegetation analysis', tip: 'All plants look green, but not the same green. Lush crops and broad leaves are bright, conifers are dark, and thin or drying plants lean towards yellow. Dry ground looks pink or purple.', use: 'Telling crops, forest and dry grass apart.', bands: ['swir1', 'nir', 'red'], papers: [LANDSAT, { id: 'horningMixes', on: 'what the best-known mixes show, and how to choose' }] },
+  { id: 'shore', name: 'Land and water', technical: 'land/water', tip: 'Water sends back hardly any infrared light, so even muddy water looks black or deep blue beside bright land. Plants look orange, and bare ground green or pale blue.', use: 'Shorelines, rivers, ponds and moats.', bands: ['nir', 'swir1', 'red'], papers: [LANDSAT, { id: 'horningMixes', on: 'why the edge of water is so clear in this mix' }] },
+  { id: 'depth', name: 'Shallow water', technical: 'bathymetric', tip: 'In clear water, blue light reaches deep and red light only a little way, so colour follows depth. Shallow sand looks white or brown, deeper places blue, and the deepest almost black. Mud shows as pale green or brown trails, which can pass for a shallow bottom.', use: 'Seabeds, reefs, and mud carried by water.', bands: ['red', 'green', 'coastal'], papers: [SENTINEL, { id: 'poursanidis', on: 'mapping seabeds with coastal blue light' }] },
+];
+
 /** The same view on another picture, or the first one it has when a band is missing there. */
 export function viewOn(scene: Scene, view: View): View {
   const has = (k: BandKey): boolean => scene.bands.some((b) => b.key === k);
@@ -86,7 +104,8 @@ export function viewsFor(scene: Scene, { mix, index, kept = [] }: Own = {}): Vie
   const has = (k: BandKey): boolean => scene.bands.some((b) => b.key === k);
   const works = (id: string): boolean => measureById(id).kinds.includes(scene.kind) && !measureProblem(measureById(id), scene);
   const views: View[] = COLOUR_VIEWS.filter((v) => v.kinds.includes(scene.kind) && v.bands.every(has)).map((v) => ({ ...v, group: 'colour' }));
-  for (const id of ['ndvi', 'ndwi', 'ndbi', 'pisi', 'bsi']) if (works(id)) views.push(scoreView(id, 'score'));
+  if (scene.kind === 'optical') views.push(...MORE_VIEWS.filter((v) => v.bands.every(has)).map((v): View => ({ ...v, group: 'more' })));
+  for (const id of ['ndvi', 'ndwi', 'ndmi', 'ndbi', 'pisi', 'bsi']) if (works(id)) views.push(scoreView(id, 'score'));
   if (scene.mosaic) {
     views.push({ id: 'looks', name: 'Clear dates', technical: `0 to ${scene.mosaic.dates.length} per pixel`, tip: 'Shows how many clear dates stand behind each pixel. Pale places rest on few dates, so cloud or haze may remain there. Click the picture to read the number.', use: 'Where to trust the mosaic less.', group: 'dates', bands: [], looks: true });
   }

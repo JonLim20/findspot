@@ -1,5 +1,6 @@
 import { batch, computed, effect, signal, type Signal } from '@preact/signals';
 import type { BasemapId } from './basemaps';
+import { leftOutAtFirst } from './core/bandsets';
 import type { BlendMode } from './core/blend';
 import type { BlendId } from './core/composite';
 import type { Correction, Frame, PixelBox } from './core/outline';
@@ -246,7 +247,7 @@ export const openMethod = signal<MethodId | null>(null);
 /** Which face of the method card is showing. */
 export const methodFace = signal<'explain' | 'result'>('explain');
 
-/** Bands the user has left out of the analysis. */
+/** Bands that are left out of the analysis: the user's choice, or what leftOutAtFirst says until they make one. */
 export const bandsLeftOut = signal<BandKey[]>([]);
 export const highlightMeasure = signal<string | null>(null);
 export const groupCount = signal(6);
@@ -607,7 +608,7 @@ export function showScene(next: Scene, from: Source | null): void {
       viewId.value = viewsFor(next)[0].id;
       readyView.value = null;
       mix.value = null;
-      bandsLeftOut.value = [];
+      bandsLeftOut.value = leftOutAtFirst(next);
       highlightMeasure.value = null;
       compareMeasure.value = null;
     }

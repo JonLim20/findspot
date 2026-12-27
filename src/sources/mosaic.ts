@@ -1,5 +1,6 @@
 import { BAND_NAMES } from '../core/measures';
 import { COVER, coverBits, EMPTY, type BlendId, type Cover } from '../core/composite';
+import { tooCoarse } from '../core/bandsets';
 import { sayShare } from '../core/describe';
 import { boxCentre, boxSizeKm, coarsen, pixelSizeM, utmEpsg } from '../core/geo';
 import { openRaster, PlainError, type OpenRaster } from '../core/raster';
@@ -184,9 +185,12 @@ const STORED: Record<string, { block: number; reduced: number; bytes: number }> 
  */
 export const mostInMosaic = (dates: number, bands: number): number => Math.min(MAX_PIXELS, Math.max(1.25e6, (MAX_PIXELS * 100) / (Math.max(1, dates) * (bands * 2 + 1))));
 
+/** The bands that a mosaic is planned for. A band with coarse pixels comes along where there is room, and never makes the others coarser. */
+const sharpBands = (sensor: Sensor, archive: Archive): BandKey[] => (Object.keys(archive.assets) as BandKey[]).filter((k) => !tooCoarse(sensor.id, k));
+
 /** Pixel size of the finished picture in metres. A large area gets larger pixels, and the more so the more dates there are. */
 export function pixelOf(sensor: Sensor, area: LngLatBox, coarser: number, dates: number): number {
-  return sensor.res * coarser * stepFor(area, sensor.res, mostInMosaic(dates, Object.keys(sensor.archives[0].assets).length));
+  return sensor.res * coarser * stepFor(area, sensor.res, mostInMosaic(dates, sharpBands(sensor, sensor.archives[0]).length));
 }
 
 /** Roughly how much one picture of an area is to download in pixels of this size. A wide area lies on several tiles, which overlap. */
@@ -200,7 +204,7 @@ export function megabytesOf(sensor: Sensor, archive: Archive, area: LngLatBox, m
   const km = boxSizeKm(area);
   let total = 0;
   for (const key of keys) {
-    const own = sensor.id === 'sentinel2' && ['rededge', 'swir1', 'swir2'].includes(key) ? 20 : sensor.res;
+    const own = sensor.id !== 'sentinel2' ? sensor.res : key === 'coastal' ? 60 : ['rededge', 'swir1', 'swir2'].includes(key) ? 20 : sensor.res;
     const res = Math.max(own, metres);
     const block = res > own ? stored.reduced : stored.block;
     const across = (length: number): number => (length * 1000) / res / block + 1;
@@ -222,7 +226,7 @@ export async function loadMosaic(
   chosen: Candidate[],
   area: LngLatBox,
   settings: MosaicSettings,
-  options: { run: RunBlend; onto?: Grid; signal?: AbortSignal; onProgress?: (share: number, what: string) => void },
+  options: { run: RunBlend; onto?: Grid; /** Whether to read bands with coarse pixels as well. Goes by the room there is when left out. */ coarse?: boolean; signal?: AbortSignal; onProgress?: (share: number, what: string) => void },
 ): Promise<Scene> {
   if (chosen.length === 0) throw new PlainError('No pictures are left to combine. Allow more cloud, or choose a longer period.');
   const { signal, onProgress, run } = options;
@@ -230,9 +234,12 @@ export async function loadMosaic(
   const optical = sensor.kind === 'optical';
   onProgress?.(0, 'Finding the files');
   const best = chosen.reduce((a, b) => (b.coverage > a.coverage ? b : a));
-  const keys = Object.keys(chosen[0].archive.assets) as BandKey[];
-  const grid = options.onto ?? coarsen(await gridFor(best, area, openerOf(best, signal), mostInMosaic(chosen.length, keys.length)), settings.coarser);
+  const { archive } = chosen[0];
+  const all = Object.keys(archive.assets) as BandKey[];
+  const sharp = sharpBands(sensor, archive);
+  const grid = options.onto ?? coarsen(await gridFor(best, area, openerOf(best, signal), mostInMosaic(chosen.length, sharp.length)), settings.coarser);
   const size = grid.width * grid.height;
+  const keys = (options.coarse ?? size <= mostInMosaic(chosen.length, all.length)) ? all : sharp;
 
   const { stacks, cover, used } = await readStacks(chosen, grid, keys, { signal, onProgress: (share, what) => onProgress?.(share * 0.94, what) });
   const lost = chosen.length - used.length;
@@ -260,6 +267,7 @@ export async function loadMosaic(
   const bands: Band[] = keys.map((key, i) => ({ key, label: capital(BAND_NAMES[key] ?? key), data: out.bands[i] }));
   const notes: string[] = [];
   if (lost) notes.push(sayLost(lost, chosen.length));
+  if (keys.length < all.length) notes.push('Coastal blue was left out, because holding it for so many dates would have taken larger pixels. The view “Shallow water” needs it. Fewer dates or a smaller area bring it back.');
   if (cover && kept.length > 1) {
     const thin = out.looks.reduce((a, n) => a + (n < FEW ? 1 : 0), 0) / size;
     if (thin > 0.01) notes.push(`${sayShare(thin)} of the area had fewer than ${FEW} clear dates, so haze or gaps may remain there. The view “Clear dates” shows where.`);
