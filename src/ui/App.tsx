@@ -550,7 +550,7 @@ function Help() {
         <a href="https://github.com/JonLim20/findspot" target="_blank" rel="noreferrer" data-tip="The code of Findspot, which is open source. Opens in a new tab.">
           github.com/JonLim20/findspot
         </a>
-        <span>McDonald Institute for Archaeology, University of Cambridge</span>
+        <span>McDonald Institute for Archaeological Research, University of Cambridge</span>
         <a href="mailto:jl2695@cam.ac.uk" data-tip="Write an email.">
           jl2695@cam.ac.uk
         </a>
