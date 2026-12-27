@@ -74,11 +74,28 @@ Files can be in any coordinate system that names itself. Findspot moves old nati
 
 - **Suggested views.** Natural colour, infrared, towns and roads, and ready indices for plants, water, bare soil and built-up ground. A small drawing shows which band of your image goes to the red, green and blue of the picture, or which bands an index is worked out from.
 - **Mix your own bands.** Show one, two or three bands. With one band or one index you also choose the colour ramp, and clip its values by a share of pixels, by exact numbers or by dragging the ends of a histogram.
+- **Find another index.** Opens a list of every published index that your image can make, from the catalogue [Awesome Spectral Indices](https://github.com/awesome-spectral-indices/awesome-spectral-indices). See [Choose among the published indices](#choose-among-the-published-indices).
 - **Make your own index.** Compare two bands, or type any formula, such as `CIg = NIR / green - 1`. A list of published ones can be used as they are or changed. Findspot reads the formula itself and never runs it as code. Your index then works in Highlight and Compare too, and you can keep it for later visits.
 
 Two indices are for built-up ground: NDBI, and PISI for images without shortwave infrared, such as PlanetScope.
 
 **Indices on hills.** A slope in shade is darker in every band at once. Dividing bands by each other cancels most of that, so an index such as NDVI shows fewer false marks from the slope itself. Indices with fixed numbers in the formula, such as EVI and SAVI, do not ([Matsushita and others 2007](https://doi.org/10.3390/s7112636), [Chen and others 2020](https://doi.org/10.3390/rs12142290)). Findspot says under every index which kind it is. We tried it on a Landsat 9 image of steep forest in Japan, taken in December. The correlation with the sunlight on each slope was 0.83 for near-infrared, 0.05 for NDVI, and 0.78 for EVI and SAVI.
+
+### Choose among the published indices
+
+A Sentinel-2 image can make more than 200 indices, and an 8-band PlanetScope image more than 120. **Find another index** stands under the suggested views, in Highlight, Compare and Seasonal change, beside your own formula, and in Layers. There are three ways to get from hundreds to a few.
+
+- **Say what you are after.** Type a word such as “moisture” or “iron”, a short name such as NDRE, a band or an author. Or pick a topic: plants, water, soil, rock, towns, burnt ground, snow, cloud or radar.
+- **Look at the small pictures.** Each index stands beside a picture of the ground that is on your screen now. Move the map, and the pictures follow.
+- **Let two spots decide.** Click your feature on the map, and then the ordinary ground beside it. The list then puts first what gives the two the most different colours. With so many indices some come first by luck, so click a second pair and see which ones stay near the top.
+
+Click an index to see it on the map, with what high and low scores mean, its formula, the numbers in it that you can change, whether it holds on hills, and its sources. **Copy the references** gives you the paper of the index and that of the catalogue, ready to paste. The recipe file names them too.
+
+- **Relatives.** Many indices put places in the same order as a better known one, or turn its order round. Findspot says so, because two such indices that agree are not two proofs.
+- **Not tested here.** Findspot has checked that its formulas give the same numbers as those of the catalogue. Whether an index suits your ground is for you to find out.
+- **What cannot be made.** Indices that need other bands stay in the list, each with the reason. Many need a spectrometer or a thermal band.
+
+[INDICES.md](INDICES.md) is the whole list, with every formula and paper.
 
 ## Resample to another pixel size
 

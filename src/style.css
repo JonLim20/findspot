@@ -196,6 +196,7 @@ select.slim { width: auto; min-height: 34px; padding: 3px 8px; font-size: 14px; 
 .about-index .links { flex-wrap: wrap; gap: 4px 16px; }
 .missing .index-card { color: var(--muted); }
 
+.licence { white-space: pre-line; }
 /* Questions that open an answer */
 .prompts { display: flex; flex-direction: column; gap: 2px; }
 .prompts.side { flex-flow: row wrap; column-gap: 14px; }

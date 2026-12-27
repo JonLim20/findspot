@@ -76,7 +76,7 @@ describe('the index catalogue', () => {
     expect(onSensor('ndvi', 'landsat')).toBe('ndvi');
     expect(onSensor('asi-MSI', 'landsat')).toBe('asi-MSI');
     // PlanetScope has no shortwave infrared, so it has no version of its own.
-    expect(libraryFor(scene(PLANET, { sensorId: 'file-planet8' })).find((x) => x.key === 'FAI')!.problem).not.toBeNull();
+    expect(libraryFor(scene(PLANET, { sensorId: 'file-planet8' })).find((x) => x.key === 'FAI')!.problem).toMatch(/^Needs shortwave infrared 1/);
   });
 
   it('cites every entry in full', () => {
@@ -103,10 +103,10 @@ describe('the index catalogue', () => {
     expect(counts.s2).toBeGreaterThan(200);
     expect(counts.planet).toBeGreaterThan(110);
     expect(counts.radar).toBeGreaterThan(8);
-    for (const keys of [S2, PLANET, RADAR]) {
-      for (const x of libraryFor(scene(keys))) {
+    for (const [keys, sensorId] of [[S2, 'sentinel2'], [S2, 'landsat'], [PLANET, 'file-planet8'], [RADAR, 'sentinel1'], [['red', 'green', 'blue'], 'file-named']] as [BandKey[], string][]) {
+      for (const x of libraryFor(scene(keys, { sensorId }))) {
         expect(TOPICS.some((t) => t.id === x.topic), x.key).toBe(true);
-        if (x.problem) expect(x.problem, x.key).toMatch(/^[A-Z][^]*\.$/);
+        if (x.problem !== null) expect(x.problem, x.key).toMatch(/^[A-Z][^]*\.$/);
         else {
           expect(x.measure!.what, x.key).toMatch(/\.$/);
           expect(x.use, x.key).toMatch(/\.$/);

@@ -322,7 +322,7 @@ const table = `/*
  *
  * The use of each index, what high and low scores mean, and the formulas in Findspot's own words were written for Findspot.
  *
-${LICENCE.trim().split('\n').map((l) => ` * ${l}`.trimEnd()).join('\n')}
+ * ${/Copyright.*/.exec(LICENCE)[0]}. MIT licence, whose text is in LICENCE below and in the app under Help.
  */
 import type { Paper } from './papers';
 import type { BandKey } from './types';
@@ -373,6 +373,9 @@ export const SOURCE = {
   /** The day the catalogue counted citations. */
   counted: '${counted}',
 } as const;
+
+/** Of the catalogue. Its text has to go wherever the catalogue goes, so the app shows it too. */
+export const LICENCE = ${say(LICENCE.trim()).replace(/\n/g, '\\n')};
 
 /** What a high and a low score mean, and the colours they are shown in. */
 export const ENDS = {

@@ -29,7 +29,7 @@ function rangeOf(scene: Scene, id: string, make: (small: Pick<Scene, 'bands'>) =
   let known = ranges.get(scene);
   if (!known) ranges.set(scene, (known = new Map()));
   let v = known.get(id);
-  if (!v) known.set(id, (v = percentiles(make(thin(scene)), [0.02, 0.98]) as [number, number]));
+  if (!v) known.set(id, (v = percentiles(make(thin(scene)), [0.02, 0.98], null, 10_000) as [number, number]));
   return v;
 }
 

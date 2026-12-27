@@ -1,4 +1,4 @@
-import { CARE, ENDS, ENTRIES, INDEX_PAPERS, SOURCE, WHY, type Entry, type Topic } from './awesome';
+import { CARE, ENDS, ENTRIES, INDEX_PAPERS, LICENCE, SOURCE, WHY, type Entry, type Topic } from './awesome';
 import { fromFormula, isOwn, ownIndex } from './indices';
 import { BAND_NAMES, lookAlsoIn, measureById, measureProblem, MEASURES, MORE_MEASURES, type Measure } from './measures';
 import { addPapers, paper, reference, type PaperId, type Reading } from './papers';
@@ -10,7 +10,7 @@ import type { BandKey, Scene } from './types';
  * those of its own that are not in there. The workers never import this file, because the list is long.
  */
 
-export { SOURCE, type Entry, type Topic };
+export { LICENCE, SOURCE, type Entry, type Topic };
 
 export const CATALOGUE: Reading = { id: 'montero', on: 'the catalogue that it was taken from' };
 
@@ -55,8 +55,9 @@ function idOf(e: Entry, sensorId?: string): string | null {
   if (e.built) return e.built;
   if (!e.typed) return null;
   if (typeof e.typed === 'string') return `asi-${e.id}`;
+  // A satellite with no version of its own lacks the bands, and any other version says which.
   const satellite = satelliteOf(sensorId);
-  return e.typed[satellite] ? `asi-${e.id}@${satellite}` : null;
+  return `asi-${e.id}@${e.typed[satellite] ? satellite : Object.keys(e.typed)[0]}`;
 }
 
 /** The same index with the wavelengths of another picture. */

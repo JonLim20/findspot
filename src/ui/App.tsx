@@ -8,7 +8,7 @@ import { TREES_CREDIT } from '../sources/trees';
 import { SAY_FORMATS } from '../sources/vectors';
 import { gridBox } from '../core/geo';
 import { sayDate } from '../core/describe';
-import { ENTRY_COUNT, INDEX_PAPER_IDS, SOURCE } from '../core/library';
+import { ENTRY_COUNT, INDEX_PAPER_IDS, LICENCE, SOURCE } from '../core/library';
 import { BAND_NAMES } from '../core/measures';
 import { paper, PAPERS, reference, type PaperId } from '../core/papers';
 import type { BandKey } from '../core/types';
@@ -544,6 +544,9 @@ function Help() {
       </p>
       <More title={`The ${INDEX_PAPER_IDS.length} papers behind its indices`} tip="The source of each index in the catalogue that is not on the list above, in order of name.">
         <References of={INDEX_PAPER_IDS} />
+      </More>
+      <More title="The licence of the catalogue" tip="The MIT licence, which lets anyone use the catalogue as long as this notice goes with it.">
+        <p class="licence small">{LICENCE}</p>
       </More>
       <h2>Where the images come from</h2>
       <p>

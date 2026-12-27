@@ -116,6 +116,7 @@ export function Library({ use }: { use: s.LibraryUse }) {
   const nowMissing = showMissing.value || (!can.length && missing.length > 0);
   const total = all.filter((x) => !x.problem).length;
   const countOf = (t: Topic | null): number => matching.filter((x) => !x.problem && (!t || x.topic === t)).length;
+  const topics = TOPICS.filter((t) => all.some((x) => !x.problem && x.topic === t.id));
   const now = USES[use].now();
   return (
     <div class="library">
@@ -141,8 +142,8 @@ export function Library({ use }: { use: s.LibraryUse }) {
           </Button>
         )}
       </div>
-      <div class="chips topics" role="group" aria-label="What it is about">
-        {[{ id: null, name: 'All', tip: 'Every topic.' }, ...TOPICS].map((t) => {
+      {topics.length > 1 && <div class="chips topics" role="group" aria-label="What it is about">
+        {[{ id: null, name: 'All', tip: 'Every topic.' }, ...topics].map((t) => {
           const n = countOf(t.id);
           if (!n && t.id !== topic.value && t.id !== null) return null;
           return (
@@ -151,7 +152,7 @@ export function Library({ use }: { use: s.LibraryUse }) {
             </button>
           );
         })}
-      </div>
+      </div>}
       <div class="sort-by">
         <span class="small muted" id="order-label">
           Order
@@ -164,7 +165,7 @@ export function Library({ use }: { use: s.LibraryUse }) {
           ))}
         </div>
       </div>
-      {order.value === 'apart' && <Apart pair={pair} repeats={repeats} />}
+      {order.value === 'apart' && <Apart pair={pair} repeats={repeats} best={gaps && can.length ? (gaps.get(can[0].measure!.id)?.seen ?? 0) : 1} />}
       {can.length > 0 ? (
         <ul class="index-list" aria-label="Indices">
           {can.slice(0, most.value).map((x) => (
@@ -207,7 +208,8 @@ const ORDERS: { id: Order; name: string; tip: string }[] = [
 
 /** Whether it is one of the scores that Findspot describes itself, which are those that specialists use most. */
 const isShort = (x: Listed): boolean => !x.measure?.id.startsWith('asi-') && !x.problem;
-const shortName = (x: Listed): string => x.measure?.technical ?? x.key;
+/** Some scores have no short name, only a longer one that says how they are made. */
+const shortName = (x: Listed): string => (x.measure && !x.measure.technical.includes(' ') ? x.measure.technical : x.entry ? x.key : x.name);
 
 /** Who made the catalogue. It stands above the list at all times. */
 function Credit() {
@@ -254,7 +256,7 @@ function WhichIndex() {
 }
 
 /** What the order by two spots rests on, or how to get it. */
-function Apart({ pair, repeats }: { pair: readonly [number, number] | null; repeats: number }) {
+function Apart({ pair, repeats, best }: { pair: readonly [number, number] | null; repeats: number; best: number }) {
   if (!pair)
     return (
       <p class="note" id="need-spots">
@@ -265,6 +267,7 @@ function Apart({ pair, repeats }: { pair: readonly [number, number] | null; repe
     <p class="small muted" id="apart-note">
       Best first for {LETTERS[pair[0]]} and {LETTERS[pair[1]]}. Out of so many, some come first by luck. {s.step.value === 'look' ? 'Click another pair of the same kind and see which ones stay near the top.' : 'Try another pair on Look and see which ones stay near the top.'}
       {repeats > 0 && ` ${repeats} that only repeat another are left out.`}
+      {best < 0.25 && ' Here even the first gives them similar colours. After you choose one, narrow the range of its colours to bring the difference out.'}
     </p>
   );
 }
@@ -289,7 +292,7 @@ function Card({ x, use, cutting, gap, pair, chosen }: { x: Listed; use: s.Librar
         {cutting ? <SmallPicture measure={x.measure!} of={cutting} /> : !x.problem && <span class="no-picture" />}
         <span class="grow">
           <span class="index-name">
-            <strong>{shortName(x)}</strong> {x.name}
+            <strong>{shortName(x)}</strong> {shortName(x) === x.name ? x.measure!.technical : x.name}
           </span>
           <span class="index-use">{x.problem ?? x.use}</span>
           {gap && pair && (

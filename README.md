@@ -78,6 +78,7 @@ Findspot is a lightweight remote sensing laboratory that lives in your web brows
 - a catalogue of open imagery from Sentinel-2, Landsat, Sentinel-1 radar, and NAIP aerial photos, with filters for date, season, and cloud over your own area
 - cloud-free mosaics, which combine the clear parts of many dates into one picture
 - ready-made views, your own band mixes and indices, colour ramps, and resampling to larger or smaller pixels
+- more than 200 [published indices](docs/INDICES.md) to search by topic or word, each with a small picture of your own ground and its own paper, or sorted by what tells two spots of yours apart
 - eleven ways to find patterns, from principal components to small deep learning models, each with a diagram of how it works and links to the published research behind it
 - satellite fingerprints, which sum up a whole year of satellite measurements, so that *Teach* can learn more from few examples
 - layers that you can stack, blend, and fade, a split screen, and a hillshade, slope map, and tree heights of anywhere in the world
@@ -154,6 +155,7 @@ All the images that Findspot finds for you are free to use, also **commercially*
 - **Place search**: [Nominatim](https://nominatim.org), with [Photon](https://photon.komoot.io) in reserve (© OpenStreetMap contributors, ODbL).
 - **Practice images of Angkor**: contain modified Copernicus Sentinel data 2020 and 2026.
 - **Colour ramps**: Viridis, Magma, and Cividis from [Matplotlib](https://matplotlib.org) (CC0), Batlow and Vik from Fabio Crameri's [Scientific colour maps](https://www.fabiocrameri.ch/colourmaps/) (MIT), and Turbo from [Google](https://research.google/blog/turbo-an-improved-rainbow-colormap-for-visualization/) (Apache 2.0). Two sets of colours for change are from [ColorBrewer](https://colorbrewer2.org) by Cynthia Brewer, Mark Harrower, and Pennsylvania State University (Apache 2.0).
+- **Published indices**: formulas, constants, and references from [Awesome Spectral Indices](https://github.com/awesome-spectral-indices/awesome-spectral-indices) (MIT). [How to cite them](#awesome-spectral-indices).
 - **Deep learning models**: [MobileSAM](https://github.com/ChaoningZhang/MobileSAM) for Outline (Apache 2.0), and [TIPS](https://github.com/google-deepmind/tips) for Find alike (weights under CC BY 4.0). Each downloads about 25 MB the first time you use it, and then runs on your own computer.
 
 ## Best practices for use
@@ -200,6 +202,7 @@ Your own files can be in any coordinate system that names itself. Findspot lines
 |---|---|
 | [docs/USING_FINDSPOT.md](docs/USING_FINDSPOT.md) | Every step and tool: images it can read, mosaics, bands and indices, resampling, layers and blending, colours, your own files, the accuracy assessment, privacy, and speed |
 | [docs/METHODS.md](docs/METHODS.md) | Each method: how it works, how it was tested, its scores, and where it goes wrong |
+| [docs/INDICES.md](docs/INDICES.md) | Every index of the catalogue: what it is for, its formula, its paper, and why some cannot be worked out |
 | [docs/BUILDING.md](docs/BUILDING.md) | Running, testing, and publishing the site, and how the code is laid out |
 
 </details>
@@ -222,6 +225,7 @@ public/practice/                  the practice images of Angkor
 public/fingerprints/              lists that say which file holds the satellite fingerprints of a place
 public/models/                    the models behind Outline and Find alike, each with its
                                   licence and where it came from
+scripts/spectral-indices/         turns the Awesome Spectral Indices catalogue into Findspot's list
 tests/                            checks of the calculations, and walks through the built site
 docs/                             the documentation
 docs/images/                      the pictures and animations shown in this README
@@ -285,6 +289,18 @@ Findspot reads that data with code of its own, and contains no code or models fr
 If GeoAI helps your research, please cite it as its author asks:
 
 > Wu, Q. (2026). GeoAI: A Python package for integrating artificial intelligence with geospatial data analysis and visualization. *Journal of Open Source Software*, 11(118), 9605. https://doi.org/10.21105/joss.09605
+
+### Awesome Spectral Indices
+
+**[Awesome Spectral Indices](https://github.com/awesome-spectral-indices/awesome-spectral-indices)** is an open catalogue of spectral indices by [David Montero Loaiza](https://github.com/davemlz) and its [contributors](https://github.com/awesome-spectral-indices/awesome-spectral-indices/graphs/contributors), under the [MIT licence](https://github.com/awesome-spectral-indices/awesome-spectral-indices/blob/main/LICENSE) (Copyright © 2021 David Montero Loaiza). It gives the formula, the constants, and the source of each index in one standard form. The list behind *Find another index* is made from it.
+
+Findspot holds all 340 indices that the catalogue had on 1 December 2026 (commit [`c90cdce`](https://github.com/awesome-spectral-indices/awesome-spectral-indices/tree/c90cdce0f3f93b8ab167188e05b0547d2efa49a6)). It can work out 242 of them, and says what is missing for the others. What each index is for, in plain words, was written for Findspot, and references that the catalogue leaves incomplete were looked up by hand. In three indices (AWEInsh, NDDI, and VARI700), the formula differs from the paper that the catalogue names. Findspot follows the paper there, and says so in the app.
+
+[docs/INDICES.md](docs/INDICES.md) lists every index with its paper, who added it to the catalogue, and the full licence.
+
+If an index helps your research, please cite the paper of that index and the catalogue. *Copy the references*, under every index in the app, gives you both:
+
+> Montero, D., Aybar, C., Mahecha, M. D., Martinuzzi, F., Söchting, M., and Wieneke, S. (2023). A standardized catalogue of spectral indices to advance the use of remote sensing in Earth system research. *Scientific Data*, 10, 197. https://doi.org/10.1038/s41597-023-02096-0
 
 ## AI use statement
 

@@ -186,13 +186,13 @@ At Cahokia the mounds can hardly be seen in the picture, and the search all but 
 
 ## Published sources
 
-These are the papers that the app names beside each method. The small print says what each one is for. "Free to read" means that anybody can open the whole text without paying.
+These are the papers that the app names beside each method. The small print says what each one is for. "Free to read" means that anybody can open the whole text without paying. The sources of the published indices are in [INDICES.md](INDICES.md#papers).
 
 ### Highlight
 
 - Agapiou, A., Alexakis, D., Sarris, A. and Hadjimitsis, D. (2013). [Orthogonal equations of multi-spectral satellite imagery for the identification of un-excavated archaeological sites](https://doi.org/10.3390/rs5126560). Remote Sensing 5(12), 6560–6586. Free to read. <sub>Band scores made to find buried sites.</sub>
 - Lasaponara, R. and Masini, N. (2007). [Detection of archaeological crop marks by using satellite QuickBird multispectral imagery](https://doi.org/10.1016/j.jas.2006.04.014). Journal of Archaeological Science 34(2), 214–221. <sub>Crop marks brought out in satellite pictures.</sub>
-- Montero, D., Aybar, C., Mahecha, M. D., Martinuzzi, F., Söchting, M. and Wieneke, S. (2023). [A standardized catalogue of spectral indices to advance the use of remote sensing in Earth system research](https://doi.org/10.1038/s41597-023-02096-0). Scientific Data 10, 197. Free to read. <sub>A catalogue of indices, with the formula and the source of each.</sub>
+- Montero, D., Aybar, C., Mahecha, M. D., Martinuzzi, F., Söchting, M. and Wieneke, S. (2023). [A standardized catalogue of spectral indices to advance the use of remote sensing in Earth system research](https://doi.org/10.1038/s41597-023-02096-0). Scientific Data 10, 197. Free to read. <sub>The catalogue behind “Find another index”, with the formula and the source of each.</sub>
 - Jolliffe, I. T. and Cadima, J. (2016). [Principal component analysis: a review and recent developments](https://doi.org/10.1098/rsta.2015.0202). Philosophical Transactions of the Royal Society A 374, 20150202. Free to read. <sub>How principal components work.</sub>
 - Peña-Villasenín, S., Gil-Docampo, M. and Ortiz-Sanz, J. (2024). [Hidden archaeological remains in heterogeneous vegetation: a crop marks study in fortified settlements of northwestern Iberian Peninsula](https://doi.org/10.3390/rs16213923). Remote Sensing 16(21), 3923. Free to read. <sub>Crop marks that components brought out.</sub>
 - Eklundh, L. and Singh, A. (1993). [A comparative analysis of standardised and unstandardised Principal Components Analysis in remote sensing](https://doi.org/10.1080/01431169308953962). International Journal of Remote Sensing 14(7), 1359–1370. <sub>Why the bands are put on a common scale first.</sub>
