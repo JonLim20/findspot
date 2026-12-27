@@ -4,6 +4,7 @@ import { showWhere } from './layers';
 import { gridBox, sharedBox } from './core/geo';
 import { PlainError } from './core/raster';
 import { areasOf, boxOf, roomAround, type VectorLayer } from './core/vectors';
+import { labelChoices, USUAL_LOOK, type VectorStyle } from './core/vectorStyle';
 import type { LngLatBox } from './core/types';
 import { readVectorFiles } from './sources/vectors';
 import * as s from './state';
@@ -63,8 +64,8 @@ function add(layers: VectorLayer[]): LngLatBox | null {
   for (const l of layers) {
     // The same file again is a newer version of it.
     const old = all.findIndex((x) => x.name === l.name && x.format === l.format);
-    if (old >= 0) all[old] = { ...all[old], ...l, shown: true };
-    else all.push({ ...l, id: s.newId(), color: COLOURS.find((c) => !all.some((x) => x.color === c)) ?? COLOURS[all.length % COLOURS.length], shown: true });
+    if (old >= 0) all[old] = { ...all[old], ...l, labels: labelChoices(l).includes(all[old].labels) ? all[old].labels : 'none', shown: true };
+    else all.push({ ...l, ...USUAL_LOOK, id: s.newId(), color: COLOURS.find((c) => !all.some((x) => x.color === c)) ?? COLOURS[all.length % COLOURS.length], shown: true });
   }
   const box = boxOfBoxes(layers.map((l) => l.box));
   const grid = s.scene.value?.grid;
@@ -80,7 +81,7 @@ function add(layers: VectorLayer[]): LngLatBox | null {
 
 const boxOfBoxes = (boxes: LngLatBox[]): LngLatBox => [Math.min(...boxes.map((b) => b[0])), Math.min(...boxes.map((b) => b[1])), Math.max(...boxes.map((b) => b[2])), Math.max(...boxes.map((b) => b[3]))];
 
-export function changeOwn(id: number, part: Partial<Pick<s.OwnLayer, 'color' | 'shown'>>): void {
+export function changeOwn(id: number, part: Partial<VectorStyle & Pick<s.OwnLayer, 'shown'>>): void {
   s.ownLayers.value = s.ownLayers.value.map((l) => (l.id === id ? { ...l, ...part } : l));
 }
 

@@ -19,6 +19,7 @@ import { formulaOf, ownIndex } from './core/indices';
 import type { LayerStyle } from './core/ramps';
 import { gridBox, sharedBox } from './core/geo';
 import { outsideMask, type Rings, type VectorLayer } from './core/vectors';
+import type { VectorStyle } from './core/vectorStyle';
 import { RING } from './core/unusual';
 import { isLayer, layerKey, viewOn, viewsFor, type Mix, type View } from './core/views';
 import type { BandLayout } from './sources/bandNames';
@@ -130,9 +131,8 @@ export const foundPlace = signal<{ name: string; at: LngLat } | null>(null);
 export const markPlace = signal(true);
 
 /** Points, lines and areas from one of the user's own files, laid over everything else. */
-export interface OwnLayer extends VectorLayer {
+export interface OwnLayer extends VectorLayer, VectorStyle {
   id: number;
-  color: string;
   shown: boolean;
 }
 export const ownLayers = signal<OwnLayer[]>([]);
