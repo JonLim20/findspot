@@ -116,6 +116,10 @@ describe('combining dates', () => {
     const typical = await run({ blend: 'typical' });
     expect(Math.round(typical.bands[0][0] * 1e4)).toBe(200);
     expect(Math.round(typical.bands[1][0] * 1e4)).toBe(3100);
+    // The coarse coastal blue comes along, and does not change which date that is.
+    const bands = [...input({}).bands, [900, 200, 900].map((v) => new Int16Array([v, v]))];
+    const three = await run({ blend: 'typical', keys: ['green', 'nir', 'coastal'], bands });
+    expect(three.bands.map((b) => Math.round(b[0] * 1e4))).toEqual([200, 3100, 200]);
   });
   it('leaves a place blank when no date is clear there', async () => {
     const out = await run({ cover: [COVER.cloud, COVER.thin, COVER.snow].map((c) => new Uint8Array([0, c])) });

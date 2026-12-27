@@ -1,4 +1,5 @@
 import { batch, computed } from '@preact/signals';
+import { tooCoarse } from './core/bandsets';
 import type { BlockCache } from './core/blocks';
 import { boxesOverlap, lngLatToPixel, sharedBox, pixelSizeM, pixelToLngLat, gridBox } from './core/geo';
 import { sayArea, sayDate, sayKm, sayShare, seasonGap, trim, sayWhen } from './core/describe';
@@ -1271,6 +1272,8 @@ export const mosaicPlan = computed(() => {
 function blend(chosen: Candidate[], area: LngLatBox, settings: MosaicSettings, signal: AbortSignal, report: (p: number, label: string) => void, onto?: Grid): Promise<Scene> {
   return loadMosaic(chosen, area, settings, {
     onto,
+    // Read again onto other pixels, or slice by slice, it keeps to the bands of the open picture.
+    coarse: onto && s.scene.value!.bands.some((b) => tooCoarse(chosen[0].sensor.id, b.key)),
     signal,
     onProgress: withTimeLeft(report),
     run: (input, onProgress) => runJob('mosaic', input, onProgress, signal, [...input.bands.flat(), ...(input.cover ?? [])].map((a) => a.buffer as ArrayBuffer)),

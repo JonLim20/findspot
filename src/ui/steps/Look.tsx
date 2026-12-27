@@ -247,6 +247,7 @@ function WaysToSee() {
 
 const GROUPS: { id: View['group']; title: string }[] = [
   { id: 'colour', title: 'Colour pictures' },
+  { id: 'more', title: 'More colour pictures' },
   { id: 'score', title: 'Indices, one score for each pixel' },
   { id: 'own', title: 'Your own indices' },
   { id: 'dates', title: 'This mosaic' },
@@ -293,6 +294,8 @@ function WhichView() {
       { view: 'urban', label: 'Towns, roads and new building', why: 'Shortwave infrared with red. Buildings and roads stand out in purple, pink or cream against green plants. Built-up ground (NDBI) turns the same idea into one score.' },
       { view: 'pisi', label: 'Buildings, without shortwave infrared', why: 'Roofs and paving. Made from blue and near-infrared alone, so it also works on PlanetScope.' },
       { view: 'ndwi', label: 'Where the water is', why: 'One score for water, which separates it from shadow better than colour does.' },
+      { view: 'depth', label: 'Shallow seabeds, reefs and muddy water', why: 'Coastal blue reaches deep into clear water. Open an area that is mostly water, because bright land takes up the contrast.' },
+      { view: 'haze', label: 'The ground under haze', why: 'Infrared alone, which haze scatters least. It can show streets and fields where natural colour is a blur.' },
       { view: 'natural', label: 'Checking what something is', why: 'Natural colour. Go back to it whenever another view shows something odd, to rule out a road, a roof or a cloud.' },
     ],
     radar: [{ view: 'radar', label: 'Forest, buildings and water', why: 'Two polarisations together. Leaves and branches scatter one, walls bounce back the other, and calm water returns neither.' }],

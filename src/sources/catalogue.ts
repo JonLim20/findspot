@@ -72,7 +72,7 @@ export const SENSORS: Sensor[] = [
     id: 'sentinel2',
     name: 'Sentinel-2 L2A',
     plain: 'Colour and infrared, the best all-rounder',
-    tip: 'European satellites. Surface reflectance in visible, red edge, near-infrared and shortwave infrared light. The two infrared bands beyond near-infrared are 20 m in the original.',
+    tip: 'European satellites. Surface reflectance in visible, red edge, near-infrared and shortwave infrared light. In the original, the red edge and the two shortwave infrared bands are 20 m, and coastal blue is 60 m.',
     kind: 'optical',
     units: 'reflectance',
     res: 10,
@@ -91,7 +91,7 @@ export const SENSORS: Sensor[] = [
         host: 'Element 84, on Amazon',
         search: ES,
         collection: 'sentinel-2-l2a',
-        assets: { blue: 'blue', green: 'green', red: 'red', rededge: 'rededge1', nir: 'nir', swir1: 'swir16', swir2: 'swir22' },
+        assets: { coastal: 'coastal', blue: 'blue', green: 'green', red: 'red', rededge: 'rededge1', nir: 'nir', swir1: 'swir16', swir2: 'swir22' },
         cloudAsset: 'scl',
         colourAsset: 'visual',
         signed: false,
@@ -101,7 +101,7 @@ export const SENSORS: Sensor[] = [
         host: 'Microsoft',
         search: PC,
         collection: 'sentinel-2-l2a',
-        assets: { blue: 'B02', green: 'B03', red: 'B04', rededge: 'B05', nir: 'B08', swir1: 'B11', swir2: 'B12' },
+        assets: { coastal: 'B01', blue: 'B02', green: 'B03', red: 'B04', rededge: 'B05', nir: 'B08', swir1: 'B11', swir2: 'B12' },
         cloudAsset: 'SCL',
         colourAsset: 'visual',
         signed: true,
@@ -668,7 +668,8 @@ export function finestOf(sensor: Sensor, candidates: Candidate[]): number {
 
 export async function gridFor(c: Candidate, area: LngLatBox, open: (href: string) => Promise<OpenRaster>, most = MAX_PIXELS): Promise<Grid> {
   const first = c.items[0];
-  const asset = Object.values(c.archive.assets)[0]!.split('#')[0];
+  // Red is as sharp as an image gets. The first band need not be: Sentinel-2 begins with coastal blue, at 60 m.
+  const asset = (c.archive.assets.red ?? Object.values(c.archive.assets)[0]!).split('#')[0];
   let epsg = itemEpsg(first);
   let res = c.sensor.res;
   let originX = 0;
