@@ -1011,8 +1011,8 @@ export function runTeach(): Promise<void> {
     const tested = confusion.flat().reduce((a, b) => a + b, 0);
     let worst = { n: 0, a: 0, b: 0 };
     confusion.forEach((row, a) => row.forEach((n, b) => a !== b && n > worst.n && (worst = { n, a, b })));
-    // What a saved model reached on its own image does not judge this map.
-    const judged = asItIs ? null : judgeTest(classes.map((c) => c.name), confusion);
+    // What a saved model reached on its own image, with most of the examples there, does not judge this map.
+    const judged = old ? null : judgeTest(classes.map((c) => c.name), confusion);
     const unreliable = new Uint8Array(r.labels.length);
     let bad = 0;
     let seen = 0;
@@ -1034,7 +1034,7 @@ export function runTeach(): Promise<void> {
           `Your trained model made this map. It learned from ${count(clicks)} examples on another image (${learnedOn(old)}), and nothing was learned anew.`,
           `There it got ${right} of ${tested} right on examples it had not seen. That does not say how good it is here.`,
         ]
-      : [...(old ? [`It learned from ${count(clicks - fresh)} examples in your trained model and ${fresh ? count(fresh) : 'none'} on this image.`] : []), `When tested on examples it had not seen${old && fresh ? ', from both images' : ''}, it got ${right} of ${tested} right.${judged ? ` ${judged.say}` : ''}`, ...(judged?.mixed ? [judged.mixed] : [])];
+      : [...(old ? [`It learned from ${count(clicks - fresh)} examples in your trained model and ${fresh ? count(fresh) : 'none'} on this image.`] : []), `When tested on examples it had not seen${old ? (fresh ? ', from both images' : ', all from the other image') : ''}, it got ${right} of ${tested} right.${judged ? ` ${judged.say}` : ''}`, ...(judged?.mixed ? [judged.mixed] : [])];
     meaning.push(
       `${sayShare(share)} of the map is marked as unreliable, because the ground there looks unlike ${asItIs ? 'the examples it learned from' : 'your examples'} or the method was torn between classes.`,
       `It relied most on ${top.join(' and ')}.`,
