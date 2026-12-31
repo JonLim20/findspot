@@ -17,11 +17,12 @@ const bytesOf = (list: s.Layer[]): number => [...new Set(list.map(seasonOf))].re
 const seasonOf = (l: s.Layer): Season | undefined => (s.isResult(l) ? l.result.season : undefined);
 
 /** Whether the user works on one result bit by bit, such as by adding examples or moving a slider. A new run then brings the same one up to date. */
-export const buildsOn = (r: AnalysisResult): boolean => r.season !== undefined || r.method === 'teach' || r.method === 'material' || r.method === 'alike' || r.method === 'outline' || r.method === 'shapes';
+export const buildsOn = (r: AnalysisResult): boolean => r.season !== undefined || r.method === 'teach' || r.method === 'material' || r.method === 'alike' || r.method === 'named' || r.method === 'outline' || r.method === 'shapes';
 
 /** Two results with the same key answer the same question, so the newer one takes the place of the older. Other settings ask another question. */
 function keyOf(r: AnalysisResult): string {
   if (r.season) return `season ${r.season.measure} ${r.settings.from} ${r.settings.to}`;
+  if (r.naming) return `named ${r.naming.word}`;
   if (r.method === 'teach') return `teach ${r.settings.learner} ${Boolean(r.settings.fingerprints)}`;
   if (r.method === 'material') return `material ${r.settings.material} ${r.settings.scored_by}`;
   if (buildsOn(r)) return r.method;
@@ -32,6 +33,7 @@ function keyOf(r: AnalysisResult): string {
 /** What a result is called in a list, where its method cannot be seen beside it. */
 export function nameOf(r: AnalysisResult): string {
   if (r.pca) return r.pca.shown === 'mix' ? 'PCA in colour' : `PCA component ${r.pca.shown}`;
+  if (r.naming) return `${r.outlines!.list.length} × ${r.naming.word ?? 'like the example'}`;
   if (r.outlines) return r.outlines.list.length === 1 ? r.outlines.list[0].name : `${r.outlines.list.length} traced features`;
   if (r.method === 'teach') return `Land cover, ${r.settings.learner}${r.settings.fingerprints ? ', with fingerprints' : ''}`;
   if (r.mixture) return `Unmix, ${typeof r.mixture.shown === 'number' ? lowerFirst(r.mixture.materials[r.mixture.shown - 1].name) : r.mixture.shown === 'mix' ? 'all materials' : 'misfit'}`;

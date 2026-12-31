@@ -399,6 +399,39 @@ async function recount(t) {
   return samples.length;
 }
 
+/**
+ * Tiny stand-ins take the place of the Find by name model (tests/files/sam3), and with "card" Chrome's imitation of a
+ * graphics card passes for a real one. Counts how often the large file is asked for. Opens the page afresh.
+ */
+async function standInModel(t, card) {
+  const files = join(here, '../files/sam3');
+  const weights = readFileSync(join(files, 'reader.weights'));
+  const context = t.page.context();
+  const asked = { large: 0, words: 0, refuse: false };
+  await context.route('**/models/sam3/*', (r) => {
+    const name = new URL(r.request().url()).pathname.split('/').pop();
+    if (name.startsWith('words')) asked.words++;
+    return r.fulfill({ contentType: 'application/octet-stream', body: readFileSync(join(files, name)) });
+  });
+  await t.page.route('https://huggingface.co/**', (r) => (asked.large++, asked.refuse ? r.abort() : r.fulfill({ contentType: 'application/octet-stream', body: weights, headers: CORS })));
+  // The app checks the size and the fingerprint of the large file, so it is told those of the stand-in.
+  await context.route(/assets\/(index|named\.worker)-.*\.js$/, async (r) => {
+    const text = await (await r.fetch()).text();
+    const told = text.replace(/bytes:351934362,sha256:`[0-9a-f]{64}`/, `bytes:${weights.length},sha256:\`${createHash('sha256').update(weights).digest('hex')}\``);
+    assert.notEqual(told, text, 'the large file is named in the script');
+    return r.fulfill({ contentType: 'text/javascript', body: told });
+  });
+  if (card) {
+    await t.page.addInitScript(() => {
+      const info = { vendor: 'intel', architecture: 'gen-12lp', device: '', description: '', isFallbackAdapter: false };
+      if (window.GPUAdapter) Object.defineProperty(GPUAdapter.prototype, 'info', { get: () => info });
+    });
+  }
+  await t.page.reload();
+  await t.page.waitForFunction(() => window.findspotMap?.loaded());
+  return asked;
+}
+
 const scenarios = {
   async highlight(t) {
     await t.practice();
@@ -1752,6 +1785,164 @@ const scenarios = {
     await t.shot('second');
   },
 
+  /** Words and boxed examples, each match with its outline. The model needs a graphics card and a large download, so it says so first. */
+  async named(t) {
+    const { page } = t;
+    // Chrome only imitates a graphics card here, so the app says that the method cannot run and points to another.
+    await t.practice();
+    await t.method('Find by name');
+    await page.waitForSelector('#no-card');
+    assert.equal(await page.getAttribute('#run', 'aria-disabled'), 'true');
+    await tipped(t, 'Find by name, no card');
+    await t.shot('no-card');
+    await page.click('#to-alike');
+    await page.waitForSelector('.panel >> text=Similarity search');
+
+    // With a card, the warning comes first, and nothing is fetched before it is read.
+    const asked = await standInModel(t, true);
+    await t.practice();
+    await t.method('Find by name');
+    await page.waitForSelector('#before-named');
+    const warning = await page.locator('#before-named').innerText();
+    assert.match(warning, /works your graphics card hard[\s\S]*Intel gen-12lp[\s\S]*2 GB of memory[\s\S]*downloads about 40 MB[\s\S]*image stays here[\s\S]*licence/);
+    await tipped(t, 'Find by name, before');
+    await answered(t, 'Find by name, before');
+    await t.shot('warning');
+    assert.match(await page.locator('.run').innerText(), /Type a word/);
+    await page.click('.chips button:text-is("mound")');
+    assert.match(await page.locator('.run').innerText(), /tick its box/);
+    assert.equal(await page.getAttribute('#run', 'aria-disabled'), 'true');
+    assert.equal(asked.large, 0);
+    await page.click('#agree-model');
+    assert.equal(await page.locator('#before-named').count(), 0);
+    await t.shot('ready');
+    const found = async () => {
+      await page.click('#run');
+      await page.waitForSelector('#found', { timeout: 120_000 });
+      await t.idle();
+      return Number(/^(\d+) places? fits? /.exec(await page.locator('#found').innerText())?.[1] ?? 0);
+    };
+    /** The pixels that the map file of the result marks, with every guess shown. */
+    const marked = async () => {
+      await page.click('.steps >> text=Analyse');
+      await page.locator('#least-sure').fill('0.2');
+      await page.click('text=Check and download');
+      const image = await (await fromArrayBuffer((await t.download('#save-tiff')).buffer)).getImage();
+      return Uint8Array.from((await image.readRasters())[0], (v) => (v > 0 ? 1 : 0));
+    };
+    const sum = (v) => v.reduce((x, y) => x + y, 0);
+
+    // A download that fails says so and can be tried again.
+    asked.refuse = true;
+    await page.click('#run');
+    await page.waitForSelector('.problem >> text=The model could not be fetched');
+    await t.idle();
+    t.errors.length = 0;
+    asked.refuse = false;
+
+    const first = await found();
+    assert.ok(first > 20 && first < 150, `${first} bright places`);
+    assert.equal(asked.large, 2);
+    assert.equal(await page.locator('.panel .outlined > li:visible').count(), 12);
+    assert.equal(await page.locator('.stack .layer-name strong').first().innerText(), `${first} × mound`);
+    await t.shot('result');
+    await tipped(t, 'Find by name, result');
+    await answered(t, 'Find by name, result');
+    // The slider shows more or fewer, and a wrong one can be taken off and brought back.
+    const count = async () => Number(/^(\d+) place/.exec(await page.locator('#found').innerText())?.[1] ?? 0);
+    await page.locator('#least-sure').fill('0.95');
+    const surest = await count();
+    await page.locator('#least-sure').fill('0.2');
+    const most = await count();
+    assert.ok(surest < first && most > first, `${surest}, ${first} and ${most} places`);
+    await page.locator('#least-sure').fill('0.5');
+    await page.click('[aria-label="Place 1"] >> xpath=../button[last()]');
+    assert.equal(await count(), first - 1);
+    assert.match(await page.locator('.controls').innerText(), /You took 1 off/);
+    await page.click('#bring-back');
+    assert.equal(await count(), first);
+    // Every place comes out as an outline for other map programs.
+    const { features } = JSON.parse((await t.download('#found-areas-geojson')).data);
+    assert.equal(features.length, first);
+    assert.equal(features[0].properties.asked_for, 'mound');
+    assert.ok(features.every((f, i) => f.properties.sureness >= 0.5 && f.properties.area_m2 > 0 && (!i || f.properties.sureness <= features[i - 1].properties.sureness)), 'the surest comes first');
+    const lngs = features.flatMap((f) => f.geometry.coordinates.flat(Infinity).filter((_, i) => i % 2 === 0));
+    assert.ok(Math.min(...lngs) > 103.8 && Math.max(...lngs) < 103.95, 'the places lie on the image');
+    assert.equal(String((await t.download('#found-areas-kml')).data).match(/<Placemark>/g).length, first);
+    await page.click('text=Check and download');
+    await t.shot('save');
+    await tipped(t, 'Find by name, download');
+    const { result } = JSON.parse((await t.download('#save-recipe')).data);
+    assert.equal(result.settings.asked_for, 'mound');
+    assert.match(result.settings.model, /SAM 3/);
+    assert.equal(result.figures.places.length, first);
+    const once = await marked();
+
+    // The whole image in closer parts marks the same ground.
+    await page.click('.steps >> text=Analyse');
+    await page.click('text=Ask for something else');
+    await page.click('.choice:has-text("The whole image")');
+    await t.zoomTo(0.5, 0.5, 1.1);
+    const parts = Number(/^(\d+) parts/.exec(await page.locator('#how-many-parts').innerText())[1]);
+    assert.ok(parts >= 4 && parts <= 30, `${parts} parts`);
+    await found();
+    await t.shot('parts');
+    const closer = await marked();
+    // Closer parts show more detail, so the edges differ, but moving one map by a pixel makes the match worse.
+    const shared = (by) => sum(once.map((v, i) => v & (closer[i + by] ?? 0)));
+    const wide = 800;
+    assert.ok(shared(0) / sum(once) > 0.75, `${shared(0)} of ${sum(once)} pixels are the same`);
+    for (const by of [-1, 1, -wide, wide]) assert.ok(shared(by) < shared(0), `the two maps are ${by} pixels apart`);
+
+    // A word that is not on the list needs one more file, and Enter starts the search.
+    await page.click('.steps >> text=Analyse');
+    await page.click('text=Ask for something else');
+    await page.click('.choice:has-text("What is on the screen")');
+    assert.equal(asked.words, 0);
+    await page.fill('#ask-word', 'Bright  tight');
+    await page.press('#ask-word', 'Enter');
+    await page.waitForSelector('#found:has-text("fit “bright tight”")', { timeout: 60_000 });
+    await t.idle();
+    assert.equal(asked.words, 1);
+    assert.equal(asked.large, 2, 'the browser keeps the large file');
+
+    // Nothing found leads to what else could be tried.
+    await page.click('text=Ask for something else');
+    await page.fill('#ask-word', 'pyramid');
+    assert.equal(await found(), 0);
+    assert.match(await page.locator('#found').innerText(), /sees nothing here that fits “pyramid”/);
+    await tipped(t, 'Find by name, nothing');
+    await t.shot('nothing');
+    await page.click('text=Box an example instead');
+    assert.match(await page.locator('.run').innerText(), /Mark an example/);
+    await t.zoomTo(0.5, 0.5, -1.1);
+    await page.click('#mark');
+    await t.dragImage([0.3, 0.62], [0.34, 0.66]);
+    await page.waitForSelector('.examples canvas');
+    await tipped(t, 'Find by name, example');
+    await t.shot('example');
+    // A run can be stopped, and the next one starts afresh.
+    await page.click('#run');
+    await page.click('.working >> text=Stop');
+    await t.idle();
+    assert.equal(await page.locator('.problem').count(), 0);
+    assert.ok((await found()) > 0);
+    assert.match(await t.panel(), /Places like your example/);
+    await t.shot('alike');
+
+    // On the next visit the model is here, the warning is folded away, and the model can be deleted.
+    await page.reload();
+    await page.waitForFunction(() => window.findspotMap?.loaded());
+    await t.practice();
+    await t.method('Find by name');
+    await page.click('summary:has-text("Uses your graphics card and about 2 GB of memory")');
+    assert.match(await t.panel(), /takes up 40 MB in this browser/);
+    await tipped(t, 'Find by name, later visit');
+    await page.click('#forget-model');
+    await page.waitForSelector('summary:has-text("First run: about 40 MB to download")');
+    assert.equal(await page.evaluate(() => caches.has('findspot-models')), false);
+  },
+
   /** Two places side by side, and the score that tells them apart. */
   async spots(t) {
     await t.practice(false);
@@ -2261,7 +2452,7 @@ const scenarios = {
     await t.page.click('text=Which method suits my question?');
     await t.page.click('.goal:has-text("Changes over time")');
     assert.match(await t.page.locator('.methods li:has(strong:text-is("Compare"))').innerText(), /Suits your question/);
-    assert.equal(await t.page.locator('.methods li').count(), 11, 'every method stays open');
+    assert.equal(await t.page.locator('.methods li').count(), 12, 'every method stays open');
     await t.shot('suggestions');
     await t.method('Compare');
     await t.page.click('text=Use the practice image from January 2020');
@@ -3598,7 +3789,7 @@ const scenarios = {
     await t.practice();
     const cited = () => t.page.locator('.panel .papers a:visible').allInnerTexts();
     const names = await t.page.locator('.methods strong').allInnerTexts();
-    assert.equal(names.length, 11);
+    assert.equal(names.length, 12);
     await t.page.click('header >> text=Prompts on');
     for (const [i, name] of names.entries()) {
       await t.page.locator('.methods button').nth(i).click();

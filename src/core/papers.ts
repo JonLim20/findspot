@@ -151,6 +151,11 @@ export const PAPERS = {
   demir: { authors: 'Demir, B. and Bruzzone, L.', year: 2015, title: 'A novel active learning method in relevance feedback for content-based remote sensing image retrieval', where: 'IEEE Transactions on Geoscience and Remote Sensing 53(5), 2323–2334', url: doi('10.1109/TGRS.2014.2358804') },
   blair: { authors: 'Blair, D. C. and Maron, M. E.', year: 1985, title: 'An evaluation of retrieval effectiveness for a full-text document-retrieval system', where: 'Communications of the ACM 28(3), 289–299', url: doi('10.1145/3166.3197') },
 
+  // Find by name
+  carion: { authors: 'Carion, N. and others', year: 2026, title: 'SAM 3: Segment Anything with Concepts', where: 'International Conference on Learning Representations', url: 'https://arxiv.org/abs/2511.16719', free: true },
+  dabaja: { authors: 'Dabaja, M. and Celik, T.', year: 2026, title: 'Promptable Concept Segmentation from Above: Evaluating Zero-Shot Textual and Visual Prompting of SAM 3 in Remote Sensing', where: 'arXiv 2607.09583', url: 'https://arxiv.org/abs/2607.09583', free: true },
+  zeng: { authors: 'Zeng, C., Jiang, Y., Gao, G., Wang, S., Danier, D., Zhu, B., Rudinac, S., Bull, D. and Zhang, F.', year: 2026, title: 'SAM3-LiteText: An Anatomical Study of the SAM3 Text Encoder for Efficient Vision-Language Segmentation', where: 'arXiv 2602.12173', url: 'https://arxiv.org/abs/2602.12173', free: true },
+
   // Find unusual
   reed: { authors: 'Reed, I. S. and Yu, X.', year: 1990, title: 'Adaptive multiple-band CFAR detection of an optical pattern with unknown spectral distribution', where: 'IEEE Transactions on Acoustics, Speech, and Signal Processing 38(10), 1760–1770', url: doi('10.1109/29.60107') },
   matteoli: { authors: 'Matteoli, S., Diani, M. and Corsini, G.', year: 2010, title: 'A tutorial overview of anomaly detection in hyperspectral images', where: 'IEEE Aerospace and Electronic Systems Magazine 25(7), 5–28', url: doi('10.1109/MAES.2010.5546306') },

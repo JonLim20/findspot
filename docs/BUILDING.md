@@ -36,5 +36,5 @@ Every push to `main` is tested, built and published to GitHub Pages by `.github/
 | `src/ui` | The five steps, the map and the downloads |
 | `public/practice` | The practice images |
 | `public/fingerprints` | Lists that say which file holds the satellite fingerprints of a place, and how to make them again |
-| `public/models` | The models behind Outline and Find alike, each with its licence and where it came from |
+| `public/models` | The models behind Outline, Find alike and Find by name, each with its licence and where it came from |
 | `scripts/spectral-indices` | Turns the catalogue Awesome Spectral Indices into `src/core/awesome.ts` and `docs/INDICES.md`. [How to bring in a newer version](../scripts/spectral-indices/README.md) |

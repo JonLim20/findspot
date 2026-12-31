@@ -26,7 +26,7 @@ Every option is on the screen. Beside the choices sit small questions, such as â
 4. **Analyse.** Pick a method. The suggested start is **Highlight** with a principal component analysis (PCA), and every other method is open from the beginning. A diagram shows how it works, and you choose its bands and settings. Each result comes with the figures behind it, such as accuracy tables and band weights. Before a run, Findspot points out what a specialist would stop at in your own work, such as two dates from different seasons or examples that all lie in one corner. You decide what to do about it.
 5. **Download.** Compare the result with the picture, then download it.
 
-The eleven methods, and how far to trust each, are in [METHODS.md](METHODS.md).
+The twelve methods, and how far to trust each, are in [METHODS.md](METHODS.md).
 
 You can save a picture for a report, the result or the image itself as a GeoTIFF for QGIS or ArcGIS, the outlines of shapes and traced features, a list of places to check, your training examples and check points to open again later, and a recipe file that records how the result was made. A switch hides the exact location of sensitive sites.
 
@@ -184,6 +184,8 @@ Files you open are read and analysed on your own computer. They are never upload
 - **Teach**, **Seasonal change** and **mosaics** share their work between all your processor cores but one, which keeps the map moving.
 - **Teach** with a random forest also uses your graphics card, if your browser offers one through WebGPU. The card and the processor take pieces from the same pile until it is empty. If the card fails, the processor finishes the work.
 - The result does not depend on your computer. The votes of a random forest are counted in whole numbers, so every processor and graphics card gives the same map from the same examples and settings. A support vector machine needs decimals, which graphics cards round in their own way, so only the processor works on it.
+
+**Find by name** runs on the graphics card alone, because a processor would need minutes for each picture. Before the first run it says which card your browser offers, how much it will download and how much memory it takes, and nothing is fetched until you have ticked that you read this and accept the licence of the model. The model stays in your browser for later visits, about 390 MB, and one click in the method deletes it. Your image never leaves your computer. The modelâ€™s largest file comes from [Hugging Face](https://huggingface.co), which can see your internet address and that you fetched it, but not your image.
 
 **Find unusual** shares its work between the processor cores too. The other methods usually take a second or two, so sharing them would gain little.
 

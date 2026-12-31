@@ -2,7 +2,7 @@
 
 <sub>What each method answers, how it works, how we tested it, and where it goes wrong. Back to the [README](../README.md).</sub>
 
-- [The eleven methods](#the-eleven-methods)
+- [The twelve methods](#the-twelve-methods)
 - [Highlight: start with the strongest patterns](#highlight-start-with-the-strongest-patterns)
 - [Group, and how it weighs the bands](#group-and-how-it-weighs-the-bands)
 - [Find unusual, and what it brings up](#find-unusual-and-what-it-brings-up)
@@ -12,11 +12,12 @@
 - [Seasonal change, and how far to trust it](#seasonal-change-and-how-far-to-trust-it)
 - [Outline, and how far to trust it](#outline-and-how-far-to-trust-it)
 - [Find alike, and how far to trust it](#find-alike-and-how-far-to-trust-it)
+- [Find by name, and how far to trust it](#find-by-name-and-how-far-to-trust-it)
 - [Published sources](#published-sources)
 
 ---
 
-## The eleven methods
+## The twelve methods
 
 | Method | The question it answers | Technical name | Published sources |
 | --- | --- | --- | --- |
@@ -31,6 +32,7 @@
 | Shapes | Is anything here a regular shape? | Superpixels and region merging, with form measures | [Achanta and Süsstrunk 2017](https://openaccess.thecvf.com/content_cvpr_2017/html/Achanta_Superpixels_and_Polygons_CVPR_2017_paper.html); [Beaulieu and Goldberg 1989](https://doi.org/10.1109/34.16711); [Trier et al. 2009](https://doi.org/10.1002/arp.339); [Zingman et al. 2016](https://scholarlypublications.universiteitleiden.nl/handle/1887/3156937) |
 | Outline | Where exactly is the edge of this feature? | Segment Anything, a deep learning model | [Kirillov et al. 2023](https://openaccess.thecvf.com/content/ICCV2023/html/Kirillov_Segment_Anything_ICCV_2023_paper.html); [Zhang et al. 2023](https://arxiv.org/abs/2306.14289); [Osco et al. 2023](https://doi.org/10.1016/j.jag.2023.103540) |
 | Find alike | Where else is there something like this? | Similarity search with a deep learning model | [Maninis et al. 2025](https://arxiv.org/abs/2410.16512); [Guo et al. 2025](https://doi.org/10.1109/JSTARS.2025.3619423) |
+| Find by name | Can it find every one if I say what to look for? | Segment Anything 3, a deep learning model | [Carion et al. 2026](https://arxiv.org/abs/2511.16719); [Dabaja and Celik 2026](https://arxiv.org/abs/2607.09583) |
 
 Results are leads to check, not proof. The published research behind each method stands under its description in the app, with links. The [full references](#published-sources) are at the end of this page, and **Help** in the app lists them too.
 
@@ -184,6 +186,50 @@ We scored it on known sites in six areas, using their positions in OpenStreetMap
 
 At Cahokia the mounds can hardly be seen in the picture, and the search all but failed. That is the rule to remember: what you can hardly see, it can hardly see either. A site that is missing from OpenStreetMap counted as wrong here, so in the Khabur valley the true figure is likely to be higher. The likeness only ranks places within one search. It is not a chance of being right.
 
+## Find by name, and how far to trust it
+
+Type a word for something you can see, such as “mound”, or draw a box around one of them. The model marks everything that fits, traces the edge of each, and says how sure it is. You take off the wrong ones, and save the rest as outlines with their area, length and width.
+
+**How it works.** The model is [SAM 3](https://github.com/facebookresearch/sam3) by Meta. It cuts each part of the picture into 72 by 72 squares and describes every square by 256 numbers. It turns your word, or your boxed example, into numbers of the same kind. Then it proposes 200 outlines and works out how well each fits what you asked for. One more figure says whether there is anything of the kind in the picture at all. How sure it is, in the app, is these two figures multiplied. It puts the places in order, and is not a chance of being right.
+
+**What it learned from.** Pictures and videos with about 4 million different phrases, mostly of everyday things. It was not trained on satellite images. So say what can be seen and not what it means. When words fail, box an example. [Dabaja and Celik (2026)](https://arxiv.org/abs/2607.09583) found the same on satellite and aerial images: words alone did poorly, and one example made it much better.
+
+**What it needs.** A graphics card that the browser can use, a recent Chrome or Edge, about 2 GB of memory, and a download of about 390 MB on the first run. The app says so before anything is fetched. Without a card the method does not run, and Find alike is offered instead.
+
+<p align="center">
+  <img src="images/find-by-name.jpg" width="640" alt="An aerial photo of the mounds at Moundville, with 17 yellow outlines and their numbers" />
+  <br />
+  <em>What the word “mound” marked at Moundville, Alabama. 15 of the 17 are mounds that OpenStreetMap names, and 5 and 8 are not on it. Photo of July 2025: USDA National Agriculture Imagery Program</em>
+</p>
+
+We scored it on known sites in six areas, using their positions in OpenStreetMap. Each area was looked at once, as one picture. The figures are for places from 50% sure on, which is where the slider starts. An example’s own site is not counted. The four searches with an example each started from another site.
+
+| Area and image | Asked with | Places marked | Right | Known sites |
+| --- | --- | --- | --- | --- |
+| Mounds at Moundville, Alabama, NAIP | “mound” | 17 | 15 | 22 |
+| | one example, four searches | 14, 18, 22, 7 | 12, 13, 15, 0 | 21 |
+| Kofun tombs at Mozu, Japan, Sentinel-2 | “pond” | 6 | 5 | 9 |
+| | one example, four searches | 6, 9, 9, 10 | 5, 5, 5, 5 | 8 |
+| Kofun tombs at Furuichi, Japan, Sentinel-2 | “island”, “forest”, “pond” | 0 | 0 | 16 |
+| | one example, four searches | 18, 16, 16, 17 | 9, 7, 7, 7 | 15 |
+| Tells and villages, Khabur valley, Syria, Sentinel-2 | “mound”, “village”, “hill” | 0 | 0 | 14 |
+| | one example, four searches | 49, 48, 45, 0 | 10, 9, 8, 0 | 13 |
+| Low mounds at Cahokia, Illinois, NAIP | “mound”, “hill” | 0 | 0 | 8 |
+| | one example, four searches | 2, 0, 15, 0 | 0, 0, 2, 0 | 7 |
+| Pyramids, Saqqara to Dahshur, Egypt, Sentinel-2 | “pyramid”, “mound” | 0 | 0 | 17 |
+| | one example, four searches | 0, 0, 1, 0 | 0, 0, 1, 0 | 16 |
+
+- **What stands out, it finds.** In the Khabur valley, most of the places that count as wrong are villages that the map does not name, as far as we can tell by eye.
+- **What is low or worn, it misses.** At Cahokia and Saqqara it all but failed, and looking at four closer parts helped little. “Mound” then marked 2 places at Cahokia and 1 was right. One boxed pyramid led to 3 others at most, among up to 13 marks.
+- **The word matters.** “Circle” marked 118 round fields in a picture of irrigated land, and “circular field” marked none.
+- **An example can be carried to another picture of the same kind.** A tomb boxed at Mozu found 6 of 16 at Furuichi, and one boxed at Furuichi found 6 of 9 at Mozu. Between the two aerial photos it mostly failed: 3 of 22 at Moundville and none at Cahokia.
+
+These scores are not comparable with those of Find alike, because the lists of known sites differ.
+
+**What was changed to fit a browser.** The weights are stored in 4 and 8 bits, and the widest steps are done in slices. On an aerial photo of Moundville the smaller files marked the same 17 mounds as the full ones. Words on the list were read beforehand with the full word reader of SAM 3. Any other word is read by a smaller one, from [SAM3-LiteText](https://arxiv.org/abs/2602.12173), which misses more. [The notes beside the files](../public/models/sam3/README.md) say how they were made.
+
+**What we could not test.** No real graphics card was at hand. We ran all three parts through WebGPU, which is how a browser reaches the card, on a driver that imitates one. The numbers from the picture reader agreed with those of the processor to within a thousandth, and the finder marked the same 15 places as the full model, with outlines that overlapped by 99.7%. How long a part takes on your card is not known before the first run. Findspot measures it then, and tells you before the next one.
+
 ## Published sources
 
 These are the papers that the app names beside each method. The small print says what each one is for. "Free to read" means that anybody can open the whole text without paying. The sources of the published indices are in [INDICES.md](INDICES.md#papers).
@@ -301,3 +347,9 @@ These are the papers that the app names beside each method. The small print says
 - Guo, J. and others (2025). [DeepAndes: A self-supervised vision foundation model for multispectral remote sensing imagery of the Andes](https://doi.org/10.1109/JSTARS.2025.3619423). IEEE Journal of Selected Topics in Applied Earth Observations and Remote Sensing 18, 26983–26999. Free to read. <sub>The same kind of search for sites in the Andes.</sub>
 - Manning, C. D., Raghavan, P. and Schütze, H. (2008). [Introduction to Information Retrieval](https://nlp.stanford.edu/IR-book/html/htmledition/the-rocchio71-algorithm-1.html). Cambridge University Press, chapter 9. Free to read. <sub>Learning from right and wrong answers.</sub>
 - Corley, I., Robinson, C., Dodhia, R., Lavista Ferres, J. M. and Najafirad, P. (2024). [Revisiting pre-trained remote sensing model benchmarks: Resizing and normalization matters](https://openaccess.thecvf.com/content/CVPR2024W/PBVS/html/Corley_Revisiting_Pre-trained_Remote_Sensing_Model_Benchmarks_Resizing_and_Normalization_Matters_CVPRW_2024_paper.html). IEEE/CVF Conference on Computer Vision and Pattern Recognition Workshops, 3162–3172. Free to read. <sub>How models that learned from ordinary photos do on satellite images.</sub>
+
+### Find by name
+
+- Carion, N. and others (2026). [SAM 3: Segment Anything with Concepts](https://arxiv.org/abs/2511.16719). International Conference on Learning Representations. Free to read. <sub>The model used here.</sub>
+- Dabaja, M. and Celik, T. (2026). [Promptable Concept Segmentation from Above: Evaluating Zero-Shot Textual and Visual Prompting of SAM 3 in Remote Sensing](https://arxiv.org/abs/2607.09583). arXiv 2607.09583. Free to read. <sub>How it does on satellite and aerial images, with words and with examples.</sub>
+- Zeng, C., Jiang, Y., Gao, G., Wang, S., Danier, D., Zhu, B., Rudinac, S., Bull, D. and Zhang, F. (2026). [SAM3-LiteText: An Anatomical Study of the SAM3 Text Encoder for Efficient Vision-Language Segmentation](https://arxiv.org/abs/2602.12173). arXiv 2602.12173. Free to read. <sub>The small reader for words that are not on the list.</sub>

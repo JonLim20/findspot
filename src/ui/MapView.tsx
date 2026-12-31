@@ -16,6 +16,7 @@ import { addWanted } from '../alike';
 import { canvasGrid, isReady, placeOn, seenLand, seenResult, seenTrees, viewPainting } from '../pixels';
 import { reliefPainting } from '../relief';
 import { lookAhead, stopOutliner, traceAt, traceBox, undoOutline } from '../outlining';
+import { stopNamer } from '../named';
 import { PRINTS_CREDIT } from '../sources/fingerprints';
 import { HEIGHTS_CREDIT } from '../sources/heights';
 import { TREES_CREDIT } from '../sources/trees';
@@ -30,6 +31,9 @@ import { truthClick, truthOnMap } from './accuracy/onMap';
 maplibregl.setWorkerUrl(workerUrl);
 
 let map: MapLibre | null = null;
+
+/** More numbers than this would hide the ground they are about. */
+const MOST_NUMBERS = 150;
 
 export function visibleBox(): LngLatBox | null {
   if (!map) return null;
@@ -562,7 +566,7 @@ function start(container: HTMLElement): () => void {
         });
       }),
       effect(() => {
-        const show = s.step.value === 'analyse' ? s.openMethod.value === 'alike' : s.step.value === 'save' && s.result.value?.method === 'alike';
+        const show = s.step.value === 'analyse' ? s.openMethod.value === 'alike' || (s.openMethod.value === 'named' && s.askBy.value === 'example') : s.step.value === 'save' && s.result.value?.method === 'alike';
         (m.getSource('wanted') as GeoJSONSource).setData({ type: 'FeatureCollection', features: show ? s.wanted.value.map((w) => boxFeature(w.box)) : [] });
       }),
       ownLayers(m),
@@ -572,6 +576,7 @@ function start(container: HTMLElement): () => void {
       effect(() => {
         // The model needs a lot of memory, so it runs only while Outline is open.
         if (s.openMethod.value !== 'outline') stopOutliner();
+        if (s.openMethod.value !== 'named') stopNamer();
       }),
       effect(() => {
         // Another view is another picture to the model.
@@ -702,7 +707,8 @@ function markers(): () => void {
     shown.splice(0).forEach((x) => x.remove());
     const late = s.step.value === 'analyse' || s.step.value === 'save';
     const judging = s.result.value?.method === 'alike';
-    const traced = s.over.value === 'result' && s.results.value.some((l) => l.result.outlines && s.onMap.value.includes(l.id));
+    const traced = s.over.value === 'result' && s.results.value.some((l) => l.result.method === 'outline' && s.onMap.value.includes(l.id));
+    const named = s.over.value === 'result' && s.layer.value && s.onMap.value.includes(s.layer.value.id) && s.layer.value.result.naming ? s.layer.value.result : null;
     // While another method is being set up, the places on the map would be answers to an older question. Without their layer they would say nothing.
     const older = s.step.value === 'analyse' && s.openMethod.value !== s.result.value?.method && (judging || s.openMethod.value !== null);
     if (late && !older && (judging || s.layer.value?.shown)) {
@@ -721,6 +727,11 @@ function markers(): () => void {
         add(place(left + width / 2, top), 'outline-mark', String(i + 1), `${o.name}, number ${i + 1}`, '', 'bottom');
         if (o.id === s.outlineActive.value && s.mapMode.value === 'outline') for (const c of o.clicks) add(place(c.x, c.y), `click-mark ${c.add ? 'more' : 'less'}`, c.add ? '+' : '−', c.add ? 'Added here' : 'Taken away here');
       });
+    }
+    if (late && !older && named) {
+      const { grid } = named;
+      const { toLngLat } = converter(grid.proj);
+      named.outlines!.list.slice(0, MOST_NUMBERS).forEach(({ piece: p }, i) => add(toLngLat(grid.left + (p.left + p.width / 2) * grid.resX, grid.top - p.top * grid.resY), 'outline-mark', String(i + 1), `Place ${i + 1}`, '', 'bottom'));
     }
     if (s.step.value === 'analyse' && s.openMethod.value === 'material' && s.methodFace.value === 'explain') materialReadings.value.list.forEach((x, i) => add(x.at, 'spot-mark small', String(i + 1), `Click ${i + 1} on the material`, MATERIAL_COLOUR));
     const found = placeInView();

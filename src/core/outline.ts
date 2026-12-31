@@ -92,7 +92,7 @@ export function pieceFrom(scores: Float32Array, f: Frame, grid: Pick<Grid, 'widt
   return trimmed(mask, f);
 }
 
-function tidy(mask: Uint8Array, f: Frame, clicks: Correction[]): void {
+export function tidy(mask: Uint8Array, f: Frame, clicks: Correction[]): void {
   const { width, height } = f;
   const clicked = (add: boolean): Set<number> => new Set(clicks.filter((c) => c.add === add).map((c) => (Math.floor(c.y) - f.top) * width + Math.floor(c.x) - f.left));
   const parts = regions(mask, width, height, 1);
@@ -138,7 +138,7 @@ function regions(mask: Uint8Array, width: number, height: number, value: 0 | 1):
 }
 
 /** Cuts a mask down to the part that is filled. */
-function trimmed(mask: Uint8Array, f: Frame): Piece | null {
+export function trimmed(mask: Uint8Array, f: Frame): Piece | null {
   let [left, top, right, bottom] = [f.width, f.height, -1, -1];
   for (let i = 0; i < mask.length; i++) {
     if (!mask[i]) continue;
