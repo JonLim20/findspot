@@ -2,7 +2,7 @@ import { batch, computed } from '@preact/signals';
 import { tooCoarse } from './core/bandsets';
 import type { BlockCache } from './core/blocks';
 import { boxesOverlap, lngLatToPixel, sharedBox, pixelSizeM, pixelToLngLat, gridBox } from './core/geo';
-import { sayArea, sayDate, sayKm, sayShare, seasonGap, trim, sayWhen } from './core/describe';
+import { inText, sayArea, sayDate, sayKm, sayShare, seasonGap, trim, sayWhen } from './core/describe';
 import { CHANGE_COLOURS, CLASS_IDEAS, OWN_COLOURS } from './core/classColours';
 import { nameGroups } from './core/groups';
 import { examplesOf, writeExamples } from './core/examples';
@@ -32,6 +32,7 @@ import { readVectorFiles } from './sources/vectors';
 import { choosePictures, expectLooks, glanceAt, judge, likeliest, loadMosaic, megabytes, megabytesFor, megabytesOf, passOf, pixelOf, usualBlend, type Choosing, type Glance, type MosaicSettings } from './sources/mosaic';
 import { readToMatch, type ReadPart, type RunResample } from './sources/resampled';
 import { addKept, addLayer, layerName, revealLayer } from './layers';
+import { readFor } from './moreBands';
 import { fingerprintsOf } from './prints';
 import { seenLand, seenTrees, seenResult } from './pixels';
 import { saySteepness } from './relief';
@@ -981,8 +982,9 @@ export function runCompare(): Promise<void> {
   return whileBusy('Comparing the two dates', async (signal, report) => {
     if (!id) throw new PlainError('This image has no bands that Compare can score. Name its bands first, or use Group.');
     const m = measureById(id);
+    await readFor(m, signal);
     const missing = measureProblem(m, other);
-    if (missing) throw new PlainError(`The second image cannot be scored for ${m.name.toLowerCase()}. ${missing}`);
+    if (missing) throw new PlainError(`The second image cannot be scored for ${inText(m.name)}. ${missing}`);
     const mainFirst = !main.date || !other.date || main.date <= other.date;
     const [early, late] = mainFirst ? [main, other] : [other, main];
     const { width, height } = main.grid;
@@ -993,7 +995,7 @@ export function runCompare(): Promise<void> {
       report,
       signal,
     );
-    const word = m.name.toLowerCase();
+    const word = inText(m.name);
     const classes = classTable(r.labels, main.grid, CHANGES.map((name, i) => ({ value: i + 1, name, color: CHANGE_COLOURS[i], same: `compare ${name}` })));
     const changed = 1 - classes[2].share;
     const meaning = [

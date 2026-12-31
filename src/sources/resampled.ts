@@ -86,7 +86,7 @@ export async function resampleScene(old: Scene | { grid: Grid; bands: number; re
   const scene = facts!;
   if (scene.kind === 'elevation') addTerrain(bands, to);
   // The vision models remember by its id what they have seen.
-  return { ...scene, id: `${scene.id} ${method} ${to.resX}`, grid: to, bands, cloud, ...(scene.mosaic ? { mosaic: { ...scene.mosaic, looks: looks! } } : {}), resampled: { method, from } };
+  return { ...scene, id: `${scene.id} ${method} ${to.resX}`, grid: to, bands, more: undefined, cloud, ...(scene.mosaic ? { mosaic: { ...scene.mosaic, looks: looks! } } : {}), resampled: { method, from } };
 }
 
 /**
@@ -159,5 +159,5 @@ function cutOut(scene: Scene, piece: Grid, col: number, row: number): Scene {
     for (let y = 0; y < piece.height; y++) out.set(a.subarray((row + y) * from + col, (row + y) * from + col + piece.width), y * piece.width);
     return out;
   };
-  return { ...scene, grid: piece, bands: scene.bands.map((b) => ({ ...b, data: cut(b.data) })), cloud: scene.cloud && cut(scene.cloud), ...(scene.mosaic ? { mosaic: { ...scene.mosaic, looks: cut(scene.mosaic.looks) } } : {}) };
+  return { ...scene, grid: piece, more: undefined, bands: scene.bands.map((b) => ({ ...b, data: cut(b.data) })), cloud: scene.cloud && cut(scene.cloud), ...(scene.mosaic ? { mosaic: { ...scene.mosaic, looks: cut(scene.mosaic.looks) } } : {}) };
 }

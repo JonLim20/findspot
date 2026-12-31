@@ -29,7 +29,8 @@ export function findChange(before: Float32Array, after: Float32Array, mask: Uint
   for (let i = 0; i < n; i++) {
     const v = difference[i];
     if (v !== v) continue;
-    labels[i] = v <= -2 * threshold ? 1 : v <= -threshold ? 2 : v < threshold ? 3 : v < 2 * threshold ? 4 : 5;
+    // Where nothing varies at all, the limit is 0, and a place that stayed the same has still not changed.
+    labels[i] = v === 0 ? 3 : v <= -2 * threshold ? 1 : v <= -threshold ? 2 : v < threshold ? 3 : v < 2 * threshold ? 4 : 5;
   }
   return { difference, labels, shift, threshold };
 }
