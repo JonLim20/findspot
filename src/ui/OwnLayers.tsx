@@ -7,10 +7,13 @@ import * as s from '../state';
 import { FieldsRow } from './Fields';
 import { flyTo } from './MapView';
 import { Button, Icon, Toggle } from './parts';
+import { isLearned, openLearned } from './steps/Saved';
 import { Sample, VectorLook } from './VectorLook';
 
 /** Opens files wherever they came from, and shows where they are. */
 export async function openAndGo(files: File[]): Promise<void> {
+  const learned = files.find(isLearned);
+  if (learned && !s.busy.value) return openLearned(learned);
   const box = await openFiles(files);
   if (box) flyTo(box);
 }

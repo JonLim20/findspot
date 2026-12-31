@@ -1,7 +1,7 @@
 import { PlainError } from './raster';
 import type { LngLat } from './types';
 
-/** Examples for Teach as a file that QGIS and ArcGIS can open too. */
+/** Examples for Teach as a file that QGIS, ArcGIS and other programs can learn from too. */
 
 export interface NamedExample {
   name: string;
@@ -10,9 +10,11 @@ export interface NamedExample {
 }
 
 export function writeExamples(list: NamedExample[]): string {
+  // ArcGIS looks for "classname" and "classvalue", and Orfeo Toolbox and many scripts for a whole number.
+  const names = [...new Set(list.map((e) => e.name))];
   const features = list.map((e) => ({
     type: 'Feature',
-    properties: { class: e.name, color: e.color },
+    properties: { class: e.name, classname: e.name, classvalue: names.indexOf(e.name) + 1, color: e.color },
     geometry: { type: 'Point', coordinates: [Number(e.at[0].toFixed(6)), Number(e.at[1].toFixed(6))] },
   }));
   return JSON.stringify({ type: 'FeatureCollection', features }, null, 2);

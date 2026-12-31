@@ -1,4 +1,5 @@
 import type { Frame, Piece } from './outline';
+import type { SavedModel } from './model';
 import type { ResampleId } from './resample';
 import type { Season } from './season';
 import type { Form, Shape, ShapeTree } from './shapes';
@@ -227,8 +228,8 @@ export interface Mixture {
   shares: Float32Array[];
   /** How far the best mixture still is from the image, in the units of the bands. */
   misfit: Float32Array;
-  /** Whether the materials were found in the image or come from the user's examples. */
-  from: 'image' | 'examples';
+  /** Whether the materials were found in the image, or come from the user's examples or from a file. */
+  from: 'image' | 'examples' | 'file';
   /** The material on the map, from 1, or all of them in their colours, or the misfit. */
   shown: number | 'mix' | 'misfit';
 }
@@ -278,4 +279,6 @@ export interface AnalysisResult {
   taught?: LngLat[];
   /** Extra numbers for the recipe file. */
   figures?: Record<string, unknown>;
+  /** What was learned on the way, to save and use on other images. */
+  model?: SavedModel;
 }

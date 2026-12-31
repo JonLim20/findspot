@@ -212,6 +212,12 @@ select.slim { width: auto; min-height: 34px; padding: 3px 8px; font-size: 14px; 
 .place-on { position: relative; display: block; height: 6px; margin: 0 6px; border-radius: 6px; }
 .place-on i { position: absolute; top: 50%; width: 10px; height: 10px; border: 2px solid #fff; border-radius: 50%; background: var(--ink); box-shadow: 0 0 0 1px rgb(18 40 45 / 0.25); transform: translate(-50%, -50%); }
 .about-index .links { flex-wrap: wrap; gap: 4px 16px; }
+/* A file with something that was learned on another image. */
+.in-use { padding: 10px 12px 12px; border: 1px solid var(--line); border-radius: var(--radius); display: flex; flex-direction: column; gap: 6px; }
+.in-use > * { margin: 0; }
+.in-use .btn { flex: none; margin: -6px -8px -6px 0; }
+.file-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.small.warn { padding: 7px 10px; border-radius: 8px; background: var(--warn-soft); }
 .missing .index-card { color: var(--muted); }
 
 .licence { white-space: pre-line; }

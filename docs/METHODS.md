@@ -158,6 +158,35 @@ Snippets close part of the gap. Over the six areas, the map was right at 69% of 
 
 Fingerprints have limits. They describe a whole year, so a flood or a mark in crops that lasted for a few weeks may hardly show in them. A narrow road or bank inside a 10 m square shares its fingerprint with what lies beside it. They were not tested on archaeological sites, on images sharper than 10 m, or on images and fingerprints from different years. The WorldCover map that we scored them against was itself made from satellite images of the same year, which may flatter them.
 
+### On another image
+
+A trained model can be saved and used on another image. Light, haze, damp and the state of the plants differ from one picture to the next, so the same ground reflects something else, and the model has only seen the first.
+
+We measured what that costs, on the same six areas of 8 by 8 km. A random forest learned from 20 examples a class on a Sentinel-2 image from 2021, with snippets as texture. It then mapped the same place about a year later, and in another season, once as it was and once after five new examples a class on the new image. The examples were drawn at random from WorldCover, six times for each figure, and scored as in the test with satellite fingerprints.
+
+| Area | Its own image | A year later, as it is | With five new examples a class | Another season, as it is | With five new examples a class |
+| --- | --- | --- | --- | --- | --- |
+| Stonehenge, England | 85% | 71% | 84% | 74% | 81% |
+| Po plain, Italy | 74% | 61% | 65% | 56% | 68% |
+| Angkor, Cambodia | 73% | 62% | 71% | 60% | 70% |
+| Cahokia, Illinois | 73% | 60% | 70% | 47% | 66% |
+| Khabur valley, Syria | 72% | 61% | 65% | 57% | 64% |
+| Saqqara, Egypt | 66% | 64% | 65% | 58% | 65% |
+| All six | 74% | 63% | 70% | 59% | 69% |
+
+- **Another place costs more.** Models carried between Stonehenge, the Po plain and Cahokia fell from 76% at home to 49% there. Five new examples a class brought them to 68%.
+- **A few new examples win most of it back.** Twenty new ones a class, without the old model, gave 73% a year later and 74% in the other season.
+- **The old examples help in the same season.** The five new ones by themselves gave 66% a year later, against 70% together with the old. In another season the old ones added about two points, and at another place none.
+- **The stripes warn you, but not of everything.** They covered 29% of the model’s own image, and most of the others: 65% a year later, 73% in another season and 82% at another place. The ground without stripes was right 86% of the time at home, but 70%, 69% and 46% there.
+- **Rough and even texture carries over less well.** With it instead of snippets, a model came to 69% on its own image, 57% a year later and 53% in another season. Five new examples a class brought both to 65%.
+- **Both ways to learn lose.** A support vector machine, tried with two draws and with rough and even texture, came to 70% on its own image, 56% and 67% a year later without and with new examples, and 52% and 67% in another season.
+
+A published study did better by carrying a map between neighbouring Landsat images that overlap, where the first map taught the next: each step lost about 2% ([Knorn and others 2009](https://doi.org/10.1016/j.rse.2009.01.010)). It told only forest from other ground, and learned from extensive training data.
+
+Not tested: archaeological sites, PlanetScope, and how well saved groups or spectra carry over. Use **Check accuracy** on the new image, because the score saved with a model belongs to the image it learned from.
+
+**The same map in other programs.** We saved a model from Teach and one from Group, both learned at Angkor in 2026, and ran them on an image of 2020 of 576,000 pixels. [`run_model.py`](run_model.py) gave the same class as Findspot at every pixel. The code of the QGIS plugin Deepness (version 0.8.0, in QGIS 4.4.0) gave another class at 18 pixels for Teach and at 1 for Group. We ran that code from a script and not through the window of the plugin. ArcGIS and R were not tried.
+
 ## Seasonal change, and how far to trust it
 
 Marks in crops may show for a few weeks in a dry summer and then be gone. Seasonal change reads the same place on many dates, follows one index such as plant health at every pixel, and picks out the places that stood out from the ground beside them for a while. Click any place to see its whole season as a curve, and click the ground beside it to compare the two. Where such a map is mostly speckle, Findspot says so.
@@ -338,6 +367,9 @@ These are the papers that the app names beside each method. The small print says
 - Meyer, H. and Pebesma, E. (2021). [Predicting into unknown space? Estimating the area of applicability of spatial prediction models](https://doi.org/10.1111/2041-210X.13650). Methods in Ecology and Evolution 12(9), 1620–1633. Free to read. <sub>Marking where a map is unreliable.</sub>
 - Huang, X., Lu, Q., Zhang, L. and Plaza, A. (2014). [New postprocessing methods for remote sensing image classification: A systematic study](https://doi.org/10.1109/TGRS.2014.2308192). IEEE Transactions on Geoscience and Remote Sensing 52(11), 7140–7159. <sub>Ways to tidy up a finished map, compared.</sub>
 - Olofsson, P., Foody, G. M., Herold, M., Stehman, S. V., Woodcock, C. E. and Wulder, M. A. (2014). [Good practices for estimating area and assessing accuracy of land change](https://doi.org/10.1016/j.rse.2014.02.015). Remote Sensing of Environment 148, 42–57. <sub>Reporting how accurate a map is.</sub>
+- Knorn, J., Rabe, A., Radeloff, V. C., Kuemmerle, T., Kozak, J. and Hostert, P. (2009). [Land cover mapping of large areas using chain classification of neighboring Landsat satellite images](https://doi.org/10.1016/j.rse.2009.01.010). Remote Sensing of Environment 113(5), 957–964. <sub>Carrying a trained map from image to image.</sub>
+- Woodcock, C. E., Macomber, S. A., Pax-Lenney, M. and Cohen, W. B. (2001). [Monitoring large areas for forest change using Landsat: Generalization across space, time and Landsat sensors](https://digitalcommons.unl.edu/usdafsfacpub/171). Remote Sensing of Environment 78, 194–203. Free to read. <sub>Using a trained model at other places and dates.</sub>
+- Aszkowski, P., Ptak, B., Kraft, M., Pieczyński, D. and Drapikowski, P. (2023). [Deepness: Deep neural remote sensing plugin for QGIS](https://doi.org/10.1016/j.softx.2023.101495). SoftwareX 23, 101495. Free to read. <sub>The QGIS plugin that runs saved models.</sub>
 
 ### Compare
 

@@ -85,6 +85,7 @@ Findspot is a lightweight remote sensing laboratory that lives in your web brows
 - layers that you can stack, blend, and fade, a split screen, a hillshade, slope map, and tree heights of anywhere in the world, and the boundaries of farm fields from 2017 to 2025
 - your own points, lines, and areas from KML, KMZ, GeoJSON, GPX, GeoPackage, or shapefiles, also as your study area
 - a guided accuracy assessment with a confusion matrix, and a paragraph for your methods section
+- [trained models to keep](docs/USING_FINDSPOT.md#use-what-a-method-learned-elsewhere): save what *Teach* or *Group* learned, and use it on another image, in QGIS, or in Python
 - downloads for reports and for other software: pictures with a key and scale bar, GeoTIFFs for QGIS and ArcGIS, map files, and a recipe that records how each result was made
 
 New to remote sensing? Small questions sit beside every choice, such as *How much cloud is too much?* Click one to see how a specialist would decide. Already an expert? Hide them all with one click.

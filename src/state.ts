@@ -12,6 +12,8 @@ import type { ResampleId } from './core/resample';
 import type { Pixels } from './core/layerPixels';
 import type { Form } from './core/shapes';
 import type { MatchBy } from './core/material';
+import { clicksPerClass, type GroupModel, type TaughtModel } from './core/model';
+import type { Spectra } from './core/spectra';
 import type { Reading } from './core/separate';
 import type { GoalId } from './core/suggest';
 import type { Setting } from './core/svm';
@@ -329,8 +331,29 @@ export const materialWide = signal(true);
 
 /** Pure materials to look for in the image. */
 export const mixCount = signal(4);
-/** Whether the materials are found in the image or taken from the examples in Teach. */
-export const mixFrom = signal<'image' | 'examples'>('image');
+/** Whether the materials are found in the image, taken from the examples in Teach or read from a file. */
+export const mixFrom = signal<'image' | 'examples' | 'file'>('image');
+/** Whether Find material goes by the user's clicks or by a spectrum from a file. */
+export const materialFrom = signal<'clicks' | 'file'>('clicks');
+
+/** Something that was learned on another image or another day and opened from a file. */
+export interface Opened<T> {
+  /** The name of its file. */
+  name: string;
+  model: T;
+}
+/** A trained model that Teach uses. "ids" are the classes in Teach that stand for its own, in order. */
+export const trained = signal<(Opened<TaughtModel> & { ids: number[] }) | null>(null);
+/** How many examples each class in Teach has from the trained model that is open. */
+export const savedExamples = computed((): ReadonlyMap<number, number> => {
+  const t = trained.value;
+  const counts = t ? clicksPerClass(t.model.training) : [];
+  return new Map(t?.ids.map((id, i) => [id, counts[i]]));
+});
+/** Groups that Group sorts into instead of looking for new ones. */
+export const sorted = signal<Opened<GroupModel> | null>(null);
+/** Spectra that Find material and Unmix can use, and which of them is the material to find. */
+export const spectra = signal<(Opened<Spectra> & { picked: number }) | null>(null);
 
 export const teachBy = signal<Learner>('forest');
 export const teachTrees = signal(100);

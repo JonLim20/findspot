@@ -4,10 +4,12 @@ import { sayArea, sayKm, sayShare, sayWhen } from '../core/describe';
 import { writeGeoTiff } from '../core/geotiffWrite';
 import { citationsFor } from '../core/library';
 import { measureById } from '../core/measures';
+import { writeModel, writeTraining, type TaughtModel } from '../core/model';
 import { stopsFor } from '../core/ramps';
 import { layerRange, layerStops, limits, renderResult, renderView, SPOTLIGHT, USUAL_CUT } from '../core/render';
 import { toPolygons } from '../core/outline';
 import { outlines } from '../core/shapes';
+import { writeSpectra } from '../core/spectra';
 import { mapPixel, sayResampled } from '../core/resample';
 import { capital } from '../sources/local';
 import type { AnalysisResult, Grid, LngLat, Scene } from '../core/types';
@@ -25,11 +27,14 @@ import { HEIGHTS_CREDIT } from '../sources/heights';
 import { citeFields, FIELDS_CREDIT } from '../sources/fields';
 import { citeTrees, TREES_CREDIT } from '../sources/trees';
 import { accuracyFacts, outcome } from '../matrix';
+import { modelOf } from '../models';
 import * as s from '../state';
 import { tallestOf, treesNow, treesPainting } from '../trees';
 import { sayValue, unitOf } from './LayerControls';
 
 const VERSION = '0.1.0';
+
+export const CSV = 'text/csv;charset=utf-8';
 
 export function saveFile(name: string, data: Blob): void {
   const a = document.createElement('a');
@@ -777,6 +782,26 @@ function lookFacts(l: s.OwnLayer) {
 }
 
 /** Everything needed to repeat the work or cite it. */
+/** What Teach or Group learned, as a file that Findspot and other programs can use on other images. */
+export function modelFile(): Blob {
+  const r = s.result.value!;
+  const date = r.model!.image.date;
+  return new Blob([writeModel(modelOf(r)!, { title: `${nameOf(r)}${date ? `, ${date}` : ''}`, version: VERSION })], { type: 'application/octet-stream' });
+}
+
+/** The pixels that Teach learned from, as a table. */
+export const trainingFile = (): Blob => new Blob([writeTraining(modelOf(s.result.value!) as TaughtModel)], { type: CSV });
+
+/** What the materials of Unmix or Find material reflect, as a table. */
+export function spectraFile(): Blob {
+  const r = s.result.value!;
+  const scene = s.scene.value!;
+  const f = r.figures!;
+  const keys = (r.mixture?.bands ?? f.bands) as string[];
+  const materials = r.mixture?.materials ?? [{ name: r.settings.material === 'your clicks' ? 'Material' : String(r.settings.material), values: (f.average_of_clicks ?? f.spectrum) as number[] }];
+  return new Blob([writeSpectra(keys.map((k) => scene.bands.find((b) => b.key === k)!), scene.units, materials)], { type: CSV });
+}
+
 export function recipe(): Blob {
   const scene = s.scene.value!;
   const r = s.result.value;
@@ -800,7 +825,7 @@ export function recipe(): Blob {
     all_results_from_top: s.results.value.length > 1 ? s.results.value.map((l) => ({ ...resultFacts(l, hide), on_the_map: s.onMap.value.includes(l.id), opacity: l.opacity, only_highest_share: l.topShare < 1 ? l.topShare : undefined })) : undefined,
     layers_from_top: s.layers.value.some((l) => !s.isResult(l) || l.copy || l.blend !== 'normal') ? s.layers.value.map(layerFactsFor) : undefined,
     accuracy_assessment: outcome.value ? accuracyFacts(outcome.value) : undefined,
-    clicks_on_the_material: r?.method === 'material' && !hide ? r.taught!.map((at) => at.map((v) => Number(v.toFixed(6)))) : undefined,
+    clicks_on_the_material: r?.method === 'material' && !hide ? r.taught?.map((at) => at.map((v) => Number(v.toFixed(6)))) : undefined,
     examples:
       r?.method === 'teach' && !hide
         ? s.examples.value.map((e) => ({ class: classes.find((c) => c.id === e.classId)?.name, lng: Number(e.at[0].toFixed(6)), lat: Number(e.at[1].toFixed(6)) }))

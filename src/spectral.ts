@@ -10,6 +10,7 @@ import type { AnalysisResult, Band, LngLat, Material, Mixture, Scene } from './c
 import { nameMaterials } from './core/unmix';
 import { SIZES } from './core/unusual';
 import { revealLayer } from './layers';
+import { spectraNow } from './models';
 import * as s from './state';
 import { runJob } from './worker/client';
 
@@ -136,7 +137,7 @@ export function addMaterialAt(at: LngLat): void {
 }
 
 /** True while Find material still waits for its first click. The map then takes one without a button being pressed. */
-export const awaitingMaterial = computed((): boolean => s.step.value === 'analyse' && s.openMethod.value === 'material' && s.methodFace.value === 'explain' && s.mapMode.value === 'none' && materialReadings.value.list.length === 0);
+export const awaitingMaterial = computed((): boolean => s.step.value === 'analyse' && s.openMethod.value === 'material' && s.methodFace.value === 'explain' && s.mapMode.value === 'none' && s.materialFrom.value === 'clicks' && materialReadings.value.list.length === 0);
 
 /** Takes over places that the user read in Look. */
 export function takeSpots(ids: number[]): void {
@@ -151,13 +152,17 @@ export function runMaterial(): Promise<void> {
   const by = s.materialBy.value;
   const { bands, list } = materialReadings.value;
   const read = list.filter((x): x is MaterialReading & { values: number[] } => x.values !== null);
-  const name = s.materialName.value.trim();
+  const file = s.materialFrom.value === 'file' ? s.spectra.value : null;
+  const known = file && spectraNow(bands, file.picked);
+  const name = s.materialName.value.trim() || (known?.materials[0]?.name ?? '');
+  const like = file ? 'the spectrum in your file' : 'your clicks';
   return whileBusy('Looking for the material', async (signal, report) => {
-    if (!read.length) throw new PlainError('None of your clicks can be read in this image. Click on the material again.');
+    if (known?.problem) throw new PlainError(known.problem);
+    if (!known && !read.length) throw new PlainError('None of your clicks can be read in this image. Click on the material again.');
     const hide = hideMask(scene);
     needsPixels(hide);
-    const target = averageOf(read.map((x) => x.values));
-    const r = await runJob('material', { bands: bands.map((b) => b.data), hide, clicks: read, target, by }, report, signal);
+    const target = known ? known.materials[0].values : averageOf(read.map((x) => x.values));
+    const r = await runJob('material', { bands: bands.map((b) => b.data), hide, clicks: known ? [] : read, target, by }, report, signal);
     const wander = 1 / r.strength;
     const odd = r.odd.map((id) => list.findIndex((x) => x.id === id) + 1);
     const it = name ? name.toLowerCase() : 'the material';
@@ -172,27 +177,29 @@ export function runMaterial(): Promise<void> {
       range: [0, 1],
       ramp: RAMPS.viridis.stops,
       lowLabel: by === 'amount' ? 'None of it' : 'No match',
-      highLabel: by === 'amount' ? 'Like your clicks' : 'A close match',
+      highLabel: by === 'amount' ? `Like your ${file ? 'spectrum' : 'clicks'}` : 'A close match',
       meaning:
         by === 'amount'
           ? [
-              `1 means just like your clicks, and 0 means the usual ground of this image. In between, the score is roughly the share of the pixel that ${it} fills, so 0.3 is about a third.`,
+              `1 means just like ${like}, and 0 means the usual ground of this image. In between, the score is roughly the share of the pixel that ${it} fills, so 0.3 is about a third.`,
               `Ground without any of it still scores up to about ${wander.toFixed(2)} either way by chance${wander < 0.2 ? ', so even small amounts can show' : ''}.`,
             ]
-          : [`1 means that a pixel differs from the usual ground in the same way as your clicks, however faintly, and 0 that it differs in another way. It says how closely a place matches, and not how much of ${it} there is.`],
+          : [`1 means that a pixel differs from the usual ground in the same way as ${like}, however faintly, and 0 that it differs in another way. It says how closely a place matches, and not how much of ${it} there is.`],
       warning: odd.length
         ? `Click ${odd.join(' and ')} ${odd.length === 1 ? 'looks' : 'look'} quite unlike the others. If it was a slip, take it out and run this again.`
         : faint && by === 'amount'
-          ? 'What you clicked is close to the usual ground of this image, so these scores are rough. Look only at the highest ones, or try more bands or another season.'
+          ? `What you ${file ? 'opened' : 'clicked'} is close to the usual ground of this image, so these scores are rough. Look only at the highest ones, or try more bands or another season.`
           : undefined,
       checks: [
         'Something else that reflects the same light scores just as high. Check a few of the strongest places in natural colour.',
         'Dark materials are easily mistaken for shadow, and pale ones for dry soil.',
-        `It goes by ${read.length === 1 ? 'one click' : `${read.length} clicks`}. ${read.length < GOOD_CLICKS ? `About ${GOOD_CLICKS}, on different patches, make it steadier.` : 'Clicks on different patches count for more than several on one.'}`,
+        file
+          ? 'The spectrum was not measured in this image. In other light, or on damper ground, the same material reflects differently, so check a place where you know that it lies.'
+          : `It goes by ${read.length === 1 ? 'one click' : `${read.length} clicks`}. ${read.length < GOOD_CLICKS ? `About ${GOOD_CLICKS}, on different patches, make it steadier.` : 'Clicks on different patches count for more than several on one.'}`,
       ],
-      settings: { material: name || 'your clicks', scored_by: by === 'amount' ? 'matched filter' : 'adaptive cosine estimator', clicks: read.length, pixels_per_click: s.materialWide.value ? 9 : 1, bands: bands.map((b) => b.key) },
-      taught: read.map((x) => x.at),
-      figures: { bands: bands.map((b) => b.key), average_of_clicks: target, stands_out_by: Number(r.strength.toFixed(3)) },
+      settings: { material: name || 'your clicks', scored_by: by === 'amount' ? 'matched filter' : 'adaptive cosine estimator', ...(file ? { spectrum_from: file.name } : { clicks: read.length, pixels_per_click: s.materialWide.value ? 9 : 1 }), bands: bands.map((b) => b.key) },
+      taught: file ? undefined : read.map((x) => x.at),
+      figures: { bands: bands.map((b) => b.key), [file ? 'spectrum' : 'average_of_clicks']: target, stands_out_by: Number(r.strength.toFixed(3)) },
     });
   });
 }
@@ -225,7 +232,10 @@ export function runUnmix(): Promise<void> {
     const bands = analysisBands(scene);
     const hide = hideMask(scene);
     needsPixels(hide);
-    const taught = from === 'examples' ? classesToUnmix(scene).slice(0, mostMaterials(scene)) : null;
+    const known = from === 'file' ? spectraNow(bands)! : null;
+    if (known?.problem) throw new PlainError(known.problem);
+    const guessed = known && nameMaterials(known.materials.map((m) => m.values), bands, scene.units);
+    const taught = (known ? known.materials.map((m, i) => ({ ...m, color: guessed![i].color })) : from === 'examples' ? classesToUnmix(scene) : null)?.slice(0, mostMaterials(scene));
     const r = await runJob('unmix', { bands: bands.map((b) => b.data), hide, width: scene.grid.width, pure: taught ? taught.map((c) => c.values) : materialsWanted(scene) }, report, signal);
     const named = taught ?? nameMaterials(r.pure, bands, scene.units);
     const materials = r.pure.map((values, i): Material => ({ name: named[i].name, color: named[i].color, usual: named[i].color, values, share: meanOf(r.shares[i]) }));
@@ -241,7 +251,7 @@ export function runUnmix(): Promise<void> {
         mixture,
         meaning: [],
         checks: [],
-        settings: { materials: materials.length, pure_ground: from === 'image' ? 'found in the image' : 'examples in Teach', bands: mixture.bands },
+        settings: { materials: materials.length, pure_ground: from === 'image' ? 'found in the image' : from === 'file' ? `spectra from ${s.spectra.value!.name}` : 'examples in Teach', bands: mixture.bands },
       }),
     );
   });

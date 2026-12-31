@@ -3,8 +3,9 @@ import { findChange } from '../core/change';
 import { fieldsFrom, type FieldTile } from '../core/fields';
 import { familiarGround, joinLessons, type Labelled, type Lesson, type TrainingSet } from '../core/forest';
 import type { Heights } from '../core/hillshade';
-import { kmeans } from '../core/kmeans';
+import { kmeans, sortInto, type Sorting } from '../core/kmeans';
 import { matchMaterial, oddClicks, standsOut, type MatchBy, type MaterialClick } from '../core/material';
+import type { Learnt } from '../core/model';
 import { pca, type PcaResult } from '../core/pca';
 import { printBands, printMask, type Prints } from '../core/prints';
 import { resampleRows, type NewRows } from '../core/resample';
@@ -46,18 +47,24 @@ export interface SnippetsToUse {
 
 /** Work that runs away from the page so that it never freezes. */
 export interface Jobs {
-  group: { in: { bands: Float32Array[]; hide: Uint8Array | null; k: number; tidy: number; width: number; height: number }; out: { labels: Uint8Array; centres: number[][] } };
+  group: {
+    in: { bands: Float32Array[]; hide: Uint8Array | null; k: number; /** Groups found before, to sort into instead of looking for new ones. */ known?: Sorting | null; tidy: number; width: number; height: number };
+    out: { labels: Uint8Array; centres: number[][]; sorting: Sorting };
+  };
   pca: { in: { bands: Float32Array[]; hide: Uint8Array | null; width: number }; out: PcaResult };
   teach: {
     /** The likeness to the snippets comes after the bands and the numbers of the fingerprints come last, both here and in the training set. */
-    in: { bands: Float32Array[]; snippets?: SnippetsToUse | null; prints?: Prints | null; hide: Uint8Array | null; training: TrainingSet; by: LearnBy; tidy: number; width: number; height: number };
-    out: { labels: Uint8Array; unlike: Uint8Array; unsure: Uint8Array; importance: number[]; confusion: number[][]; machine?: MachineFacts };
+    in: { bands: Float32Array[]; snippets?: SnippetsToUse | null; prints?: Prints | null; hide: Uint8Array | null; training: TrainingSet; by: LearnBy; /** What was learned before. Nothing is learned then, and the pixels are only labelled. */ known?: Learnt | null; tidy: number; width: number; height: number };
+    out: { labels: Uint8Array; unlike: Uint8Array; unsure: Uint8Array; learnt: Learnt; /** Null when nothing was learned, for there was no test then. */ test: { importance: number[]; confusion: number[][]; machine?: MachineFacts } | null };
   };
   /** Reads field boundaries out of the tiles of a map, and joins those that lie across tiles. */
   fields: { in: { tiles: FieldTile[]; box: LngLatBox }; out: VectorFeature[] };
-  /** Cuts snippets from the image, and scores the pixels at these places by them, one after the other. */
-  snippets: { in: { bands: Float32Array[]; hide: Uint8Array | null; places: Int32Array; width: number; height: number }; out: { snippets: Snippets; scores: Float32Array } };
-  texture: { in: { bands: Float32Array[]; hide: Uint8Array | null; width: number; height: number }; out: { rough: Float32Array; even: Float32Array } };
+  /** Cuts snippets from the image, unless there are some already, and scores the pixels at these places by them, one after the other. */
+  snippets: { in: { bands: Float32Array[]; hide: Uint8Array | null; known?: Snippets | null; places: Int32Array; width: number; height: number }; out: { snippets: Snippets; scores: Float32Array } };
+  texture: {
+    in: { bands: Float32Array[]; hide: Uint8Array | null; /** What counts as black and white, when that is known already. */ scale?: [number, number][] | null; width: number; height: number };
+    out: { rough: Float32Array; even: Float32Array; scale: [number, number][] };
+  };
   shapes: { in: { bands: Float32Array[]; hide: Uint8Array | null; width: number; height: number }; out: ShapeTree };
   change: {
     in: { before: Float32Array; after: Float32Array; hide: Uint8Array | null; strict: number; floor: number; removeShift: boolean; tidy: number; width: number; height: number };
@@ -98,14 +105,11 @@ interface Work {
 type Cut = (piece: Piece) => { bands: Float32Array[]; mask: Uint8Array };
 type Keep = (out: Labelled, piece: Piece) => void;
 
-interface Learnt {
+interface Lessons {
+  learnt: Learnt;
   importance: number[];
   confusion: number[][];
-  /** How much each feature counts when a pixel is compared with the examples. */
-  weights: number[];
   machine?: MachineFacts;
-  label: (pieces: Piece[], cut: Cut, keep: Keep, onProgress: (p: number, label: string) => void) => Promise<void>;
-  close?: () => void;
 }
 
 /** The share of the time that goes into learning, before the first pixel is labelled. */
@@ -113,26 +117,14 @@ const LEARNING = { forest: 0.2, svm: 0.3 };
 
 const withCores = ({ count }: Cores): string => (count > 1 ? ` with ${count} processor cores` : '');
 
-async function askTrees({ cores, report }: Work, training: TrainingSet, trees: number): Promise<Learnt> {
-  const card = cores.shared ? graphicsHelper() : undefined;
+async function askTrees({ cores, report }: Work, training: TrainingSet, trees: number): Promise<Lessons> {
   const lessons: { first: number; lesson: Lesson }[] = [];
   await cores.each('grow', training, piecesOf(trees, 5), (piece) => piece, (lesson, { from }) => lessons.push({ first: from, lesson }), { onProgress: (p) => report(p * LEARNING.forest, 'Learning from your examples') });
   const forest = joinLessons(training, lessons.sort((a, b) => a.first - b.first).map((l) => l.lesson));
-  return {
-    importance: forest.importance,
-    confusion: forest.confusion,
-    weights: forest.importance,
-    label: (pieces, cut, keep, onProgress) =>
-      cores.each('label', forest.trees, pieces, cut, keep, {
-        onProgress: (p) => onProgress(p, `Labelling every pixel${withCores(cores)}${card?.helps() ? ' and your graphics card' : ''}`),
-        helper: card?.label(forest.trees, cut, keep),
-      }),
-    close: card?.close,
-  };
+  return { importance: forest.importance, confusion: forest.confusion, learnt: { trees: forest.trees, weights: forest.importance } };
 }
 
-/** The graphics card does not help here. It rounds decimals in its own way, and the map would depend on who did which piece. */
-async function askMachine({ cores, report }: Work, training: TrainingSet, fixed: Setting | null): Promise<Learnt> {
+async function askMachine({ cores, report }: Work, training: TrainingSet, fixed: Setting | null): Promise<Lessons> {
   const samples = prepareSamples(training);
   const pairs = pairsOf(samples.classes).length;
   const plan: TrialPlan = { samples, costs: fixed ? [fixed.cost] : COSTS, gammas: fixed ? [fixed.gamma] : GAMMAS };
@@ -149,9 +141,8 @@ async function askMachine({ cores, report }: Work, training: TrainingSet, fixed:
     importance,
     confusion: verdict.confusion,
     // The kernel looks at all features alike, so what is far away for it is far away in all of them together.
-    weights: importance.map(() => 1 / importance.length),
+    learnt: { machine, weights: importance.map(() => 1 / importance.length) },
     machine: { cost: verdict.setting.cost, gamma: machine.gamma, vectors: machine.starts[machine.classes], clicks: samples.classOf.length },
-    label: (pieces, cut, keep, onProgress) => cores.each('divide', machine, pieces, cut, keep, { onProgress: (p) => onProgress(p, `Labelling every pixel${withCores(cores)}`) }),
   };
 }
 
@@ -159,19 +150,25 @@ async function askMachine({ cores, report }: Work, training: TrainingSet, fixed:
 const PART = 500_000;
 
 export const runners: { [K in JobName]: (input: Jobs[K]['in'], report: Report) => Jobs[K]['out'] | Promise<Jobs[K]['out']> } = {
-  group({ bands, hide, k, tidy, width, height }, report) {
+  group({ bands, hide, k, known, tidy, width, height }, report) {
+    if (known) {
+      const r = sortInto(known, bands, validMask(bands, hide), (p) => report(p, 'Sorting every pixel'));
+      return { labels: tidyLabels(r.labels, width, height, tidy), centres: r.centres, sorting: known };
+    }
     const r = kmeans(bands, validMask(bands, hide), k, { onProgress: (p) => report(p, p < 0.5 ? 'Looking for natural groups' : 'Sorting every pixel') });
-    return { labels: tidyLabels(r.labels, width, height, tidy), centres: r.centres };
+    return { labels: tidyLabels(r.labels, width, height, tidy), centres: r.centres, sorting: r.sorting };
   },
   pca({ bands, hide, width }, report) {
     report(0.2, 'Finding the strongest patterns');
     return pca(bands, validMask(bands, hide), width);
   },
-  async teach({ bands, snippets, prints, hide, training, by, tidy, width, height }, report) {
+  async teach({ bands, snippets, prints, hide, training, by, known, tidy, width, height }, report) {
     const mask = validMask(bands, hide);
     if (prints) printMask(prints, width, height).forEach((has, i) => has || (mask[i] = 0));
     const size = mask.length;
-    const cores = new Cores(size * ((by.learner === 'forest' ? by.trees : training.y.length) + (snippets ? 300 : 0)) > WORTH_SHARING);
+    const cores = new Cores(size * ((known?.trees?.roots.length ?? (by.learner === 'forest' ? by.trees : training.y.length)) + (snippets ? 300 : 0)) > WORTH_SHARING);
+    // The card takes a moment to wake, so that starts before the learning.
+    const card = cores.shared && (known ? known.trees : by.learner === 'forest') ? graphicsHelper() : undefined;
     const [labels, unsure, unlike] = [new Uint8Array(size), new Uint8Array(size), new Uint8Array(size)];
     const likely = snippets && startLikeness(cores, snippets, bands, width, height);
     const cut: Cut = (piece) => ({
@@ -179,12 +176,12 @@ export const runners: { [K in JobName]: (input: Jobs[K]['in'], report: Report) =
       bands: [...slices(bands, piece), ...(likely ? likely.slices(piece) : []), ...(prints ? printBands(prints, width, piece.from, piece.to) : [])],
       mask: mask.slice(piece.from, piece.to),
     });
-    let learnt: Learnt | undefined;
     try {
-      learnt = by.learner === 'forest' ? await askTrees({ cores, report }, training, by.trees) : await askMachine({ cores, report }, training, by.setting);
+      const test = known ? null : by.learner === 'forest' ? await askTrees({ cores, report }, training, by.trees) : await askMachine({ cores, report }, training, by.setting);
+      const learnt = known ?? test!.learnt;
       const familiar = familiarGround(training, learnt.weights);
       const parts = likely ? piecesOf(height, Math.max(1, Math.round(PART / width))) : [{ from: 0, to: height }];
-      const [begun, scored, labelled] = [LEARNING[by.learner], likely ? 0.25 : 0, 0.7];
+      const [begun, scored, labelled] = [known ? 0 : LEARNING[by.learner], likely ? 0.25 : 0, 0.7];
       for (const [i, rows] of parts.entries()) {
         const say = (p: number, label: string): void => report(begun + ((1 - begun) * (i + p)) / parts.length, label);
         await likely?.prepare(rows, (p) => say(p * scored, 'Comparing every place with the snippets'));
@@ -193,19 +190,22 @@ export const runners: { [K in JobName]: (input: Jobs[K]['in'], report: Report) =
           labels.set(out.labels, from);
           unsure.set(out.unsure, from);
         };
-        await learnt.label(pieces(16_384), cut, keep, (p, label) => say(scored + p * (labelled - scored), label));
+        const onProgress = (p: number): void => say(scored + p * (labelled - scored), `Labelling every pixel${withCores(cores)}${card?.helps() ? ' and your graphics card' : ''}`);
+        if (learnt.trees) await cores.each('label', learnt.trees, pieces(16_384), cut, keep, { onProgress, helper: card?.label(learnt.trees, cut, keep) });
+        // The graphics card does not help here. It rounds decimals in its own way, and the map would depend on who did which piece.
+        else await cores.each('divide', learnt.machine!, pieces(16_384), cut, keep, { onProgress });
         await cores.each('unlike', familiar, pieces(65_536), cut, (out, { from }) => unlike.set(out, from), { onProgress: (p) => say(labelled + p * (1 - labelled), 'Checking where it might be wrong') });
       }
-      return { labels: tidyLabels(labels, width, height, tidy), unlike, unsure, importance: learnt.importance, confusion: learnt.confusion, machine: learnt.machine };
+      return { labels: tidyLabels(labels, width, height, tidy), unlike, unsure, learnt, test: test && { importance: test.importance, confusion: test.confusion, machine: test.machine } };
     } finally {
-      learnt?.close?.();
+      card?.close();
       cores.close();
     }
   },
-  snippets({ bands, hide, places, width, height }, report) {
-    report(0, 'Cutting snippets from your image');
+  snippets({ bands, hide, known, places, width, height }, report) {
+    report(0, known ? 'Comparing your examples with the snippets' : 'Cutting snippets from your image');
     const mask = validMask(bands, hide);
-    const snippets = cutSnippets(bands, mask, width, height);
+    const snippets = known ?? cutSnippets(bands, mask, width, height);
     const scores = new Float32Array(places.length * SNIPPET_BANDS);
     places.forEach((place, i) => {
       const at = { left: place % width, top: Math.floor(place / width), cols: 1, rows: 1 };
@@ -216,9 +216,9 @@ export const runners: { [K in JobName]: (input: Jobs[K]['in'], report: Report) =
   fields({ tiles, box }, report) {
     return fieldsFrom(tiles, box, (p) => report(p, 'Joining the fields'));
   },
-  texture({ bands, hide, width, height }, report) {
+  texture({ bands, hide, scale, width, height }, report) {
     report(0, 'Measuring how rough the ground looks');
-    return texture(bands, validMask(bands, hide), width, height);
+    return texture(bands, validMask(bands, hide), width, height, scale ?? undefined);
   },
   shapes({ bands, hide, width, height }, report) {
     return buildShapes(bands, validMask(bands, hide), width, height, (p) => report(p, p < 0.5 ? 'Cutting the image into small pieces' : 'Joining pieces that look alike'));

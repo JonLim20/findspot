@@ -26,6 +26,7 @@ import { otherWay, WhichLearner } from './Learner';
 import { HowItSeesTexture } from './Texture';
 import { NamedPrompts, NamedResultPrompts } from './Named';
 import { MaterialPrompts, SpectralResultPrompts, UnmixPrompts, UnusualPrompts } from './Spectral';
+import { ReusePrompt } from './Saved';
 import { SeasonPrompts, SeasonResultPrompts } from './Season';
 
 /** The questions a specialist would ask at each point of the Analyse step, each with a short answer. */
@@ -549,6 +550,7 @@ export function ResultPrompts({ r }: { r: AnalysisResult }) {
         )}
         <Papers list={[canTest() || r.method === 'teach' ? { id: 'olofsson', on: 'testing a map before you report it' } : { id: 'casanaEye', on: 'why a trained eye has the last word' }]} />
       </Prompt>
+      <ReusePrompt r={r} />
       <Prompt id="what-next" ask="What would a specialist do next?">
         <NextStep r={r} />
       </Prompt>
@@ -582,7 +584,7 @@ function NextStep({ r }: { r: AnalysisResult }) {
       { label: 'Add examples where it is unsure', why: 'Click a few places inside the stripes, then run it again. A handful there helps more than many in easy places.', pick: () => (again(), void (s.showing.value = 'unsure')) },
       ...testIt('Test it at random places', 'It hides the map, asks you what is really there, and counts how often the map was right. This is the figure to report.'),
       { label: `Try a ${otherWay(r).name.toLowerCase()}`, why: 'It learns from the same examples in another way. Then split the screen, or stack the two maps in Layers. Where they disagree is where to look closer.', pick: () => void document.getElementById('again')?.focus() },
-      ...(r.settings.fingerprints ? [] : [{ label: 'Add satellite fingerprints', why: 'They sum up a whole year of satellite images, and help most when examples are few. Switch them on and make the map again. This one stays in Layers.', pick: () => (again(), void (s.teachPrints.value = true)) }]),
+      ...(r.settings.fingerprints || s.trained.value ? [] : [{ label: 'Add satellite fingerprints', why: 'They sum up a whole year of satellite images, and help most when examples are few. Switch them on and make the map again. This one stays in Layers.', pick: () => (again(), void (s.teachPrints.value = true)) }]),
       { label: 'See which classes it mixes up', why: 'Open “The numbers behind it” below. Two classes that often swap may need more examples, or may be one class.', pick: () => ((s.sections.value = { ...s.sections.value, numbers: true }), void (s.openPrompt.value = null)) },
       save,
     ],

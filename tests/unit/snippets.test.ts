@@ -86,8 +86,9 @@ describe('snippets of the image', () => {
       const features = 2 + (use ? SNIPPET_BANDS : 0);
       const training: TrainingSet = { x: Float32Array.from([...places].flatMap((p, i) => [big[0][p], big[1][p], ...(use ? cut.scores.subarray(i * SNIPPET_BANDS, (i + 1) * SNIPPET_BANDS) : [])])), y: Uint8Array.from(places, (_, i) => clicks[Math.floor(i / 9)].y), group: Int32Array.from(places, (_, i) => Math.floor(i / 9)), features, classes: 2 };
       const r = await runners.teach({ bands: big, snippets: use ? { snippets: cut.snippets, cloud: null } : null, hide: null, training, by: by === 'svm' ? { learner: 'svm', setting: { cost: 1, gamma: 1 } } : { learner: 'forest', trees: 30 }, tidy: 0, width: wide, height: high }, none);
-      expect(r.importance).toHaveLength(features);
-      return { share: r.labels.reduce((n, v, i) => n + (v === (i % wide < wide / 2 ? 1 : 2) ? 1 : 0), 0) / r.labels.length, matters: r.importance.slice(2).reduce((a, b) => a + b, 0) };
+      const { importance } = r.test!;
+      expect(importance).toHaveLength(features);
+      return { share: r.labels.reduce((n, v, i) => n + (v === (i % wide < wide / 2 ? 1 : 2) ? 1 : 0), 0) / r.labels.length, matters: importance.slice(2).reduce((a, b) => a + b, 0) };
     };
     for (const by of ['forest', 'svm'] as const) {
       const [without, withThem] = [await right(by, false), await right(by, true)];
