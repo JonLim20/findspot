@@ -1,11 +1,12 @@
+import { fromComponent } from './recipe';
 import type { Scene } from './types';
 
 /** Turns numbers into words a newcomer can use. */
 
 export const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 
-/** The name of an index as it stands within a sentence. Abbreviations and the names of people, places and satellites keep their capitals. */
-export const inText = (name: string): string => name.replace(/[\p{L}\d]+/gu, (w) => (/^[A-Z][A-Z\d]|[a-z][A-Z]|^(Sentinel|Landsat|Ashburn|Gitelson|Merzlyak|Kawashima)$/.test(w) ? w : w.toLowerCase()));
+/** The name of an index as it stands within a sentence. Abbreviations and the names of people, places and satellites keep their capitals, and so does the date in the name of a component. */
+export const inText = (name: string): string => fromComponent(name) ? name : name.replace(/[\p{L}\d]+/gu, (w) => (/^[A-Z][A-Z\d]|[a-z][A-Z]|^(Sentinel|Landsat|Ashburn|Gitelson|Merzlyak|Kawashima)$/.test(w) ? w : w.toLowerCase()));
 
 export function sayDate(iso: string | null): string {
   if (!iso) return 'Date unknown';

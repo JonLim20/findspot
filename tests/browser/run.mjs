@@ -507,6 +507,41 @@ const scenarios = {
     assert.equal(Object.keys(recipe.result.components[0].loadings).length, 7);
   },
 
+  /** A component that is kept as a formula shows the same picture in Look, and measures another date in the same way. */
+  async component(t) {
+    const { page } = t;
+    await t.practice();
+    await t.method('Highlight');
+    await t.run();
+    await page.click('#component-mix');
+    assert.equal(await page.locator('#component-view').count(), 0, 'three components are not one formula');
+    await page.click('#component-2');
+    await page.click('text=How can a component work on another date?');
+    const formula = await page.locator('.prompt.open .formula').innerText();
+    assert.match(formula, /× (NIR|SWIR1)[\s\S]*− [\d.]+ × (blue|green|red)/);
+    await t.shot('explained');
+    await tipped(t, 'a component on other dates');
+    await page.click('#component-view');
+    assert.match(await page.locator('#component-kept').innerText(), /^PCA 2 of 2 Jan 2026 is among your views now/);
+    await tipped(t, 'a component that is kept');
+    await t.shot('kept');
+    // Another one can be kept too, and the first is still known when it comes back.
+    await page.click('#component-3');
+    await page.waitForSelector('#component-view');
+    await page.click('#component-2');
+    await page.click('#component-kept >> text=See it in Look');
+    assert.match(await t.panel(), /Component 2 of a principal component analysis \(PCA\), kept as a formula/);
+    await t.shot('look');
+    await page.click('.steps button:has-text("Analyse")');
+    await page.click('#component-kept >> text=compare it with another date');
+    await page.click('text=Use the practice image from January 2020');
+    await page.waitForSelector('.dates >> text=14 January 2020');
+    assert.match(await page.locator('#more-scores').innerText(), /PCA 2 of 2 Jan 2026/);
+    await t.run();
+    assert.match(await t.panel(), /PCA 2 of 2 Jan 2026/);
+    await t.shot('compared');
+  },
+
   /** Mixing bands begins with a tip to do a PCA first, and ends with the bands that it found. */
   async mixtip(t) {
     await t.practice(false);

@@ -2,6 +2,7 @@ import { inText } from './describe';
 import { alike, readFormula, trial, typedBand, type Formula } from './formula';
 import type { Measure } from './measures';
 import { BURN, PLANTS, RAMPS, SOIL, WATER } from './ramps';
+import { fromComponent } from './recipe';
 import type { BandKey, Scene } from './types';
 
 /** A published index as a list gives it. Its bands and its sums follow from the formula. */
@@ -248,10 +249,12 @@ export function ownIndex(id: string, known: Measure[]): Measure {
   const f = readFormula(formulaOf(id));
   const same = recognise(f, known);
   const [a, b] = (f.pair ?? []).map(typedBand);
+  const name = id.slice(0, id.indexOf(' = '));
+  const component = same ? null : aboutComponent(name, f);
   return {
     id,
     about: 'ground',
-    name: id.slice(0, id.indexOf(' = ')),
+    name,
     technical: f.pretty.length > 60 ? 'your own formula' : f.pretty,
     needs: f.bands,
     kinds: [kindOf(f.bands)],
@@ -266,6 +269,29 @@ export function ownIndex(id: string, known: Measure[]): Measure {
     ramp: same?.ramp ?? RAMPS.viridis.stops,
     floor: 0,
     compute: compute(f),
+    ...component,
+  };
+}
+
+/** What to say about a component of a PCA that was kept as a formula. Null for any other formula, whatever it is called. */
+function aboutComponent(name: string, f: Formula): Pick<Measure, 'technical' | 'what' | 'high' | 'low' | 'goodFor' | 'misleads' | 'papers'> | null {
+  const from = fromComponent(name);
+  if (!from) return null;
+  // How much the formula changes with each band by itself, and whether it is a plain sum of them.
+  const at = (light: (k: BandKey) => number): number => f.run((k) => Float32Array.of(light(k)))[0];
+  const nothing = at(() => 0);
+  const amounts = f.bands.map((k) => ({ k, by: at((x) => (x === k ? 1 : 0)) - nothing }));
+  const all = amounts.reduce((sum, x) => sum + 3 * x.by, nothing);
+  if (!(Math.abs(at(() => 3) - all) <= 1e-3 * (Math.abs(nothing) + amounts.reduce((sum, x) => sum + 3 * Math.abs(x.by), 0)))) return null;
+  const [up, down] = [amounts.find((x) => x.by > 0), amounts.find((x) => x.by < 0)];
+  return {
+    technical: 'a PCA component',
+    what: `Component ${from.component} of a principal component analysis (PCA), kept as a formula. The amounts of each band were worked out on one image, ${from.from}, and stay the same on every other, so that dates can be compared.`,
+    high: up ? `${upper(typedBand(up.k))} is stronger` : '',
+    low: down ? `${upper(typedBand(down.k))} is stronger` : '',
+    goodFor: 'Looking for what that component showed on other dates, or on the ground around it.',
+    misleads: 'The amounts suit the image that they come from. In another season, on other ground or with another satellite they may bring out something else. They are no ratio, so haze and shade come through as well.',
+    papers: [{ id: 'agapiou', on: 'components turned into fixed formulas for crop marks, plants and soil' }, { id: 'asi-TMTCbrightness', on: 'fixed amounts of the Landsat bands, used in the same way on any date' }],
   };
 }
 
