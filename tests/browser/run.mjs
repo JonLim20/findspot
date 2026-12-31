@@ -2828,12 +2828,7 @@ const scenarios = {
     await row('moats_indian1960').locator('.layer-name').click();
     await page.selectOption('.own-layers [aria-label="Labels of moats_indian1960"]', { label: 'Names' });
     await t.settle();
-    let khmer;
-    // The names are drawn one after another, which takes a moment on a busy computer.
-    for (let i = 0; i < 40 && !khmer; i++) {
-      if (i) await page.waitForTimeout(250);
-      khmer = (await seen('label', 2)).find((x) => /[\u1780-\u17ff]/.test(x));
-    }
+    const khmer = (await seen('label', 2)).find((x) => /[\u1780-\u17ff]/.test(x));
     assert.ok(khmer);
     assert.ok(await page.evaluate((x) => window.findspotMap.hasImage(`label ${x}`), khmer));
     await t.shot('khmer');
