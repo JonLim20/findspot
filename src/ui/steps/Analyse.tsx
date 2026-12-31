@@ -15,17 +15,20 @@ import type { AnalysisResult, LngLat, MethodId, Scene } from '../../core/types';
 import type { Candidate } from '../../sources/catalogue';
 import { capital } from '../../sources/local';
 import { VECTOR_FILES } from '../../sources/vectors';
-import { isOn, layerOf, looksAtMap } from '../../layers';
+import { isOn, layerOf } from '../../layers';
 import { sayPixels, seenResult } from '../../pixels';
 import * as s from '../../state';
 import { MethodPicture } from '../diagrams';
 import { fileStem, saveFile } from '../export';
 import { sortedNow, teachMissing } from '../../models';
-import { LayerControls, sayValue, unitOf } from '../LayerControls';
+import { sayValue, unitOf } from '../../core/units';
+import { LayerControls } from '../LayerControls';
 import { runOutline } from '../../outlining';
 import { runNamed } from '../../named';
 import { followed, runSeason, seasonChoice, seasonMeasure, seasonMissing } from '../../season';
 import { pixelSide, runMaterial, runUnmix } from '../../spectral';
+import { usesBands } from '../../raster';
+import { runThreshold } from '../../threshold';
 import { flyToPixels, flyToPoint, visibleBox } from '../MapView';
 import { KeepResult } from '../AddLayer';
 import { StayInside } from '../OwnLayers';
@@ -43,16 +46,17 @@ import { ChoosingAMethod, MethodPrompts, Noticed, openMethod, ResultPrompts } fr
 import { LearnAgain, LearnerChoice, LearnerDetail, MachineSettings, triedLearner, wayOf } from './Learner';
 import { Numbers } from './Numbers';
 import type { Takes } from '../../alsoUse';
-import { AlsoDetail, alsoPapers, AlsoUse } from './AlsoUse';
+import { AlsoDetail, alsoPapers } from './AlsoUse';
 import { Components, PatternTable } from './Patterns';
 import { ModelDecides, OpenGroups, OpenTrained, SavedGroups, TrainedModel } from './Saved';
 import { SecondMosaic } from './Mosaic';
 import { SeasonDates, SeasonFine, SeasonLooking, SeasonPixels, SeasonSize, SeasonViews } from './Season';
-import { ModelReads } from './ModelReads';
 import { OutlineControls } from './Outline';
 import { AlikeControls, alikeMissing, AlikeSettings, searchAlike } from './Alike';
 import { BeforeYouRun, NamedControls, NamedDetail, namedMissing, NamedSettings } from './Named';
 import { publishedIndices } from './OwnIndex';
+import { RasterChoice } from './RasterChoice';
+import { PatchSettings, ThresholdDetail, ThresholdResult, ThresholdSettings } from './Threshold';
 import { TextureChoice, TextureDetail, texturePapers } from './Texture';
 import {
   MaterialFine, MaterialSettings, MixtureKey, MixtureParts, runUnusualAndList, SpectralAgain, SpectralDetail, spectralMissing, UnmixSettings, UnusualFine, UnusualSettings,
@@ -111,7 +115,7 @@ function BackToMethods() {
   );
 }
 
-const RUN: Record<MethodId, () => Promise<void>> = { highlight: runHighlight, group: runGroup, teach: runTeach, compare: runCompare, shapes: runShapes, outline: () => runOutline(visibleBox()), alike: searchAlike, named: runNamed, unusual: runUnusualAndList, material: runMaterial, unmix: runUnmix, season: runSeason };
+const RUN: Record<MethodId, () => Promise<void>> = { highlight: runHighlight, threshold: runThreshold, group: runGroup, teach: runTeach, compare: runCompare, shapes: runShapes, outline: () => runOutline(visibleBox()), alike: searchAlike, named: runNamed, unusual: runUnusualAndList, material: runMaterial, unmix: runUnmix, season: runSeason };
 
 function ExplainCard({ id }: { id: MethodId }) {
   const patterns = id === 'highlight' && highlightChoice(s.scene.value!) === 'pca';
@@ -126,6 +130,7 @@ function ExplainCard({ id }: { id: MethodId }) {
         {/* In one line, so that the first thing to choose is not pushed out of a low window. What each is about stands under “What exactly is calculated”. */}
         <Papers list={m.papers} brief />
       </div>
+      <RasterChoice id={id} />
       {id === 'highlight' && <FirstStep />}
       {/* Open until the user closes it, and then closed for every method. Someone back from a result has read it already. */}
       <More name="how" open={s.prompts.value && (id === 'shapes' || (id === 'teach' ? !triedLearner() : !layerOf(id)))} title="How it works" tip="What the method does, in a picture and a few words. If you close it, it stays closed for every method.">
@@ -141,6 +146,7 @@ function ExplainCard({ id }: { id: MethodId }) {
       </More>
       <section class="settings">
         {id === 'highlight' && <HighlightSettings />}
+        {id === 'threshold' && <ThresholdSettings />}
         {id === 'group' && <GroupSettings />}
         {id === 'teach' && <TeachSettings />}
         {id === 'compare' && <CompareSettings />}
@@ -152,7 +158,6 @@ function ExplainCard({ id }: { id: MethodId }) {
         {id === 'material' && <MaterialSettings />}
         {id === 'unmix' && <UnmixSettings />}
         {id === 'season' && <SeasonSettings />}
-        {looksAtMap(id) && <ModelReads />}
         {id !== 'outline' && <StayInside />}
         <MethodPrompts id={id} />
       </section>
@@ -200,19 +205,25 @@ function Blocked({ id, why }: { id: MethodId; why: string }) {
   );
 }
 
-const hasFineSettings = (id: MethodId): boolean => id !== 'outline' && id !== 'alike' && id !== 'named' && (id !== 'highlight' || highlightChoice(s.scene.value!) === 'pca');
+const hasFineSettings = (id: MethodId): boolean => (id !== 'shapes' || usesBands(id)) && id !== 'outline' && id !== 'alike' && id !== 'named' && (id !== 'highlight' || highlightChoice(s.scene.value!) === 'pca');
 
 function FineSettings({ id }: { id: MethodId }) {
   const tidy = s.tidy.value;
   const tidies = id === 'group' || id === 'teach' || id === 'compare';
   if (id === 'season') return <SeasonFine />;
+  if (id === 'threshold')
+    return (
+      <>
+        <PatchSettings />
+        <Papers list={[{ id: 'huang', on: 'ways to tidy up a finished map, compared' }]} />
+      </>
+    );
   const known = id === 'teach' ? s.trained.value?.model : id === 'group' ? s.sorted.value?.model : undefined;
   return (
     <>
       {id === 'unusual' && <UnusualFine />}
       {id === 'material' && <MaterialFine />}
-      {known ? <ModelDecides model={known} /> : id !== 'compare' && <BandPicker />}
-      {!known && (id === 'teach' || id === 'shapes') && <AlsoUse of={id} />}
+      {known ? <ModelDecides model={known} /> : id !== 'compare' && usesBands(id) && <BandPicker />}
       {id === 'teach' && (
         <>
           {!known && <TextureChoice />}
@@ -224,7 +235,7 @@ function FineSettings({ id }: { id: MethodId }) {
       )}
       <Papers
         list={[
-          ...(id !== 'compare' ? [{ id: 'palFoody', on: 'when more bands make a map worse' } as const] : []),
+          ...(id !== 'compare' && usesBands(id) ? [{ id: 'palFoody', on: 'when more bands make a map worse' } as const] : []),
           ...(id === 'teach' ? [...texturePapers(), s.teachBy.value === 'svm' ? ({ id: 'hsu', on: 'choosing C and gamma, step by step' } as const) : ({ id: 'probst', on: 'how many trees are enough' } as const)] : []),
           ...(tidies ? [{ id: 'huang', on: 'ways to tidy up a finished map, compared' } as const] : []),
         ]}
@@ -285,11 +296,12 @@ function Detail({ id }: { id: MethodId }) {
         </p>
       )}
       {id === 'highlight' && score === 'pca' && <p>Bands are put on a common scale, so that a bright band does not outweigh a dark one. Then they are added up, each in its own amount, into a new picture that holds as much of the variation as one picture can. That is component 1. The next holds as much as possible of what is left, and so on, until there are as many components as bands. No two of them repeat each other.</p>}
+      {id === 'threshold' && <ThresholdDetail />}
       {id === 'group' && <p>Bands are put on a common scale. Centres are learned from up to 20,000 pixels spread over the image, with four careful starts, and then every pixel joins its nearest centre.</p>}
       {id === 'teach' && <LearnerDetail />}
       {id === 'teach' && <TextureDetail />}
       {id === 'teach' && <FingerprintDetail />}
-      {(id === 'teach' || id === 'shapes') && <AlsoDetail of={id} />}
+      {(id === 'teach' || (id === 'shapes' && usesBands(id))) && <AlsoDetail of={id} />}
       {id === 'shapes' && (
         <p>
           Bands are put on a common scale and the image is cut into small pieces about 5 pixels wide. Then the two most alike neighbours join, over and over. Alike means that little detail is lost for each step of border that goes. A rectangular shape is scored by how much of the smallest rectangle around it lies inside its outer edge, a round one by how much of a circle, and a long one by length over width. Holes count as part of the shape, so a moat scores as the enclosure it surrounds.
@@ -748,18 +760,20 @@ function ResultCard() {
         <h1>{r.method === 'outline' || alike ? m.name : r.title}</h1>
         <p class="technical muted">{r.technical}</p>
         <Papers list={sourcesOf(r)} brief />
+        {(r.raster || r.ranges) && <p class="small muted">Made from: {(r.raster ?? r.ranges!.raster).name}.</p>}
         {r.settings.picture && <p class="small muted">The model read: {String(r.settings.picture)}.</p>}
         {r.inside && <p class="small muted">Only inside “{r.inside.name}”, your study area.</p>}
       </div>
       {!r.pca && <TryAnother />}
       {r.pca && <Components p={r.pca} />}
+      {r.ranges && <ThresholdResult r={r} />}
       {r.shapes && <ShapeControls />}
       {r.mixture && <MixtureParts m={r.mixture} />}
       {r.method === 'outline' && <OutlineControls />}
       {r.naming && <NamedControls r={r} />}
       {alike && <AlikeControls />}
       {r.season && <SeasonViews x={r.season} />}
-      {layer && r.kind !== 'colour' && <Legend />}
+      {layer && r.kind !== 'colour' && !r.ranges && <Legend />}
       {r.pca && <PatternTable p={r.pca} />}
       {r.pca && <TryAnother />}
       {r.warning && <p class="note">{r.warning}</p>}

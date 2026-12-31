@@ -18,6 +18,8 @@ import { assemble, COSTS, GAMMAS, judgeTrials, pairsOf, prepareSamples, type Fit
 import { texture } from '../core/texture';
 import { findPure, unmix, type Unmixed } from '../core/unmix';
 import { joinSizes, oddInImage, planOdd, reachOf as reachOfRing } from '../core/unusual';
+import { polygonsOf, rowOf, writePolygons, type PolygonFormat, type RangeName } from '../core/polygons';
+import { countPatches, type CutSettings, type RangeCount } from '../core/threshold';
 import type { VectorFeature } from '../core/vectors';
 import type { ResampleJob } from '../sources/resampled';
 import type { Grid, LngLatBox } from '../core/types';
@@ -87,6 +89,13 @@ export interface Jobs {
     out: { values: Float32Array; strength: number; odd: number[] };
   };
   unmix: { in: { bands: Float32Array[]; hide: Uint8Array | null; width: number; /** The pure materials, or how many to find. */ pure: number[][] | number }; out: Unmixed & { pure: number[][] } };
+  /** Joins pixels of one range into patches, and counts them. */
+  threshold: { in: { labels: Uint8Array; width: number; cut: CutSettings }; out: { labels: Uint8Array; counts: RangeCount[] } };
+  /** Turns the patches into polygons, as a file or as features to lay over the map. */
+  polygons: {
+    in: { labels: Uint8Array; values: Float32Array; grid: Grid; ranges: RangeName[]; as: PolygonFormat | 'features'; /** The names of the files inside, and the title. */ stem: string; title: string };
+    out: { file: Uint8Array<ArrayBuffer> | null; features: { range: number; list: VectorFeature[] }[]; count: number };
+  };
   describe: { in: { all: Float32Array<ArrayBuffer>; seen: Uint8Array; cols: number; rows: number }; out: Float32Array<ArrayBuffer> };
 }
 
@@ -340,6 +349,17 @@ export const runners: { [K in JobName]: (input: Jobs[K]['in'], report: Report) =
     report(0.1, 'Looking for the purest ground');
     const found = typeof pure === 'number' ? findPure(bands, mask, width, pure) : pure;
     return { ...unmix(bands, mask, found, (p) => report(0.3 + p * 0.7, 'Working out what is in every pixel')), pure: found };
+  },
+  threshold({ labels, width, cut }, report) {
+    report(0.4, 'Joining pixels into patches');
+    return countPatches(labels, width, cut);
+  },
+  polygons({ labels, values, grid, ranges, as, stem, title }, report) {
+    const list = polygonsOf({ labels, values, grid, ranges }, (p) => report(p, 'Drawing the edges'));
+    report(0.8, 'Writing the file');
+    if (as !== 'features') return { file: writePolygons(list, as, stem, title), features: [], count: list.length };
+    const features = ranges.map(({ value }) => ({ range: value, list: list.filter((p) => p.range.value === value).map((p): VectorFeature => ({ name: `${p.range.name}, ${p.id}`, properties: rowOf(p), shape: { type: 'Polygon', coordinates: p.rings } })) }));
+    return { file: null, features: features.filter((f) => f.list.length), count: list.length };
   },
   describe({ all, seen, cols, rows }, report) {
     describePlaces(all, seen, cols, rows, (p) => report(p, 'Comparing every place with your example'));

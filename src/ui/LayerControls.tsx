@@ -1,30 +1,12 @@
 import { useMemo } from 'preact/hooks';
-import type { Measure } from '../core/measures';
 import { RAMPS, RAMP_IDS, stopsFor, type LayerStyle, type RampId } from '../core/ramps';
 import { limits, USUAL_CUT } from '../core/render';
 import { percentiles } from '../core/stats';
-import type { BandKey, Scene } from '../core/types';
+import { sayValue, type Unit } from '../core/units';
 import * as s from '../state';
 import { Menu } from './Menu';
 import { Papers } from './Papers';
 import { Options, Prompt, Toggle } from './parts';
-
-/** How the values of a band or a score are written. */
-export interface Unit {
-  times: number;
-  sign: string;
-  digits: number;
-}
-
-export function unitOf(scene: Pick<Scene, 'units'>, what: { band?: BandKey; measure?: Pick<Measure, 'id'> }): Unit {
-  const id = what.measure?.id;
-  if (what.band === 'slope' || id === 'slope') return { times: 1, sign: '°', digits: 1 };
-  if (what.band === 'shade') return { times: 1, sign: '', digits: 2 };
-  if (id && id !== 'relief' && id !== 'rough' && id !== 'unmix misfit') return { times: 1, sign: '', digits: 2 };
-  return { reflectance: { times: 100, sign: '%', digits: 1 }, decibels: { times: 1, sign: ' dB', digits: 1 }, metres: { times: 1, sign: ' m', digits: 1 }, raw: { times: 1, sign: '', digits: 0 } }[scene.units];
-}
-
-export const sayValue = (v: number, u: Unit): string => `${(v * u.times).toFixed(Math.abs(v * u.times) >= 1000 ? 0 : u.digits)}${u.sign}`.replace('-', '−');
 
 const BARS = 56;
 const CUTS = [0, 0.01, USUAL_CUT, 0.05];

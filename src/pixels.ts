@@ -26,7 +26,7 @@ export function heldBy(l: s.Layer): Held | null {
   if (l.kind === 'relief') return !reliefNow() ? null : l.shows === 'slope' ? 'values' : 'lean';
   if (l.kind === 'trees') return treesNow() && 'values';
   const r = l.result;
-  if (r.shapes || r.outlines) return null;
+  if (r.shapes || r.outlines || r.ranges) return null;
   return r.kind === 'classes' ? 'classes' : r.mixture ? 'shares' : 'values';
 }
 

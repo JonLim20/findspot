@@ -59,13 +59,14 @@ export async function openFiles(files: File[]): Promise<LngLatBox | null> {
   return goTo;
 }
 
-function add(layers: VectorLayer[]): LngLatBox | null {
+/** Lays files, or what Findspot made of a map, over everything else. A layer can bring its own colour. */
+export function add(layers: (VectorLayer & { color?: string })[]): LngLatBox | null {
   const all = [...s.ownLayers.value];
   for (const l of layers) {
     // The same file again is a newer version of it.
     const old = all.findIndex((x) => x.name === l.name && x.format === l.format);
     if (old >= 0) all[old] = { ...all[old], ...l, labels: labelChoices(l).includes(all[old].labels) ? all[old].labels : 'none', shown: true };
-    else all.push({ ...l, ...USUAL_LOOK, id: s.newId(), color: COLOURS.find((c) => !all.some((x) => x.color === c)) ?? COLOURS[all.length % COLOURS.length], shown: true });
+    else all.push({ ...l, ...USUAL_LOOK, id: s.newId(), color: l.color ?? COLOURS.find((c) => !all.some((x) => x.color === c)) ?? COLOURS[all.length % COLOURS.length], shown: true });
   }
   const box = boxOfBoxes(layers.map((l) => l.box));
   const grid = s.scene.value?.grid;

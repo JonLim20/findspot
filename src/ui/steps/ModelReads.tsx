@@ -4,20 +4,18 @@ import { isOn, layerName, moveLayer } from '../../layers';
 import { addRelief } from '../../relief';
 import * as s from '../../state';
 import { Papers } from '../Papers';
-import { Button, Hint, Options, Prompt, type Option } from '../parts';
+import { Hint, Options, Prompt, type Option } from '../parts';
 
 /** What a model that looks at the map gets to see, and which picture suits it. */
 
 export function ModelReads() {
-  const over = readOver();
-  const other = couldRead();
   const late = notYet();
   const out = leftOut();
   const wait = s.reliefWait.value;
   const failed = wait && 'failed' in wait;
   return (
     <div class="reads" id="reads">
-      <p>
+      <p class="small muted">
         The model reads: <strong>{sayRead()}</strong> <Hint tip="The model gets the map just as you see it: the picture, with any index, PCA, slope map or hillshade that is switched on in Layers. What is drawn on it is left out, such as outlines, places and classes." />
       </p>
       {late.length > 0 && (
@@ -26,17 +24,6 @@ export function ModelReads() {
         </p>
       )}
       {out.length > 0 && <p class="small muted">{layerName(out[0])} is left out. It is an answer drawn on the ground, not a picture of it.</p>}
-      {over.length > 0 ? (
-        <Button id="read-picture" kind="quiet" tip="Takes the results and views off the map. The model then gets the picture with the view chosen above the map. They stay in Layers." onClick={() => readInstead(null)}>
-          Read the picture alone
-        </Button>
-      ) : (
-        other && (
-          <Button id="read-other" kind="quiet" tip="Puts this layer on the map, and the model then gets what you see there." onClick={() => readInstead(other.id)}>
-            Read {inSentence(layerName(other))} instead
-          </Button>
-        )
-      )}
     </div>
   );
 }

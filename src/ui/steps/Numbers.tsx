@@ -10,6 +10,7 @@ import { shortBand } from '../bandNames';
 import { Papers } from '../Papers';
 import { Hint, More } from '../parts';
 import { SpectralNumbers } from './Spectral';
+import { ThresholdNumbers } from './Threshold';
 
 const inUnits = (v: number, units: Units): string => (units === 'reflectance' ? v * 100 : v).toFixed(1).replace('-', '−');
 
@@ -27,7 +28,10 @@ export function Numbers({ r }: { r: AnalysisResult }) {
 function numbersFor(r: AnalysisResult) {
   const f = r.figures ?? {};
   switch (r.method) {
+    case 'threshold':
+      return <ThresholdNumbers r={r} />;
     case 'group':
+      if (r.raster) return null;
       return <Centres r={r} centres={f.centres as number[][]} bands={f.bands as string[]} />;
     case 'teach':
       return <Accuracy names={f.classes as string[]} table={f.confusion as number[][]} importance={f.importance as Record<string, number>} machine={f.machine as MachineFacts | undefined} testedOn={f.tested_on as string | undefined} />;

@@ -2,8 +2,10 @@
 
 <sub>What each method answers, how it works, how we tested it, and where it goes wrong. Back to the [README](../README.md).</sub>
 
-- [The twelve methods](#the-twelve-methods)
+- [The thirteen methods](#the-thirteen-methods)
+- [Choosing the raster to analyse](#choosing-the-raster-to-analyse)
 - [Highlight: start with the strongest patterns](#highlight-start-with-the-strongest-patterns)
+- [Threshold, and how far to trust it](#threshold-and-how-far-to-trust-it)
 - [Group, and how it weighs the bands](#group-and-how-it-weighs-the-bands)
 - [Find unusual, and what it brings up](#find-unusual-and-what-it-brings-up)
 - [Find material, and how far to trust it](#find-material-and-how-far-to-trust-it)
@@ -17,11 +19,12 @@
 
 ---
 
-## The twelve methods
+## The thirteen methods
 
 | Method | The question it answers | Technical name | Published sources |
 | --- | --- | --- | --- |
 | Highlight | Can I make faint features stand out? | Band indices and principal component analysis | [Jolliffe and Cadima 2016](https://doi.org/10.1098/rsta.2015.0202); [Agapiou et al. 2013](https://doi.org/10.3390/rs5126560); [Lasaponara and Masini 2007](https://doi.org/10.1016/j.jas.2006.04.014) |
+| Threshold | How much of the area has values like these? | Thresholding, or density slicing, into polygons | [Otsu 1979](https://doi.org/10.1109/TSMC.1979.4310076); [Fisher 1958](https://doi.org/10.2307/2281952); [Ji et al. 2009](https://doi.org/10.14358/PERS.75.11.1307) |
 | Group | What kinds of ground are here? | K-means clustering | [Lloyd 1982](https://doi.org/10.1109/TIT.1982.1056489); [Jain 2010](https://doi.org/10.1016/j.patrec.2009.09.011) |
 | Find unusual | What does not fit in with its surroundings? | RX anomaly detection | [Reed and Yu 1990](https://doi.org/10.1109/29.60107); [Matteoli et al. 2010](https://doi.org/10.1109/MAES.2010.5546306); [Tilton et al. 2012](https://ntrs.nasa.gov/citations/20120011782) |
 | Find material | Where is there more of this, even a little? | Matched filter and adaptive cosine estimator (ACE) | [Manolakis et al. 2003](https://archive.ll.mit.edu/publications/journal/pdf/vol14_no1/14_1hyperspectralprocessing.pdf); [Kraut et al. 2001](https://doi.org/10.1109/78.890324); [Sivitskis et al. 2019](https://doi.org/10.3390/rs11243014) |
@@ -35,6 +38,20 @@
 | Find by name | Can it find every one if I say what to look for? | Segment Anything 3, a deep learning model | [Carion et al. 2026](https://arxiv.org/abs/2511.16719); [Dabaja and Celik 2026](https://arxiv.org/abs/2607.09583) |
 
 Results are leads to check, not proof. The published research behind each method stands under its description in the app, with links. The [full references](#published-sources) are at the end of this page, and **Help** in the app lists them too.
+
+## Choosing the raster to analyse
+
+Every method begins with **Raster to analyse**, which says what it works on. A raster is a picture made of pixels that each hold a number: a band, an index such as NDVI, a slope map, or a layer that Findspot made.
+
+| Method | What it can work on |
+| --- | --- |
+| Threshold | One raster: an index, a single band, the slope of the ground, tree heights, or a result with a value at every pixel, such as a PCA component |
+| Group, Shapes, Find unusual | All bands, which is the usual choice, or one raster |
+| Outline, Find alike, Find by name | One picture: a view of the image, an index, or a layer. The map changes with it, because the model gets what you see |
+| Highlight, Find material, Unmix, Teach | All bands together. The method says why. Teach and Shapes can take PCA components and the slope as well |
+| Compare, Seasonal change | More than one date, and one index that you choose |
+
+With one raster, Group sorts its values alone and numbers the groups from the lowest to the highest. Find unusual then looks for places much higher or lower than the ground around them. **Another image** leads back to the Image step, where you can open another date, another satellite or a file of your own.
 
 ## Running a method on something Findspot made
 
@@ -55,7 +72,7 @@ We scored Outline on 29 known places, with one loose box each. The figures are t
 
 After two corrections by click, all of them reached 82 to 84%. So the picture matters most for the first try. In Find alike, a slope map from fine heights found 15 of the 21 mounds of Moundville in the first 24 places, and natural colour 7 or 8. With heights 30 m apart it brought nothing.
 
-**Teach and Shapes read the bands, and can take more.** Two switches under Fine settings add all the components of a PCA, and the slope of the ground. See [Teach](#with-pca-components-or-the-slope) and [Shapes](#shapes-with-pca-components-or-the-slope).
+**Teach and Shapes read the bands, and can take more.** Two switches at the top of the method add all the components of a PCA, and the slope of the ground. See [Teach](#with-pca-components-or-the-slope) and [Shapes](#shapes-with-pca-components-or-the-slope).
 
 **A component also works on other dates.** One button under the bars of a PCA writes the component as a formula, such as `14 * NIR + 3.02 * SWIR1 - 9.34 * blue - 3.417`, and puts it among your own views. Look, Highlight, Compare and Seasonal change then measure every date in the same way. Running PCA again on the other date would give new amounts, so its component 2 may show something else. The formula suits the satellite, the ground and the season that it comes from. It is a sum and not a ratio, so haze and shade count too.
 
@@ -71,6 +88,31 @@ Bands mostly repeat each other. A principal component analysis mixes them into n
 - **The table of results.** It shows how much of the differences each component holds and how much of each band goes into it. Notes below it explain every number with examples from your own image. The recipe file keeps the whole table.
 - **Pattern or grain.** A component can hold very little and still be a clear picture. In an eight-band PlanetScope image the visible bands mostly repeat each other, so the first component can hold nine tenths of the differences and the second, with what near-infrared adds, only a twentieth. Findspot therefore measures how much of each component is pattern on the ground and how much is grain, by comparing pixels two apart, and suggests looking at every one that shows more pattern than grain.
 - **From there to a band mix.** Mix your own bands offers the three bands that count most in the first three components.
+
+## Threshold, and how far to trust it
+
+Threshold cuts one raster into ranges of values, two to eight of them. Every pixel gets the range that its value falls in, pixels of one range that share a side become one polygon, and every polygon is counted and measured. In ArcGIS Pro the same takes three tools: Reclassify, Raster to Polygon and Calculate Geometry Attributes.
+
+- **Where the limits go.** Natural breaks lets the values decide: it finds the limits that leave the least variation inside the ranges (Fisher's exact method, known in mapping as Jenks). With two ranges that is Otsu's threshold. Equal steps, equal areas and steps from the average are there too, and published limits for open water, plants and slopes. You can also drag the limits on the chart or type them. The map and the areas follow at once.
+- **What is in the files.** One polygon for each patch, with its range, name, average value, area in square metres and hectares, perimeter, number of pixels, and whether the edge of the image cuts it. Positions are longitude and latitude. The shapefile is for ArcGIS Pro and QGIS, GeoJSON for QGIS and scripts, KML for Google Earth, and a table in CSV holds one line for each range.
+- **Areas are pixels counted.** An area is the number of pixels times the size of one, and the holes in a polygon are left out. A pixel on an edge goes wholly to one side. If the true edge lies half a pixel further out, a round patch of 500 pixels is wrong by about 8%, and one of 20 pixels by about 40%.
+- **Counts are the weakest number.** One pixel can join two patches or split one. Say which smallest patch you kept.
+- **It goes by one number alone.** Shadow can have the value of water, and a green crop the value of a tree.
+
+We tried both kinds of limit for open water on Sentinel-2 images of 2021, 6 by 6 km each, against the water in the [ESA WorldCover](https://esa-worldcover.org) map of that year. The figures are the overlap: the ground that both call water, as a share of the ground that either does.
+
+| Place | Water in the map | NDWI above 0 | Natural breaks, two ranges | The best limit there is |
+| --- | --- | --- | --- | --- |
+| Angkor, West Baray | 18.6% | 85% | 85% | 89%, at 0.26 |
+| Mississippi near Cahokia | 11.7% | 76% | 25% | 76%, at 0.02 |
+| Nile at Saqqara | 7.1% | 81% | 14% | 82%, at −0.03 |
+| Hickling Broad, Norfolk | 4.7% | 76% | 75% | 77%, at −0.06 |
+| Black Warrior River at Moundville | 3.1% | 81% | 64% | 81%, at 0.01 |
+| Po plain, Italy | 2.0% | 58% | 5% | 60%, at −0.10 |
+
+So Findspot begins with 0 for this index, and with natural breaks for everything else. Where water covers little of an area, natural breaks tend to part one kind of land from another. WorldCover is made from the same satellite and has mistakes of its own, so this is a check and no proof. At Stonehenge and Maiden Castle, where the map has next to no water, both ways still marked some.
+
+NDVI did not find trees. At the same places and those two, the best limit there is matched the trees of the map by only 3 to 56%, because crops are as green as trees. A threshold on NDVI says how green the ground is, and not what grows on it. For trees, use the tree heights in Layers, or Teach.
 
 ## Group, and how it weighs the bands
 
@@ -187,7 +229,7 @@ Fingerprints have limits. They describe a whole year, so a flood or a mark in cr
 
 ### With PCA components or the slope
 
-Under Fine settings, Teach can learn from two more things.
+At the top of the method, under Use as well, Teach can learn from two more things.
 
 - **All PCA components too.** The bands repeat each other and the components do not, so two classes that differ a little in several bands can differ clearly in one component. They are added to the bands and do not replace them.
 - **Slope of the ground.** The steepness in degrees, from the same open heights as the slope map.
@@ -371,6 +413,20 @@ These are the papers that the app names beside each method. The small print says
 - Peña-Villasenín, S., Gil-Docampo, M. and Ortiz-Sanz, J. (2024). [Hidden archaeological remains in heterogeneous vegetation: a crop marks study in fortified settlements of northwestern Iberian Peninsula](https://doi.org/10.3390/rs16213923). Remote Sensing 16(21), 3923. Free to read. <sub>Crop marks that components brought out.</sub>
 - Crist, E. P. and Cicone, R. C. (1984). [A physically-based transformation of Thematic Mapper data: the TM Tasseled Cap](https://doi.org/10.1109/TGRS.1984.350619). IEEE Transactions on Geoscience and Remote Sensing GE-22(3), 256–263. <sub>Fixed amounts of the bands, used in the same way on any date.</sub>
 - Eklundh, L. and Singh, A. (1993). [A comparative analysis of standardised and unstandardised Principal Components Analysis in remote sensing](https://doi.org/10.1080/01431169308953962). International Journal of Remote Sensing 14(7), 1359–1370. <sub>Why the bands are put on a common scale first.</sub>
+
+### Threshold
+
+- Otsu, N. (1979). [A threshold selection method from gray-level histograms](https://doi.org/10.1109/TSMC.1979.4310076). IEEE Transactions on Systems, Man, and Cybernetics 9(1), 62–66. <sub>Letting the values themselves decide where to cut.</sub>
+- Fisher, W. D. (1958). [On grouping for maximum homogeneity](https://doi.org/10.2307/2281952). Journal of the American Statistical Association 53(284), 789–798. <sub>The best way to cut values into more than two groups, later known in mapping as natural breaks.</sub>
+- Ji, L., Zhang, L. and Wylie, B. (2009). [Analysis of dynamic thresholds for the normalized difference water index](https://doi.org/10.14358/PERS.75.11.1307). Photogrammetric Engineering and Remote Sensing 75(11), 1307–1317. <sub>Why one limit does not fit every image.</sub>
+- Sezgin, M. and Sankur, B. (2004). [Survey over image thresholding techniques and quantitative performance evaluation](https://doi.org/10.1117/1.1631315). Journal of Electronic Imaging 13(1), 146–165. <sub>40 ways to place a limit, compared.</sub>
+- Reis, L. G. d. M. and others (2021). [Uncertainties involved in the use of thresholds for the detection of water bodies in multitemporal analysis from Landsat-8 and Sentinel-2 images](https://doi.org/10.3390/s21227494). Sensors 21(22), 7494. Free to read. <sub>How far limits for water move between dates and satellites.</sub>
+- McFeeters, S. K. (1996). [The use of the Normalized Difference Water Index (NDWI) in the delineation of open water features](https://doi.org/10.1080/01431169608948714). International Journal of Remote Sensing 17(7), 1425–1432. <sub>Where 0 as the limit for water comes from.</sub>
+- United States Geological Survey (2018). [NDVI, the foundation for remote sensing phenology](https://www.usgs.gov/special-topics/remote-sensing-phenology/science/ndvi-foundation-remote-sensing-phenology). USGS, Remote Sensing Phenology. Free to read. <sub>What values of NDVI usually stand for.</sub>
+- FAO (2006). [Guidelines for soil description, 4th edition](https://www.fao.org/4/a0541e/a0541e.pdf). Food and Agriculture Organization of the United Nations, Rome. Free to read. <sub>The slope classes, in table 7.</sub>
+- Rosenfeld, A. and Pfaltz, J. L. (1966). [Sequential operations in digital picture processing](https://www.cs.virginia.edu/~jlp/66.sequential.op.pdf). Journal of the ACM 13(4), 471–494. Free to read. <sub>Joining pixels into connected patches.</sub>
+- Huang, X., Lu, Q., Zhang, L. and Plaza, A. (2014). [New postprocessing methods for remote sensing image classification: A systematic study](https://doi.org/10.1109/TGRS.2014.2308192). IEEE Transactions on Geoscience and Remote Sensing 52(11), 7140–7159. <sub>Ways to tidy up a finished map, compared.</sub>
+- Olofsson, P., Foody, G. M., Herold, M., Stehman, S. V., Woodcock, C. E. and Wulder, M. A. (2014). [Good practices for estimating area and assessing accuracy of land change](https://doi.org/10.1016/j.rse.2014.02.015). Remote Sensing of Environment 148, 42–57. <sub>Reporting an area with its uncertainty.</sub>
 
 ### Group
 

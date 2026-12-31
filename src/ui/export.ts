@@ -31,7 +31,7 @@ import { accuracyFacts, outcome } from '../matrix';
 import { modelOf } from '../models';
 import * as s from '../state';
 import { tallestOf, treesNow, treesPainting } from '../trees';
-import { sayValue, unitOf } from './LayerControls';
+import { sayValue, unitOf } from '../core/units';
 
 const VERSION = '0.1.0';
 

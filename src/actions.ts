@@ -22,6 +22,8 @@ import { countLabels, meanAndSd, percentiles, validMask } from './core/stats';
 import { bestMeasure, pcaFirst } from './core/suggest';
 import type { AlsoUsed, AnalysisResult, Band, ClassInfo, Grid, LngLat, LngLatBox, Scene } from './core/types';
 import { topThreshold } from './core/render';
+import { sayValue } from './core/units';
+import { lower as midSentence } from './core/views';
 import { SNIPPET_BANDS, type Snippets } from './core/snippets';
 import { besideRing, sayOffset, type Offset } from './core/unusual';
 import { cutShapes, FEWEST_SHAPES, formLimit, formMatch, formScore, measureShapes, middles, SMALLEST_SHAPE, type Form, type Shape, type ShapeTree } from './core/shapes';
@@ -40,7 +42,9 @@ import { addKept, addLayer, layerName, revealLayer } from './layers';
 import { readFor } from './moreBands';
 import { fingerprintsOf } from './prints';
 import { seenLand, seenTrees, seenResult } from './pixels';
+import { oneInstead, type Raster } from './raster';
 import { saySteepness } from './relief';
+import { patchSize, rangeColours, unitFor } from './threshold';
 import { sayTrees } from './trees';
 import * as s from './state';
 import { isOutOfDate } from './version';
@@ -727,6 +731,8 @@ export function runGroup(): Promise<void> {
   const scene = s.scene.value!;
   const k = s.groupCount.value;
   return whileBusy('Sorting into groups', async (signal, report) => {
+    const one = await oneInstead('group', signal, report);
+    if (one) return groupOne(one, k, signal, report);
     const bands = analysisBands(scene);
     const { width, height } = scene.grid;
     const r = await runJob('group', { bands: bands.map((b) => b.data), hide: hideMask(scene), k, tidy: s.tidy.value, width, height }, report, signal);
@@ -753,6 +759,31 @@ export function runGroup(): Promise<void> {
       figures: { centres: r.centres, bands: bands.map((b) => b.key) },
       model: { method: 'group', bands: bandsIn(scene), used: bands.map((b) => b.key), image: imageOf(scene), saved: today(), classes: names.map((n) => ({ name: n.name, color: n.color })), sorting: r.sorting, of: names.map((_, i) => i) },
     });
+  });
+}
+
+/** Sorts the values of one raster into groups, from the lowest to the highest. There is no model to save, because other images have no such raster yet. */
+async function groupOne(one: Raster, k: number, signal: AbortSignal, report: Report): Promise<void> {
+  const { width, height } = one.grid;
+  const r = await runJob('group', { bands: [one.values], hide: one.hide, k, tidy: s.tidy.value, width, height }, report, signal);
+  const order = r.centres.map((_, i) => i).sort((a, b) => r.centres[a][0] - r.centres[b][0]);
+  // Named by their place in the order. What a value stands for is for the user to say.
+  const colours = rangeColours(one.ramp, k);
+  const unit = unitFor(one);
+  showResult({
+    method: 'group',
+    title: `${k} groups`,
+    technical: 'K-means clustering',
+    raster: { name: one.name },
+    grid: one.grid,
+    kind: 'classes',
+    labels: r.labels,
+    classes: classTable(r.labels, one.grid, order.map((i, n) => ({ value: i + 1, name: `Group ${n + 1}, around ${sayValue(r.centres[i][0], unit)}`, color: colours[n], same: `group ${n + 1} of ${k} in ${one.name}` }))),
+    credit: one.credit,
+    meaning: [`Pixels with the same colour have much the same value of ${midSentence(one.name)}. The groups are numbered from the lowest to the highest.`, 'You can name them yourself, once you know what they are.'],
+    checks: ['One raster says one thing about the ground. Two kinds of ground with the same value end up in one group.', 'Check a few places in each group against the picture before you give it a name.'],
+    settings: { groups: k, tidy: s.tidy.value, raster: one.name },
+    figures: { centres: r.centres },
   });
 }
 
@@ -1126,13 +1157,20 @@ export const FORMS: { id: Form; name: string; tip: string }[] = [
 export function runShapes(): Promise<void> {
   const scene = s.scene.value!;
   return whileBusy('Finding the shapes', async (signal, report) => {
+    const one = await oneInstead('shapes', signal, report);
+    if (one) {
+      const { width, height } = one.grid;
+      const tree = await runJob('shapes', { bands: [one.values], hide: one.hide, width, height }, report, signal);
+      if (tree.count === 0) throw new PlainError(`${one.name} has no values here, so there are no shapes to find.`);
+      return showResult({ ...shapesResult(one.grid, tree, undefined, one.name), credit: one.credit });
+    }
     const { width, height } = scene.grid;
     const bands = analysisBands(scene);
     const more = await moreInputs('shapes', scene, bands, hideMask(scene), signal, report);
     // Shapes puts all it is given on one scale, so the components stand in for the bands: beside them they would count twice.
     const tree = await runJob('shapes', { bands: [...(more.patterns.length ? more.patterns : bands.map((b) => b.data)), ...more.slope], hide: hideMask(scene), width, height }, report, signal);
     if (tree.count === 0) throw new PlainError(`Cloud covers ${s.outside.value ? 'the whole of your study area' : 'this whole picture'}, so there are no shapes to find. Try another date.`);
-    showResult({ ...shapesResult(scene, tree, more.also), credit: more.credit });
+    showResult({ ...shapesResult(scene.grid, tree, more.also), credit: more.credit });
   });
 }
 
@@ -1140,15 +1178,14 @@ export function runShapes(): Promise<void> {
 export function recutShapes(): void {
   const r = s.result.value;
   if (!r?.shapes) return;
-  const next = { ...shapesResult(s.scene.value!, r.shapes.tree, r.also), inside: r.inside, credit: r.credit };
+  const next = { ...shapesResult(r.grid, r.shapes.tree, r.also, r.raster?.name), inside: r.inside, credit: r.credit };
   batch(() => {
     s.result.value = next;
     s.spots.value = [];
   });
 }
 
-function shapesResult(scene: Scene, tree: ShapeTree, also?: AlsoUsed): AnalysisResult {
-  const { grid } = scene;
+function shapesResult(grid: Grid, tree: ShapeTree, also?: AlsoUsed, raster?: string): AnalysisResult {
   const form = s.shapeForm.value;
   // Each step of the slider multiplies the number of shapes, so that it feels even from end to end.
   const most = Math.max(FEWEST_SHAPES, tree.count / 4);
@@ -1167,6 +1204,7 @@ function shapesResult(scene: Scene, tree: ShapeTree, also?: AlsoUsed): AnalysisR
     title: form === 'any' ? 'Shapes in your image' : `${FORMS.find((f) => f.id === form)!.name} shapes`,
     technical: `Superpixels and region merging${also ? ` with ${sayAlso(also)}` : ''}`,
     also,
+    raster: raster ? { name: raster } : undefined,
     grid,
     kind: 'shapes',
     shapes: { tree, ids, list, form, match },
@@ -1179,7 +1217,7 @@ function shapesResult(scene: Scene, tree: ShapeTree, also?: AlsoUsed): AnalysisR
       form === 'any'
         ? ['An outline marks a change in what the sensor saw, which is not always a real edge on the ground.']
         : ['Fields, roads and buildings have regular forms too. A match is a lead to check, not proof.', 'A feature lights up only when the shapes are about its own size, so try a few sizes before you decide that nothing is there.'],
-    settings: { shapes: count, form, closeness, ...settingsOf(also) },
+    settings: { shapes: count, form, closeness, ...settingsOf(also), ...(raster && { raster }) },
     figures: form === 'any' ? undefined : { matches: lit, judged, lowestScore: formLimit(form, closeness) },
   };
 }
@@ -1333,17 +1371,17 @@ function usualShare(r: AnalysisResult): number {
 /** What sets an unusual place apart, in words. */
 function aboutOdd(r: AnalysisResult, at: { col: number; row: number }): string {
   const scene = s.scene.value!;
-  const { against, bands, sizes, best, ring } = r.odd!;
+  const { against, bands, sizes, best, ring, one } = r.odd!;
   const { width, height } = r.grid;
   const size = sizes[best?.[at.row * width + at.col] ?? 0];
-  const hide = hideMask(scene);
-  const offsets = bands.map((k): Offset => {
-    const b = scene.bands.find((x) => x.key === k)!;
+  // On pixels of its own, the raster has the gaps of the mask in it already.
+  const hide = r.grid.width === scene.grid.width && r.grid.height === scene.grid.height ? hideMask(scene) : null;
+  const offsets = (one ? [one] : bands.map((k) => scene.bands.find((x) => x.key === k)!)).map((b): Offset => {
     if (against === 'ground') return { label: b.label, steps: besideRing(b.data, (i) => hide?.[i] === 1, width, height, at, size, ring)?.steps ?? 0 };
     const { mean, sd } = meanAndSd(b.data, validMask([b.data], hide));
     return { label: b.label, steps: (b.data[at.row * width + at.col] - mean) / sd };
   });
-  return sayOffset(offsets, scene.kind === 'optical');
+  return sayOffset(offsets, scene.kind === 'optical' && !one);
 }
 
 /** What each result on the map says under a map position, from the top down. */
@@ -1372,6 +1410,14 @@ function describe(r: AnalysisResult, made: Grid, at: LngLat): string | null {
   }
   if (r.kind === 'classes') {
     const c = r.classes!.find((x) => x.value === r.labels![i]);
+    if (r.ranges) {
+      const { values, hide, smallest } = r.ranges;
+      if (!Number.isFinite(values[i]) || hide?.[i]) return 'No data here';
+      if (!c) return smallest > 1 ? 'Left out: its range is switched off, or its patch is too small' : 'Left out: its range is switched off';
+      const px = pixelSizeM(r.grid);
+      const n = patchSize(r.labels!, r.grid.width, i);
+      return `${c.name}: ${sayValue(values[i], unitFor(r.ranges.raster))}${n ? `, in a polygon of ${sayArea(n * px.x * px.y)}` : ''}`;
+    }
     if (!c) return 'No data here';
     return r.unreliable?.[i] ? `${c.name}, but not reliable here` : c.name;
   }
