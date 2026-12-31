@@ -208,7 +208,7 @@ select.slim { width: auto; min-height: 34px; padding: 3px 8px; font-size: 14px; 
 .lesson-scores th > :is(b, i) { display: inline-block; width: 14px; margin-right: 8px; }
 .lesson-scores td:nth-child(2) { padding: 0 10px; text-align: right; font-variant-numeric: tabular-nums; color: var(--ink); }
 .lesson-scores td:last-child { width: 34%; }
-.line-key { height: 3px; border-radius: 2px; vertical-align: 0.25em; }
+.lesson-scores .line-key { height: 3px; border-radius: 2px; vertical-align: 0.25em; }
 .place-on { position: relative; display: block; height: 6px; margin: 0 6px; border-radius: 6px; }
 .place-on i { position: absolute; top: 50%; width: 10px; height: 10px; border: 2px solid #fff; border-radius: 50%; background: var(--ink); box-shadow: 0 0 0 1px rgb(18 40 45 / 0.25); transform: translate(-50%, -50%); }
 .about-index .links { flex-wrap: wrap; gap: 4px 16px; }
