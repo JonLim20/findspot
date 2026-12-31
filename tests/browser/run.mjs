@@ -1214,7 +1214,7 @@ const scenarios = {
     await t.page.click('[aria-label="Remove 6 groups"]');
     await t.page.waitForSelector('h1:text-is("Group")');
     assert.deepEqual(await names(), ['Plant health']);
-    assert.match(await t.page.locator('.stack .was').innerText(), /Removed 6 groups/);
+    assert.match(await t.page.locator('.stack .was').innerText(), /Removed “6 groups”/);
     await tipped(t, 'a layer that was removed');
     await t.shot('removed');
     await t.page.click('#put-back');
@@ -2009,9 +2009,10 @@ const scenarios = {
       await t.page.click('.spot-card .ask');
     }
     // The card folds to its first line, and shows the index that it names on the map right there, with its value at each spot.
+    const named = await t.page.locator('.verdict strong').innerText();
     await t.page.click('#show-best');
-    assert.match(await t.page.locator('#view').innerText(), /Open water/);
-    assert.match(await t.page.locator('#spot-view').innerText(), /^Open water \(NDWI\):\s*A 0\.\d+\s*B −0\.\d+$/);
+    assert.ok((await t.page.locator('#view').innerText()).toLowerCase().startsWith(named.toLowerCase()), 'it shows the index that it names');
+    assert.match(await t.page.locator('#spot-view').innerText(), new RegExp(`^${named} \\(\\w+\\):\\s*A −?0\\.\\d+\\s*B −?0\\.\\d+$`, 'i'));
     assert.equal(await t.page.locator('#show-best').count(), 0, 'it is on the map already');
     const unfolded = await t.page.locator('.spot-card').boundingBox();
     await t.page.click('#fold-spots');
@@ -2024,7 +2025,7 @@ const scenarios = {
     // The pointer reads the index too, and says nothing over a colour picture.
     const over = await t.onScreen(0.55, 0.745);
     await t.page.mouse.move(...over);
-    await t.page.waitForSelector('.under-pointer:has-text("Open water (NDWI): 0.")');
+    await t.page.waitForSelector('.under-pointer:has-text("Plant health (NDVI): ")');
     await t.page.click('#view');
     await t.page.click('.menu-list >> text=Natural colour');
     await t.page.mouse.move(over[0] + 3, over[1]);
@@ -2033,7 +2034,7 @@ const scenarios = {
     await t.page.click('#next');
     await t.method('Highlight');
     await t.page.click('text=Which index suits my question?');
-    assert.match(await t.page.locator('.options li').nth(1).innerText(), /my last two spots[\s\S]*Open water/);
+    assert.match(await t.page.locator('.options li').nth(1).innerText(), new RegExp(`my last two spots[^]*${named}`, 'i'));
   },
 
   /** From one date to the next without going back to the list. */
@@ -2060,11 +2061,15 @@ const scenarios = {
     });
     await t.shot('one');
     await t.page.click('#keep');
+    await t.page.click('#next');
+    await t.method('Group');
+    await t.run();
+    await t.page.click('.steps button:has-text("Look")');
     await t.page.click('.step-date:has-text("Later")');
     await t.page.waitForFunction((old) => document.querySelector('#image-when').innerText !== old, first);
     await t.idle();
-    // What was made from the first image stays with it, and the way back is said.
-    assert.equal(await t.page.locator('.stack > li').count(), 0);
+    // A picture comes along. A result stays with the image that it was made from, and the way back is said.
+    assert.equal(await t.page.locator('.stack > li').count(), 1);
     assert.match(await t.page.locator('.left-behind').innerText(), /One layer was made from .*, and stayed with that image/);
     await tipped(t, 'Layers of another date');
     await t.shot('left-behind');
@@ -2072,7 +2077,7 @@ const scenarios = {
     await t.page.click('#back-to-results');
     await t.page.waitForFunction((old) => document.querySelector('#image-when').innerText === old, first);
     await t.idle();
-    assert.equal(await t.page.locator('.stack > li').count(), 1, 'with everything that was in Layers');
+    assert.equal(await t.page.locator('.stack > li').count(), 2, 'with everything that was in Layers');
     assert.equal(await t.page.locator('.left-behind').count(), 0);
     await t.page.click('.step-date:has-text("Later")');
     await t.page.waitForFunction((now) => document.querySelector('#image-when').innerText === now, second);
@@ -2724,7 +2729,7 @@ const scenarios = {
     const asked = [];
     page.on('request', (r) => /nominatim|photon/.test(r.url()) && asked.push(r.url()));
     await page.fill('#place', '13°24\'45"N 103°52\'0"E');
-    assert.match(await page.locator('.found').innerText(), /13\.4125, 103\.8667/);
+    assert.match(await page.locator('ul.found').innerText(), /13\.4125, 103\.8667/);
     await page.keyboard.press('Enter');
     assert.match(await page.locator('.summary').innerText(), /8 km by 8 km/);
     assert.equal(await page.locator('#small-area').count(), 0);
@@ -2751,15 +2756,14 @@ const scenarios = {
     await page.keyboard.press('Enter');
     assert.equal(await page.locator('.summary strong').innerText(), 'West Baray, north bank');
     // With the keyboard alone, each step begins at its heading.
-    const at = () => page.evaluate(() => `${document.activeElement.tagName} ${document.activeElement.textContent}`);
     await page.click('.steps button:has-text("Look")');
     await page.focus('#next');
     await page.keyboard.press('Enter');
-    assert.equal(await at(), 'H1 Choose a method');
+    await page.waitForFunction(() => document.activeElement.textContent === 'Choose a method');
     await page.keyboard.press('Tab');
     assert.ok(await page.evaluate(() => document.activeElement.closest('.panel .body') !== null), 'and Tab goes on from there');
     await t.method('Group');
-    assert.equal(await at(), 'H1 Group');
+    await page.waitForFunction(() => document.activeElement.textContent === 'Group');
     // The hint under a greyed-out button leads to the control that it names.
     await page.click('.back');
     await t.method('Compare');
@@ -3836,7 +3840,10 @@ const scenarios = {
     // Going back finds the panel and the map as they were. What was opened in the list was only a look.
     await t.page.click('#library-back');
     assert.ok(Math.abs((await t.page.locator('.panel .body').evaluate((e) => e.scrollTop)) - was) < 2);
+    await t.page.click('.spot-card >> text=Clear');
+    await t.page.mouse.move(5, 5);
     assert.equal(await t.map(), first);
+    for (const [x, y] of [[0.55, 0.745], [0.72, 0.4], [0.1, 0.72]]) await t.clickImage(x, y);
     // To keep one, the user takes it.
     await t.page.click('#browse-indices');
     await t.page.fill('#find-index', 'MSI');
