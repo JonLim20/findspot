@@ -2313,9 +2313,15 @@ const scenarios = {
     assert.equal(await page.locator('#before-named').count(), 0);
     await t.shot('ready');
     const found = async () => {
+      const began = Date.now();
       await page.click('#run');
-      await page.waitForSelector('#found', { timeout: 120_000 });
+      await page.waitForFunction(() => !document.querySelector('.problem'));
+      await page.waitForSelector('#found, .problem', { timeout: 120_000 }).catch(async (e) => {
+        throw new Error(`after two minutes it was still at "${(await page.locator('.working').allInnerTexts()).join()}"`, { cause: e });
+      });
+      assert.deepEqual(await page.locator('.problem').allInnerTexts(), []);
       await t.idle();
+      console.log(`        named: a search took ${((Date.now() - began) / 1000).toFixed(0)} s`);
       return Number(/^(\d+) places? fits? /.exec(await page.locator('#found').innerText())?.[1] ?? 0);
     };
     /** The pixels that the map file of the result marks, with every guess shown. */
@@ -5438,8 +5444,14 @@ const proxy = process.env.HTTPS_PROXY ? { server: process.env.HTTPS_PROXY, bypas
 const browser = await chromium.launch({ channel: 'chrome', proxy, args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist', '--enable-unsafe-webgpu'] });
 let failed = 0;
 const queue = [...names];
+/** These run a deep learning model, which wants every core for itself. Side by side on a small computer, one of them can run out of time. */
+const HEAVY = ['outline', 'reads', 'alike', 'named'];
+let busy = false;
+const next = () => queue.splice(queue.findIndex((name) => !busy || !HEAVY.includes(name)) >>> 0, 1)[0];
 const worker = async () => {
-  for (let name = queue.shift(); name; name = queue.shift()) {
+  for (let name = next(); name; name = next()) {
+    const heavy = HEAVY.includes(name);
+    busy ||= heavy;
     const began = Date.now();
     let t;
     try {
@@ -5453,6 +5465,7 @@ const worker = async () => {
       await t?.page.screenshot({ path: join(shots, `${name}-FAILED.png`) }).catch(() => {});
     }
     await t?.close();
+    if (heavy) busy = false;
   }
 };
 await Promise.all([worker(), worker(), worker()]);
