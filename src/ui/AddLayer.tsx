@@ -6,9 +6,11 @@ import { finely } from '../core/patterns';
 import type { Scene } from '../core/types';
 import { bandView, lower, type View } from '../core/views';
 import { addView, buildsOn, isFull, isOn, isTrial, keepLayer, keptView, layerName, MOST_LAYERS, RELIEF_NAMES, showPicture, TREES_NAME } from '../layers';
+import { addFields, fieldsLayer, FIELDS_NAME } from '../fields';
 import { addRelief } from '../relief';
 import * as s from '../state';
 import { addTrees } from '../trees';
+import { FIELDS_TIP } from './Fields';
 import { openLibrary } from './Library';
 import { Button, Hint, Icon } from './parts';
 import { SHOWS } from './bandNames';
@@ -54,7 +56,7 @@ export function AddLayer() {
   };
   return (
     <div class="add-layer" ref={box}>
-      <Button id="add-layer" pressed={open} disabled={full} tip={full ? FULL : 'Lay something else over what is on the map: one band, another view, an index, a hillshade, a slope map or tree heights. What you have stays below it.'} onClick={() => setOpen(!open)}>
+      <Button id="add-layer" pressed={open} disabled={full} tip={full ? FULL : 'Lay something else over what is on the map: one band, another view, an index, a hillshade, a slope map, tree heights or field boundaries. What you have stays below it.'} onClick={() => setOpen(!open)}>
         <Icon name="plus" /> Add a layer
       </Button>
       {open && !full && (
@@ -87,8 +89,8 @@ export function AddLayer() {
               )}
             </Shelf>
           )}
-          {(ground.length > 0 || !hasTrees()) && (
-            <Shelf title="The ground" tip="The lie of the land and the trees on it, from open maps of the whole world.">
+          {(ground.length > 0 || !hasTrees() || !fieldsLayer.value) && (
+            <Shelf title="The ground" tip="The lie of the land, and the trees and fields on it, from open maps of the whole world.">
               {ground.map((shows) => (
                 <button type="button" key={shows} id={`add-${shows}`} data-tip={sayRelief(shows)} onClick={add(() => addRelief(shows))}>
                   {RELIEF_NAMES[shows]}
@@ -97,6 +99,11 @@ export function AddLayer() {
               {!hasTrees() && (
                 <button type="button" id="add-trees" data-tip={TREES_TIP} onClick={add(addTrees)}>
                   {TREES_NAME}
+                </button>
+              )}
+              {!fieldsLayer.value && (
+                <button type="button" id="add-fields" data-tip={FIELDS_TIP} onClick={add(addFields)}>
+                  {FIELDS_NAME}
                 </button>
               )}
             </Shelf>
@@ -134,10 +141,10 @@ const missingRelief = (): Relief[] => (['hillshade', 'slope'] as const).filter((
 const TREES_TIP = 'Shows how tall the trees are, from the open Canopy Height Maps of Meta and the World Resources Institute, which a model made from sharp satellite pictures. Good for telling woods from banks, and for finding gaps in forest. Findspot asks a public archive for the trees of this area. Your image is not sent anywhere.';
 const hasTrees = (): boolean => s.layers.value.some((l) => l.kind === 'trees');
 
-/** The way to a hillshade, a slope map and tree heights from the Look step, until all of them are there. */
+/** The way to a hillshade, a slope map, tree heights and field boundaries from the Look step, until all of them are there. */
 export function AddRelief() {
   const missing = missingRelief();
-  if (!s.scene.value || (!missing.length && hasTrees())) return null;
+  if (!s.scene.value || (!missing.length && hasTrees() && fieldsLayer.value)) return null;
   const full = isFull();
   return (
     <div class="add-relief">
@@ -149,6 +156,11 @@ export function AddRelief() {
       {!hasTrees() && (
         <Button kind="quiet" id="look-trees" disabled={full} tip={full ? FULL : TREES_TIP} onClick={addTrees}>
           <Icon name="plus" /> Add {TREES_NAME.toLowerCase()}
+        </Button>
+      )}
+      {!fieldsLayer.value && (
+        <Button kind="quiet" id="look-fields" tip={FIELDS_TIP} onClick={addFields}>
+          <Icon name="plus" /> Add {FIELDS_NAME.toLowerCase()}
         </Button>
       )}
     </div>

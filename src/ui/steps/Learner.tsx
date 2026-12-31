@@ -124,12 +124,12 @@ export function LearnAgain() {
 
 /** What is calculated, in a paragraph. */
 export function LearnerDetail() {
-  const texture = s.teachTexture.value;
+  const texture = s.teachTexture.value !== 'off';
   const doubts = 'Stripes mark pixels further from your examples than those examples are from one another, or where';
   if (s.teachBy.value === 'forest') {
     return (
       <p>
-        {s.teachTrees.value} trees. Each click teaches a 3 by 3 pixel patch{texture && ', and the trees also see how rough and how even the ground looks around it'}. Whole clicks are held back from each tree, so the score is an honest test on examples it has not seen. {doubts} under half of the vote agrees.
+        {s.teachTrees.value} trees. Each click teaches a 3 by 3 pixel patch{texture && ', and the trees also see the texture of the ground around it'}. Whole clicks are held back from each tree, so the score is an honest test on examples it has not seen. {doubts} under half of the vote agrees.
       </p>
     );
   }
@@ -137,7 +137,7 @@ export function LearnerDetail() {
   return (
     <>
       <p>
-        A support vector classifier (C-SVC) with a radial basis function (RBF) kernel. Each click teaches a 3 by 3 pixel patch{texture && ', with how rough and how even the ground looks around it'}. Bands and scores are first put on a common scale. Every two classes get a border of their own, and a pixel goes to the class that wins the most pairs.
+        A support vector classifier (C-SVC) with a radial basis function (RBF) kernel. Each click teaches a 3 by 3 pixel patch{texture && ', with the texture of the ground around it'}. Bands and scores are first put on a common scale. Every two classes get a border of their own, and a pixel goes to the class that wins the most pairs.
       </p>
       <p>
         {own

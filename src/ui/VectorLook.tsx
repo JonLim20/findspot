@@ -1,11 +1,11 @@
 import type { ComponentChildren } from 'preact';
 import { useMemo } from 'preact/hooks';
-import { cornersOf, dashes, EDGE, fillOf, kindsIn, labelChoices, looksUsual, MARKS, USUAL_LOOK, type Labels, type Mark, type Stroke, type VectorStyle } from '../core/vectorStyle';
+import { cornersOf, dashes, EDGE, fillOf, kindsIn, labelChoices, FIELDS_LOOK, looksUsual, MARKS, USUAL_LOOK, type Labels, type Mark, type Stroke, type VectorStyle } from '../core/vectorStyle';
 import { changeOwn } from '../ownLayers';
 import type { OwnLayer } from '../state';
 import { Named } from './parts';
 
-/** How one of the user's own files looks on the map, and the settings that change it. */
+/** How points, lines and areas look on the map, and the settings that change it. */
 
 const STROKES: { id: Stroke; name: string }[] = [
   { id: 'solid', name: 'Solid' },
@@ -64,6 +64,7 @@ function Picks<T extends string>({ is, wide, options, value, onPick, art }: { is
 export function VectorLook({ l }: { l: OwnLayer }) {
   // A file can hold very many features, and a slider asks again at every step.
   const [has, choices] = useMemo(() => [kindsIn(l.features), labelChoices(l)] as const, [l.features]);
+  const usual = l.fields ? FIELDS_LOOK : USUAL_LOOK;
   const areas = has.has('area');
   const lines = has.has('line');
   const points = has.has('point');
@@ -131,9 +132,9 @@ export function VectorLook({ l }: { l: OwnLayer }) {
           </select>
         </Named>
       )}
-      {!looksUsual(l) && (
+      {!looksUsual(l, usual) && (
         <p>
-          <button type="button" class="link" data-tip="Undoes everything here but the colour." onClick={() => set(USUAL_LOOK)}>
+          <button type="button" class="link" data-tip="Undoes everything here but the colour." onClick={() => set(usual)}>
             Put the usual look back
           </button>
         </p>

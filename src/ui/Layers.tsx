@@ -12,12 +12,14 @@ import { mapPixel } from '../core/resample';
 import { isLayer, type View } from '../core/views';
 import { bringBack, copyLayer, copyPicture, hiddenBy, isFull, isOn, isTrial, keepLayer, layerName, letShow, madeByHand, moveLayer, openLayer, pictureAlone, RELIEF_NAMES, removeLayer, showAlone, showPicture, toggleLayer, waiting } from '../layers';
 import { sayPixels } from '../pixels';
+import { fieldsLayer } from '../fields';
 import { citeTrees, TREES_CREDIT } from '../sources/trees';
 import { readTrees, tallestOf, treesFound, treesNow } from '../trees';
 import { liftOf, readRelief, reliefNow, steepestOf, turnRelief } from '../relief';
 import * as s from '../state';
 import { AddLayer, FULL, viewShelves } from './AddLayer';
 import { layersShown, listable } from './dock';
+import { ReadFields } from './Fields';
 import { LayerPixels, ToWholeImage, WhyPixels } from './LayerPixels';
 import { flyTo } from './MapView';
 import { METHODS } from './methods';
@@ -98,7 +100,7 @@ export function Layers() {
       </header>
       <AddLayer />
       {own && <OwnLayers />}
-      {own && (
+      {s.ownLayers.value.some((l) => !l.fields) && (
         <AddFiles id="more-files" kind="quiet">
           <Icon name="plus" /> Add another file
         </AddFiles>
@@ -147,7 +149,7 @@ export function Layers() {
         </p>
       )}
       {s.madeRoom.value.length > 0 && <p class="note small">Layers was full, so {s.madeRoom.value.map((x) => `“${x}”`).join(' and ')} had to go. Run it again to get it back.</p>}
-      {!list.length && !trial && <p class="small muted">Nothing lies over the picture yet. Add a layer here, or press “Keep in Layers” on a view or a result that you want to see again.</p>}
+      {!list.length && !trial && !fieldsLayer.value && <p class="small muted">Nothing lies over the picture yet. Add a layer here, or press “Keep in Layers” on a view or a result that you want to see again.</p>}
       {list.length > elsewhere && !away && <p class="small muted">Click a name to go to it and see it by itself. Open more than one eye to lay them over each other.</p>}
       {results.length > 1 && !elsewhere && <WhatOnTop />}
       {list.length > elsewhere && <HowToBlend list={list} />}
@@ -155,6 +157,7 @@ export function Layers() {
       {reliefNow() && list.some((l) => l.kind === 'relief' && l.shows === 'hillshade') && <ReadHillshade />}
       {reliefNow() && list.some((l) => l.kind === 'relief' && l.shows === 'slope') && <ReadSlope />}
       {list.some((l) => l.kind === 'trees') && <ReadTrees />}
+      <ReadFields />
     </section>
   );
 }

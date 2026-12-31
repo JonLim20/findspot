@@ -463,7 +463,8 @@ export function SaveSamples({ id }: { id: string }) {
 // ---------- From a file ----------
 
 function FromFile() {
-  const layers = s.ownLayers.value;
+  // Field boundaries were traced by a model, so they are no proof of what is there.
+  const layers = s.ownLayers.value.filter((l) => !l.fields);
   const known = useRef(new Set(layers.map((l) => l.id)));
   const map = useRef<HTMLInputElement>(null);
   useEffect(() => {

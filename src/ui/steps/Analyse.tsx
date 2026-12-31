@@ -47,6 +47,7 @@ import { OutlineControls } from './Outline';
 import { AlikeControls, alikeMissing, AlikeSettings, searchAlike } from './Alike';
 import { BeforeYouRun, NamedControls, NamedDetail, namedMissing, NamedSettings } from './Named';
 import { publishedIndices } from './OwnIndex';
+import { TextureChoice, TextureDetail, texturePapers } from './Texture';
 import {
   MaterialFine, MaterialSettings, MixtureKey, MixtureParts, runUnusualAndList, SpectralAgain, SpectralDetail, spectralMissing, UnmixSettings, UnusualFine, UnusualSettings,
 } from './Spectral';
@@ -191,7 +192,7 @@ function FineSettings({ id }: { id: MethodId }) {
       {id !== 'compare' && <BandPicker />}
       {id === 'teach' && (
         <>
-          <Toggle id="texture" label="Look at texture too" tip="Adds how rough and how even the ground looks around each pixel. It helps tell forest from fields, and blurs edges a little." on={s.teachTexture.value} onChange={(v) => (s.teachTexture.value = v)} />
+          <TextureChoice />
           {s.teachBy.value === 'svm' ? <MachineSettings /> : <Slider id="trees" label={`Number of trees: ${s.teachTrees.value}`} tip="More trees give a steadier map and take longer. Beyond a few hundred the map hardly changes." min={50} max={500} step={50} value={s.teachTrees.value} low="Faster" high="Steadier" onInput={(v) => (s.teachTrees.value = v)} />}
         </>
       )}
@@ -201,7 +202,7 @@ function FineSettings({ id }: { id: MethodId }) {
       <Papers
         list={[
           ...(id !== 'compare' ? [{ id: 'palFoody', on: 'when more bands make a map worse' } as const] : []),
-          ...(id === 'teach' ? [{ id: 'haralick', on: 'measuring texture' } as const, s.teachBy.value === 'svm' ? ({ id: 'hsu', on: 'choosing C and gamma, step by step' } as const) : ({ id: 'probst', on: 'how many trees are enough' } as const)] : []),
+          ...(id === 'teach' ? [...texturePapers(), s.teachBy.value === 'svm' ? ({ id: 'hsu', on: 'choosing C and gamma, step by step' } as const) : ({ id: 'probst', on: 'how many trees are enough' } as const)] : []),
           ...(tidies ? [{ id: 'huang', on: 'ways to tidy up a finished map, compared' } as const] : []),
         ]}
       />
@@ -265,6 +266,7 @@ function Detail({ id }: { id: MethodId }) {
       {id === 'highlight' && score === 'pca' && <p>Bands are put on a common scale, so that a bright band does not outweigh a dark one. Then they are added up, each in its own amount, into a new picture that holds as much of the variation as one picture can. That is component 1. The next holds as much as possible of what is left, and so on, until there are as many components as bands. No two of them repeat each other.</p>}
       {id === 'group' && <p>Bands are put on a common scale. Centres are learned from up to 20,000 pixels spread over the image, with four careful starts, and then every pixel joins its nearest centre.</p>}
       {id === 'teach' && <LearnerDetail />}
+      {id === 'teach' && <TextureDetail />}
       {id === 'teach' && <FingerprintDetail />}
       {id === 'shapes' && (
         <p>
@@ -696,7 +698,7 @@ function SecondDate() {
 /** What to read about the way a result was made, down to the score or the way of learning it used. */
 function sourcesOf(r: AnalysisResult): Reading[] {
   if (r.pca) return PATTERNS.papers;
-  if (r.method === 'teach') return [...LEARNERS[wayOf(r)].papers, ...(r.settings.fingerprints ? [{ id: 'alphaEarth', on: 'the satellite fingerprints it learned from' } as const] : [])];
+  if (r.method === 'teach') return [...LEARNERS[wayOf(r)].papers, ...(r.settings.texture === 'snippets' ? [{ id: 'rolf', on: 'the snippets it compared the ground with' } as const] : []), ...(r.settings.fingerprints ? [{ id: 'alphaEarth', on: 'the satellite fingerprints it learned from' } as const] : [])];
   const score = ['highlight', 'compare', 'season'].includes(r.method) ? measureById(String(r.settings.score)) : null;
   return [...(score?.papers ?? []), ...METHODS[r.method].papers];
 }

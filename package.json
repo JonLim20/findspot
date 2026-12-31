@@ -13,6 +13,7 @@
   },
   "dependencies": {
     "@fontsource-variable/figtree": "^5.3.1",
+    "@mapbox/vector-tile": "^3.0.0",
     "@preact/signals": "^2.12.0",
     "@tmcw/togeojson": "^7.1.4",
     "fflate": "^0.8.4",
@@ -20,7 +21,9 @@
     "geotiff-geokeys-to-proj4": "^2026.12.12",
     "maplibre-gl": "^6.23.1",
     "onnxruntime-web": "^1.31.1",
+    "pbf": "^5.2.1",
     "pmtiles": "^4.5.0",
+    "polygon-clipping": "^0.15.7",
     "preact": "^11.3.0",
     "proj4": "^2.23.0",
     "shpjs": "^6.2.0",
