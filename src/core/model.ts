@@ -7,7 +7,7 @@ import { MEASURES, type Measure } from './measures';
 import { Calculation, readNotes, TREES } from './onnx';
 import { PRINT_NUMBERS } from './prints';
 import { PlainError } from './raster';
-import { SAY_UNITS } from './spectra';
+import { quoted, SAY_UNITS } from './spectra';
 import { pairsOf, type Machine } from './svm';
 import type { BandKey, Scene, SensorKind, Units } from './types';
 
@@ -76,6 +76,17 @@ export const featureNames = (m: Pick<TaughtModel, 'bands' | 'used' | 'measures' 
   ...(m.scale ? ['How rough the ground looks', 'How even the ground looks'] : []),
   ...(m.prints ? Array.from({ length: PRINT_NUMBERS }, (_, i) => `Fingerprint ${i + 1}`) : []),
 ];
+
+/** Short names of the same values for the head of a table. The fingerprints have the names that their makers gave them. */
+const columnNames = (m: TaughtModel): string[] => [...m.used, ...m.measures, ...(m.scale ? ['texture_rough', 'texture_even'] : []), ...(m.prints ? Array.from({ length: PRINT_NUMBERS }, (_, i) => `A${String(i).padStart(2, '0')}`) : [])];
+
+/** Every pixel that taught the model, with its class, as a table that any other program can learn from. It holds no positions. */
+export function writeTraining(m: TaughtModel): string {
+  const { x, y, group, features: F } = m.training;
+  const rows = [`class,class_id,example,${columnNames(m).join(',')}`];
+  y.forEach((c, i) => rows.push([quoted(m.classes[c].name), c + 1, group[i] + 1, ...Array.from(x.subarray(i * F, (i + 1) * F), (v) => String(Number(v.toPrecision(7))))].join(',')));
+  return `${rows.join('\r\n')}\r\n`;
+}
 
 /** How many clicks taught each class. */
 export function clicksPerClass(t: TrainingSet): number[] {
@@ -563,6 +574,7 @@ export function suits(m: SavedModel, scene: Pick<Scene, 'bands' | 'units' | 'sen
   const notes: string[] = [];
   if (scene.sensorName !== m.image.sensorName) notes.push(`It learned from ${m.image.sensorName}, and this image is from ${scene.sensorName}. Bands of the same name see slightly different light, so check the map with care.`);
   if (scene.date && m.image.date && seasonGap(scene.date, m.image.date) >= OTHER_SEASON) notes.push(`It learned from an image of ${sayMonth(m.image.date)}, and this one is of ${sayMonth(scene.date)}. Plants, damp ground and shadows look different then.`);
+  if (scene.units === 'raw' && scene.date !== m.image.date) notes.push('Both images hold raw brightness, which changes with the light and haze of the day. A model carries over better between images of surface reflectance.');
   const times = pixel / m.image.pixel;
   if (times > 1.5 || times < 1 / 1.5) notes.push(`It learned from pixels of ${sayMetres(m.image.pixel)}, and these are ${sayMetres(pixel)}.${m.method === 'teach' && m.scale ? ' How rough the ground looks depends on that.' : ''}`);
   return { problem: null, notes };
