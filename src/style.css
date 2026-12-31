@@ -518,6 +518,9 @@ td.none { color: #8a999c; }
 
 /* Results */
 .controls { display: flex; flex-direction: column; gap: 16px; }
+.reads { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; }
+.reads p { margin: 0; }
+.settings > .reads { margin: 14px 0; }
 .legend { display: flex; flex-direction: column; gap: 10px; }
 .keys { display: flex; flex-direction: column; gap: 2px; }
 .keys li { display: flex; align-items: center; gap: 11px; min-height: 38px; }

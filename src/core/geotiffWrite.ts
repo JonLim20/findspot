@@ -10,14 +10,16 @@ export interface GeoTiffOptions {
   grid: Grid;
   /** Whole-number labels, with a colour for each value, or decimal scores. Several arrays make a file with several bands. */
   data: Uint8Array | Float32Array | Float32Array[];
-  /** Name of each band, when there are several. */
+  /** Name of each band. */
   names?: string[];
   colours?: Map<number, string>;
   description: string;
+  /** Further lines about the file, by name. QGIS lists them under the properties of the layer. */
+  about?: Record<string, string>;
 }
 
 /** Writes a GeoTIFF that QGIS opens in the right place, with its colours or band names when given. */
-export async function writeGeoTiff({ grid, data, names, colours, description }: GeoTiffOptions): Promise<Uint8Array<ArrayBuffer>> {
+export async function writeGeoTiff({ grid, data, names, colours, description, about = {} }: GeoTiffOptions): Promise<Uint8Array<ArrayBuffer>> {
   const { width, height } = grid;
   const layers = Array.isArray(data) ? data : [data];
   const each = <T>(v: T): T[] => layers.map(() => v);
@@ -67,8 +69,9 @@ export async function writeGeoTiff({ grid, data, names, colours, description }: 
     if (grid.geoKeys.doubles?.length) tags.push({ tag: 34736, type: 12, values: grid.geoKeys.doubles });
     if (grid.geoKeys.ascii) tags.push({ tag: 34737, type: 2, values: grid.geoKeys.ascii });
   }
-  if (names) {
-    const items = names.map((n, i) => `<Item name="DESCRIPTION" sample="${i}" role="description">${ascii(n).replace(/[<>&"]/g, '')}</Item>`);
+  if (names || Object.keys(about).length) {
+    const plain = (t: string): string => ascii(t).replace(/[<>&"]/g, '');
+    const items = [...Object.entries(about).map(([k, v]) => `<Item name="${k}">${plain(v)}</Item>`), ...(names ?? []).map((n, i) => `<Item name="DESCRIPTION" sample="${i}" role="description">${plain(n)}</Item>`)];
     tags.push({ tag: 42112, type: 2, values: `<GDALMetadata>${items.join('')}</GDALMetadata>` });
   }
   tags.push({ tag: 42113, type: 2, values: float ? 'nan' : '0' });

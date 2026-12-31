@@ -1,13 +1,20 @@
+import { batch } from '@preact/signals';
 import { useState } from 'preact/hooks';
 import { showComponent } from '../../actions';
 import { list, sayShare } from '../../core/describe';
+import { readFormula } from '../../core/formula';
+import { formulaOf, ownId } from '../../core/indices';
 import { clearOnes, finely, readPattern } from '../../core/patterns';
+import { componentName, componentText } from '../../core/recipe';
 import type { PcaTable } from '../../core/types';
 import { lower } from '../../core/views';
+import { followed, seasonMeasure } from '../../season';
 import * as s from '../../state';
 import { shortBand } from '../bandNames';
+import { shortWhen } from '../MapBar';
 import { Papers } from '../Papers';
-import { Hint, More } from '../parts';
+import { Button, Hint, More, Prompt } from '../parts';
+import { openMethod } from './MethodHelp';
 
 /** The components of a principal component analysis, to look at one at a time, and the table behind them. */
 
@@ -62,7 +69,67 @@ export function Components({ p }: { p: PcaTable }) {
           'Similar colours mean similar ground. Look for edges, lines and shapes. The colours have no fixed meaning, and a faint pattern is easier to see in one component by itself.'
         )}
       </p>
+      {shown !== 'mix' && <OtherDates p={p} component={shown} />}
     </section>
+  );
+}
+
+/** Turns the component on the map into a formula of the user's own, which works on other dates as well. */
+function OtherDates({ p, component }: { p: PcaTable; component: number }) {
+  const f = readFormula(componentText(p, component));
+  const kept = s.keptIndices.value.find((k) => formulaOf(k) === f.text);
+  const id = kept ?? ownId(componentName(component, shortWhen(s.scene.value!)), f);
+  const inSeason = f.bands.every((k) => followed.value.bands.some((b) => b.key === k));
+  const look = (): void =>
+    batch(() => {
+      s.viewId.value = id;
+      s.openPrompt.value = null;
+      s.step.value = 'look';
+    });
+  return (
+    <>
+      {kept ? (
+        <p class="small" id="component-kept" role="status">
+          <strong>{id.slice(0, id.indexOf(' = '))}</strong> is among your views now.{' '}
+          <button type="button" class="link" data-tip="Opens it in Look, where you can change its colours." onClick={look}>
+            See it in Look
+          </button>
+          ,{' '}
+          <button type="button" class="link" data-tip="Opens Compare with this formula chosen. You then pick a second date, and nothing runs until you say so." onClick={() => ((s.compareMeasure.value = id), openMethod('compare'))}>
+            compare it with another date
+          </button>
+          {inSeason && (
+            <>
+              {' '}
+              or{' '}
+              <button type="button" class="link" data-tip="Opens Seasonal change with this formula chosen. Nothing runs until you say so." onClick={() => ((seasonMeasure.value = id), openMethod('season'))}>
+                follow it through a season
+              </button>
+            </>
+          )}
+          .
+        </p>
+      ) : (
+        <p>
+          <Button id="component-view" tip="Writes this component as a formula and adds it to your own views. Look, Highlight, Compare and Seasonal change can then use it, on this image and on others." onClick={() => (s.keptIndices.value = [...s.keptIndices.value, id])}>
+            Use component {component} on other dates
+          </Button>
+        </p>
+      )}
+      <Prompt id="component-elsewhere" ask="How can a component work on another date?">
+        <p>A component is a sum of the bands, each counted by a fixed amount. This is component {component} as a formula:</p>
+        <p class="formula">{f.pretty}</p>
+        <p>It gives every pixel the value that you see on the map now. The amounts look unlike those in the table, because the table puts all bands on one scale first. A band that hardly varies needs a large amount to count at all. The last number makes the average place in this image 0.</p>
+        <p>Used on another date, the formula stays as it is. Any difference between the two dates then comes from the light and not from the way of measuring.</p>
+        <p>
+          <strong>That is not the same as a new PCA.</strong> On another date PCA works out new amounts, which suit that image. Component {component} may then show something else, so two PCAs cannot be compared pixel by pixel.
+        </p>
+        <p>
+          <strong>Keep to images of the same kind.</strong> The amounts suit this satellite, this ground and this season. Haze and shade count too, because the formula is a sum and not a ratio. Check it on a place that has not changed.
+        </p>
+        <Papers list={[{ id: 'agapiou', on: 'components turned into fixed formulas for crop marks, plants and soil' }, { id: 'asi-TMTCbrightness', on: 'fixed amounts of the Landsat bands, used in the same way on any date' }]} />
+      </Prompt>
+    </>
   );
 }
 

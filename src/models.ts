@@ -59,6 +59,8 @@ function takeUp(model: TaughtModel, name: string): void {
     s.teachSetting.value = null;
     s.teachTexture.value = model.snippets ? 'snippets' : model.scale ? 'rough' : 'off';
     s.teachPrints.value = model.prints !== null;
+    s.alsoUse.teach.patterns.value = model.patterns !== null;
+    s.alsoUse.teach.slope.value = model.slope;
     s.mapMode.value = 'none';
   });
 }

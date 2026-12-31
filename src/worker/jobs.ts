@@ -6,7 +6,7 @@ import type { Heights } from '../core/hillshade';
 import { kmeans, sortInto, type Sorting } from '../core/kmeans';
 import { matchMaterial, oddClicks, standsOut, type MatchBy, type MaterialClick } from '../core/material';
 import type { Learnt } from '../core/model';
-import { pca, type PcaResult } from '../core/pca';
+import { paintComponent, pca, type Patterns, type PcaResult } from '../core/pca';
 import { printBands, printMask, type Prints } from '../core/prints';
 import { resampleRows, type NewRows } from '../core/resample';
 import { buildShapes, type ShapeTree } from '../core/shapes';
@@ -51,7 +51,9 @@ export interface Jobs {
     in: { bands: Float32Array[]; hide: Uint8Array | null; k: number; /** Groups found before, to sort into instead of looking for new ones. */ known?: Sorting | null; tidy: number; width: number; height: number };
     out: { labels: Uint8Array; centres: number[][]; sorting: Sorting };
   };
-  pca: { in: { bands: Float32Array[]; hide: Uint8Array | null; width: number }; out: PcaResult };
+  pca: { in: { bands: Float32Array[]; hide: Uint8Array | null; width: number; /** Paints every component, and not only the first three. */ all?: boolean }; out: PcaResult };
+  /** Paints components that were found in another image, in the amounts that they had there. */
+  components: { in: { bands: Float32Array[]; hide: Uint8Array | null; known: Patterns }; out: Float32Array[] };
   teach: {
     /** The likeness to the snippets comes after the bands and the numbers of the fingerprints come last, both here and in the training set. */
     in: { bands: Float32Array[]; snippets?: SnippetsToUse | null; prints?: Prints | null; hide: Uint8Array | null; training: TrainingSet; by: LearnBy; /** What was learned before. Nothing is learned then, and the pixels are only labelled. */ known?: Learnt | null; tidy: number; width: number; height: number };
@@ -158,9 +160,16 @@ export const runners: { [K in JobName]: (input: Jobs[K]['in'], report: Report) =
     const r = kmeans(bands, validMask(bands, hide), k, { onProgress: (p) => report(p, p < 0.5 ? 'Looking for natural groups' : 'Sorting every pixel') });
     return { labels: tidyLabels(r.labels, width, height, tidy), centres: r.centres, sorting: r.sorting };
   },
-  pca({ bands, hide, width }, report) {
+  pca({ bands, hide, width, all }, report) {
     report(0.2, 'Finding the strongest patterns');
-    return pca(bands, validMask(bands, hide), width);
+    return pca(bands, validMask(bands, hide), width, all ? bands.length : undefined);
+  },
+  components({ bands, hide, known }, report) {
+    const mask = validMask(bands, hide);
+    return known.loadings.map((w, i) => {
+      report(i / known.loadings.length, 'Working out the components of your trained model');
+      return paintComponent(bands, known, w, (j) => mask[j] === 1);
+    });
   },
   async teach({ bands, snippets, prints, hide, training, by, known, tidy, width, height }, report) {
     const mask = validMask(bands, hide);

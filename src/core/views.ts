@@ -115,8 +115,11 @@ export function viewsFor(scene: Scene, { mix, index, kept = [], picked = [] }: O
   }
   if (views.length === 0) {
     const keys = scene.bands.map((b) => b.key);
-    if (keys.length >= 3) views.push({ id: 'first3', name: 'First three bands', technical: 'bands 1, 2, 3', tip: 'Shows the first three bands as red, green and blue. Colours may look odd until the bands are named.', use: 'A first look.', group: 'colour', bands: keys.slice(0, 3) });
-    views.push({ id: 'grey', name: 'Single band', technical: keys[0], tip: 'Shows one band in shades of grey.', use: 'Seeing one band by itself.', group: 'colour', bands: [keys[0]] });
+    // A result that was saved and opened again knows what it is called.
+    const first = scene.bands[0]?.label ?? 'Band 1';
+    const named = !/^Band \d+$/.test(first);
+    if (keys.length >= 3) views.push({ id: 'first3', name: 'First three bands', technical: named ? scene.bands.slice(0, 3).map((b) => b.label).join(', ') : 'bands 1, 2, 3', tip: 'Shows the first three bands as red, green and blue. Colours may look odd until the bands are named.', use: 'A first look.', group: 'colour', bands: keys.slice(0, 3) });
+    views.push({ id: 'grey', name: named ? first : 'Single band', technical: named ? 'one band' : keys[0], tip: 'Shows one band in shades of grey.', use: 'Seeing one band by itself.', group: 'colour', bands: [keys[0]] });
   }
   for (const id of kept) if (works(id)) views.push(scoreView(id, 'own'));
   if (mix && mix.bands.slice(0, mix.count).every(has)) views.push(ownMix(scene, mix));

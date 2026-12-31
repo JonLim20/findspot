@@ -15,7 +15,7 @@ import type { AnalysisResult, LngLat, MethodId, Scene } from '../../core/types';
 import type { Candidate } from '../../sources/catalogue';
 import { capital } from '../../sources/local';
 import { VECTOR_FILES } from '../../sources/vectors';
-import { layerOf } from '../../layers';
+import { isOn, layerOf, looksAtMap } from '../../layers';
 import { sayPixels, seenResult } from '../../pixels';
 import * as s from '../../state';
 import { MethodPicture } from '../diagrams';
@@ -42,10 +42,13 @@ import { FingerprintChoice, FingerprintDetail } from './Fingerprints';
 import { ChoosingAMethod, MethodPrompts, Noticed, openMethod, ResultPrompts } from './MethodHelp';
 import { LearnAgain, LearnerChoice, LearnerDetail, MachineSettings, triedLearner, wayOf } from './Learner';
 import { Numbers } from './Numbers';
+import type { Takes } from '../../alsoUse';
+import { AlsoDetail, alsoPapers, AlsoUse } from './AlsoUse';
 import { Components, PatternTable } from './Patterns';
 import { ModelDecides, OpenGroups, OpenTrained, SavedGroups, TrainedModel } from './Saved';
 import { SecondMosaic } from './Mosaic';
 import { SeasonDates, SeasonFine, SeasonLooking, SeasonPixels, SeasonSize, SeasonViews } from './Season';
+import { ModelReads } from './ModelReads';
 import { OutlineControls } from './Outline';
 import { AlikeControls, alikeMissing, AlikeSettings, searchAlike } from './Alike';
 import { BeforeYouRun, NamedControls, NamedDetail, namedMissing, NamedSettings } from './Named';
@@ -149,6 +152,7 @@ function ExplainCard({ id }: { id: MethodId }) {
         {id === 'material' && <MaterialSettings />}
         {id === 'unmix' && <UnmixSettings />}
         {id === 'season' && <SeasonSettings />}
+        {looksAtMap(id) && <ModelReads />}
         {id !== 'outline' && <StayInside />}
         <MethodPrompts id={id} />
       </section>
@@ -208,6 +212,7 @@ function FineSettings({ id }: { id: MethodId }) {
       {id === 'unusual' && <UnusualFine />}
       {id === 'material' && <MaterialFine />}
       {known ? <ModelDecides model={known} /> : id !== 'compare' && <BandPicker />}
+      {!known && (id === 'teach' || id === 'shapes') && <AlsoUse of={id} />}
       {id === 'teach' && (
         <>
           {!known && <TextureChoice />}
@@ -284,6 +289,7 @@ function Detail({ id }: { id: MethodId }) {
       {id === 'teach' && <LearnerDetail />}
       {id === 'teach' && <TextureDetail />}
       {id === 'teach' && <FingerprintDetail />}
+      {(id === 'teach' || id === 'shapes') && <AlsoDetail of={id} />}
       {id === 'shapes' && (
         <p>
           Bands are put on a common scale and the image is cut into small pieces about 5 pixels wide. Then the two most alike neighbours join, over and over. Alike means that little detail is lost for each step of border that goes. A rectangular shape is scored by how much of the smallest rectangle around it lies inside its outer edge, a round one by how much of a circle, and a long one by length over width. Holes count as part of the shape, so a moat scores as the enclosure it surrounds.
@@ -724,7 +730,8 @@ function SecondDate() {
 /** What to read about the way a result was made, down to the score or the way of learning it used. */
 function sourcesOf(r: AnalysisResult): Reading[] {
   if (r.pca) return PATTERNS.papers;
-  if (r.method === 'teach') return [...LEARNERS[wayOf(r)].papers, ...(r.settings.texture === 'snippets' ? [{ id: 'rolf', on: 'the snippets it compared the ground with' } as const] : []), ...(r.settings.fingerprints ? [{ id: 'alphaEarth', on: 'the satellite fingerprints it learned from' } as const] : [])];
+  if (r.method === 'teach') return [...LEARNERS[wayOf(r)].papers, ...(r.settings.texture === 'snippets' ? [{ id: 'rolf', on: 'the snippets it compared the ground with' } as const] : []), ...(r.settings.fingerprints ? [{ id: 'alphaEarth', on: 'the satellite fingerprints it learned from' } as const] : []), ...(r.also ? alsoPapers('teach', r.also) : [])];
+  if (r.also) return [...METHODS[r.method].papers, ...alsoPapers(r.method as Takes, r.also)];
   const score = ['highlight', 'compare', 'season'].includes(r.method) ? measureById(String(r.settings.score)) : null;
   return [...(score?.papers ?? []), ...METHODS[r.method].papers];
 }
@@ -733,7 +740,7 @@ function ResultCard() {
   const r = s.result.value!;
   const m = METHODS[r.method];
   const alike = r.method === 'alike';
-  const layer = !alike || s.over.value === 'result';
+  const layer = !alike || isOn(s.layer.value!);
   return (
     <>
       <BackToMethods />
@@ -741,6 +748,7 @@ function ResultCard() {
         <h1>{r.method === 'outline' || alike ? m.name : r.title}</h1>
         <p class="technical muted">{r.technical}</p>
         <Papers list={sourcesOf(r)} brief />
+        {r.settings.picture && <p class="small muted">The model read: {String(r.settings.picture)}.</p>}
         {r.inside && <p class="small muted">Only inside “{r.inside.name}”, your study area.</p>}
       </div>
       {!r.pca && <TryAnother />}

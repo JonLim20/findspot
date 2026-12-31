@@ -1,5 +1,6 @@
-import { batch, effect, untracked } from '@preact/signals';
+import { batch, computed, effect, untracked } from '@preact/signals';
 import { blending } from './core/blend';
+import { sayAlso } from './core/describe';
 import type { AnalysisResult, MethodId } from './core/types';
 import type { Season } from './core/season';
 import type { View } from './core/views';
@@ -39,7 +40,10 @@ export function nameOf(r: AnalysisResult): string {
   if (r.pca) return r.pca.shown === 'mix' ? 'PCA in colour' : `PCA component ${r.pca.shown}`;
   if (r.naming) return `${r.outlines!.list.length} × ${r.naming.word ?? 'like the example'}`;
   if (r.outlines) return r.outlines.list.length === 1 ? r.outlines.list[0].name : `${r.outlines.list.length} traced features`;
-  if (r.method === 'teach') return `Land cover, ${r.settings.learner}${r.settings.fingerprints ? ', with fingerprints' : ''}${byModel(r) ? ', saved model' : ''}`;
+  // The same map made from more than the bands is another layer, and has to be told apart.
+  const also = r.also ? `, with ${sayAlso(r.also)}` : '';
+  if (r.method === 'teach') return `Land cover, ${r.settings.learner}${r.settings.fingerprints ? ', with fingerprints' : ''}${also}${byModel(r) ? ', saved model' : ''}`;
+  if (r.shapes) return `${r.title}${also}`;
   if (r.mixture) return `Unmix, ${typeof r.mixture.shown === 'number' ? lowerFirst(r.mixture.materials[r.mixture.shown - 1].name) : r.mixture.shown === 'mix' ? 'all materials' : 'misfit'}`;
   if (r.method === 'material') return `${r.title}, ${r.settings.scored_by === 'matched filter' ? 'how much' : 'how closely'}`;
   // Another year of the same place would otherwise have the same name.
@@ -67,7 +71,7 @@ export function sayBlend(l: s.Layer): string {
   return [l.blend === 'normal' ? null : blending(l.blend).name.toLowerCase(), l.opacity < 1 ? `${Math.round(l.opacity * 100)}% strength` : null].filter(Boolean).join(', ');
 }
 
-const lowerFirst = (t: string): string => t.charAt(0).toLowerCase() + t.slice(1);
+export const lowerFirst = (t: string): string => t.charAt(0).toLowerCase() + t.slice(1);
 
 /** Whether two results show the same thing. The settings alone do not say so, because the bands, the cloud or the study area can have changed since. */
 function same(a: AnalysisResult, b: AnalysisResult): boolean {
@@ -106,11 +110,34 @@ export function letShow(l: s.Layer): void {
 }
 
 /** What would stand in the way of something new. A faint copy of the picture belongs to the picture. */
-const inTheWay = (l: s.Layer): boolean => l.shown && (s.isResult(l) || s.covers(l));
+export const inTheWay = (l: s.Layer): boolean => l.shown && (s.isResult(l) || s.covers(l));
+
+// ---------- What a model gets to see ----------
+
+/** Methods whose model looks at the map as a picture. The others work with the numbers in the bands. */
+export const looksAtMap = (id: MethodId): boolean => id === 'outline' || id === 'alike' || id === 'named';
+
+/** Whether a layer is a picture of the ground in its own right. Outlines, places, shapes, classes and lit-up spots are answers drawn on top of one. */
+export const readable = (l: s.Layer): boolean => !s.isResult(l) || ((l.result.kind === 'score' || l.result.kind === 'colour') && l.result.method !== 'alike' && l.topShare >= 1);
+
+/** The layers that belong to the picture a model gets to see, the first on top. They are those on the map, whichever side of a split screen they are on. */
+export const readNow = computed((): s.Layer[] => {
+  const { left, right } = s.sidesNow.value;
+  const late = s.step.value === 'analyse' || s.step.value === 'save';
+  const all = s.split.value ? left === 'results' || right === 'results' : !late || s.showing.value === 'result';
+  return s.layers.value.filter((l) => l.shown && readable(l) && (all || !(s.isResult(l) || s.covers(l))));
+});
+
+/** Whether the user has laid several over each other. What a model found lies over what it looked at by itself, so those two are not a stack yet. */
+function isStacked(on: s.Layer[]): boolean {
+  if (!on.some((l) => s.isResult(l) && looksAtMap(l.result.method))) return on.length > 1;
+  const pictures = on.filter(readable).length;
+  return Math.max(pictures, on.length - pictures) > 1;
+}
 
 /**
  * Lays a new result on top. It is shown by itself, because it would otherwise hide or colour what lies below, unless
- * the user has already laid several over each other. What Highlight makes is quick to make and often one of many tries,
+ * the user has already laid several over each other. What a model looked at stays under what it made of it. What Highlight makes is quick to make and often one of many tries,
  * so it only waits there until the user keeps it or tries something else.
  */
 export function addLayer(r: AnalysisResult): void {
@@ -128,7 +155,7 @@ export function addLayer(r: AnalysisResult): void {
   const all = s.layers.peek();
   // A copy was made to be kept, so a new run leaves it alone.
   const old = trial ? last : results.find((l) => !l.copy && keyOf(l.result) === keyOf(r));
-  const stacked = all.filter(inTheWay).length > 1;
+  const stacked = isStacked(all.filter(inTheWay));
   // The same again is what the user has already, with the names and colours they gave it.
   if (old && !trial && !buildsOn(r) && same(old.result, r)) return openLayer(old.id, !stacked);
   const look = stacked && old ? { opacity: old.opacity, blend: old.blend } : { opacity: 1, blend: 'normal' as const };
@@ -136,7 +163,8 @@ export function addLayer(r: AnalysisResult): void {
   // A map that is brought up to date keeps the pixel size that the user gave it.
   if (!trial && old?.pixels) fresh.pixels = old.pixels;
   if (!trial && !old) fresh.nth = nthOf(fresh);
-  const rest = all.filter((l) => l !== old).map((l) => (stacked || !inTheWay(l) ? l : { ...l, shown: false }));
+  const looked = looksAtMap(r.method) ? readNow.peek() : [];
+  const rest = all.filter((l) => l !== old).map((l) => (stacked || !inTheWay(l) || looked.includes(l) ? l : { ...l, shown: false }));
   // In a stack, a result that is worked out again stays where the user put it.
   const at = stacked && old?.shown ? all.indexOf(old) : 0;
   batch(() => {

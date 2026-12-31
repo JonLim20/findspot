@@ -27,7 +27,8 @@ def main(model_file, image_file, map_file):
     wanted = model.get_inputs()[0].shape[1]
     with rasterio.open(image_file) as image:
         if image.count != wanted:
-            sys.exit(f"The model needs {wanted} bands ({', '.join(b['key'] for b in about['bands'])}), and this image has {image.count}.")
+            slope = ["the slope of the ground in degrees"] if about.get("slope") else []
+            sys.exit(f"The model needs {wanted} bands ({', '.join([b['key'] for b in about['bands']] + slope)}), and this image has {image.count}.")
         profile = dict(driver="GTiff", width=image.width, height=image.height, crs=image.crs, transform=image.transform)
         with rasterio.open(map_file, "w", count=len(model.get_outputs()), dtype="uint8", nodata=0, compress="deflate", **profile) as out:
             step = TILE - 2 * MARGIN

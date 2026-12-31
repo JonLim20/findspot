@@ -1,3 +1,4 @@
+import { readOwn, type OwnFile } from '../core/ownFile';
 import type { OpenRaster } from '../core/raster';
 import type { BandKey, SensorKind, Units } from '../core/types';
 
@@ -7,6 +8,8 @@ export interface BandLayout {
   label: string;
   tip: string;
   bands: BandKey[];
+  /** What to call bands that are not a kind of light, such as a score. */
+  names?: string[];
   kind: SensorKind;
 }
 
@@ -31,6 +34,8 @@ export interface BandGuess {
   scale: number;
   date: string | null;
   notes: string[];
+  /** Set for a file that Findspot saved itself. */
+  own?: OwnFile;
 }
 
 const WORDS: [RegExp, BandKey][] = [
@@ -61,6 +66,8 @@ export function guessBands(name: string, r: Pick<OpenRaster, 'bandCount' | 'desc
   const planet = /_3B_|planetscope|PSScene|PSB\.SD|PS2|AnalyticMS|ortho_analytic|superdove/i.test(name) || /planetscope|atmospheric_correction|PSB\.SD/i.test(text);
   const reflectanceName = /_SR(_|\.|\b)|surface.?reflectance|_boa/i.test(name) || /atmospheric_correction|surface.?reflectance/i.test(text);
   const notes: string[] = [];
+  const own = readOwn(r.tags);
+  if (own) return guessOwn(own, count, r.descriptions, /surface.?reflectance/i.test(text));
   const date = findDate(name) ?? findDate(r.tags.DateTime ?? '');
 
   if (/udm2?(_|\.|\b)/i.test(name)) {
@@ -124,6 +131,29 @@ export function guessBands(name: string, r: Pick<OpenRaster, 'bandCount' | 'desc
     notes.push('This does not look like a surface reflectance file (those have “SR” in the name). It still works, but colours and scores are less comparable between dates.');
   }
   return { layout, because, sure, units, scale, date, notes };
+}
+
+/** A file that Findspot saved says itself what it holds, whatever it is called by now. */
+function guessOwn(own: OwnFile, count: number, descriptions: (string | null)[], reflectance: boolean): BandGuess {
+  const { bands } = own;
+  const common = { because: 'Findspot saved it', sure: true, scale: 1, date: own.to ? null : (own.from ?? null), notes: [], own };
+  if (own.holds === 'image' && bands?.length === count) {
+    const kind = bands.includes('height') ? 'elevation' : bands.includes('vv') || bands.includes('vh') ? 'radar' : 'optical';
+    return { ...common, layout: { id: 'named', label: 'Names from the file', tip: 'The file itself says what each band is.', bands, kind }, units: kind === 'elevation' ? 'metres' : kind === 'radar' ? 'decibels' : reflectance ? 'reflectance' : 'raw' };
+  }
+  return {
+    ...common,
+    layout: {
+      id: 'findspot',
+      label: count > 1 ? 'Results from Findspot' : 'A result from Findspot',
+      tip: 'Each band keeps the name that it was saved with.',
+      bands: Array.from({ length: count }, (_, i): BandKey => `band${i + 1}`),
+      names: Array.from({ length: count }, (_, i) => descriptions[i] ?? (count > 1 ? `Band ${i + 1}` : own.name)),
+      kind: 'optical',
+    },
+    units: 'raw',
+    notes: own.holds === 'labels' ? ['Every number in this file stands for a class, a shape or a feature. It is a label and not an amount, so 4 is not more than 2. It is good to look at, and the methods that measure need the image itself.'] : [],
+  };
 }
 
 function readName(d: string | null): BandKey | null {

@@ -189,7 +189,7 @@ export function ReusePrompt({ r }: { r: AnalysisResult }) {
             <strong>Test it there.</strong> The score you have belongs to this image. <ToAccuracy /> measures it afresh on the new one.
           </li>
           <li>
-            <strong>In QGIS or Python.</strong> The file is in the open format ONNX. The free QGIS plugin Deepness runs it on a file of image bands saved here. <GuideLink />{r.settings.fingerprints ? ' This model also needs the 64 fingerprints as bands, which Findspot does not save, so keep it for Findspot.' : ''}
+            <strong>In QGIS or Python.</strong> The file is in the open format ONNX. The free QGIS plugin Deepness runs it on a file of image bands saved here. <GuideLink />{r.settings.fingerprints ? ' This model also needs the 64 fingerprints as bands, which Findspot does not save, so keep it for Findspot.' : ''}{r.also?.slope ? ' This model also needs one more band, the slope of the ground in degrees, after those of the image.' : ''}
           </li>
         </ul>
         <Papers

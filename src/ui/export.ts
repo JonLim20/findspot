@@ -8,6 +8,7 @@ import { writeModel, writeTraining, type TaughtModel } from '../core/model';
 import { stopsFor } from '../core/ramps';
 import { layerRange, layerStops, limits, renderResult, renderView, SPOTLIGHT, USUAL_CUT } from '../core/render';
 import { toPolygons } from '../core/outline';
+import { ownTags } from '../core/ownFile';
 import { outlines } from '../core/shapes';
 import { writeSpectra } from '../core/spectra';
 import { mapPixel, sayResampled } from '../core/resample';
@@ -590,6 +591,14 @@ function wrap(c: CanvasRenderingContext2D, text: string, x: number, y: number, r
   return y;
 }
 
+/** The days behind a result, for the file to remember. */
+function daysOf(r: AnalysisResult): { from?: string; to?: string } {
+  const scene = s.scene.value!;
+  if (r.season) return { from: r.season.looks[0].date, to: r.season.looks.at(-1)!.date };
+  if (r.method === 'compare') return { from: String(r.settings.from), to: String(r.settings.to) };
+  return { from: scene.mosaic?.from ?? scene.date ?? undefined, to: scene.mosaic?.to };
+}
+
 export async function makeGeoTiff(): Promise<Blob> {
   const l = s.layer.value!;
   const r = seenResult(l);
@@ -601,7 +610,8 @@ export async function makeGeoTiff(): Promise<Blob> {
     grid: r.grid,
     data,
     // Whatever part of it the map shows, the file holds every share, because they only mean something together.
-    names: r.mixture ? [...r.mixture.materials.map((m) => `Share of ${m.name}`), 'Misfit'] : r.kind === 'colour' ? (r.season ? ['Early', 'Middle', 'Late'] : ['Component 1', 'Component 2', 'Component 3'].slice(0, r.pca!.explained.length)) : undefined,
+    names: r.mixture ? [...r.mixture.materials.map((m) => `Share of ${m.name}`), 'Misfit'] : r.kind === 'colour' ? (r.season ? ['Early', 'Middle', 'Late'] : ['Component 1', 'Component 2', 'Component 3'].slice(0, r.pca!.explained.length)) : [nameOf(r)],
+    about: ownTags({ name: nameOf(r), holds: r.outlines || r.shapes || r.kind === 'classes' ? 'labels' : 'amounts', ...daysOf(r) }),
     colours: r.kind === 'classes' ? new Map(r.classes!.map((c) => [c.value, c.color])) : undefined,
     description: `${nameOf(r)} (${r.technical}). ${key ?? ''} Image: ${s.scene.value!.sensorName} ${period(s.scene.value)}.${made?.method ? ` Resampled from ${sayResampled({ grid: made.to, resampled: { from: made.from, method: made.method } })}.` : ''}${r.credit ? ` ${r.credit}.` : ''} Made with Findspot ${VERSION}.`,
   });
@@ -616,6 +626,7 @@ export async function makeSeasonStack(): Promise<Blob> {
     grid: x.grid,
     data: x.values,
     names: x.looks.map((l) => l.date),
+    about: ownTags({ name: `${m.name} on ${x.looks.length} dates`, holds: 'amounts', from: x.looks[0].date, to: x.looks.at(-1)!.date }),
     description: `${m.name} (${m.technical}) on ${x.looks.length} dates, one band each. Cloud is left empty. ${x.credit}. Made with Findspot ${VERSION}.`,
   });
   return new Blob([bytes], { type: 'image/tiff' });
@@ -672,6 +683,7 @@ export async function makeBandsFile(): Promise<Blob> {
     grid: scene.grid,
     data: bands.map((b) => (hide ? b.data.map((v, i) => (hide[i] ? NaN : v)) : b.data)),
     names: bands.map((b) => b.label + (short[b.key] ?? '')),
+    about: ownTags({ name: scene.title, holds: 'image', from: scene.mosaic?.from ?? scene.date ?? undefined, to: scene.mosaic?.to, bands: bands.map((b) => b.key) }),
     description: `${scene.title}, ${sayWhen(scene)}. ${units}.${scene.resampled ? ` Resampled from ${sayResampled(scene)}.` : ''} ${scene.credit}. Made with Findspot ${VERSION}.`,
   });
   return new Blob([bytes], { type: 'image/tiff' });

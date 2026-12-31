@@ -80,6 +80,7 @@ Findspot is a lightweight remote sensing laboratory that lives in your web brows
 - ready-made views, your own band mixes and indices, colour ramps, and resampling to larger or smaller pixels
 - almost 300 [published indices](docs/INDICES.md) to search by topic or word, or sorted by what tells two spots of yours apart. Each has a small picture of your own ground, its paper, and a page that teaches why it uses its bands, how its formula works, and where it misleads
 - twelve ways to find patterns, from principal components to deep learning models, each with a diagram of how it works and links to the published research behind it
+- methods that build on each other: trace a feature on a PCA component or a slope map, let *Teach* and *Shapes* use components and slope too, or measure one component on many dates
 - satellite fingerprints, which sum up a whole year of satellite measurements, so that *Teach* can learn more from few examples
 - texture from small snippets of your own image, so that *Teach* sees more than colour
 - layers that you can stack, blend, and fade, a split screen, a hillshade, slope map, and tree heights of anywhere in the world, and the boundaries of farm fields from 2017 to 2025

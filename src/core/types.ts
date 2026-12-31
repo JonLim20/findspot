@@ -151,6 +151,14 @@ export interface ShapeCut {
   match: Float32Array;
 }
 
+/** What a method was given besides the bands themselves. */
+export interface AlsoUsed {
+  /** How many components of the PCA. */
+  patterns?: number;
+  /** How good the heights are that the slope was worked out from. */
+  slope?: 'national' | 'satellite' | 'enough';
+}
+
 /** A feature the user traced with the outline model. */
 export interface OutlinedFeature {
   id: number;
@@ -255,6 +263,8 @@ export interface AnalysisResult {
   mixture?: Mixture;
   season?: Season;
   shapes?: ShapeCut;
+  /** What the method was given besides the bands themselves. */
+  also?: AlsoUsed;
   outlines?: { list: OutlinedFeature[]; /** The one being worked on. */ active: number | null };
   naming?: Naming;
   /** 1 where the method itself says not to trust the map. */

@@ -5,6 +5,7 @@ import { readFormula } from './formula';
 import type { Sorting } from './kmeans';
 import { MEASURES, type Measure } from './measures';
 import { Calculation, readNotes, TREES } from './onnx';
+import type { Patterns } from './pca';
 import { PRINT_NUMBERS } from './prints';
 import { PlainError } from './raster';
 import { BIAS, REACH, SNIPPET_BANDS, SNIPPET_SIDE, SNIPPETS, type Snippets } from './snippets';
@@ -43,6 +44,10 @@ export interface TaughtModel extends Common {
   measures: string[];
   /** The darkest and brightest value of each band, for telling grey levels apart. Null when it did not look at how rough and even the ground is. */
   scale: [number, number][] | null;
+  /** The components of a principal component analysis that it learned from as well, in the amounts they had there. Null when it did not. */
+  patterns: Patterns | null;
+  /** Whether it learned from the slope of the ground, which comes as one more band after those of the image. */
+  slope: boolean;
   /** What it holds against every place to see texture. Null when it did not. */
   snippets: Snippets | null;
   /** The year of the fingerprints it learned from. */
@@ -74,18 +79,23 @@ export const measuresOf = (m: Pick<TaughtModel, 'measures'>): Measure[] => m.mea
 
 const numbered = (n: number, name: (i: string) => string): string[] => Array.from({ length: n }, (_, i) => name(String(i + 1).padStart(2, '0')));
 
+export const patternName = (i: number): string => `PCA component ${i + 1}`;
+export const SLOPE_NAME = 'Slope of the ground';
+
 /** Values that go into each decision, in order. */
-export const featureNames = (m: Pick<TaughtModel, 'bands' | 'used' | 'measures' | 'scale' | 'snippets' | 'prints'>): string[] => [
+export const featureNames = (m: Pick<TaughtModel, 'bands' | 'used' | 'measures' | 'scale' | 'patterns' | 'slope' | 'snippets' | 'prints'>): string[] => [
   ...m.used.map((k) => m.bands.find((b) => b.key === k)!.label),
   ...measuresOf(m).map((x) => x.name),
   ...(m.scale ? ['How rough the ground looks', 'How even the ground looks'] : []),
+  ...(m.patterns?.loadings.map((_, i) => patternName(i)) ?? []),
+  ...(m.slope ? [SLOPE_NAME] : []),
   ...(m.snippets ? [...numbered(SNIPPETS, (i) => `Like snippet ${i}`), ...numbered(SNIPPETS, (i) => `Unlike snippet ${i}`)] : []),
   ...(m.prints ? Array.from({ length: PRINT_NUMBERS }, (_, i) => `Fingerprint ${i + 1}`) : []),
 ];
 
 /** Short names of the same values for the head of a table. The fingerprints have the names that their makers gave them. */
 const columnNames = (m: TaughtModel): string[] => [
-  ...m.used, ...m.measures, ...(m.scale ? ['texture_rough', 'texture_even'] : []), ...(m.snippets ? [...numbered(SNIPPETS, (i) => `like_snippet_${i}`), ...numbered(SNIPPETS, (i) => `unlike_snippet_${i}`)] : []),
+  ...m.used, ...m.measures, ...(m.scale ? ['texture_rough', 'texture_even'] : []), ...(m.patterns?.loadings.map((_, i) => `pca_${i + 1}`) ?? []), ...(m.slope ? ['slope'] : []), ...(m.snippets ? [...numbered(SNIPPETS, (i) => `like_snippet_${i}`), ...numbered(SNIPPETS, (i) => `unlike_snippet_${i}`)] : []),
   ...(m.prints ? Array.from({ length: PRINT_NUMBERS }, (_, i) => `A${String(i).padStart(2, '0')}`) : []),
 ];
 
@@ -126,8 +136,9 @@ function asDecimal(threshold: number): number {
 /** The calculation up to the features: their names in the file, and which pixels have all of them. */
 function prepare(g: Calculation, m: SavedModel): { x: string; ok: string; shape: string } {
   const prints = m.method === 'teach' && m.prints !== null;
-  const all = m.bands.length;
-  const input = g.input('bands', 'float', ['batch', all + (prints ? PRINT_NUMBERS : 0), TILE, TILE], `Bands in this order: ${m.bands.map((b) => b.label).join(', ')}${prints ? `, and then the ${PRINT_NUMBERS} numbers of the AlphaEarth embeddings` : ''}. Units: ${m.image.units}.`);
+  const slope = m.method === 'teach' && m.slope;
+  const all = m.bands.length + (slope ? 1 : 0);
+  const input = g.input('bands', 'float', ['batch', all + (prints ? PRINT_NUMBERS : 0), TILE, TILE], `Bands in this order: ${m.bands.map((b) => b.label).join(', ')}${slope ? ', and then the slope of the ground in degrees' : ''}${prints ? `, and then the ${PRINT_NUMBERS} numbers of the AlphaEarth embeddings` : ''}. Units: ${m.image.units}.`);
   const finite = (v: string): string => {
     // Something that is not a number is not below anything either.
     const each = g.cast(g.step('LessOrEqual', [g.step('Abs', [v]), g.constant('float', [], [ENDLESS])]), 'float');
@@ -154,6 +165,12 @@ function prepare(g: Calculation, m: SavedModel): { x: string; ok: string; shape:
       ok = g.step('And', [ok, has]);
     }
     if (m.scale) features.push(...roughAndEven(g, m.used.map((k) => one.get(k)!), m.scale, seen));
+    if (m.patterns) features.push(kept(mixed(g, bands, m.patterns), seen));
+    if (slope) {
+      const v = g.step('Gather', [input, g.sizes(all - 1)], { axis: 1 });
+      // Places without heights, such as open sea, count as level.
+      features.push(kept(v, finite(v)));
+    }
     if (m.snippets) features.push(...likeSnippets(g, bands, m.snippets, seen));
     if (prints) {
       const v = g.step('Slice', [input, g.sizes(all), g.sizes(all + PRINT_NUMBERS), g.sizes(1)]);
@@ -214,6 +231,15 @@ function roughAndEven(g: Calculation, bands: string[], scale: [number, number][]
   const count = g.step('Max', [g.step('Add', [right.has, below.has]), g.double(1)]);
   const mean = (a: string, b: string): string => g.cast(g.step('Div', [g.step('Add', [g.step('Mul', [a, right.has]), g.step('Mul', [b, below.has])]), count]), 'float');
   return [g.cast(g.step('Sqrt', [g.cast(mean(right.rough, below.rough), 'double')]), 'float'), mean(right.even, below.even)];
+}
+
+/** The same as "paintComponent" in pca.ts, for all components at once. */
+function mixed(g: Calculation, bands: string, { mean, sd, loadings }: Patterns): string {
+  const n = mean.length;
+  const onScale = g.step('Div', [g.step('Sub', [g.cast(bands, 'double'), g.constant('double', [1, n, 1, 1], mean)]), g.constant('double', [1, n, 1, 1], sd)]);
+  const turned = mean.flatMap((_, b) => loadings.map((w) => w[b]));
+  const sums = g.step('MatMul', [g.step('Transpose', [onScale], { perm: [0, 2, 3, 1] }), g.constant('double', [n, loadings.length], turned)]);
+  return g.cast(g.step('Transpose', [sums], { perm: [0, 3, 1, 2] }), 'float');
 }
 
 /** The same as "likeness" in snippets.ts, but for the rounding of the last decimal. */
@@ -385,7 +411,7 @@ export function writeModel(m: SavedModel, about: About): Uint8Array<ArrayBuffer>
     g.output('nearness', 'float', ['batch', C + 1, TILE, TILE], 'How near each pixel is to each group. The group of a pixel is the channel with the largest value. Channel 0 is no data.', finish(nearGroups(g, x, m)));
   }
   const { head, data } = pack(m);
-  const scale = Array.from({ length: m.bands.length + (m.method === 'teach' && m.prints ? PRINT_NUMBERS : 0) }, () => 1 / 255);
+  const scale = Array.from({ length: m.bands.length + (m.method === 'teach' ? (m.slope ? 1 : 0) + (m.prints ? PRINT_NUMBERS : 0) : 0) }, () => 1 / 255);
   return g.file(
     { name: m.method === 'teach' ? 'findspot_teach' : 'findspot_group', text: about.title, version: about.version },
     {
@@ -407,8 +433,9 @@ export function writeModel(m: SavedModel, about: About): Uint8Array<ArrayBuffer>
 
 // ---------- Findspot's own notes ----------
 
-/** Goes up when an older Findspot could not read what a newer one writes. */
-const EDITION = 1;
+/** Goes up when an older Findspot could not read what a newer one writes. The first does not know components or slope. */
+const EDITION = 2;
+const editionOf = (m: SavedModel): number => (m.method === 'teach' && (m.patterns || m.slope) ? 2 : 1);
 
 const KINDS = { f4: Float32Array, f8: Float64Array, i4: Int32Array, u4: Uint32Array, u1: Uint8Array };
 type Kind = keyof typeof KINDS;
@@ -445,7 +472,7 @@ function pack(m: SavedModel): { head: Head; data: string } {
     }
     rest = {
       learner: learnt.trees ? 'random forest' : 'support vector machine',
-      measures: m.measures, texture: m.scale, snippets: m.snippets && { mean: m.snippets.mean, sd: m.snippets.sd }, fingerprints: m.prints, features: featureNames(m), examples: clicksPerClass(t),
+      measures: m.measures, texture: m.scale, components: m.patterns, slope: m.slope, snippets: m.snippets && { mean: m.snippets.mean, sd: m.snippets.sd }, fingerprints: m.prints, features: featureNames(m), examples: clicksPerClass(t),
       before: m.before, confusion: m.confusion, importance: m.importance, weights: learnt.weights, gamma: learnt.machine?.gamma, setting: m.setting,
     };
   }
@@ -459,7 +486,7 @@ function pack(m: SavedModel): { head: Head; data: string } {
     at += a.byteLength;
   }
   const kindOf = (a: Numbers): Kind => (Object.keys(KINDS) as Kind[]).find((k) => a instanceof KINDS[k])!;
-  return { head: { edition: EDITION, method: m.method, saved, bands, used, image, classes, ...rest, arrays: lists.map(([name, a]) => [name, kindOf(a), a.length]) }, data: letters(deflateSync(all)) };
+  return { head: { edition: editionOf(m), method: m.method, saved, bands, used, image, classes, ...rest, arrays: lists.map(([name, a]) => [name, kindOf(a), a.length]) }, data: letters(deflateSync(all)) };
 }
 
 const DAMAGED = 'This model is damaged, so Findspot cannot open it. If you have another copy, try that one.';
@@ -537,16 +564,19 @@ function unpack(h: Head, data: string): SavedModel {
     return { ...common, method, sorting, of: [...of] };
   }
 
-  const { measures, texture: scale, snippets: cut, fingerprints: prints, before, confusion, importance, weights, setting } = h as unknown as { before: string[]; measures: string[]; texture: [number, number][] | null; snippets: Omit<Snippets, 'weights'> | null; fingerprints: number | null; confusion: number[][]; importance: number[]; weights: number[]; setting?: TaughtModel['setting'] };
+  const { measures, texture: scale, components: mix = null, slope = false, snippets: cut, fingerprints: prints, before, confusion, importance, weights, setting } = h as unknown as { before: string[]; measures: string[]; texture: [number, number][] | null; components?: Patterns | null; slope?: boolean; snippets: Omit<Snippets, 'weights'> | null; fingerprints: number | null; confusion: number[][]; importance: number[]; weights: number[]; setting?: TaughtModel['setting'] };
   const C = classes.length;
   check(C > 1 && Array.isArray(measures) && measures.every((id) => HELPERS.includes(id)) && measuresOf({ measures }).every((x) => x.needs.every((k) => used.includes(k))));
   check(scale === null || (Array.isArray(scale) && scale.length === used.length && scale.every((x) => areNumbers(x, 2))));
   check(cut === null || (areNumbers(cut.mean, used.length) && areNumbers(cut.sd, used.length) && cut.sd.every((v) => v > 0)));
   const snippets = cut && { mean: cut.mean, sd: cut.sd, weights: take('snippets', 'f4', SNIPPETS * used.length * SNIPPET_SIDE ** 2) };
   check(!snippets || real(snippets.weights));
+  check(mix === null || (areNumbers(mix.mean, used.length) && areNumbers(mix.sd, used.length) && mix.sd.every((v) => v > 0) && Array.isArray(mix.loadings) && mix.loadings.length > 0 && mix.loadings.length <= used.length && mix.loadings.every((w) => areNumbers(w, used.length))));
+  const patterns = mix && { mean: mix.mean, sd: mix.sd, loadings: mix.loadings };
+  check(typeof slope === 'boolean');
   check(prints === null || isIndex(prints, 3000));
   check(Array.isArray(before) && before.length < 100 && before.every((t) => isText(t)));
-  const F = used.length + measures.length + (scale ? 2 : 0) + (snippets ? SNIPPET_BANDS : 0) + (prints ? PRINT_NUMBERS : 0);
+  const F = used.length + measures.length + (scale ? 2 : 0) + (patterns?.loadings.length ?? 0) + (slope ? 1 : 0) + (snippets ? SNIPPET_BANDS : 0) + (prints ? PRINT_NUMBERS : 0);
   check(Array.isArray(confusion) && confusion.length === C && confusion.every((row) => areNumbers(row, C)) && areNumbers(importance, F) && areNumbers(weights, F));
   const y = take('y', 'u1');
   const training: TrainingSet = { x: take('x', 'f4', y.length * F), y, group: take('group', 'i4', y.length), features: F, classes: C };
@@ -581,7 +611,7 @@ function unpack(h: Head, data: string): SavedModel {
     check(setting && isNumber(setting.cost) && isNumber(setting.clicks));
     learnt.machine = machine;
   }
-  return { ...common, method, measures: [...measures], scale, snippets, prints, learnt, training, before: [...before], confusion, importance, ...(setting ? { setting: { cost: setting.cost, clicks: setting.clicks } } : {}) };
+  return { ...common, method, measures: [...measures], scale, patterns, slope, snippets, prints, learnt, training, before: [...before], confusion, importance, ...(setting ? { setting: { cost: setting.cost, clicks: setting.clicks } } : {}) };
 }
 
 // ---------- Using it on an image ----------

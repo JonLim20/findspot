@@ -46,13 +46,18 @@ const prints: Prints = {
   numbers: Array.from({ length: PRINT_NUMBERS }, (_, n) => Int8Array.from({ length: (W / 2) * (H / 2) }, (_, i) => (i === 1000 ? NO_PRINT : ((n * 13) % 50) + ((i * 7 + n * 3) % 40) - 40 + (((i % (W / 2)) * 2) / 44 > 1 ? 20 : -20)))),
 };
 
+/** Steepness in degrees. Open sea has no heights, and Findspot takes it as level. */
+const steep = Float32Array.from({ length: W * H }, (_, i) => (i % 97 === 5 ? NaN : ((i % W) * 5) / 44 + ((i * 31) % 17) / 9));
+const level = steep.map((v) => (v === v ? v : 0));
+
 /** Learns from a picture, and gives the map along with everything that is saved. */
-async function teach(bands: Band[], by: LearnBy, { looks = 'rough', used = KEYS, withPrints = false }: { looks?: 'rough' | 'snippets' | 'off'; used?: BandKey[]; withPrints?: boolean } = {}): Promise<{ model: TaughtModel; labels: Uint8Array; unreliable: Uint8Array }> {
+async function teach(bands: Band[], by: LearnBy, { looks = 'rough', used = KEYS, withPrints = false, withMore = false }: { looks?: 'rough' | 'snippets' | 'off'; used?: BandKey[]; withPrints?: boolean; withMore?: boolean } = {}): Promise<{ model: TaughtModel; labels: Uint8Array; unreliable: Uint8Array }> {
   const own = bands.filter((b) => used.includes(b.key));
   const scene = { bands: own, units: 'reflectance', kind: 'optical' } as Scene;
   const extra = MEASURES.filter((m) => HELPERS.includes(m.id) && m.kinds.includes('optical') && m.needs.every((k) => used.includes(k)));
   const ground = looks === 'rough' ? texture(own.map((b) => b.data), new Uint8Array(W * H).map((_, i) => (own.every((b) => b.data[i] === b.data[i]) ? 1 : 0)), W, H) : null;
-  const features = [...own.map((b) => b.data), ...extra.map((m) => computeMeasure(m, scene)), ...(ground ? [ground.rough, ground.even] : [])];
+  const parts = withMore ? await runners.pca({ bands: own.map((b) => b.data), hide: null, width: W, all: true }, () => {}) : null;
+  const features = [...own.map((b) => b.data), ...extra.map((m) => computeMeasure(m, scene)), ...(ground ? [ground.rough, ground.even] : []), ...(parts?.components ?? []), ...(withMore ? [level] : [])];
   const every = Int32Array.from({ length: W * H }, (_, i) => i);
   const likes = looks === 'snippets' ? await runners.snippets({ bands: own.map((b) => b.data), hide: null, places: every, width: W, height: H }, () => {}) : null;
   const x: number[] = [];
@@ -73,7 +78,7 @@ async function teach(bands: Band[], by: LearnBy, { looks = 'rough', used = KEYS,
   const { importance, confusion, machine } = r.test!;
   return {
     model: {
-      method: 'teach', bands: bandsOf(bands), used: own.map((b) => b.key), image, saved: '2026-12-31', classes: CLASSES, measures: extra.map((m) => m.id), scale: ground?.scale ?? null, snippets: likes?.snippets ?? null, prints: withPrints ? 2025 : null,
+      method: 'teach', bands: bandsOf(bands), used: own.map((b) => b.key), image, saved: '2026-12-31', classes: CLASSES, measures: extra.map((m) => m.id), scale: ground?.scale ?? null, patterns: parts && { loadings: parts.loadings, mean: parts.mean, sd: parts.sd }, slope: withMore, snippets: likes?.snippets ?? null, prints: withPrints ? 2025 : null,
       learnt: r.learnt, training, before: ['Sentinel-2, 3 May 2024'], confusion, importance, ...(machine ? { setting: { cost: machine.cost, clicks: machine.clicks } } : {}),
     },
     labels: r.labels,
@@ -112,10 +117,10 @@ describe('a saved model', () => {
     ort.env.logLevel = 'error';
   });
 
-  it.each([['forest', FOREST, {}], ['svm', MACHINE, {}], ['forest, fewer bands and no texture', FOREST, { looks: 'off', used: ['green', 'nir'] as BandKey[] }], ['svm with fingerprints', MACHINE, { looks: 'off', withPrints: true }], ['forest with snippets', FOREST, { looks: 'snippets' }], ['svm with snippets and fingerprints', MACHINE, { looks: 'snippets', used: ['green', 'red', 'nir'] as BandKey[], withPrints: true }]] as const)('gives the same map in another program (%s)', async (_, by, how) => {
+  it.each([['forest', FOREST, {}], ['svm', MACHINE, {}], ['forest, fewer bands and no texture', FOREST, { looks: 'off', used: ['green', 'nir'] as BandKey[] }], ['svm with fingerprints', MACHINE, { looks: 'off', withPrints: true }], ['forest with snippets', FOREST, { looks: 'snippets' }], ['svm with snippets and fingerprints', MACHINE, { looks: 'snippets', used: ['green', 'red', 'nir'] as BandKey[], withPrints: true }], ['forest with components and slope', FOREST, { withMore: true }], ['svm with everything', MACHINE, { looks: 'snippets', used: ['green', 'red', 'nir'] as BandKey[], withPrints: true, withMore: true }]] as const)('gives the same map in another program (%s)', async (_, by, how) => {
     const { model, labels, unreliable } = await teach(bands, by, how as Parameters<typeof teach>[2]);
     const file = writeModel(model, { title: 'A test', version: '1' });
-    const out = await runElsewhere(file, [...raw.map((b) => b.data), ...('withPrints' in how ? printBands(prints, W, 0, W * H) : [])]);
+    const out = await runElsewhere(file, [...raw.map((b) => b.data), ...('withMore' in how ? [steep] : []), ...('withPrints' in how ? printBands(prints, W, 0, W * H) : [])]);
     expect(new Set(labels)).toEqual(new Set([0, 1, 2, 3]));
     expect(unreliable.slice(5000, 5020).every((v) => v === 1)).toBe(true);
     expect(all.map((i) => strongest(out.votes, i))).toEqual([...labels]);
@@ -136,13 +141,13 @@ describe('a saved model', () => {
     expect(readModel(writeModel(model, { title: 'A test', version: '1' }))).toEqual(model);
   }, 60_000);
 
-  it.each([['forest', FOREST, 'rough'], ['svm', MACHINE, 'rough'], ['forest with snippets', FOREST, 'snippets']] as const)('opens again just as it was (%s)', async (_, by, looks) => {
-    const { model, labels } = await teach(bands, by, { looks });
+  it.each([['forest', FOREST, 'rough', false], ['svm', MACHINE, 'rough', false], ['forest with snippets', FOREST, 'snippets', false], ['forest with components and slope', FOREST, 'snippets', true]] as const)('opens again just as it was (%s)', async (_, by, looks, withMore) => {
+    const { model, labels } = await teach(bands, by, { looks, withMore });
     const back = readModel(writeModel(model, { title: 'A test', version: '1' })) as TaughtModel;
     expect(back).toEqual(model);
     const own = back.used.map((k) => bands.find((b) => b.key === k)!);
     const ground = back.scale && texture(own.map((b) => b.data), new Uint8Array(W * H).map((_, i) => (own.every((b) => b.data[i] === b.data[i]) ? 1 : 0)), W, H, back.scale);
-    const features = [...own.map((b) => b.data), ...measuresOf(back).map((m) => computeMeasure(m, { bands: own, units: 'reflectance', kind: 'optical' } as Scene)), ...(ground ? [ground.rough, ground.even] : [])];
+    const features = [...own.map((b) => b.data), ...measuresOf(back).map((m) => computeMeasure(m, { bands: own, units: 'reflectance', kind: 'optical' } as Scene)), ...(ground ? [ground.rough, ground.even] : []), ...(back.patterns ? await runners.components({ bands: own.map((b) => b.data), hide: null, known: back.patterns }, () => {}) : []), ...(back.slope ? [level] : [])];
     const r = await runners.teach({ bands: features, snippets: back.snippets && { snippets: back.snippets, cloud: null }, hide: null, training: back.training, by, known: back.learnt, tidy: 0, width: W, height: H }, () => {});
     expect(r.test).toBeNull();
     expect(r.labels).toEqual(labels);
@@ -171,6 +176,18 @@ describe('a model from a file', () => {
     // Cut short at any point, as a broken download is.
     for (let part = 1; part < 20; part++) expect(() => readModel(file.slice(0, Math.floor((file.length * part) / 20)))).toThrow(/ONNX model|damaged|not made with Findspot/);
   });
+
+  it('opens what was saved before models could hold components and slope, and keeps others from an older Findspot', async () => {
+    const m = await small();
+    const plain = writeModel(m, about);
+    const older = altered(altered(plain, '"components":null', '"kilometres":null'), '"slope":false', '"slape":false');
+    expect(readModel(older)).toEqual(m);
+    const more = (await teach(opened(picture(5)), { learner: 'forest', trees: 10 }, { looks: 'off', withMore: true })).model;
+    const file = writeModel(more, about);
+    altered(file, '"edition":2', '"edition":1');
+    expect(writeTraining(more).split('\r\n')[0]).toMatch(/,pca_1,pca_2,.*,slope$/);
+    expect(() => readModel(altered(file, '"slope":true', '"slope":null'))).toThrow(/damaged/);
+  }, 60_000);
 
   it('says whether it suits another image', async () => {
     const m = await small();

@@ -362,6 +362,8 @@ export const teachSetting = signal<Setting | null>(null);
 /** How Teach looks at texture: by comparing each place with snippets of the image, by how rough and even the ground looks, or not at all. */
 export type Texture = 'snippets' | 'rough' | 'off';
 export const teachTexture = signal<Texture>('snippets');
+/** What Teach and Shapes are given besides the bands themselves. */
+export const alsoUse = { teach: { patterns: signal(false), slope: signal(false) }, shapes: { patterns: signal(false), slope: signal(false) } };
 /** Whether Teach learns from satellite fingerprints too, and from which year. Null follows the image. */
 export const teachPrints = signal(false);
 export const teachPrintYear = signal<number | null>(null);

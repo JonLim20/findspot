@@ -64,7 +64,7 @@ export async function loadLocal(img: LocalImage, layout: BandLayout, area: LngLa
 
   const bands: Band[] = data.map((d, i) => {
     const key: BandKey = layout.bands[i] ?? `band${i + 1}`;
-    return { key, label: capital(BAND_NAMES[key] ?? `band ${i + 1}`), data: d };
+    return { key, label: capital(layout.names?.[i] ?? BAND_NAMES[key] ?? `band ${i + 1}`), data: d };
   });
   const metres = pixelSizeM({ ...grid, resX: size.x, resY: size.y });
   if (layout.kind === 'elevation' && !options.slice) addTerrain(bands, grid);
@@ -76,7 +76,7 @@ export async function loadLocal(img: LocalImage, layout: BandLayout, area: LngLa
     title: img.name,
     date: guess.date,
     sensorId: `file-${layout.id}`,
-    sensorName: img.sensorName ?? (layout.id === 'unknown' || layout.id === 'named' ? 'Your image' : layout.label),
+    sensorName: img.sensorName ?? (['unknown', 'named', 'findspot'].includes(layout.id) ? 'Your image' : layout.label),
     kind: layout.kind,
     units,
     grid,
@@ -95,7 +95,9 @@ export function addTerrain(bands: Band[], grid: Grid): void {
   const m = pixelSizeM(grid);
   const radius = Math.max(3, Math.round(Math.min(40, 300 / m.x)));
   const t = terrain(h.data, grid.width, grid.height, m.x, m.y, radius);
-  bands.push({ key: 'slope', label: 'Steepness', data: t.slope }, { key: 'relief', label: 'Local relief', data: t.relief }, { key: 'shade', label: 'Shaded relief', data: t.shade });
+  const made: Band[] = [{ key: 'slope', label: 'Steepness', data: t.slope }, { key: 'relief', label: 'Local relief', data: t.relief }, { key: 'shade', label: 'Shaded relief', data: t.shade }];
+  // A file that Findspot saved brings some of these along.
+  bands.push(...made.filter((x) => !bands.some((b) => b.key === x.key)));
 }
 
 export function capital(s: string): string {

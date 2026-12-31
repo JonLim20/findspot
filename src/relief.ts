@@ -5,7 +5,7 @@ import { levelGrey, paintShade, usualLift } from './core/hillshade';
 import { paintSlope, usualSteepest, type Ground } from './core/slope';
 import type { Grid, LngLat } from './core/types';
 import { isFull, numbered, showWhere } from './layers';
-import { readHeights } from './sources/heights';
+import { readHeights, type Detail } from './sources/heights';
 import * as s from './state';
 import { runJob } from './worker/client';
 
@@ -73,6 +73,23 @@ export const reliefNow = (): Ground | null => (s.relief.value?.grid === s.scene.
 
 let reading: { grid: Grid; control: AbortController } | null = null;
 
+/** Reads the heights under a grid and works out the ground from them. */
+async function groundUnder(grid: Grid, signal: AbortSignal, report: (p: number) => void): Promise<Ground & { detail: Detail }> {
+  const { heights, detail, stepped } = await readHeights(grid, signal, (p) => report(p * 0.85));
+  const ground = await runJob('relief', { grid, heights, stepped }, (p) => report(0.85 + p * 0.15), signal, [heights.data.buffer]);
+  // The grid that comes back from a worker is a copy, and the open image is known by its own.
+  return { ...ground, grid, detail };
+}
+
+/** How steep the ground under the open image is, for a method that learns from it. What a layer has read already is not read again. */
+export async function slopeFor(grid: Grid, signal: AbortSignal, report: (p: number, label: string) => void): Promise<Ground & { detail: Detail }> {
+  const have = s.relief.peek();
+  if (have?.grid === grid) return have;
+  const ground = await groundUnder(grid, signal, (p) => report(p, 'Reading the heights of the ground'));
+  if (s.scene.peek()?.grid === grid) s.relief.value = ground;
+  return ground;
+}
+
 export async function readRelief(): Promise<void> {
   const grid = s.scene.peek()?.grid;
   if (!grid || reading?.grid === grid) return;
@@ -83,11 +100,9 @@ export async function readRelief(): Promise<void> {
   const say = (progress: number): void => void (signal.aborted || (s.reliefWait.value = { progress }));
   say(0);
   try {
-    const { heights, detail, stepped } = await readHeights(grid, signal, (p) => say(p * 0.85));
-    const relief = await runJob('relief', { grid, heights, stepped }, (p) => say(0.85 + p * 0.15), signal, [heights.data.buffer]);
+    const ground = await groundUnder(grid, signal, say);
     batch(() => {
-      // The grid that comes back from a worker is a copy, and the open image is known by its own.
-      s.relief.value = { ...relief, grid, detail };
+      s.relief.value = ground;
       s.reliefWait.value = null;
     });
   } catch (e) {

@@ -37,6 +37,8 @@ Results are leads to check, not proof.
 
 **From your computer:** GeoTIFF files, including PlanetScope with 4 or 8 bands, Maxar WorldView, drone images and elevation models. Findspot works out which band is which and asks you to confirm. Large scenes open coarsely at first, and **Focus on what I see** reads a part in full detail.
 
+**Files that Findspot saved** open again under their own name and date, whether they hold bands, a component of a PCA, an index or a map of classes. So a result of one method can be the image for another.
+
 An image can be in any coordinate system that names itself. Findspot moves older and national systems, such as the British National Grid or Kertau in Malaysia, to match satellite images, and says so before the image opens. That is usually right to within some tens of metres. When it does not know a system, it says that instead of guessing.
 
 **From free archives:**
@@ -78,6 +80,7 @@ Files can be in any coordinate system that names itself. Findspot moves old nati
 - **Mix your own bands.** Show one, two or three bands. With one band or one index you also choose the colour ramp, and clip its values by a share of pixels, by exact numbers or by dragging the ends of a histogram.
 - **Find another index.** Opens a list of every published index that your image can make, from the catalogue [Awesome Spectral Indices](https://github.com/awesome-spectral-indices/awesome-spectral-indices). See [Choose among the published indices](#choose-among-the-published-indices).
 - **Make your own index.** Compare two bands, or type any formula, such as `CIg = NIR / green - 1`. A list of published ones can be used as they are or changed. Findspot reads the formula itself and never runs it as code. Your index then works in Highlight and Compare too, and you can keep it for later visits.
+- **A component of a PCA as an index.** In Highlight, **Use component 2 on other dates** writes that component as a formula and keeps it among your own indices. It then works in Look, Highlight, Compare and Seasonal change, and measures every date in the same way. The panel says when that can mislead.
 
 Two indices are for built-up ground: NDBI, and PISI for images without shortwave infrared, such as PlanetScope.
 
@@ -203,6 +206,7 @@ python run_model.py model.onnx image-bands.tif map.tif
 
 - Findspot tidies up single specks, leaves out cloud and stays inside your study area after a model has done its work. Other programs do none of that. Set **Tidy up single specks** to “Raw” to get the same map in both.
 - A model that learned from satellite fingerprints needs all 64 of them as bands, and Findspot does not save those. Use such a model in Findspot, or teach one without them for other programs.
+- A model that learned from the slope of the ground needs it in degrees as one more band, after those of the image. The components of a PCA need nothing: the model holds the amounts and works them out itself.
 - Anyone who gets the model can read what your examples and its snippets reflect, though not where they are. For a very sensitive site, keep it to yourself.
 
 ## Check how right a map is
