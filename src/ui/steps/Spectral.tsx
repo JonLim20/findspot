@@ -597,7 +597,7 @@ export function SpectralDetail({ id }: { id: 'unusual' | 'material' | 'unmix' })
         Each pixel is taken to be the average of the pure materials, weighted by the area each one covers. Findspot averages patches of 3 by 3 pixels, keeps the more even half of them, and lets N-FINDR choose the ones that enclose the most of all others. The hundredth of the image nearest to each of these corners is averaged, because the most extreme pixel is often a glint or a fault. Shares are then found by least squares. They cannot be negative and add up to 100%, and every combination of materials is tried, so the answer is exact.
       </p>
       <p>
-        We compared its green plants with those in aerial photos of three places in the western United States. With four materials, the share in a 10 m pixel was wrong by 6 to 18 percentage points on average. A plain score such as plant health (NDVI) showed just as well where there is more and where there is less, but it does not give a percentage.
+        We compared its green plants with those in aerial photos of three places in the western United States. With four materials, the share in a 10 m pixel was wrong by 6 to 18 percentage points on average. A plain index such as plant health (NDVI) showed just as well where there is more and where there is less, but it does not give a percentage.
       </p>
     </>
   );

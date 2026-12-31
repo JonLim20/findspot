@@ -283,7 +283,7 @@ export function OwnIndex({ children }: { children?: ComponentChildren }) {
             </a>
             .
           </p>
-          <Papers list={[{ id: 'cropMarks', on: '71 plant scores tried on crop marks' }, { id: 'agapiou', on: 'making new combinations of bands for buried sites' }, { id: 'chenSlopes', on: 'four plant scores tested on mountains' }]} />
+          <Papers list={[{ id: 'cropMarks', on: '71 plant indices tried on crop marks' }, { id: 'agapiou', on: 'making new combinations of bands for buried sites' }, { id: 'chenSlopes', on: 'four plant indices tested on mountains' }]} />
         </Prompt>
       </div>
     </>

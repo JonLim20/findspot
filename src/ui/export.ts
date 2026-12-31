@@ -18,7 +18,7 @@ import { blending } from '../core/blend';
 import { LIGHTS } from '../core/hillshade';
 import { SLOPE_COLOURS } from '../core/slope';
 import { LEAST_TALL, TREE_COLOURS } from '../core/trees';
-import { layerName, nameOf, sayBlend } from '../layers';
+import { inSight, layerName, nameOf, sayBlend } from '../layers';
 import { canvasGrid, isReady, newPixels, placeOn, sayMadeInto, sayPixels, seenLand, seenResult, seenTrees, viewPainting } from '../pixels';
 import { liftOf, reliefNow, reliefPainting, steepestOf } from '../relief';
 import { HEIGHTS_CREDIT } from '../sources/heights';
@@ -89,17 +89,17 @@ function layerFacts(name: string, [low, high]: [number, number]) {
 }
 
 /**
- * The results that belong in the saved picture, the topmost first. What Find alike found are places, and its layer of
- * scores would hide them, so that one joins in only while it is on the map.
+ * Whether a layer belongs in the saved picture. What Find alike found are places, and its layer of scores would hide
+ * them, so that one joins in only while it is on the map.
  */
-export const inPicture = (): s.ResultLayer[] => s.results.value.filter((l) => l.shown && (l.result.method !== 'alike' || s.onMap.value.includes(l.id)));
+const joinsIn = (l: s.Layer): boolean => l.shown && (s.isResult(l) ? l.result.method !== 'alike' || s.onMap.value.includes(l.id) : isReady(l));
 
 /** The pixels of a layer and how to paint them. Null while the heights that relief needs are missing. */
 function paintLayer(l: s.Layer, noShade: boolean): { grid: Grid; paint: () => Uint8ClampedArray<ArrayBuffer> } | null {
   if (l.kind === 'picture') return viewPainting(l, 'main');
   if (l.kind === 'result') {
     const r = seenResult(l);
-    return { grid: r.grid, paint: () => renderResult(r, { like: l.result, only: l.onlyClass, topShare: l.topShare, showUnreliable: l.showUnreliable, layer: s.styleOf(l), noShade }) };
+    return { grid: r.grid, paint: () => renderResult(r, { like: l.result, only: l.onlyClass, topShare: l.topShare, showUnreliable: l.showUnreliable, showPlain: l.showPlain, layer: s.styleOf(l), noShade }) };
   }
   if (l.kind === 'trees') {
     const canopy = seenTrees(l);
@@ -252,9 +252,9 @@ function creditsFor(scene: Scene, all: s.Layer[]): string {
 export async function makePicture(): Promise<Blob> {
   await document.fonts.ready;
   const scene = s.scene.value!;
-  const stack = inPicture();
-  /** Results, relief and copies of the picture. */
-  const everything = s.layers.value.filter((l) => (s.isResult(l) ? stack.includes(l) : l.shown && isReady(l)));
+  /** Results, relief and copies of the picture, the topmost first. What lies under one that hides everything is not in the picture, so it is not in the key either. */
+  const everything = inSight(s.layers.value.filter(joinsIn));
+  const stack = everything.filter(s.isResult);
   const alike = s.result.value?.method === 'alike';
   /** What the picture is about, and whether it is a list of places. */
   const r = stack[0]?.result ?? (alike ? s.result.value : null);
@@ -382,9 +382,12 @@ export async function makePicture(): Promise<Blob> {
     const r = seenResult(l);
     if (r.kind === 'classes') {
       for (const k of r.classes!) {
-        c.fillStyle = k.color;
-        c.fillRect(x, y - u * 0.9, u * 1.3, u * 1.3);
-        c.strokeStyle = 'rgba(18,40,45,.25)';
+        const clear = k.value === r.plain && !l.showPlain;
+        if (!clear) {
+          c.fillStyle = k.color;
+          c.fillRect(x, y - u * 0.9, u * 1.3, u * 1.3);
+        }
+        c.strokeStyle = clear ? 'rgba(18,40,45,.6)' : 'rgba(18,40,45,.25)';
         c.strokeRect(x, y - u * 0.9, u * 1.3, u * 1.3);
         c.fillStyle = '#12282d';
         font(u * 1.05, 550);

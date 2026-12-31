@@ -10,6 +10,7 @@ import { addRelief } from '../relief';
 import * as s from '../state';
 import { addTrees } from '../trees';
 import { openLibrary } from './Library';
+import { AddFiles } from './OwnLayers';
 import { Button, Hint, Icon } from './parts';
 import { SHOWS } from './bandNames';
 
@@ -101,6 +102,11 @@ export function AddLayer() {
               )}
             </Shelf>
           )}
+          <Shelf title="My own file" tip="Known sites, survey points or outlines, over the map at every step. The file stays on your computer.">
+            <AddFiles id="layer-files" kind="quiet">
+              Points, lines or areas…
+            </AddFiles>
+          </Shelf>
         </div>
       )}
     </div>

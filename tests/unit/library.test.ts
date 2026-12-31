@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { ENTRIES, INDEX_PAPERS } from '../../src/core/awesome';
 import { readFormula } from '../../src/core/formula';
 import { ownId } from '../../src/core/indices';
-import { citationsFor, countFor, entryOf, everyMeasure, libraryFor, onSensor, searchLibrary, SOURCE, TOPICS, type Listed } from '../../src/core/library';
+import { bestApart, byFame, citationsFor, countFor, entryOf, everyMeasure, isShort, libraryFor, onSensor, rankApart, searchLibrary, SOURCE, TOPICS, type Listed } from '../../src/core/library';
 import { idForWorker, measureById, MEASURES, MORE_MEASURES } from '../../src/core/measures';
 import { cite, paper, PAPERS, reference, type PaperId } from '../../src/core/papers';
 import { compareReadings, gapsBetween } from '../../src/core/separate';
@@ -142,6 +142,18 @@ describe('the index catalogue', () => {
     for (const e of ENTRIES.filter((x) => x.as)) expect(searchLibrary(libraryFor(scene([...S2, ...RADAR])), e.id).map((x) => x.key), e.id).toContain(e.as);
   });
 
+  it('names the same best index in the card of two spots as at the top of the sorted list', () => {
+    const s = scene(S2);
+    const at = (i: number) => s.bands.map((b) => ({ key: b.key, label: b.label, value: b.data[i] }));
+    const best = bestApart(s, at(0), at(2))!;
+    const can = usable(libraryFor(s)).sort(byFame);
+    const gaps = new Map(gapsBetween(s, can.map((x) => x.measure!), at(0), at(2)).map((g) => [g.measure.id, g]));
+    const list = rankApart(can, gaps);
+    expect(best.first.x.key).toBe(list[0].key);
+    expect(best.usual!.x.key).toBe(list.find(isShort)!.key);
+    expect(best.of).toBe(can.length);
+  });
+
   it('sorts by what tells two places apart, as the map would show them', () => {
     const s = scene(S2);
     const at = (i: number) => s.bands.map((b) => ({ key: b.key, label: b.label, value: b.data[i] }));
@@ -154,7 +166,7 @@ describe('the index catalogue', () => {
       expect(g.seen, g.measure.id).toBeLessThanOrEqual(g.gap + 1e-6);
     }
     expect(gaps.find((g) => g.measure.id === 'ndvi')!.seen).toBeGreaterThan(0.5);
-    // The card beside the map still speaks of the short list alone.
+    // This one looks at the short list alone.
     expect(MEASURES).toContain(compareReadings(s, at(0), at(2)).score!.measure);
   });
 

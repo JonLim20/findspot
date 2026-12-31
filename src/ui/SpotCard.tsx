@@ -1,5 +1,6 @@
+import { signal } from '@preact/signals';
 import { useLayoutEffect, useState } from 'preact/hooks';
-import { countFor } from '../core/library';
+import { bestApart, countFor, shortName, type Best } from '../core/library';
 import { compareReadings } from '../core/separate';
 import * as s from '../state';
 import { shortBand } from './bandNames';
@@ -8,13 +9,16 @@ import { openLibrary } from './Library';
 import { LETTERS, onMap, SPOT_COLOURS } from './MapView';
 import { Papers } from './Papers';
 import { Button, Hint, More, Prompt } from './parts';
-import { openMethod } from './steps/MethodHelp';
+import { hasValue, valueAt, viewLabel, viewsInSight } from './viewValue';
 
 const WHAT = {
   optical: { one: 'This spot reflects', many: 'These spots reflect', tip: 'Each line is one spot, and each point is one band. Plants are low in red and high in near-infrared. Water is low everywhere. Bare soil climbs steadily.' },
   radar: { one: 'This spot echoes', many: 'These spots echo', tip: 'Echo strength in decibels. Calm water is around −20 or lower, and buildings are close to 0.' },
   elevation: { one: 'The ground here', many: 'The ground here', tip: 'Height and local relief are in metres. Steepness is in degrees.' },
 };
+
+/** Whether the card shows only its first line. It stays that way for the next spots. */
+const folded = signal(false);
 
 /** The width of the card. */
 const CARD = 364;
@@ -43,6 +47,18 @@ export function SpotCard() {
   const chart = (scene.units === 'reflectance' || scene.units === 'raw') && spots[0].values.length > 2;
   const show = (v: number): string => (scene.units === 'reflectance' ? `${Math.round(v * 100)}%` : v.toFixed(scene.units === 'raw' ? 0 : 1)).replace('-', '−');
   const names = spots.map((_, i) => LETTERS[i]);
+  /** The view on the map, where it shows one value for each pixel. */
+  const now = s.faces.value && viewsInSight(s.faces.value.left).find(hasValue);
+  const onScreen = now && (
+    <p class="small on-screen" id="spot-view">
+      {viewLabel(now)}:{' '}
+      {spots.map((x, i) => (
+        <span key={x.id}>
+          <b style={{ color: SPOT_COLOURS[i] }}>{LETTERS[i]}</b> {valueAt(scene, now, x.at) ?? 'no data'}
+        </span>
+      ))}
+    </p>
+  );
   const table = (
     <table>
       <thead>
@@ -81,39 +97,51 @@ export function SpotCard() {
         <strong>
           {spots.length > 1 ? what.many : what.one} <Hint tip={what.tip} />
         </strong>
-        <Button kind="quiet" tip="Take the spots off the map." onClick={() => (s.spotReadings.value = [])}>
-          Clear
-        </Button>
+        <span class="row">
+          <Button kind="quiet" id="fold-spots" pressed={folded.value} tip={folded.value ? 'Shows the chart and the figures again.' : 'Folds this card up, so that Layers above it has more room. The spots stay on the map.'} onClick={() => (folded.value = !folded.value)}>
+            {folded.value ? 'Open' : 'Fold'}
+          </Button>
+          <Button kind="quiet" tip="Take the spots off the map." onClick={() => (s.spotReadings.value = [])}>
+            Clear
+          </Button>
+        </span>
       </div>
-      <ul class="spot-keys">
-        {spots.map((x, i) => (
-          <li key={x.id}>
-            <button type="button" data-tip={`Spot ${LETTERS[i]}, at ${x.at[1].toFixed(5)}, ${x.at[0].toFixed(5)}. Click to take it away.`} onClick={() => (s.spotReadings.value = spots.filter((y) => y.id !== x.id))}>
-              <i style={{ background: SPOT_COLOURS[i] }}>{LETTERS[i]}</i> ×
-            </button>
-          </li>
-        ))}
-        {spots.length === 1 && <li class="small muted">Click a second spot to compare</li>}
-      </ul>
-      {chart ? <Profile show={show} /> : <div class="scroll">{table}</div>}
-      {spots.some((x) => x.looks !== undefined) && <p class="small muted">{sayLooks(spots)}</p>}
-      {spots.length > 1 && <Verdict />}
-      {chart && (
-        <More name="spot-figures" title="The figures" tip="The same readings as a table.">
-          <div class="scroll">{table}</div>
-        </More>
-      )}
-      {scene.kind === 'optical' && scene.units === 'reflectance' && (
-        <Prompt id="read-spot" ask="How do I read these lines?">
-          <ul class="plain">
-            <li>Low in red, then a steep jump to near-infrared (NIR): living plants. The bigger the jump, the denser they are.</li>
-            <li>Low everywhere, and lowest in infrared: water, or deep shadow.</li>
-            <li>Climbing steadily from blue to shortwave infrared (SW): bare, dry soil.</li>
-            <li>High everywhere: cloud, pale sand or a bright roof.</li>
+      {folded.value ? (
+        onScreen
+      ) : (
+        <>
+          <ul class="spot-keys">
+            {spots.map((x, i) => (
+              <li key={x.id}>
+                <button type="button" data-tip={`Spot ${LETTERS[i]}, at ${x.at[1].toFixed(5)}, ${x.at[0].toFixed(5)}. Click to take it away.`} onClick={() => (s.spotReadings.value = spots.filter((y) => y.id !== x.id))}>
+                  <i style={{ background: SPOT_COLOURS[i] }}>{LETTERS[i]}</i> ×
+                </button>
+              </li>
+            ))}
+            {spots.length === 1 && <li class="small muted">Click a second spot to compare</li>}
           </ul>
-          <p>Click your feature, then the ordinary ground just beside it. One pixel can mislead, so try the pair again a little further along before you trust the answer.</p>
-          <Papers list={[{ id: 'kokaly', on: 'measured lines of plants, soils, rocks and building materials' }]} />
-        </Prompt>
+          {onScreen}
+          {chart ? <Profile show={show} /> : <div class="scroll">{table}</div>}
+          {spots.some((x) => x.looks !== undefined) && <p class="small muted">{sayLooks(spots)}</p>}
+          {spots.length > 1 && <Verdict />}
+          {chart && (
+            <More name="spot-figures" title="The figures" tip="The same readings as a table.">
+              <div class="scroll">{table}</div>
+            </More>
+          )}
+          {scene.kind === 'optical' && scene.units === 'reflectance' && (
+            <Prompt id="read-spot" ask="How do I read these lines?">
+              <ul class="plain">
+                <li>Low in red, then a steep jump to near-infrared (NIR): living plants. The bigger the jump, the denser they are.</li>
+                <li>Low everywhere, and lowest in infrared: water, or deep shadow.</li>
+                <li>Climbing steadily from blue to shortwave infrared (SW): bare, dry soil.</li>
+                <li>High everywhere: cloud, pale sand or a bright roof.</li>
+              </ul>
+              <p>Click your feature, then the ordinary ground just beside it. One pixel can mislead, so try the pair again a little further along before you trust the answer.</p>
+              <Papers list={[{ id: 'kokaly', on: 'measured lines of plants, soils, rocks and building materials' }]} />
+            </Prompt>
+          )}
+        </>
       )}
     </section>
   );
@@ -180,54 +208,58 @@ function nice(v: number): number {
   return ([1, 2, 3, 4, 6, 8, 10].find((m) => m * p >= v) ?? 10) * p;
 }
 
-/** Which band and which score tell the last two spots apart, which is how a specialist chooses what to highlight. */
+/** Which band and which index tell the last two spots apart, which is how a specialist chooses what to highlight. */
 function Verdict() {
   const scene = s.scene.value!;
   const spots = s.spotReadings.value;
   const [i, j] = [spots.length - 2, spots.length - 1];
   const d = compareReadings(scene, spots[i].values, spots[j].values);
   const pair = `${LETTERS[i]} and ${LETTERS[j]}`;
-  if (d.alike) return <p class="small verdict">{pair} look nearly the same in every band, so no score will separate them in this image. Another season or another source might.</p>;
-  const m = d.score?.measure;
+  if (d.alike) return <p class="small verdict">{pair} look nearly the same in every band, so no index will separate them in this image. Another season or another source might.</p>;
+  const best = bestApart(scene, spots[i].values, spots[j].values);
+  const usual = best?.usual ?? null;
+  const m = usual?.gap.measure;
   return (
     <div class="verdict">
       <p class="small">
         {pair} differ most in {lowerFirst(d.band.label)}, for how much each band varies here.{' '}
-        <Hint tip="The widest gap on the chart is not always the most telling. A band that varies a lot all over the image needs a wider gap to mean something. So each gap is measured against the range of its band over the whole image, and scores are judged the same way." />{' '}
-        {m && d.score!.gap >= d.band.gap * 0.6 && (
+        <Hint tip="The widest gap on the chart is not always the most telling. A band that varies a lot all over the image needs a wider gap to mean something. So each gap is measured against the range of its band over the whole image, and indices are judged the same way." />{' '}
+        {m && usual.gap.gap >= d.band.gap * 0.6 && (
           <>
-            The score that sets them furthest apart is called <strong>{m.name.toLowerCase()}</strong> ({m.technical}), {signed(d.score!.a)} against {signed(d.score!.b)}. {sayName(m.id)}
+            {best!.first === usual ? `Of the ${best!.of} indices that this image can make, the one` : 'Of the usual indices, the one'} that sets them furthest apart is <strong>{m.name.toLowerCase()}</strong> ({m.technical}), {signed(usual.gap.a)} against {signed(usual.gap.b)}. {sayName(m.id)} {best!.first !== usual && <Beyond best={best!} />}
           </>
         )}
       </p>
       <div class="row wrap">
-      {m && (
-        <Button
-          kind="quiet"
-          tip={`Opens Highlight with ${m.name.toLowerCase()} chosen. Nothing runs until you say so.`}
-          onClick={() => {
-            s.highlightMeasure.value = m.id;
-            openMethod('highlight');
-            s.step.value = 'analyse';
-          }}
-        >
-          Try it in Highlight
-        </Button>
-      )}
-      {countFor(scene) > 0 && s.library.value === null && (
-        <Button kind="quiet" id="sort-indices" tip={`Opens every published index that this image can make, with those that set ${pair} furthest apart first.`} onClick={() => openLibrary('look', 'apart')}>
-          Sort every index by this
-        </Button>
-      )}
+        {m && s.view.value?.measure !== m.id && s.views.value.some((v) => v.id === m.id) && (
+          <Button kind="quiet" id="show-best" tip={`Shows ${m.name.toLowerCase()} on the map, as if you had picked it from the suggested views.`} onClick={() => (s.viewId.value = m.id)}>
+            Show it on the map
+          </Button>
+        )}
+        {countFor(scene) > 0 && s.library.value === null && (
+          <Button kind="quiet" id="sort-indices" tip={`Opens every published index that this image can make, with those that set ${pair} furthest apart first.`} onClick={() => openLibrary('look', 'apart')}>
+            Sort all {countFor(scene)} by this
+          </Button>
+        )}
       </div>
     </div>
   );
 }
 
-/** What the names of some scores seem to say about a place. */
+/** The first of the long list, where that is a less usual one. */
+function Beyond({ best }: { best: Best }) {
+  const { x } = best.first;
+  return (
+    <>
+      Out of all {best.of}, <span data-tip={`${x.name}. ${x.use}`}>{shortName(x)}</span> comes first.
+    </>
+  );
+}
+
+/** What the names of some indices seem to say about a place. */
 const SOUNDS: Record<string, string> = { nbr: 'has burnt', bsi: 'is bare', ndbi: 'is built on', pisi: 'is a roof or a road', ndwi: 'is water', clay: 'is clay', redness: 'is red soil' };
-/** Scores are named after what they were made for, and that is easily read as a finding. */
-const sayName = (id: string): string => (SOUNDS[id] ? `That is only the name of the score. It does not mean that either place ${SOUNDS[id]}.` : '');
+/** Indices are named after what they were made for, and that is easily read as a finding. */
+const sayName = (id: string): string => (SOUNDS[id] ? `That is only the name of the index. It does not mean that either place ${SOUNDS[id]}.` : '');
 
 const signed = (v: number): string => v.toFixed(2).replace('-', '−');
 const lowerFirst = (t: string): string => (/^[A-Z]{2}/.test(t) ? t : t.charAt(0).toLowerCase() + t.slice(1));

@@ -386,6 +386,7 @@ dt { color: var(--muted); }
 /* Its name already says where to begin, so the tint only has to hint at it. */
 .methods .first button { background: #f8fbfb; }
 .methods .first button:hover { background: var(--wash); }
+.body h1:focus { outline: none; }
 .technical { font-size: 15px; }
 .picture { padding: 14px 14px 12px; border-radius: 16px; background: var(--wash); }
 .diagram { display: block; width: 100%; height: auto; }
@@ -553,7 +554,9 @@ td.none { color: #8a999c; }
 .layers-folded { position: absolute; right: 20px; top: 208px; gap: 7px; min-height: 40px; padding: 4px 14px 4px 11px; border: 0; border-radius: 14px; box-shadow: 0 1px 2px rgb(18 40 45 / 0.1), 0 4px 14px rgb(18 40 45 / 0.14); font-size: 14px; }
 .layers-folded .icon { width: 18px; height: 18px; }
 ol.stack { gap: 5px; }
-.stack > li { display: grid; grid-template-columns: 18px 28px 1fr 25px 23px 21px; align-items: center; gap: 0 2px; padding: 4px 3px 4px 2px; border: 1px solid var(--line); border-radius: 12px; background: var(--paper); }
+.stack > li { display: grid; grid-template-columns: 17px 27px 1fr 21px 22px 20px 20px; align-items: center; gap: 0 2px; padding: 4px 3px 4px 2px; border: 1px solid var(--line); border-radius: 12px; background: var(--paper); }
+.stack > li.was { display: flex; justify-content: space-between; gap: 10px; min-height: 34px; padding: 4px 10px; border-style: dashed; color: var(--muted); font-size: 14px; }
+.stack > li.was .link { flex: none; color: var(--accent-deep); text-decoration: underline; }
 .stack > li.active { border-color: var(--accent); }
 .stack > li.off .chip, .stack > li.off .layer-name > span { opacity: 0.5; }
 .stack > li.held { background: var(--accent-soft); box-shadow: var(--shadow); }
@@ -576,7 +579,8 @@ ol.stack .icon { display: block; width: 18px; height: 18px; margin: auto; }
 .order button { height: 17px; }
 .order .icon { width: 16px; height: 16px; }
 .gone { height: 32px; font-size: 17px; line-height: 1; }
-.stack .copy { height: 32px; }
+.stack .copy, .stack .open-look { height: 32px; }
+.stack .open-look[aria-expanded='true'] { color: var(--accent-deep); }
 ol.stack .copy .icon { width: 16px; height: 16px; }
 .stack .look { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: end; gap: 4px 10px; padding: 2px 7px 5px 25px; }
 .named { display: flex; flex-direction: column; min-width: 0; }
@@ -677,6 +681,7 @@ ol.stack .copy .icon { width: 16px; height: 16px; }
 .spot-card { position: absolute; left: 456px; bottom: 20px; width: 364px; max-height: calc(100% - 104px); overflow-y: auto; gap: 8px; padding: 12px 16px 14px; border-radius: 18px; background: var(--paper); box-shadow: var(--shadow); font-size: 15px; scrollbar-width: thin; }
 .spot-card.aside { left: auto; right: 80px; bottom: 144px; max-height: calc(100% - 228px); }
 .spot-card > * { flex: none; }
+.spot-card .on-screen { display: flex; flex-wrap: wrap; gap: 0 10px; }
 .spot-card .btn { font-size: 14px; min-height: 32px; padding: 3px 10px; }
 .spot-card .answer { margin-bottom: 0; }
 .spot-keys { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
@@ -722,6 +727,8 @@ ol.stack .copy .icon { width: 16px; height: 16px; }
 .drop-message > div { max-width: 520px; padding: 24px; text-align: center; }
 .drop-message p { margin-top: 8px; color: var(--muted); font-size: 17px; font-weight: 500; }
 .maplibregl-ctrl-group, .maplibregl-ctrl-attrib { font-family: inherit; }
+/* The credits end where the panel begins. */
+.maplibregl-ctrl-bottom-right .maplibregl-ctrl-attrib { max-width: calc(100vw - 530px); }
 .maplibregl-ctrl-scale { border-color: var(--ink); color: var(--ink); font-family: inherit; }
 
 .tip { position: fixed; inset: auto; margin: 0; border: 0; overflow: visible; z-index: 50; max-width: 280px; translate: -50% -100%; padding: 9px 13px; border-radius: 11px; background: var(--ink); color: #fff; font-size: 14px; line-height: 1.42; box-shadow: 0 6px 20px rgb(18 40 45 / 0.3); pointer-events: none; text-wrap: pretty; overflow-wrap: anywhere; }
@@ -744,6 +751,20 @@ kbd { padding: 1px 7px; border: 1px solid #c5d5d3; border-bottom-width: 2px; bor
 .too-small .logo { width: 44px; height: 44px; }
 
 @media (max-width: 1080px) { .panel { width: 390px; } .map-top, .spot-card { left: 426px; } .spot-card { width: 330px; } #show-curves { left: 426px; } }
+/* Two dates, the result, the view and the split screen fit on one line beside the list of layers. */
+@media (max-width: 1500px) {
+  .map-bar select { max-width: 138px; text-overflow: ellipsis; }
+  .segments button { padding: 5px 9px; }
+}
+/* Laptops: the picture and the text of a method leave room for the first thing to choose. */
+@media (max-height: 830px) {
+  .method-head h1, .method-head .technical { display: inline; margin-right: 8px; }
+  .method-head .technical { font-size: 14px; }
+  .how.picture { padding: 9px 12px 8px; }
+  .how.picture .diagram { width: 62%; margin-inline: auto; }
+  .how.picture figcaption { width: 100%; gap: 6px; margin-top: 4px; font-size: 12.5px; }
+  .more[open]:has(> .more-body > .how) .more-body { gap: 9px; padding-top: 8px; font-size: 14.5px; line-height: 1.42; }
+}
 /* Laptops: the same things with less air between them. */
 @media (max-height: 780px) {
   .panel { top: 12px; bottom: 12px; left: 12px; }
@@ -770,6 +791,9 @@ kbd { padding: 1px 7px; border: 1px solid #c5d5d3; border-bottom-width: 2px; bor
 /* Low windows: the first picture of a source has to show without scrolling. */
 @media (max-height: 680px) {
   #welcome { font-size: 14.5px; line-height: 1.4; }
+  .how.picture .diagram { width: 48%; }
+  .how.picture { padding: 6px 12px; }
+  .more[open]:has(> .more-body > .how) .more-body { gap: 7px; padding-top: 6px; font-size: 14px; line-height: 1.38; }
   .body { padding-top: 6px; gap: 8px; }
   .filters { gap: 3px; padding: 4px 0; }
 }

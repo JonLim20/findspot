@@ -2,6 +2,7 @@ import { CARE, ENDS, ENTRIES, INDEX_PAPERS, LICENCE, SOURCE, WHY, type Entry, ty
 import { fromFormula, isOwn, ownIndex } from './indices';
 import { BAND_NAMES, lookAlsoIn, measureById, measureProblem, MEASURES, MORE_MEASURES, type Measure } from './measures';
 import { addPapers, paper, reference, type PaperId, type Reading } from './papers';
+import { gapsBetween, type Gap, type Reading as Place } from './separate';
 import { BURN, PLANTS, RADAR, RAMPS, SOIL, TOWN, WATER } from './ramps';
 import type { BandKey, Scene } from './types';
 
@@ -177,6 +178,44 @@ const OTHER_KIND: Record<Scene['kind'], string> = {
   optical: 'Needs a picture made from light, such as one from Sentinel-2.',
   elevation: 'Needs heights.',
 };
+
+/** Whether it is one of the scores that Findspot describes itself, which are those that specialists use most. */
+export const isShort = (x: Listed): boolean => !x.measure?.id.startsWith('asi-') && !x.problem;
+/** Some scores have no short name, only a longer one that says how they are made. */
+export const shortName = (x: Listed): string => (x.measure && !x.measure.technical.includes(' ') ? x.measure.technical : x.entry ? x.key : x.name);
+export const byName = (a: Listed, b: Listed): number => shortName(a).localeCompare(shortName(b), 'en');
+/** The usual ones first, and then the most cited. */
+export const byFame = (a: Listed, b: Listed): number => Number(isShort(b)) - Number(isShort(a)) || b.cited - a.cited || byName(a, b);
+
+/** Puts first what sets two places furthest apart on the map. The list comes in the order that decides between those that do equally well. */
+export function rankApart(list: Listed[], gaps: ReadonlyMap<string, Gap>): Listed[] {
+  // Many formulas are another one written differently. In a ranking they would push everything else down.
+  const once = list.filter((x) => !(x.entry?.twin && x.entry.twin[1] !== 'order' && list.some((y) => y.key === x.entry!.twin![0])));
+  // In steps of 5%, because smaller differences mean nothing.
+  const gap = (x: Listed): number => Math.round((gaps.get(x.measure!.id)?.seen ?? -1) * 20);
+  return once.sort((a, b) => gap(b) - gap(a));
+}
+
+export interface Best {
+  /** The first of the long list. */
+  first: { x: Listed; gap: Gap };
+  /** The first of those that Findspot describes itself. Often the same one. */
+  usual: { x: Listed; gap: Gap } | null;
+  /** Out of how many. */
+  of: number;
+}
+let lastBest: { scene: Scene; key: string; best: Best | null } | null = null;
+/** Which indices set two places furthest apart, by the same rule as the long list has when it is sorted by them. */
+export function bestApart(scene: Scene, a: Place[], b: Place[]): Best | null {
+  const key = [...a, ...b].map((x) => x.value).join();
+  if (lastBest?.scene === scene && lastBest.key === key) return lastBest.best;
+  const can = libraryFor(scene).filter((x) => !x.problem).sort(byFame);
+  const gaps = new Map(gapsBetween(scene, can.map((x) => x.measure!), a, b).map((g) => [g.measure.id, g]));
+  const ranked = rankApart(can, gaps).flatMap((x) => (gaps.has(x.measure!.id) ? [{ x, gap: gaps.get(x.measure!.id)! }] : []));
+  const best = ranked.length ? { first: ranked[0], usual: ranked.find((r) => isShort(r.x)) ?? null, of: can.length } : null;
+  lastBest = { scene, key, best };
+  return best;
+}
 
 /** How many of them this picture can make. */
 export const countFor = (scene: Pictured): number => libraryFor(scene).filter((x) => !x.problem).length;

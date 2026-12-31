@@ -219,7 +219,7 @@ export const inRowNow = computed((): number => {
 export function seasonMissing(): string | null {
   const plan = seasonPlan.value;
   if (!plan) return null;
-  if (!plan.measure) return 'These files have no bands that Findspot can score. Open them with their bands named first.';
+  if (!plan.measure) return 'These files have no bands that an index can be worked out from. Open them with their bands named first.';
   if (plan.from === 'online') {
     if (seasonSearch.value === 'failed') return 'The archive is not answering. Try again in a minute, or use your own files.';
     if (seasonSearch.value === 'searching' || !found.value || plan.waiting) return 'Ready once the dates have been checked for cloud.';

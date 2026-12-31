@@ -11,6 +11,8 @@ import { cloudOf, type Candidate } from '../../sources/catalogue';
 import * as s from '../../state';
 import { focusOnView, placeInView } from '../MapView';
 import { LayerControls, unitOf } from '../LayerControls';
+import { layersShown } from '../dock';
+import { LeftBehind } from '../Layers';
 import { AddRelief, Covered, KeepView } from '../AddLayer';
 import { BrowseIndices } from '../Library';
 import { Menu } from '../Menu';
@@ -51,6 +53,7 @@ export function LookStep() {
         {sayDetail(size)}.
       </p>
       <OtherDates />
+      {!layersShown.value && <LeftBehind />}
       {scene.notes.map((n) => (
         <p key={n} class="note">
           {n}
@@ -185,7 +188,7 @@ function OtherDates() {
   const go = (c: Candidate | null, word: string, none: string) => {
     const cloud = c && cloudOf(c);
     return (
-      <button type="button" class="step-date" aria-disabled={!c || s.busy.value !== null || undefined} data-tip={c ? `Opens ${sayDate(c.date)}${cloud !== null ? `, ${sayCloud(cloud).toLowerCase()} (${Math.round(cloud)}%)` : ''}. The map and your spots stay where they are.` : none} onClick={() => c && !s.busy.value && void openCandidate(c)}>
+      <button type="button" class="step-date" aria-disabled={!c || s.busy.value !== null || undefined} data-tip={c ? `Opens ${sayDate(c.date)}${cloud !== null ? `, ${sayCloud(cloud).toLowerCase()} (${Math.round(cloud)}%)` : ''}. The map and your spots stay where they are. ${s.layers.value.some(s.isResult) ? 'Results stay with the image they were made from, and Layers takes you back to them.' : ''}`.trim() : none} onClick={() => c && !s.busy.value && void openCandidate(c)}>
         {word === 'Earlier' && <Icon name="back" />}
         <span>
           <span class="small muted">{word}</span>
@@ -296,7 +299,7 @@ function WhichView() {
       { view: 'farm', label: 'Damp hollows, buried ditches and old channels', why: 'Shortwave infrared is soaked up by water, so damp ground turns darker than dry ground beside it.' },
       { view: 'urban', label: 'Towns, roads and new building', why: 'Shortwave infrared with red. Buildings and roads stand out in purple, pink or cream against green plants. Built-up ground (NDBI) turns the same idea into one score.' },
       { view: 'pisi', label: 'Buildings, without shortwave infrared', why: 'Roofs and paving. Made from blue and near-infrared alone, so it also works on PlanetScope.' },
-      { view: 'ndwi', label: 'Where the water is', why: 'One score for water, which separates it from shadow better than colour does.' },
+      { view: 'ndwi', label: 'Where the water is', why: 'An index for water, which separates it from shadow better than colour does.' },
       { view: 'depth', label: 'Shallow seabeds, reefs and muddy water', why: 'Coastal blue reaches deep into clear water. Open an area that is mostly water, because bright land takes up the contrast.' },
       { view: 'haze', label: 'The ground under haze', why: 'Infrared alone, which haze scatters least. It can show streets and fields where natural colour is a blur.' },
       { view: 'natural', label: 'Checking what something is', why: 'Natural colour. Go back to it whenever another view shows something odd, to rule out a road, a roof or a cloud.' },
