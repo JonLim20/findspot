@@ -62,7 +62,7 @@ export const MEASURES: Measure[] = [
     misleads: 'It says nothing about why plants differ. Watering, crop type and season matter as much as what lies below.',
     formula: '(near-infrared − red) ÷ (near-infrared + red)',
     typed: '(NIR - red) / (NIR + red)',
-    papers: [{ id: 'tucker', on: 'where this score comes from' }, { id: 'cropMarks', on: '71 plant scores tried on crop marks' }],
+    papers: [{ id: 'tucker', on: 'where this index comes from' }, { id: 'cropMarks', on: '71 plant indices tried on crop marks' }],
     ramp: PLANTS,
     floor: 0.08,
     compute: ratio,
@@ -139,7 +139,7 @@ export const MEASURES: Measure[] = [
     misleads: 'Shadows and dark roofs can look like water. Muddy or weedy water can be missed.',
     formula: '(green − near-infrared) ÷ (green + near-infrared)',
     typed: '(green - NIR) / (green + NIR)',
-    papers: [{ id: 'mcfeeters', on: 'where this score comes from' }],
+    papers: [{ id: 'mcfeeters', on: 'where this index comes from' }],
     ramp: WATER,
     floor: 0.08,
     compute: ratio,
@@ -193,10 +193,10 @@ export const MEASURES: Measure[] = [
     high: 'Buildings, roads or bare soil',
     low: 'Plants',
     goodFor: 'Towns, roads, and buildings spreading into farmland.',
-    misleads: 'Dry bare soil scores just as high, and dark water can land anywhere, so check it against natural colour. It is the moisture score turned round, so the two never disagree.',
+    misleads: 'Dry bare soil scores just as high, and dark water can land anywhere, so check it against natural colour. It is the moisture index turned round, so the two never disagree.',
     formula: '(shortwave infrared 1 − near-infrared) ÷ (shortwave infrared 1 + near-infrared)',
     typed: '(SWIR1 - NIR) / (SWIR1 + NIR)',
-    papers: [{ id: 'zha', on: 'where this score comes from' }],
+    papers: [{ id: 'zha', on: 'where this index comes from' }],
     ramp: TOWN,
     floor: 0.07,
     compute: ratio,
@@ -403,7 +403,7 @@ export function onHills(m: Measure): { evens: boolean; say: string; tip: string 
       }
     : {
         evens: false,
-        say: 'This score does not cancel the difference in light between sunny and shaded slopes, so a slope can stand out for its light alone. Compare it with a score that does, such as plant health (NDVI).',
+        say: 'This index does not cancel the difference in light between sunny and shaded slopes, so a slope can stand out for its light alone. Compare it with one that does, such as plant health (NDVI).',
         tip: 'Its formula is more than a ratio of bands, so the light stays in it. In a study of a steep forest in Japan, EVI, which is also of this kind, varied about six times as much as NDVI.',
       };
 }

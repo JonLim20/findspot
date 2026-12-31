@@ -77,7 +77,7 @@ export function SeasonCard() {
         </p>
       )}
       <p class="row small links">
-        <button type="button" class="link" id="save-curves" data-tip="Every date with the score of the whole area and of each place you clicked, as a CSV table for a spreadsheet. It holds no positions." onClick={() => saveFile(`${fileStem('season-curves')}.csv`, curvesFile(x, LETTERS))}>
+        <button type="button" class="link" id="save-curves" data-tip="Every date with the value of the whole area and of each place you clicked, as a CSV table for a spreadsheet. It holds no positions." onClick={() => saveFile(`${fileStem('season-curves')}.csv`, curvesFile(x, LETTERS))}>
           Download as a table
         </button>
         {spots.length > 0 && (

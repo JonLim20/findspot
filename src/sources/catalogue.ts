@@ -816,5 +816,46 @@ export async function areaThumbnail(c: Candidate, area: LngLatBox, signal?: Abor
     for (let k = 0; k < 3; k++) img.data[i * 4 + k] = hit[k][i];
     img.data[i * 4 + 3] = 255;
   }
+  return isBurntOut(img.data) ? ((await brightThumbnail(c, grid, signal).catch(() => null)) ?? img) : img;
+}
+
+/**
+ * Whether much of a ready-made picture is bright ground that has lost its colour. ESA's pictures turn full white from a
+ * reflectance of about 0.36, and desert is brighter. Cloud is as white in blue as in red, and does not count.
+ */
+export function isBurntOut(pixels: Uint8ClampedArray): boolean {
+  let seen = 0;
+  let burnt = 0;
+  for (let i = 0; i < pixels.length; i += 4) {
+    if (!pixels[i + 3]) continue;
+    seen++;
+    if (pixels[i] === 255 && pixels[i + 2] < 235) burnt++;
+  }
+  return burnt > seen * 0.1;
+}
+
+/** The reflectance that is drawn as full white over bright ground. The same for every date, so that the dates can be compared. */
+const BRIGHT_WHITE = 0.62;
+
+/** The same small picture from the bands themselves, with room for the brightness of desert. */
+async function brightThumbnail(c: Candidate, grid: Grid, signal?: AbortSignal): Promise<ImageData | null> {
+  const names = (['red', 'green', 'blue'] as const).map((k) => c.archive.assets[k]);
+  if (c.sensor.units !== 'reflectance' || names.some((n) => !n || n.includes('#'))) return null;
+  const img = new ImageData(grid.width, grid.height);
+  for (const it of c.items.slice(0, 4)) {
+    if (names.some((n) => !it.assets[n!])) continue;
+    const bands = await Promise.all(
+      names.map(async (n) => {
+        const [stored] = await readOntoGrid(await openRaster(await signedHref(it.assets[n!].href, c.archive, signal), signal), [0], grid, { signal });
+        const { scale, offset } = calibration(c.sensor, c.archive, it);
+        return stored.map((v) => v * scale + offset);
+      }),
+    );
+    for (let i = 0; i < grid.width * grid.height; i++) {
+      if (img.data[i * 4 + 3] || !(bands[0][i] === bands[0][i])) continue;
+      for (let k = 0; k < 3; k++) img.data[i * 4 + k] = (255 * bands[k][i]) / BRIGHT_WHITE;
+      img.data[i * 4 + 3] = 255;
+    }
+  }
   return img;
 }

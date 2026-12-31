@@ -37,7 +37,7 @@ export function SeasonDates() {
         label="Where the dates come from"
         value={sourceNow.value}
         options={[
-          { id: 'online', name: 'Online archive', note: 'found for you', tip: 'Finds dates of this place in the free archives. Only the few bands that the score needs are downloaded.' },
+          { id: 'online', name: 'Online archive', note: 'found for you', tip: 'Finds dates of this place in the free archives. Only the few bands that the index needs are downloaded.' },
           { id: 'files', name: 'My own images', note: 'several GeoTIFFs', tip: 'Several images of this place from different dates, such as PlanetScope. They are read on this computer and never leave it.' },
         ]}
         onChange={(id) => (seasonFrom.value = id)}
@@ -247,8 +247,8 @@ export function SeasonPrompts() {
   const widths = [1, 2, 4].filter((w) => w * metres < 200);
   return (
     <>
-      <Prompt id="season-score" ask="Which score should I follow?">
-        <p>Choose what changes when your feature shows. The area’s curve afterwards says whether the score moves at all through the year.</p>
+      <Prompt id="season-score" ask="Which index should I follow?">
+        <p>Choose what changes when your feature shows. The area’s curve afterwards says whether the index moves at all through the year.</p>
         <Options
           items={[
             ...(has('nir') ? [score('ndvi', 'Marks in crops or grass', 'Plant health. The usual choice, because plants over walls and ditches ripen and dry out at another time.')] : []),
@@ -334,7 +334,7 @@ export function SeasonFine() {
 const SHELVES: { title: string; tip: string; views: SeasonView[] }[] = [
   { title: 'Marks that came and went', tip: 'Places that stood out from the ground around them for some dates in a row, and were ordinary the rest of the time.', views: ['either', 'up', 'down', 'when'] },
   { title: 'The whole period', tip: 'How each place rose and fell, from a smooth curve through its clear dates.', views: ['swing', 'high', 'low', 'parts'] },
-  { title: 'Single dates', tip: 'The score as it was on one day.', views: ['date'] },
+  { title: 'Single dates', tip: 'The index as it was on one day.', views: ['date'] },
 ];
 
 /** Which map of the season is showing, and what belongs to it. */

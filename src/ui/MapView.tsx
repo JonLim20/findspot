@@ -5,7 +5,7 @@ import 'maplibre-gl/dist/maplibre-gl.css';
 import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { BASEMAPS } from '../basemaps';
-import { addExampleAt, changeExamples, describeAt, focusOn, readSpot, sayOnMap, setArea, undoExample } from '../actions';
+import { addExampleAt, describeAt, focusOn, readSpot, removeExample, sayOnMap, setArea, undoExample } from '../actions';
 import { converter, gridBox, gridCorners, sharedBox } from '../core/geo';
 import { blending, type BlendMode } from '../core/blend';
 import { renderResult, renderView, SPOTLIGHT } from '../core/render';
@@ -20,12 +20,15 @@ import { stopNamer } from '../named';
 import { PRINTS_CREDIT } from '../sources/fingerprints';
 import { HEIGHTS_CREDIT } from '../sources/heights';
 import { TREES_CREDIT } from '../sources/trees';
-import { addMaterialAt, awaitingMaterial, changePlaces, MATERIAL_COLOUR, materialReadings, undoPlace } from '../spectral';
+import { addMaterialAt, awaitingMaterial, MATERIAL_COLOUR, materialReadings, removePlace, undoPlace } from '../spectral';
 import { readingSeason } from '../season';
 import * as a from '../accuracy';
 import * as s from '../state';
 import { treesPainting } from '../trees';
+import { inSight } from '../layers';
 import { docked, dockWidth } from './dock';
+import { describeViews } from './viewValue';
+import { closeAccuracy } from './accuracy/Accuracy';
 import { truthClick, truthOnMap } from './accuracy/onMap';
 
 maplibregl.setWorkerUrl(workerUrl);
@@ -519,7 +522,7 @@ function start(container: HTMLElement): () => void {
           const layer = s.styleOf(l);
           const r = seenResult(l);
           const mine = working && Boolean(l.result.outlines);
-          const painting = results.get(unsure ? `unsure ${l.id}` : l.id, r.grid, [r, l.onlyClass, l.topShare, l.showUnreliable, unsure, layer, mine, noShade], () => renderResult(r, { like: l.result, only: l.onlyClass, topShare: l.topShare, showUnreliable: l.showUnreliable, onlyUnreliable: unsure, layer, working: mine, noShade }));
+          const painting = results.get(unsure ? `unsure ${l.id}` : l.id, r.grid, [r, l.onlyClass, l.topShare, l.showUnreliable, l.showPlain, unsure, layer, mine, noShade], () => renderResult(r, { like: l.result, only: l.onlyClass, topShare: l.topShare, showUnreliable: l.showUnreliable, showPlain: l.showPlain, onlyUnreliable: unsure, layer, working: mine, noShade }));
           return { picture: painting, grid: r.grid, opacity, blend, side };
         };
         /** From the lowest to the topmost, because that is the order of painting. */
@@ -600,6 +603,13 @@ function start(container: HTMLElement): () => void {
         last = box;
       }),
       effect(() => {
+        // Beside the accuracy window there is no room for the credits on a small screen. They fold to their sign, as they do when the map is dragged.
+        if (!a.open.value || window.innerWidth >= 1240) return;
+        const credits = container.querySelector('.maplibregl-ctrl-attrib');
+        credits?.classList.remove('maplibregl-compact-show');
+        credits?.removeAttribute('open');
+      }),
+      effect(() => {
         // The list of layers takes room from the map or gives it back. A place that the user went to stays where it is.
         void docked.value;
         if (fitted && !a.open.peek()) flyTo(fitted);
@@ -628,12 +638,12 @@ function start(container: HTMLElement): () => void {
     const at: LngLat = [e.lngLat.lng, e.lngLat.lat];
     if (s.mapMode.value === 'teach' && s.teachActive.value !== null) {
       const near = nearestTo(e, s.examples.value);
-      if (near !== null) changeExamples(s.examples.value.filter((x) => x.id !== near));
+      if (near !== null) removeExample(near);
       else addExampleAt(at);
     } else if (s.mapMode.value === 'material' || awaitingMaterial.value) {
       s.mapMode.value = 'material';
       const near = nearestTo(e, s.materialPlaces.value);
-      if (near !== null) changePlaces(s.materialPlaces.value.filter((x) => x.id !== near));
+      if (near !== null) removePlace(near);
       else addMaterialAt(at);
     } else if (s.mapMode.value === 'pin') {
       s.pins.value = [...s.pins.value, { id: s.newId(), at, note: '' }];
@@ -795,7 +805,9 @@ function drawing(m: MapLibre): () => void {
   /** True while the space bar is down. */
   let held = false;
   const key = (e: KeyboardEvent): void => {
+    // What is being done on the map stops first. The next Escape closes the window that covers it.
     if (e.key === 'Escape' && s.mapMode.value !== 'none') s.mapMode.value = 'none';
+    else if (e.key === 'Escape' && a.open.value && !document.querySelector('dialog[open]') && !(e.target as Element).closest?.('input:not([type=range], [type=checkbox]), select, textarea')) closeAccuracy();
     if ((e.target as Element).closest?.('input:not([type=range], [type=checkbox]), select, textarea')) return;
     if (e.key.toLowerCase() === 'z' && (e.ctrlKey || e.metaKey) && s.step.value === 'analyse' && !s.busy.value) {
       const undo = s.openMethod.value === 'teach' && s.methodFace.value === 'explain' ? undoExample : s.openMethod.value === 'material' && s.methodFace.value === 'explain' ? undoPlace : s.openMethod.value === 'outline' && s.methodFace.value === 'result' ? undoOutline : null;
@@ -841,7 +853,7 @@ export function MapView() {
     const look = (e: MapMouseEvent): void => {
       const f = s.faces.value;
       const side = f && s.mapMode.value === 'none' ? (e.point.x < (lineX() ?? 0) ? f.left : f.right) : null;
-      const text = [...(s.mapMode.value === 'none' ? ownNamesAt(m, e.point) : []), ...(side?.layers.length ? describeAt([e.lngLat.lng, e.lngLat.lat], side.layers) : [])];
+      const text = [...(s.mapMode.value === 'none' ? ownNamesAt(m, e.point) : []), ...(side ? [...describeAt([e.lngLat.lng, e.lngLat.lat], inSight(side.layers)), ...describeViews([e.lngLat.lng, e.lngLat.lat], side)] : [])];
       setUnder(text.length ? { x: e.point.x, y: e.point.y, text } : null);
     };
     m.on('mousemove', look);
