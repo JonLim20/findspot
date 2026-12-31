@@ -52,7 +52,7 @@ export function picture(scene: Scene): NonNullable<typeof shown> {
   return shown;
 }
 
-function cut(rgba: Uint8ClampedArray, f: Frame, width: number): Uint8ClampedArray<ArrayBuffer> {
+export function cut(rgba: Uint8ClampedArray, f: Frame, width: number): Uint8ClampedArray<ArrayBuffer> {
   const out = new Uint8ClampedArray(f.width * f.height * 4);
   for (let y = 0; y < f.height; y++) {
     const from = ((f.top + y) * width + f.left) * 4;
@@ -369,7 +369,7 @@ function outlineResult(scene: Scene): AnalysisResult {
 }
 
 /** The part of the map that holds an outline, with some room. */
-export function boxOf(o: s.Outline): LngLatBox {
+export function boxOf(o: Pick<s.Outline, 'piece' | 'grid'>): LngLatBox {
   const { left, top, width, height } = o.piece;
   const room = Math.max(width, height) * 0.6;
   const g = o.grid;

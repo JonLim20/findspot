@@ -4,6 +4,7 @@ import { allocate, commonest, drawSample, nameCodes, plainName, sameClass, split
 import { CLASS_IDEAS } from './core/classColours';
 import { COLUMNS } from './core/examples';
 import { converter, lngLatToPixel, pixelSizeM, pixelToLngLat } from './core/geo';
+import { lookedAt } from './core/named';
 import { PlainError, rasterPixelSize, readOntoGrid } from './core/raster';
 import { topThreshold } from './core/render';
 import type { NamedSample } from './core/samples';
@@ -80,6 +81,8 @@ function markedOnly(r: AnalysisResult, topShare: number): Uint8Array {
     const data = s.scene.peek()?.bands[0].data;
     labels = Uint8Array.from({ length: r.grid.width * r.grid.height }, (_, i) => (data && data[i] !== data[i] ? 0 : 2));
     for (const { piece: p } of r.outlines.list) for (let i = 0; i < p.mask.length; i++) if (p.mask[i]) labels[(p.top + Math.floor(i / p.width)) * r.grid.width + p.left + (i % p.width)] = 1;
+    // Ground that the model has not looked at is neither.
+    if (r.naming) for (let i = 0; i < labels.length; i++) if (!lookedAt(r.naming, i % r.grid.width, Math.floor(i / r.grid.width))) labels[i] = 0;
   } else if (r.shapes) {
     const { ids, match } = r.shapes;
     labels = Uint8Array.from(ids, (id) => (!id ? 0 : match[id] > 0 ? 1 : 2));

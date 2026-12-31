@@ -363,6 +363,37 @@ function AlikePicture() {
   );
 }
 
+function NamedPicture() {
+  const ground = (c: number, r: number): string => {
+    if (mound(c, r) >= 0) return ['#d2b483', '#c5a573', '#dcc093', '#cdae7c'][(c + r * 2) % 4];
+    if (r === 0 || (c === 6 && r > 3)) return ['#3d7089', '#457892'][(c + r) % 2];
+    return ['#5f8f66', '#588860', '#66966d'][(c * 5 + r * 3) % 3];
+  };
+  return (
+    <Frame label="You type the word mound. The model compares it with the whole picture, and each of the three mounds gets an outline.">
+      <Pixels x={4} y={10} fill={ground} />
+      <Arrow x={106} />
+      <g transform="translate(131 26)">
+        <rect x="0" y="0" width="92" height="26" rx="8" fill="#fff" stroke="#a9b7bb" stroke-width="1.500" />
+        <text x="46" y="18" style={{ fontWeight: 650 }}>
+          “mound”
+        </text>
+        {[0, 1, 2, 3, 4].map((i) => (
+          <path key={i} d={`M46 30 L${6 + i * 20} 52`} stroke="#5b378a" stroke-width={i % 2 ? 1 : 2.5} stroke-opacity={i % 2 ? 0.35 : 0.9} />
+        ))}
+        {[0, 1, 2, 3, 4].map((i) => (
+          <rect key={i} x={i * 20 - 1} y="53" width="14" height="14" rx="3" fill={i % 2 ? '#88a98d' : '#d2b483'} />
+        ))}
+      </g>
+      <Arrow x={233} />
+      <Pixels x={258} y={10} fill={ground} />
+      {MOUNDS.map((m, i) => (
+        <circle key={i} cx={258 + (m[0] + 1) * CELL - 0.75} cy={10 + (m[1] + 1) * CELL - 0.75} r={CELL + 1} fill="none" stroke="#ffe14d" stroke-width="3" />
+      ))}
+    </Frame>
+  );
+}
+
 /** A field with a small odd patch in it, and another that differs less. */
 const GRASS = ['#5f8f66', '#588860', '#66966d'];
 const odd = (c: number, r: number): boolean => c >= 3 && c <= 4 && r === 3;
@@ -487,6 +518,8 @@ export function MethodPicture({ id, patterns, learner }: { id: MethodId; pattern
       return <OutlinePicture />;
     case 'alike':
       return <AlikePicture />;
+    case 'named':
+      return <NamedPicture />;
     case 'unusual':
       return <UnusualPicture />;
     case 'material':

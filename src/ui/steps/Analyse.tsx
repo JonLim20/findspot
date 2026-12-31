@@ -22,6 +22,7 @@ import { MethodPicture } from '../diagrams';
 import { fileStem, saveFile } from '../export';
 import { LayerControls, sayValue, unitOf } from '../LayerControls';
 import { runOutline } from '../../outlining';
+import { runNamed } from '../../named';
 import { followed, runSeason, seasonChoice, seasonMeasure, seasonMissing } from '../../season';
 import { pixelSide, runMaterial, runUnmix } from '../../spectral';
 import { flyToPixels, flyToPoint, visibleBox } from '../MapView';
@@ -44,6 +45,7 @@ import { SecondMosaic } from './Mosaic';
 import { SeasonDates, SeasonFine, SeasonLooking, SeasonPixels, SeasonSize, SeasonViews } from './Season';
 import { OutlineControls } from './Outline';
 import { AlikeControls, alikeMissing, AlikeSettings, searchAlike } from './Alike';
+import { BeforeYouRun, NamedControls, NamedDetail, namedMissing, NamedSettings } from './Named';
 import { publishedIndices } from './OwnIndex';
 import {
   MaterialFine, MaterialSettings, MixtureKey, MixtureParts, runUnusualAndList, SpectralAgain, SpectralDetail, spectralMissing, UnmixSettings, UnusualFine, UnusualSettings,
@@ -102,7 +104,7 @@ function BackToMethods() {
   );
 }
 
-const RUN: Record<MethodId, () => Promise<void>> = { highlight: runHighlight, group: runGroup, teach: runTeach, compare: runCompare, shapes: runShapes, outline: () => runOutline(visibleBox()), alike: searchAlike, unusual: runUnusualAndList, material: runMaterial, unmix: runUnmix, season: runSeason };
+const RUN: Record<MethodId, () => Promise<void>> = { highlight: runHighlight, group: runGroup, teach: runTeach, compare: runCompare, shapes: runShapes, outline: () => runOutline(visibleBox()), alike: searchAlike, named: runNamed, unusual: runUnusualAndList, material: runMaterial, unmix: runUnmix, season: runSeason };
 
 function ExplainCard({ id }: { id: MethodId }) {
   const patterns = id === 'highlight' && highlightChoice(s.scene.value!) === 'pca';
@@ -137,6 +139,8 @@ function ExplainCard({ id }: { id: MethodId }) {
         {id === 'compare' && <CompareSettings />}
         {id === 'outline' && <p class="small muted">The first time, your browser fetches the model, about 25 MB, and keeps it. The model runs on this computer, and your image never leaves it.</p>}
         {id === 'alike' && <AlikeSettings />}
+        {id === 'named' && <BeforeYouRun />}
+        {id === 'named' && <NamedSettings />}
         {id === 'unusual' && <UnusualSettings />}
         {id === 'material' && <MaterialSettings />}
         {id === 'unmix' && <UnmixSettings />}
@@ -174,7 +178,7 @@ function ExplainCard({ id }: { id: MethodId }) {
   );
 }
 
-const hasFineSettings = (id: MethodId): boolean => id !== 'outline' && id !== 'alike' && (id !== 'highlight' || highlightChoice(s.scene.value!) === 'pca');
+const hasFineSettings = (id: MethodId): boolean => id !== 'outline' && id !== 'alike' && id !== 'named' && (id !== 'highlight' || highlightChoice(s.scene.value!) === 'pca');
 
 function FineSettings({ id }: { id: MethodId }) {
   const tidy = s.tidy.value;
@@ -232,6 +236,7 @@ function BandPicker() {
 function whatIsMissing(id: MethodId): string | null {
   if (id === 'compare' && !s.second.value) return 'Choose a second date above and this will be ready.';
   if (id === 'alike') return alikeMissing();
+  if (id === 'named') return namedMissing();
   if (id === 'unusual' || id === 'material' || id === 'unmix') return spectralMissing(id);
   if (id === 'season') return seasonMissing();
   if (id === 'teach') {
@@ -284,6 +289,7 @@ function Detail({ id }: { id: MethodId }) {
           </p>
         </>
       )}
+      {id === 'named' && <NamedDetail />}
       {(id === 'unusual' || id === 'material' || id === 'unmix') && <SpectralDetail id={id} />}
       {id === 'season' && (
         <>
@@ -704,7 +710,7 @@ function ResultCard() {
     <>
       <BackToMethods />
       <div>
-        <h1>{r.outlines || alike ? m.name : r.title}</h1>
+        <h1>{r.method === 'outline' || alike ? m.name : r.title}</h1>
         <p class="technical muted">{r.technical}</p>
         <Papers list={sourcesOf(r)} brief />
         {r.inside && <p class="small muted">Only inside “{r.inside.name}”, your study area.</p>}
@@ -713,7 +719,8 @@ function ResultCard() {
       {r.pca && <Components p={r.pca} />}
       {r.shapes && <ShapeControls />}
       {r.mixture && <MixtureParts m={r.mixture} />}
-      {r.outlines && <OutlineControls />}
+      {r.method === 'outline' && <OutlineControls />}
+      {r.naming && <NamedControls r={r} />}
       {alike && <AlikeControls />}
       {r.season && <SeasonViews x={r.season} />}
       {layer && r.kind !== 'colour' && <Legend />}
@@ -730,18 +737,18 @@ function ResultCard() {
       <Numbers r={r} />
       <div class="run">
         {r.outlines?.list.length !== 0 && <KeepResult />}
-        <Button id="to-download" kind={s.layer.value!.trial ? 'plain' : 'main'} tip={r.outlines?.list.length === 0 ? 'Trace a feature first.' : 'Check it against the picture, then download it.'} disabled={r.outlines?.list.length === 0} onClick={() => (s.step.value = 'save')}>
+        <Button id="to-download" kind={s.layer.value!.trial ? 'plain' : 'main'} tip={r.naming && !r.outlines?.list.length ? 'There is nothing on the list to download.' : r.outlines?.list.length === 0 ? 'Trace a feature first.' : 'Check it against the picture, then download it.'} disabled={r.outlines?.list.length === 0} onClick={() => (s.step.value = 'save')}>
           Check and download
         </Button>
         <Button
-          tip={alike ? 'Go back to your examples. Your answers are kept, and a new search starts from them.' : r.outlines ? 'Read again how Outline works. Your outlines are kept.' : r.shapes ? 'Read again how Shapes works. This result stays until you run it again.' : r.method === 'teach' ? 'Go back to your examples. The map shows the picture with stripes where it is unsure, which is where new ones help most.' : `Go back to ${m.name}’s settings. This result stays until you run it again.`}
+          tip={alike ? 'Go back to your examples. Your answers are kept, and a new search starts from them.' : r.naming ? 'Go back and ask for something else. This result stays until you run it again.' : r.outlines ? 'Read again how Outline works. Your outlines are kept.' : r.shapes ? 'Read again how Shapes works. This result stays until you run it again.' : r.method === 'teach' ? 'Go back to your examples. The map shows the picture with stripes where it is unsure, which is where new ones help most.' : `Go back to ${m.name}’s settings. This result stays until you run it again.`}
           onClick={() => {
             s.methodFace.value = 'explain';
             s.mapMode.value = 'none';
             if (r.method === 'teach') s.showing.value = 'unsure';
           }}
         >
-          {r.shapes || r.outlines ? 'How it works' : r.method === 'teach' ? 'Add examples' : r.method === 'material' ? 'Change the clicks' : alike ? 'Change the examples' : 'Change settings'}
+          {r.naming ? 'Ask for something else' : r.shapes || r.outlines ? 'How it works' : r.method === 'teach' ? 'Add examples' : r.method === 'material' ? 'Change the clicks' : alike ? 'Change the examples' : 'Change settings'}
         </Button>
       </div>
     </>
@@ -879,7 +886,7 @@ export function Legend() {
     if (s.step.value === 'analyse') return null;
     return (
       <p class="lit">
-        <i style={{ background: SPOTLIGHT }} /> {r.outlines.list.length === 1 ? `${r.outlines.list[0].name}, ${sayArea(r.outlines.list[0].size.areaM2)}` : `${r.outlines.list.length} traced features`}
+        <i style={{ background: SPOTLIGHT }} /> {r.outlines.list.length === 1 ? `${r.outlines.list[0].name}, ${sayArea(r.outlines.list[0].size.areaM2)}` : `${r.outlines.list.length} ${r.naming ? 'places, each with its outline' : 'traced features'}`}
       </p>
     );
   }

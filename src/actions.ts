@@ -10,6 +10,7 @@ import { computeMeasure, measureById, measureProblem, MEASURES, type Measure } f
 import { HELPERS, measuresOf, suits, type GroupModel, type SavedModel, type TaughtModel } from './core/model';
 import { readPattern } from './core/patterns';
 import { paintComponent } from './core/pca';
+import { lookedAt } from './core/named';
 import { covers } from './core/outline';
 import { NO_PRINT, printAt, PRINT_VALUES, type Prints } from './core/prints';
 import { RAMPS } from './core/ramps';
@@ -1308,6 +1309,7 @@ function describe(r: AnalysisResult, made: Grid, at: LngLat): string | null {
   if (r.outlines) {
     // The smallest one, because a feature may lie inside another.
     const hit = r.outlines.list.filter((o) => covers(o.piece, p.col, p.row)).sort((a, b) => a.size.pixels - b.size.pixels)[0];
+    if (r.naming && !hit) return lookedAt(r.naming, p.col, p.row) ? null : 'Not looked at';
     return hit ? `${hit.name}, ${sayArea(hit.size.areaM2)}` : null;
   }
   if (r.season && r.kind === 'score') {

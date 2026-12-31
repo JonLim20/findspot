@@ -1,5 +1,5 @@
+import type { Frame, Piece } from './outline';
 import type { SavedModel } from './model';
-import type { Piece } from './outline';
 import type { ResampleId } from './resample';
 import type { Season } from './season';
 import type { Form, Shape, ShapeTree } from './shapes';
@@ -100,7 +100,7 @@ export type LngLat = [number, number];
 /** How Teach learns from the examples. */
 export type Learner = 'forest' | 'svm';
 
-export type MethodId = 'highlight' | 'group' | 'teach' | 'compare' | 'shapes' | 'outline' | 'alike' | 'unusual' | 'material' | 'unmix' | 'season';
+export type MethodId = 'highlight' | 'group' | 'teach' | 'compare' | 'shapes' | 'outline' | 'alike' | 'named' | 'unusual' | 'material' | 'unmix' | 'season';
 
 export interface ClassInfo {
   /** Value in the label raster, from 1. */
@@ -155,6 +155,26 @@ export interface OutlinedFeature {
   size: Shape;
   /** True when it runs off the image, so that its true size is larger. */
   cut: boolean;
+}
+
+/** A thing that Find by name marked. */
+export interface FoundFeature extends OutlinedFeature {
+  /** From 0 to 1. It ranks the finds of one search, and is not a chance of being right. */
+  sure: number;
+}
+
+/** Everything Find by name marked, so that the user can ask for more or fewer without another run. */
+export interface Naming {
+  /** The word that was asked for, or null when an example was boxed instead. */
+  word: string | null;
+  /** The surest first. */
+  all: FoundFeature[];
+  /** The parts of the image that were looked at. */
+  parts: Frame[];
+  /** The least sureness that is shown. */
+  least: number;
+  /** Finds that the user took off the list. */
+  gone: number[];
 }
 
 /** What a principal component analysis found, for its table and for showing any one component. */
@@ -232,6 +252,7 @@ export interface AnalysisResult {
   season?: Season;
   shapes?: ShapeCut;
   outlines?: { list: OutlinedFeature[]; /** The one being worked on. */ active: number | null };
+  naming?: Naming;
   /** 1 where the method itself says not to trust the map. */
   /** Whether ground without a class is shaded, so that the few places that have one stand out. */
   dim?: boolean;
