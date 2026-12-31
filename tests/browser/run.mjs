@@ -2075,13 +2075,16 @@ const scenarios = {
   async reads(t) {
     const { page } = t;
     const reads = () => page.locator('#reads p >> nth=0').innerText();
-    /** The mean colour of the example that Find alike cuts from its picture. */
-    const cutout = () =>
-      page.evaluate(() => {
+    /** The mean colour of the example that Find alike cuts from its picture. It is drawn a moment after a change, so this waits until it is no longer what it was. */
+    const cutout = async (before = [0, 0, 0]) => {
+      const drawn = await page.waitForFunction((old) => {
         const c = document.querySelector('.examples canvas');
         const { data } = c.getContext('2d').getImageData(0, 0, c.width, c.height);
-        return [0, 1, 2].map((k) => data.filter((_, i) => i % 4 === k).reduce((a, b) => a + b, 0) / (data.length / 4));
-      });
+        const mean = [0, 1, 2].map((k) => data.filter((_, i) => i % 4 === k).reduce((a, b) => a + b, 0) / (data.length / 4));
+        return mean.some((v, k) => v !== old[k]) && mean;
+      }, before);
+      return drawn.jsonValue();
+    };
     const apart = (a, b) => Math.max(...a.map((v, i) => Math.abs(v - b[i])));
     await t.practice();
     await t.method('Highlight');
@@ -2133,10 +2136,10 @@ const scenarios = {
     const shaded = await cutout();
     await page.click('[aria-label="Show Slope map"]');
     assert.match(await reads(), /reads: natural colour/);
-    const bare = await cutout();
+    const bare = await cutout(shaded);
     assert.ok(bare.every((v, k) => v > shaded[k] + 1), `the slope map darkens what the model gets, from ${bare} to ${shaded}`);
     await page.click('#read-other');
-    const mixed = await cutout();
+    const mixed = await cutout(bare);
     assert.ok(apart(mixed, bare) > 20, `the PCA has colours of its own, ${mixed} and not ${bare}`);
     await page.click('#run');
     await page.waitForSelector('.finds li', { timeout: 240_000 });
