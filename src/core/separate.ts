@@ -1,6 +1,6 @@
-import { computeMeasure, MEASURES, measureProblem, type Measure } from './measures';
+import { bandOf, computeMeasure, MEASURES, measureProblem, type Measure } from './measures';
 import { percentiles } from './stats';
-import type { BandKey, Scene } from './types';
+import type { Band, BandKey, Scene } from './types';
 
 /** What one place reflects, band by band, in the order of the scene's bands. */
 export interface Reading {
@@ -22,26 +22,30 @@ export interface Difference {
 const TOO_SMALL = 0.12;
 
 const ranges = new WeakMap<Scene, Map<string, [number, number]>>();
-const thinned = new WeakMap<Scene, Pick<Scene, 'bands'>>();
+const thinned = new WeakMap<Scene, Pick<Scene, 'bands' | 'more'>>();
 
 /** Where the middle 96% of a band or score over the whole image begins and ends, which makes different ones comparable. */
-function rangeOf(scene: Scene, id: string, make: (small: Pick<Scene, 'bands'>) => Float32Array): [number, number] {
+function rangeOf(scene: Scene, id: string, make: (small: Pick<Scene, 'bands' | 'more'>) => Float32Array, cut = 0.02): [number, number] {
   let known = ranges.get(scene);
   if (!known) ranges.set(scene, (known = new Map()));
   let v = known.get(id);
-  if (!v) known.set(id, (v = percentiles(make(thin(scene)), [0.02, 0.98], null, 10_000) as [number, number]));
+  if (!v) known.set(id, (v = percentiles(make(thin(scene)), [cut, 1 - cut], null, 10_000) as [number, number]));
   return v;
 }
 
-/** The same for a score. */
-export const usualRange = (scene: Scene, m: Measure): [number, number] => rangeOf(scene, `score ${m.id}`, (small) => computeMeasure(m, small));
+/** The same for one band. */
+export const bandRange = (scene: Scene, key: BandKey): [number, number] => rangeOf(scene, key, (small) => bandOf(small, key)!.data);
+
+/** The same for a score, or less of it for one that jumps far off on a few pixels. */
+export const usualRange = (scene: Scene, m: Measure): [number, number] => m.usualStyle?.range ?? rangeOf(scene, `score ${m.id}`, (small) => computeMeasure(m, small), m.usualStyle?.cut);
 
 /** A thinned copy of the image, so that every score can be measured in a moment. */
-function thin(scene: Scene): Pick<Scene, 'bands'> {
+function thin(scene: Scene): Pick<Scene, 'bands' | 'more'> {
   let small = thinned.get(scene);
-  if (!small) {
+  if (!small || small.more?.length !== scene.more?.length) {
     const step = Math.max(1, Math.floor(scene.bands[0].data.length / 40_000));
-    small = { bands: scene.bands.map((b) => ({ ...b, data: b.data.filter((_, i) => i % step === 0 && !scene.cloud?.[i]) })) };
+    const some = (b: Band): Band => ({ ...b, data: b.data.filter((_, i) => i % step === 0 && !scene.cloud?.[i]) });
+    small = { bands: small?.bands ?? scene.bands.map(some), more: scene.more?.map(some) };
     thinned.set(scene, small);
   }
   return small;
@@ -79,7 +83,7 @@ export function gapsBetween(scene: Scene, list: Measure[], a: Reading[], b: Read
  * score covers over the whole image, so 1 means as different as the darkest and the brightest ground here.
  */
 export function compareReadings(scene: Scene, a: Reading[], b: Reading[]): Difference {
-  const bands = a.map((x, i) => ({ label: x.label, gap: share(x.value - b[i].value, rangeOf(scene, x.key, (small) => small.bands.find((y) => y.key === x.key)!.data)) }));
+  const bands = a.map((x, i) => ({ label: x.label, gap: share(x.value - b[i].value, rangeOf(scene, x.key, (small) => bandOf(small, x.key)!.data)) }));
   const band = bands.reduce((best, x) => (x.gap > best.gap ? x : best));
   const score = gapsBetween(scene, MEASURES, a, b)[0] ?? null;
   return { band, score, alike: band.gap < TOO_SMALL && (score?.gap ?? 0) < TOO_SMALL };

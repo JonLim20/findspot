@@ -1,4 +1,4 @@
-import { COVER, EMPTY } from '../core/composite';
+import { COVER, EMPTY, inStack } from '../core/composite';
 import { coarsen, pixelSizeM } from '../core/geo';
 import { BAND_NAMES, type Measure } from '../core/measures';
 import { PlainError, rasterPixelSize, readOntoGrid } from '../core/raster';
@@ -160,7 +160,7 @@ export async function readFiles(files: SeasonFile[], grid: Grid, keys: BandKey[]
       for (let i = 0; i < size; i++) {
         if (cover[i] !== COVER.outside || (alpha && !(alpha[i] > 0)) || got.some((v) => v[i] !== v[i]) || (zeroIsEmpty && got.every((v) => v[i] === 0))) continue;
         cover[i] = mask ? UDM2.reduce<number>((c, kind, b) => (mask[b][i] === 1 ? c | kind : c), 0) : COVER.clear;
-        to.forEach((t, b) => (t[i] = Math.max(-32767, Math.min(32767, Math.round(got[b][i] * guess.scale * scale)))));
+        to.forEach((t, b) => (t[i] = Math.max(-32767, Math.min(32767, Math.round(got[b][i] * guess.scale * inStack(keys[b], scale))))));
       }
       o.onProgress(++done / total, f.image.name);
     }

@@ -1,8 +1,10 @@
-import { CARE, ENDS, ENTRIES, INDEX_PAPERS, LICENCE, SOURCE, WHY, type Entry, type Topic } from './awesome';
+import { CARE, ENDS, ENTRIES, INDEX_PAPERS, LICENCE, SOURCE, STRETCH, WHY, type Entry, type Topic } from './awesome';
 import { fromFormula, isOwn, ownIndex } from './indices';
-import { BAND_NAMES, lookAlsoIn, measureById, measureProblem, MEASURES, MORE_MEASURES, type Measure } from './measures';
+import { BAND_NAMES, bandOf, bandsToRead, lookAlsoIn, measureById, measureProblem, MEASURES, MORE_MEASURES, type Measure } from './measures';
+import { LESSONS, SAME } from './lessons';
 import { addPapers, paper, reference, type PaperId, type Reading } from './papers';
-import { BURN, PLANTS, RADAR, RAMPS, SOIL, TOWN, WATER } from './ramps';
+import { BURN, PLANTS, RADAR, RAMPS, SOIL, TOWN, WATER, type LayerStyle } from './ramps';
+import { bandRange } from './separate';
 import type { BandKey, Scene } from './types';
 
 /**
@@ -47,29 +49,50 @@ export function everyMeasure(): Measure[] {
 }
 
 /** Which wavelengths a picture has, for the few formulas with wavelengths in them. */
-type Satellite = 'sentinel2' | 'landsat' | 'planet';
-const satelliteOf = (sensorId = ''): Satellite => (sensorId.startsWith('landsat') ? 'landsat' : sensorId.includes('planet') ? 'planet' : 'sentinel2');
+type Satellite = 'sentinel2' | 'landsat' | 'planet' | 'other';
+const satelliteOf = (sensorId = ''): Satellite => (sensorId.startsWith('landsat') ? 'landsat' : sensorId.includes('planet') ? 'planet' : sensorId === 'sentinel2' ? 'sentinel2' : 'other');
+const SATELLITES: Satellite[] = ['other', 'sentinel2', 'landsat', 'planet'];
 
-/** The id under which measureById finds an entry, or null where Findspot cannot work it out. */
-function idOf(e: Entry, sensorId?: string): string | null {
-  if (e.built) return e.built;
-  if (!e.typed) return null;
-  if (typeof e.typed === 'string') return `asi-${e.id}`;
-  // A satellite with no version of its own lacks the bands, and any other version says which.
-  const satellite = satelliteOf(sensorId);
-  return `asi-${e.id}@${e.typed[satellite] ? satellite : Object.keys(e.typed)[0]}`;
+/** The coolest and the hottest ground of a picture in whole kelvin, or null while its heat has not been read. */
+function coolAndHot(scene?: Pictured): string | null {
+  if (!scene || !bandOf(scene, 'heat')?.data.length) return null;
+  const [cool, hot] = bandRange(scene as Scene, 'heat');
+  return cool < hot ? `${Math.floor(cool)}-${Math.ceil(hot)}` : null;
 }
 
-/** The same index with the wavelengths of another picture. */
-export function onSensor(id: string, sensorId?: string): string {
-  const e = id.includes('@') ? entryById.get(id.slice(4, id.indexOf('@'))) : undefined;
-  return (e && idOf(e, sensorId)) ?? id;
+/** The id under which measureById finds an entry, or null where Findspot cannot work it out. What follows an @ fits the formula to one picture. */
+function idOf(e: Entry, scene?: Pictured): string | null {
+  if (e.built) return e.built;
+  if (!e.typed) return null;
+  if (typeof e.typed === 'string') {
+    const heat = e.stretch ? coolAndHot(scene) : null;
+    return heat ? `asi-${e.id}@${heat}` : `asi-${e.id}`;
+  }
+  const { typed } = e;
+  const forms = [satelliteOf(scene?.sensorId), ...SATELLITES].filter((k) => typed[k]).map((k) => `asi-${e.id}@${k}`);
+  // A mosaic has fewer bands than a single date, and some formulas can do with another one.
+  return (scene && forms.find((id) => measureById(id).needs.every((k) => bandOf(scene, k) || scene.canRead?.includes(k)))) ?? forms[0];
+}
+
+/** The same index fitted to another picture. */
+export function onSensor(id: string, scene?: Pictured): string {
+  if (!id.startsWith('asi-')) return id;
+  const [name, fitted] = id.slice(4).split('@');
+  const e = entryById.get(name);
+  // Numbers taken from one date stay the same for a comparison with others.
+  if (!e || (e.stretch && fitted && !coolAndHot(scene))) return id;
+  return idOf(e, scene) ?? id;
 }
 
 /** The entry of the catalogue behind a score, if it has one. */
 export function entryOf(measureId: string): Entry | null {
   return (measureId.startsWith('asi-') ? entryById.get(measureId.slice(4).split('@')[0]) : ENTRIES.find((e) => e.built === measureId && !e.as)) ?? null;
 }
+
+/** What the textbook says about an index: why these bands, how the formula works, and where it misleads. */
+export const lessonOf = (measureId = '', e?: Entry | null): (typeof LESSONS)[string] | null => LESSONS[e?.id ?? ''] ?? LESSONS[measureId] ?? null;
+/** What to say about another name for the same numbers. */
+export const sayingOf = (e: Entry): string => SAME[e.id] ?? '';
 
 export const inCatalogue = (id: string): Entry | undefined => entryById.get(id);
 
@@ -92,12 +115,18 @@ function endsOf({ ends, up = [], down = [] }: Entry): [string, string] {
   return [of(up, down), of(down, up)];
 }
 
+const CLIPPED: LayerStyle = { cut: 0.05 };
+
 function make(id: string): Measure | null {
-  const [name, satellite] = id.slice(4).split('@') as [string, Satellite | undefined];
+  const [name, fitted = ''] = id.slice(4).split('@');
   const e = entryById.get(name);
-  const typed = typeof e?.typed === 'object' ? satellite && e.typed[satellite] : e?.typed;
+  const heat = /^(\d+)-(\d+)$/.exec(fitted);
+  const typed = typeof e?.typed === 'object' ? e.typed[fitted as Satellite] : heat && e?.stretch ? e.typed?.replaceAll(STRETCH, `(heat - ${heat[1]}) / ${Number(heat[2]) - Number(heat[1])}`) : e?.typed;
   if (!e || !typed) return null;
-  const [high, low] = endsOf(e);
+  // Where the narrow near-infrared band is missing, the wide one stands in for it.
+  const fit = (keys: BandKey[] = []): BandKey[] => (typed.includes('NIRnarrow') ? keys : keys.map((k) => (k === 'nirNarrow' ? 'nir' : k)));
+  const fits = { ...e, up: fit(e.up), down: fit(e.down) };
+  const [high, low] = endsOf(fits);
   const m = fromFormula({
     id,
     about: e.topic === 'plants' ? 'plants' : e.topic === 'water' || e.topic === 'snow' ? 'water' : 'ground',
@@ -108,17 +137,17 @@ function make(id: string): Measure | null {
     high,
     low,
     goodFor: e.use ?? '',
-    misleads: ['Findspot has not tested this index. Check it on places you know before you trust it.', ...(e.care ?? []).map((k) => CARE[k])].join(' '),
+    misleads: [LESSONS[e.id]?.[2], ...(e.care ?? []).map((k) => CARE[k]), 'Findspot has not tested this index. Check it on places you know before you trust it.'].filter(Boolean).join(' '),
     papers: [{ id: e.paper as PaperId, on: 'the source of this index' }, CATALOGUE],
     ramp: e.ends ? RAMP[ENDS[e.ends][2]] : e.topic === 'radar' ? RADAR : RAMPS.viridis.stops,
     floor: 0,
   });
   // Decibels are no reflectance, whatever fixed numbers the formula holds.
-  return { ...m, what: `${e.use ?? ''} ${sayBands(e, m.needs)}`.trim(), needsReflectance: m.needsReflectance && m.kinds.includes('optical') ? true : undefined };
+  return { ...m, what: `${e.use ?? ''} ${sayBands(fits, m.needs)}`.trim(), needsReflectance: m.needsReflectance && m.kinds.includes('optical') ? true : undefined, usualStyle: e.show ? { range: e.show } : e.care?.includes('wild') ? CLIPPED : undefined };
 }
 
 /** What indices need to know about a picture. */
-export type Pictured = Pick<Scene, 'bands' | 'units' | 'kind'> & { sensorId?: string };
+export type Pictured = Pick<Scene, 'bands' | 'more' | 'canRead' | 'units' | 'kind' | 'mosaic'> & { sensorId?: string };
 
 /** One line of the list. */
 export interface Listed {
@@ -133,6 +162,8 @@ export interface Listed {
   measure?: Measure;
   /** Why this picture cannot make it, or null when it can. */
   problem: string | null;
+  /** Bands that have to be read from its source first. The picture can make it after that. */
+  waits: BandKey[];
   /** Other published names for the same numbers and the same use. */
   also: Entry[];
   /** How often its paper has been cited, so that well-known ones can come first. */
@@ -141,14 +172,22 @@ export interface Listed {
 
 const TOPIC_OF_OWN: Record<string, Topic> = { clay: 'rock', iron: 'rock', ferrous: 'rock', redness: 'soil', pisi: 'towns', rough: 'radar' };
 
-const lists = new WeakMap<object, Listed[]>();
+const lists = new WeakMap<object, { list: Listed[]; more: number }>();
 
 /** Every index, with whether this picture can make it. */
 export function libraryFor(scene: Pictured): Listed[] {
+  const more = (scene.more?.length ?? 0) - (scene.canRead?.length ?? 0) / 100;
   const known = lists.get(scene);
-  if (known) return known;
+  if (known?.more === more) return known.list;
+  const judge = (measure: Measure): Pick<Listed, 'problem' | 'waits'> => {
+    if (!measure.kinds.includes(scene.kind)) return { problem: OTHER_KIND[measure.kinds[0]], waits: [] };
+    const waits = bandsToRead(measure, scene);
+    if (waits.length) return { problem: null, waits };
+    const single = scene.mosaic && LATER.filter((k) => measure.needs.includes(k) && !bandOf(scene, k));
+    return { problem: single?.length ? `Needs ${named(single)}, which Findspot does not read for a mosaic. Open a single date to use it.` : measureProblem(measure, scene), waits: [] };
+  };
   const list = ENTRIES.filter((e) => !e.as).map((entry): Listed => {
-    const id = idOf(entry, scene.sensorId);
+    const id = idOf(entry, scene);
     const measure = id ? measureById(id) : undefined;
     return {
       key: entry.id,
@@ -157,7 +196,7 @@ export function libraryFor(scene: Pictured): Listed[] {
       topic: entry.topic,
       entry,
       measure,
-      problem: measure ? (measure.kinds.includes(scene.kind) ? measureProblem(measure, scene) : OTHER_KIND[measure.kinds[0]]) : WHY[entry.why!],
+      ...(measure ? judge(measure) : { problem: WHY[entry.why!], waits: [] }),
       also: ENTRIES.filter((e) => e.as === entry.id),
       cited: entry.cited ?? 0,
     };
@@ -166,11 +205,14 @@ export function libraryFor(scene: Pictured): Listed[] {
   const own = [...MEASURES, ...MORE_MEASURES].filter((m) => !built.has(m.id) && !m.kinds.includes('elevation'));
   for (const m of own) {
     const topic = TOPIC_OF_OWN[m.id] ?? (m.kinds.includes('radar') ? 'radar' : m.about === 'plants' ? 'plants' : m.about === 'water' ? 'water' : 'soil');
-    list.push({ key: m.technical, name: m.name, use: m.goodFor, topic, measure: m, problem: m.kinds.includes(scene.kind) ? measureProblem(m, scene) : OTHER_KIND[m.kinds[0]], also: [], cited: 0 });
+    list.push({ key: m.technical, name: m.name, use: m.goodFor, topic, measure: m, ...judge(m), also: [], cited: 0 });
   }
-  lists.set(scene, list);
+  lists.set(scene, { list, more });
   return list;
 }
+
+/** Bands that are read only for a single date, when an index asks for them. */
+const LATER: BandKey[] = ['rededge2', 'rededge3', 'nirNarrow', 'heat'];
 
 const OTHER_KIND: Record<Scene['kind'], string> = {
   radar: 'Needs a radar picture, such as one from Sentinel-1.',
@@ -187,7 +229,7 @@ const plain = (t: string): string =>
     .replace(/\p{M}/gu, '')
     .toLowerCase();
 
-const BAND_WORDS: Partial<Record<BandKey, string>> = { nir: 'nir infrared', nir2: 'nir infrared', swir1: 'swir infrared', swir2: 'swir infrared', rededge: 'rededge', vv: 'sentinel-1', vh: 'sentinel-1' };
+const BAND_WORDS: Partial<Record<BandKey, string>> = { nir: 'nir infrared', nir2: 'nir infrared', swir1: 'swir infrared', swir2: 'swir infrared', rededge: 'rededge', rededge2: 'rededge', rededge3: 'rededge', nirNarrow: 'nir infrared b8a', heat: 'heat thermal lst tir hot cool', vv: 'sentinel-1', vh: 'sentinel-1' };
 
 interface Words {
   names: string;

@@ -1,4 +1,4 @@
-import type { MosaicFacts } from './types';
+import type { BandKey, MosaicFacts } from './types';
 
 /**
  * Combines many dates of one place into a single picture. Every date is held as whole numbers on the same grid,
@@ -10,6 +10,9 @@ export const COVER = { clear: 0, cloud: 1, thin: 2, shadow: 4, snow: 8, faulty: 
 
 /** Marks a value that is missing in a stack. */
 export const EMPTY = -32768;
+
+/** Stack units in one unit of a band. Heat runs up to 350 kelvin and reflectance to about 1, and both have to fit in 16 bits. */
+export const inStack = (key: BandKey, scale: number): number => (key === 'heat' ? scale / 1000 : scale);
 
 export type BlendId = MosaicFacts['blend'];
 

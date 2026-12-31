@@ -91,7 +91,7 @@ export function viewOnto(scene: Scene, view: View, to: Grid, method: ResampleId)
   const old = view.looks ? [Float32Array.from(scene.mosaic!.looks)] : isLayer(view) ? [layerValues(scene, view)] : keys.map((k) => scene.bands.find((b) => b.key === k)!.data);
   const decibels = scene.units === 'decibels' && !view.looks && !view.measure;
   const { bands, cloud } = resampleRows({ bands: old, cloud: scene.cloud, looks: null, width: scene.grid.width, top: 0 }, scene.grid, to, method, [0, to.height], { decibels });
-  const next: Scene = { ...scene, grid: to, cloud, bands: view.looks || view.measure ? [] : keys.map((k, i) => ({ ...scene.bands.find((b) => b.key === k)!, data: bands[i] })) };
+  const next: Scene = { ...scene, grid: to, cloud, more: undefined, bands: view.looks || view.measure ? [] : keys.map((k, i) => ({ ...scene.bands.find((b) => b.key === k)!, data: bands[i] })) };
   if (view.looks) next.mosaic = { ...scene.mosaic!, looks: Uint8Array.from(bands[0], Math.round) };
   if (view.measure) setLayerValues(next, view, bands[0]);
   return next;
