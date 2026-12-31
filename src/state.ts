@@ -254,8 +254,10 @@ export const classColours = signal<Readonly<Record<string, string>>>({});
 export const scoreOf = (r: AnalysisResult): string => (r.season ? `season ${r.season.shown}${r.season.shown === 'date' ? ` ${r.season.measure}${r.season.beside ? ' beside' : ''}` : ''}` : r.pca && r.pca.shown !== 'mix' ? `component ${r.pca.shown}` : r.mixture ? `unmix ${r.mixture.shown}` : String(r.settings.score ?? r.method));
 /** What the colours and limits of a result are kept under. A score has the same ones wherever it is shown, but a copy or a score that the user kept has its own. */
 export const styleName = (l: ResultLayer): string => (l.copy || (l.result.method === 'highlight' && !l.trial) ? `layer ${l.id}` : formulaOf(scoreOf(l.result)));
+/** Clips more of a score that jumps far off on a few pixels, until the user says otherwise. */
+const usualStyle = (score: string): LayerStyle | undefined => (score.startsWith('asi-') ? measureById(score).usualStyle : undefined);
 /** The user's colours and limits for a result. */
-export const styleOf = (l: ResultLayer): LayerStyle | undefined => layerStyles.value[styleName(l)];
+export const styleOf = (l: ResultLayer): LayerStyle | undefined => layerStyles.value[styleName(l)] ?? usualStyle(scoreOf(l.result));
 /** Share of the darkest and of the brightest pixels that go fully dark or bright, to stretch the contrast. */
 export const clip = signal(0.02);
 export const brightness = signal(0);
@@ -516,7 +518,7 @@ export const views = computed(() => {
 /** A view with the colours and limits that the user gave it. */
 export const styledView = (v: View): View => styled(v)!;
 const styled = (v: View | null): View | null => {
-  const style = v && isLayer(v) ? layerStyles.value[layerKey(v)] : undefined;
+  const style = v && isLayer(v) ? (layerStyles.value[layerKey(v)] ?? (v.measure ? usualStyle(v.measure) : undefined)) : undefined;
   return v && style ? { ...v, style } : v;
 };
 export const view = computed((): View | null => styled(views.value.find((x) => x.id === viewId.value) ?? views.value[0] ?? null));

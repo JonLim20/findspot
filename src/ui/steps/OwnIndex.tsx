@@ -11,6 +11,7 @@ import { moreFailed, readMore } from '../../moreBands';
 import * as s from '../../state';
 import { BrowseIndices } from '../Library';
 import { Menu, type MenuItem } from '../Menu';
+import { LessonLink } from '../IndexLesson';
 import { OnHills, ScorePapers } from '../OnHills';
 import { Papers } from '../Papers';
 import { Button, Hint, Icon, Prompt } from '../parts';
@@ -236,6 +237,7 @@ export function OwnIndex({ children }: { children?: ComponentChildren }) {
           {d.by === 'formula' && plain(d.text) !== plain(m.typed) && <p class="formula">{m.formula}</p>}
           <p>{m.what}</p>
           {!same && d.by === 'formula' && <p class="small muted">{m.misleads}</p>}
+          {same && <LessonLink m={same} />}
           <OnHills m={m} />
           <ScorePapers m={m} />
         </div>

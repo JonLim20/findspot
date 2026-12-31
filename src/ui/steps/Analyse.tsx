@@ -30,6 +30,7 @@ import { StayInside } from '../OwnLayers';
 import { BrowseIndices } from '../Library';
 import { Menu, type MenuItem } from '../Menu';
 import { LEARNERS, METHODS, PATTERNS } from '../methods';
+import { LessonLink } from '../IndexLesson';
 import { OnHills, ScorePapers } from '../OnHills';
 import { Papers } from '../Papers';
 import { Button, Choice, Hint, Icon, More, Options, Prompt, Slider, Toggle, Waiting } from '../parts';
@@ -408,6 +409,7 @@ function HighlightSettings() {
       {m && (
         <div class="explain">
           <p>{m.high ? `${m.what} High scores mean ${m.high[0].toLowerCase()}${m.high.slice(1)}.` : `${m.what} ${m.misleads}`}</p>
+          <LessonLink m={m} />
           <OnHills m={m} />
           <ScorePapers m={m} />
         </div>
@@ -861,7 +863,7 @@ export function Legend() {
         />
         {share >= 1 && s.step.value === 'analyse' && (
           <More name="score-colours" title="Colours and range" tip="Choose the colour ramp and clip the values. It changes only how the result looks, not the values you save.">
-            <LayerControls id="score" name={s.styleName(s.layer.value!)} values={r.values!} usual={r.ramp!} unit={unit} low={r.lowLabel} high={r.highLabel} />
+            <LayerControls id="score" name={s.styleName(s.layer.value!)} values={r.values!} usual={r.ramp!} start={s.styleOf(s.layer.value!)} unit={unit} low={r.lowLabel} high={r.highLabel} />
           </More>
         )}
       </div>

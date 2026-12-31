@@ -111,7 +111,7 @@ export const WHY_NOT = { CWI: 'whole', NDRS: 'whole', NIRvP: 'sun', NIRvH2: 'fit
 /** What to watch for, beyond "nobody has tested this here". */
 export const CARE = {
   nir2: 'Its paper uses a narrow near-infrared band near 865 nanometres. Sentinel-2 has one, and so do Landsat 8 and 9 and PlanetScope. A mosaic or a file without that band uses the wider one, so values differ a little.',
-  heat: 'Findspot reads the surface temperature that the USGS works out for Landsat. Many papers used the temperature as the satellite saw it, a few degrees cooler, so read this as a ranking and not against the numbers in the paper. The heat band sees about 100 metres of ground at a time, so small things blur.',
+  heat: 'Findspot reads the surface temperature that the USGS works out for Landsat. Many papers used the temperature as the satellite saw it, which is a few degrees cooler, so trust the ranking more than the numbers. The heat band sees about 100 metres of ground at a time, so small things blur.',
   count: 'Its paper used the plain numbers from 0 to 255 in which older Landsat images were delivered. Findspot brings temperature and reflectance close to those numbers first.',
   image: 'Heat counts from the coolest to the hottest ground of your image, as in its paper, so the same place can score differently in another image.',
   soil: 'It is meant for the soil line of your own ground: how near-infrared rises with red over bare soil. Until you put that in, its slope is 1 and its starting point 0.',
@@ -122,9 +122,12 @@ export const CARE = {
   kernel: 'The width of its kernel is the one that the paper recommends for kNDVI.',
   rwi: 'The 5 in it is a usual value. Its paper works it out afresh for each image, from the middle value of green.',
   learnt: 'A computer search found this formula on a small number of fields. Expect less elsewhere.',
-  wild: 'The bottom of its fraction can come close to zero, so a few pixels can jump far off. Clip the values.',
+  wild: 'The bottom of its fraction can come close to zero, so some pixels jump far off. Findspot therefore clips 5% of them at each end to begin with, in place of 2%.',
+  shown: 'Findspot colours only the values that leaves give to begin with. Everything beyond takes the colour of the end.',
   one: 'It is a single band, so everything dark scores the same way, water and burnt ground too.',
 };
+/** Scores whose usual values are known, and which mean nothing outside them. The colours run between these two to begin with. */
+export const SHOW = { S2REP: [705, 735] };
 export const TAKE_CARE = {
   AshburnVI: ['nir2'], CRSWIR: ['waves', 'nir2'], NBRplus: ['nir2'], SeLI: ['nir2'], KDI: ['learnt'],
   FAI: ['waves'], DVIplus: ['waves'], NDGI: ['waves'],

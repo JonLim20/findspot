@@ -1,8 +1,9 @@
 import { CARE, ENDS, ENTRIES, INDEX_PAPERS, LICENCE, SOURCE, STRETCH, WHY, type Entry, type Topic } from './awesome';
 import { fromFormula, isOwn, ownIndex } from './indices';
 import { BAND_NAMES, bandOf, bandsToRead, lookAlsoIn, measureById, measureProblem, MEASURES, MORE_MEASURES, type Measure } from './measures';
+import { LESSONS, SAME } from './lessons';
 import { addPapers, paper, reference, type PaperId, type Reading } from './papers';
-import { BURN, PLANTS, RADAR, RAMPS, SOIL, TOWN, WATER } from './ramps';
+import { BURN, PLANTS, RADAR, RAMPS, SOIL, TOWN, WATER, type LayerStyle } from './ramps';
 import { bandRange } from './separate';
 import type { BandKey, Scene } from './types';
 
@@ -88,6 +89,11 @@ export function entryOf(measureId: string): Entry | null {
   return (measureId.startsWith('asi-') ? entryById.get(measureId.slice(4).split('@')[0]) : ENTRIES.find((e) => e.built === measureId && !e.as)) ?? null;
 }
 
+/** What the textbook says about an index: why these bands, how the formula works, and where it misleads. */
+export const lessonOf = (measureId = '', e?: Entry | null): (typeof LESSONS)[string] | null => LESSONS[e?.id ?? ''] ?? LESSONS[measureId] ?? null;
+/** What to say about another name for the same numbers. */
+export const sayingOf = (e: Entry): string => SAME[e.id] ?? '';
+
 export const inCatalogue = (id: string): Entry | undefined => entryById.get(id);
 
 const upper = (t: string): string => t[0].toUpperCase() + t.slice(1);
@@ -109,6 +115,8 @@ function endsOf({ ends, up = [], down = [] }: Entry): [string, string] {
   return [of(up, down), of(down, up)];
 }
 
+const CLIPPED: LayerStyle = { cut: 0.05 };
+
 function make(id: string): Measure | null {
   const [name, fitted = ''] = id.slice(4).split('@');
   const e = entryById.get(name);
@@ -129,13 +137,13 @@ function make(id: string): Measure | null {
     high,
     low,
     goodFor: e.use ?? '',
-    misleads: ['Findspot has not tested this index. Check it on places you know before you trust it.', ...(e.care ?? []).map((k) => CARE[k])].join(' '),
+    misleads: [LESSONS[e.id]?.[2], ...(e.care ?? []).map((k) => CARE[k]), 'Findspot has not tested this index. Check it on places you know before you trust it.'].filter(Boolean).join(' '),
     papers: [{ id: e.paper as PaperId, on: 'the source of this index' }, CATALOGUE],
     ramp: e.ends ? RAMP[ENDS[e.ends][2]] : e.topic === 'radar' ? RADAR : RAMPS.viridis.stops,
     floor: 0,
   });
   // Decibels are no reflectance, whatever fixed numbers the formula holds.
-  return { ...m, what: `${e.use ?? ''} ${sayBands(fits, m.needs)}`.trim(), needsReflectance: m.needsReflectance && m.kinds.includes('optical') ? true : undefined };
+  return { ...m, what: `${e.use ?? ''} ${sayBands(fits, m.needs)}`.trim(), needsReflectance: m.needsReflectance && m.kinds.includes('optical') ? true : undefined, usualStyle: e.show ? { range: e.show } : e.care?.includes('wild') ? CLIPPED : undefined };
 }
 
 /** What indices need to know about a picture. */

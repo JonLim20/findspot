@@ -1,12 +1,11 @@
 import { batch, signal } from '@preact/signals';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { sayDate } from '../core/describe';
-import { CATALOGUE, citationsFor, countFor, inCatalogue, libraryFor, listed, searchLibrary, SOURCE, TOPICS, type Entry, type Listed, type Pictured, type Topic } from '../core/library';
+import { CATALOGUE, citationsFor, countFor, inCatalogue, libraryFor, listed, sayingOf, searchLibrary, SOURCE, TOPICS, type Entry, type Listed, type Pictured, type Topic } from '../core/library';
 import { BAND_NAMES, bandOf, type Measure } from '../core/measures';
 import { cite, paper, reference, type PaperId, type Reading } from '../core/papers';
-import { gapsBetween, type Gap, type Reading as SpotValue } from '../core/separate';
-import { lngLatToPixel } from '../core/geo';
-import type { LngLat, Scene } from '../core/types';
+import { gapsBetween, type Gap } from '../core/separate';
+import type { Scene } from '../core/types';
 import { scoreView } from '../core/views';
 import { addView } from '../layers';
 import { followed, seasonChoice, seasonMeasure } from '../season';
@@ -14,6 +13,7 @@ import { compareChoice, highlightChoice } from '../actions';
 import { moreFailed, readingMore, readMore, readsItself } from '../moreBands';
 import * as s from '../state';
 import { LETTERS, SPOT_COLOURS } from './MapView';
+import { Lesson, moreAt } from './IndexLesson';
 import { OnHills } from './OnHills';
 import { Papers } from './Papers';
 import { Button, Hint, Icon, More, Prompt } from './parts';
@@ -266,12 +266,6 @@ function WhichIndex() {
   );
 }
 
-/** What a place reflects in the bands that were read later, which a spot does not hold. */
-function moreAt(scene: Scene, at: LngLat): SpotValue[] {
-  const p = lngLatToPixel(scene.grid, at);
-  return p ? (scene.more ?? []).map((b) => ({ key: b.key, label: b.label, value: b.data[p.row * scene.grid.width + p.col] })) : [];
-}
-
 const bandsOf = (list: Listed[]): string => listed([...new Set(list.flatMap((x) => x.waits))].map((k) => BAND_NAMES[k]!));
 
 /** Bands that only a few indices need are read when the list is open. */
@@ -381,7 +375,6 @@ function About({ x, use }: { x: Listed; use: s.LibraryUse }) {
     <div class="explain about-index">
       {m && !x.problem ? (
         <>
-          <p>{m.what}</p>
           {m.high && (
             <div>
               <div class="ramp" style={{ background: `linear-gradient(90deg, ${m.ramp.join(', ')})` }} />
@@ -426,12 +419,12 @@ function About({ x, use }: { x: Listed; use: s.LibraryUse }) {
           <strong>Differs from the catalogue.</strong> {e.corrected}
         </p>
       )}
+      <Lesson m={x.problem ? undefined : m} e={e} />
       {!x.problem && m && <OnHills m={m} />}
-      {m && !x.problem && <p class="small muted">{m.misleads}</p>}
       {e?.twin && <Twin twin={e.twin} />}
       {x.also.map((a) => (
         <p key={a.id} class="small">
-          <strong>Also published as {a.id}</strong>, {a.name}. <Source of={a} />
+          <strong>Also published as {a.id}</strong>, {a.name}. {sayingOf(a)} <Source of={a} />
         </p>
       ))}
       <Papers list={sources} title="Sources" />

@@ -1,7 +1,7 @@
 import { batch, computed, signal } from '@preact/signals';
 import { classTable, showResult, showSecond, today, whileBusy } from './actions';
 import type { Cover } from './core/composite';
-import { sayDate, sayShare, trim } from './core/describe';
+import { inText, sayDate, sayShare, trim } from './core/describe';
 import { boxesOverlap, gridBox, lngLatToPixel, pixelSizeM } from './core/geo';
 import { onSensor } from './core/library';
 import { idForWorker, measureById, measureProblem, type Measure } from './core/measures';
@@ -367,7 +367,7 @@ export const daysOf = (x: Season): string[] => x.looks.map((l) => l.date);
 /** A season as one of its maps. */
 export function seasonResult(scene: Scene, x: Season): AnalysisResult {
   const m = measureById(x.measure);
-  const word = m.name.toLowerCase();
+  const word = inText(m.name);
   const plants = m.about === 'plants';
   const dates = daysOf(x);
   const first = dates[0];

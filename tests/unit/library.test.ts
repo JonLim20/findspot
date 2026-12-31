@@ -1,8 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { ENTRIES, INDEX_PAPERS } from '../../src/core/awesome';
+import { inText } from '../../src/core/describe';
 import { readFormula } from '../../src/core/formula';
+import { EXAMPLES, reflects } from '../../src/core/ground';
 import { ownId } from '../../src/core/indices';
-import { citationsFor, countFor, entryOf, everyMeasure, libraryFor, onSensor, searchLibrary, SOURCE, TOPICS, type Listed } from '../../src/core/library';
+import { citationsFor, countFor, entryOf, everyMeasure, lessonOf, libraryFor, onSensor, sayingOf, searchLibrary, SOURCE, TOPICS, type Listed } from '../../src/core/library';
 import { computeMeasure, idForWorker, measureById, MEASURES, MORE_MEASURES } from '../../src/core/measures';
 import { cite, paper, PAPERS, reference, type PaperId } from '../../src/core/papers';
 import { compareReadings, gapsBetween } from '../../src/core/separate';
@@ -129,6 +131,50 @@ describe('the index catalogue', () => {
     expect(onSensor(x.measure!.id, scene(LANDSAT, { sensorId: 'landsat', canRead: ['heat'] }))).toBe(x.measure!.id);
     expect(onSensor('asi-NDISIr@280-300', s)).toBe(x.measure!.id);
     expect(entryOf(x.measure!.id)!.id).toBe('NDISIr');
+  });
+
+  it('explains every index: its bands, its formula, and where it misleads', () => {
+    for (const e of ENTRIES) {
+      if (e.as) {
+        expect(sayingOf(e), e.id).toMatch(/[.]$/);
+        expect(lessonOf(undefined, entryOf(`asi-${e.as}`)), e.id).not.toBeNull();
+        continue;
+      }
+      const lesson = lessonOf(undefined, e)!;
+      expect(lesson, e.id).not.toBeNull();
+      expect(lesson.length, e.id).toBe(e.why ? 2 : 3);
+      // Whole, plain sentences.
+      for (const part of lesson) expect(part, e.id).toMatch(/^[^a-z][^—–;]{20,}[.]$/);
+    }
+    for (const m of [...MEASURES, ...MORE_MEASURES]) expect(lessonOf(m.id, entryOf(m.id)), m.id).toHaveLength(3);
+    // No two share a text, or somebody forgot to write one.
+    const texts = ENTRIES.filter((e) => !e.as).map((e) => lessonOf(undefined, e)!.join(' '));
+    expect(new Set(texts).size).toBe(texts.length);
+    // What misleads comes first wherever a result is explained.
+    expect(measureById('asi-MSI').misleads.startsWith(lessonOf('asi-MSI', entryOf('asi-MSI'))![2]!)).toBe(true);
+  });
+
+  it('gives a score on the common ground that explains it', () => {
+    for (const e of ENTRIES.filter((x) => !x.as && !x.why)) {
+      const id = typeof e.typed === 'object' ? `asi-${e.id}@sentinel2` : e.stretch ? `asi-${e.id}@292-315` : (e.built ?? `asi-${e.id}`);
+      const m = measureById(id);
+      const kinds = EXAMPLES[e.topic];
+      const scores = computeMeasure(m, { bands: m.needs.map((k) => ({ key: k, label: k, data: Float32Array.from(kinds, (g) => reflects(g, k)) })) });
+      expect(scores.filter(Number.isFinite).length, e.id).toBeGreaterThanOrEqual(3);
+      expect(new Set(scores).size, e.id).toBeGreaterThan(1);
+    }
+  });
+
+  it('does not let a few wild pixels use up the colours', () => {
+    expect(measureById('asi-S2REP').usualStyle).toEqual({ range: [705, 735] });
+    expect(measureById('asi-MSI').usualStyle).toBeUndefined();
+    const wild = ENTRIES.filter((e) => e.care?.includes('wild') && typeof e.typed === 'string' && !e.built);
+    expect(wild.length).toBeGreaterThan(10);
+    for (const e of wild) expect(measureById(`asi-${e.id}`).usualStyle, e.id).toEqual({ cut: 0.05 });
+  });
+
+  it('keeps the capitals of abbreviations and of proper names within a sentence', () => {
+    expect(['Sentinel-2 Red-Edge Position', 'Modified MCARI', 'Ashburn Vegetation Index', 'WorldView Water Index', 'Plant health', 'Disease-Water Stress Index'].map(inText)).toEqual(['Sentinel-2 red-edge position', 'modified MCARI', 'Ashburn vegetation index', 'WorldView water index', 'plant health', 'disease-water stress index']);
   });
 
   it('cites every entry in full', () => {

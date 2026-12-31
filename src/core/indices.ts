@@ -1,3 +1,4 @@
+import { inText } from './describe';
 import { alike, readFormula, trial, typedBand, type Formula } from './formula';
 import type { Measure } from './measures';
 import { BURN, PLANTS, RAMPS, SOIL, WATER } from './ramps';
@@ -254,7 +255,7 @@ export function ownIndex(id: string, known: Measure[]): Measure {
     technical: f.pretty.length > 60 ? 'your own formula' : f.pretty,
     needs: f.bands,
     kinds: [kindOf(f.bands)],
-    what: same ? `This is ${same.name.toLowerCase()} (${same.technical}). ${same.what}` : f.pair ? `Compares two bands and evens out how brightly each place is lit. It runs from −1 to 1, and 0 means the two are equally strong.` : 'Your own formula, worked out for every pixel.',
+    what: same ? `This is ${inText(same.name)} (${same.technical}). ${same.what}` : f.pair ? `Compares two bands and evens out how brightly each place is lit. It runs from −1 to 1, and 0 means the two are equally strong.` : 'Your own formula, worked out for every pixel.',
     high: same?.high ?? (a ? `${upper(a)} is stronger` : ''),
     low: same?.low ?? (b ? `${upper(b)} is stronger` : ''),
     goodFor: same?.goodFor ?? 'Whatever you made it for.',

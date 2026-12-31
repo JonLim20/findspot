@@ -25,19 +25,19 @@ const ranges = new WeakMap<Scene, Map<string, [number, number]>>();
 const thinned = new WeakMap<Scene, Pick<Scene, 'bands' | 'more'>>();
 
 /** Where the middle 96% of a band or score over the whole image begins and ends, which makes different ones comparable. */
-function rangeOf(scene: Scene, id: string, make: (small: Pick<Scene, 'bands' | 'more'>) => Float32Array): [number, number] {
+function rangeOf(scene: Scene, id: string, make: (small: Pick<Scene, 'bands' | 'more'>) => Float32Array, cut = 0.02): [number, number] {
   let known = ranges.get(scene);
   if (!known) ranges.set(scene, (known = new Map()));
   let v = known.get(id);
-  if (!v) known.set(id, (v = percentiles(make(thin(scene)), [0.02, 0.98], null, 10_000) as [number, number]));
+  if (!v) known.set(id, (v = percentiles(make(thin(scene)), [cut, 1 - cut], null, 10_000) as [number, number]));
   return v;
 }
 
 /** The same for one band. */
 export const bandRange = (scene: Scene, key: BandKey): [number, number] => rangeOf(scene, key, (small) => bandOf(small, key)!.data);
 
-/** The same for a score. */
-export const usualRange = (scene: Scene, m: Measure): [number, number] => rangeOf(scene, `score ${m.id}`, (small) => computeMeasure(m, small));
+/** The same for a score, or less of it for one that jumps far off on a few pixels. */
+export const usualRange = (scene: Scene, m: Measure): [number, number] => m.usualStyle?.range ?? rangeOf(scene, `score ${m.id}`, (small) => computeMeasure(m, small), m.usualStyle?.cut);
 
 /** A thinned copy of the image, so that every score can be measured in a moment. */
 function thin(scene: Scene): Pick<Scene, 'bands' | 'more'> {

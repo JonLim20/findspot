@@ -35,6 +35,8 @@ export interface Entry {
   /** The bands that raise the score, and those that lower it, on nearly all ground. */
   up?: BandKey[];
   down?: BandKey[];
+  /** The values that take the first and the last colour to begin with. */
+  show?: [number, number];
   care?: (keyof typeof CARE)[];
   /** Where Findspot's formula follows the paper instead of the catalogue, and how they differ. */
   corrected?: string;
@@ -99,7 +101,7 @@ export const WHY = {
 
 export const CARE = {
   nir2: 'Its paper uses a narrow near-infrared band near 865 nanometres. Sentinel-2 has one, and so do Landsat 8 and 9 and PlanetScope. A mosaic or a file without that band uses the wider one, so values differ a little.',
-  heat: 'Findspot reads the surface temperature that the USGS works out for Landsat. Many papers used the temperature as the satellite saw it, a few degrees cooler, so read this as a ranking and not against the numbers in the paper. The heat band sees about 100 metres of ground at a time, so small things blur.',
+  heat: 'Findspot reads the surface temperature that the USGS works out for Landsat. Many papers used the temperature as the satellite saw it, which is a few degrees cooler, so trust the ranking more than the numbers. The heat band sees about 100 metres of ground at a time, so small things blur.',
   count: 'Its paper used the plain numbers from 0 to 255 in which older Landsat images were delivered. Findspot brings temperature and reflectance close to those numbers first.',
   image: 'Heat counts from the coolest to the hottest ground of your image, as in its paper, so the same place can score differently in another image.',
   soil: 'It is meant for the soil line of your own ground: how near-infrared rises with red over bare soil. Until you put that in, its slope is 1 and its starting point 0.',
@@ -110,7 +112,8 @@ export const CARE = {
   kernel: 'The width of its kernel is the one that the paper recommends for kNDVI.',
   rwi: 'The 5 in it is a usual value. Its paper works it out afresh for each image, from the middle value of green.',
   learnt: 'A computer search found this formula on a small number of fields. Expect less elsewhere.',
-  wild: 'The bottom of its fraction can come close to zero, so a few pixels can jump far off. Clip the values.',
+  wild: 'The bottom of its fraction can come close to zero, so some pixels jump far off. Findspot therefore clips 5% of them at each end to begin with, in place of 2%.',
+  shown: 'Findspot colours only the values that leaves give to begin with. Everything beyond takes the colour of the end.',
   one: 'It is a single band, so everything dark scores the same way, water and burnt ground too.',
 } as const;
 
@@ -539,7 +542,7 @@ export const ENTRIES: Entry[] = [
   { id: 'RVI4RE', name: '4-band Red Edge Ratio Vegetation Index', topic: 'plants', ends: 'cover', use: 'Living plant cover from Sentinel-2, as a ratio of red edge bands.', typed: '(0.3 * redEdge3 + 0.7 * redEdge2) / (0.3 * red + 0.7 * redEdge)', up: ['rededge3', 'rededge2'], down: ['red', 'rededge'], published: '(alpha * RE3 + (1 - alpha) * RE2)/(beta * R + (1 - beta) * RE1)', set: [['alpha', 0.3, 'Parameter representing the proportion of Red Edge 3 reflectance (Sentinel-2)', '0.3 (april), 0.9 (august)'], ['beta', 0.3, 'Parameter representing the proportion of Red reflectance (Sentinel-2)', '0.3 (april), 0.6 (august)']], paper: 'asi-NDTI4RE', cited: 20, by: 'davemlz' },
   { id: 'RVSI', name: 'Red-edge Vegetation Stress Index', topic: 'plants', why: 'narrow', published: '((R714 + R752)/2.0)-R733', paper: 'asi-RVSI', by: 'MartinuzziFrancesco' },
   { id: 'RWI', name: 'Rescaled Water Index', topic: 'water', ends: 'water', use: 'Water in towns.', typed: '(green^0.3679 * 1 / 5 - SWIR1) / (green^0.3679 * 1 / 5 + SWIR1)', up: ['green'], down: ['swir1'], care: ['rwi'], published: '((G ** (1.0 / 2.71828)) * (1.0 / n) - S1) / ((G ** (1.0 / 2.71828)) * (1.0 / n) + S1)', set: [['n', 5, 'Adjustment factor. This constant is calculated as `n = median(G ** (1.0 / 2.71828)) / median(G)`, reducing the spatial dimension (see https://doi.org/10.1109/JSTARS.2025.3562089)', '']], paper: 'asi-RWI', cited: 4, by: 'edujusti' },
-  { id: 'S2REP', name: 'Sentinel-2 Red-Edge Position', topic: 'plants', ends: 'chl', use: 'Where the red edge lies, which follows chlorophyll.', typed: '705 + 35 * ((redEdge3 + red) / 2 - redEdge) / (redEdge2 - redEdge)', care: ['wild'], published: '705.0 + 35.0 * ((((RE3 + R) / 2.0) - RE1) / (RE2 - RE1))', paper: 'asi-IRECI', cited: 713, by: 'davemlz' },
+  { id: 'S2REP', name: 'Sentinel-2 Red-Edge Position', topic: 'plants', ends: 'chl', use: 'Where the red edge lies, which follows chlorophyll.', typed: '705 + 35 * ((redEdge3 + red) / 2 - redEdge) / (redEdge2 - redEdge)', show: [705, 735], care: ['shown'], published: '705.0 + 35.0 * ((((RE3 + R) / 2.0) - RE1) / (RE2 - RE1))', paper: 'asi-IRECI', cited: 713, by: 'davemlz' },
   { id: 'S2WI', name: 'Sentinel-2 Water Index', topic: 'water', ends: 'water', use: 'Open water in Sentinel-2 pictures, from the red edge.', typed: '(redEdge - SWIR2) / (redEdge + SWIR2)', up: ['rededge'], down: ['swir2'], published: '(RE1 - S2)/(RE1 + S2)', paper: 'asi-S2WI', cited: 129, by: 'MATRIX4284' },
   { id: 'S3', name: 'S3 Snow Index', topic: 'snow', ends: 'snow', use: 'Snow, also where plants stand in it.', typed: 'NIR * (red - SWIR1) / ((NIR + red) * (NIR + SWIR1))', up: ['red'], down: ['swir1'], published: '(N * (R - S1)) / ((N + R) * (N + S1))', paper: 'asi-S3', cited: 42, by: 'davemlz' },
   { id: 'SARBR1', name: 'Scatter-Adjusted Reflectance Band Ratio 1', topic: 'plants', why: 'narrow', published: 'R750/R550', paper: 'asi-SARBR1', cited: 475, by: 'davemlz' },

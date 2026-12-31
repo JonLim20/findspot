@@ -53,15 +53,18 @@ export async function readMore(): Promise<void> {
   const scene = s.scene.value;
   if (!scene || readingMore.value !== null || !waiting(scene).length) return;
   const { signal } = control;
+  // When one band fails, the others stop too. Otherwise they would go on telling how far they are.
+  const over = new AbortController();
   readingMore.value = 0;
   moreFailed.value = false;
   try {
-    await fill(scene, s.source.value, signal, (p) => !signal.aborted && (readingMore.value = p));
+    await fill(scene, s.source.value, AbortSignal.any([signal, over.signal]), (p) => !signal.aborted && !over.signal.aborted && (readingMore.value = p));
   } catch (e) {
     if (signal.aborted) return;
     console.warn('More bands', e);
     moreFailed.value = true;
   } finally {
+    over.abort();
     if (!signal.aborted) readingMore.value = null;
   }
 }

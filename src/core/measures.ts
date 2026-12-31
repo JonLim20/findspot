@@ -2,7 +2,7 @@ import { list } from './describe';
 import type { Reading } from './papers';
 import { readFormula } from './formula';
 import { fromFormula, INDICES, ownId, ownIndex } from './indices';
-import { BURN, PLANTS, RADAR, SOIL, TOWN, WATER } from './ramps';
+import { BURN, PLANTS, RADAR, SOIL, TOWN, WATER, type LayerStyle } from './ramps';
 import type { Band, BandKey, Scene } from './types';
 
 /** A score worked out for each pixel from a few bands. */
@@ -29,6 +29,8 @@ export interface Measure {
   /** Where it comes from and what to read about it, the source of the formula first. */
   papers: Reading[];
   ramp: string[];
+  /** For a score that jumps far off on a few pixels, which would use up the colours. */
+  usualStyle?: LayerStyle;
   /** Smallest difference between two dates worth reporting. */
   floor: number;
   compute: (b: Float32Array[]) => Float32Array;

@@ -1,4 +1,5 @@
 import { useLayoutEffect, useState } from 'preact/hooks';
+import { inText } from '../core/describe';
 import { countFor } from '../core/library';
 import { compareReadings } from '../core/separate';
 import * as s from '../state';
@@ -196,7 +197,7 @@ function Verdict() {
         <Hint tip="The widest gap on the chart is not always the most telling. A band that varies a lot all over the image needs a wider gap to mean something. So each gap is measured against the range of its band over the whole image, and scores are judged the same way." />{' '}
         {m && d.score!.gap >= d.band.gap * 0.6 && (
           <>
-            The score that sets them furthest apart is called <strong>{m.name.toLowerCase()}</strong> ({m.technical}), {signed(d.score!.a)} against {signed(d.score!.b)}. {sayName(m.id)}
+            The score that sets them furthest apart is called <strong>{inText(m.name)}</strong> ({m.technical}), {signed(d.score!.a)} against {signed(d.score!.b)}. {sayName(m.id)}
           </>
         )}
       </p>
@@ -204,7 +205,7 @@ function Verdict() {
       {m && (
         <Button
           kind="quiet"
-          tip={`Opens Highlight with ${m.name.toLowerCase()} chosen. Nothing runs until you say so.`}
+          tip={`Opens Highlight with ${inText(m.name)} chosen. Nothing runs until you say so.`}
           onClick={() => {
             s.highlightMeasure.value = m.id;
             openMethod('highlight');
