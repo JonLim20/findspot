@@ -404,7 +404,7 @@ async function openLand(t) {
   await t.page.waitForFunction(() => document.querySelectorAll('.classes li').length === 3);
 }
 
-/** Works the confusion matrix and the overall accuracy out once more, from nothing but the files that the page saves. Returns the number of check points. */
+/** Works the confusion matrix and the overall accuracy out once more, from nothing but the files that the page saves. Returns the check points. */
 async function recount(t) {
   await t.page.click('#part-report');
   const samples = JSON.parse((await t.download('#report-geojson')).data).features;
@@ -439,7 +439,7 @@ async function recount(t) {
   const said = Number(csv.find((r) => r[0] === 'Overall accuracy')[1]);
   assert.ok(Math.abs(said - overall) < 0.0001, `each class counts by its share of the map: ${said} and not ${overall}`);
   assert.ok(Math.abs(recipe.accuracy_assessment.overall.value - overall) < 0.0001);
-  return samples.length;
+  return samples;
 }
 
 /**
@@ -792,7 +792,7 @@ const scenarios = {
     await page.click('#stop-asking');
     await page.click('#accuracy-next');
     // The points are looked up in the file that the page saves, which has pixels of 30 m too.
-    assert.equal(await recount(t), 34);
+    assert.equal((await recount(t)).length, 34);
     await page.click('#close-accuracy');
     await page.click('.steps button:has-text("Download")');
     assert.match(await t.panel(), /with the 30 m pixels it has in Layers/);
@@ -4424,7 +4424,7 @@ const scenarios = {
     await t.page.click('#part-report');
     await tipped(t, 'accuracy, report');
     assert.match(await t.page.locator('#report-text').innerText(), /34 check points drawn at random within each class.*6 points could not be judged.*Overall accuracy is/);
-    assert.equal(await recount(t), 34);
+    assert.equal((await recount(t)).length, 34);
 
     // A cell leads to its places. The rings go when the user is done.
     await t.page.click('.steps button:has-text("Analyse")');
@@ -4492,7 +4492,8 @@ const scenarios = {
     assert.ok(colours.includes('rgb(255, 128, 0)') && colours.includes('rgb(255, 0, 255)'), `${colours}`);
     await tipped(t, 'the matrix of a map in a study area');
     await t.shot('matrix');
-    assert.equal(await recount(t), 60);
+    const points = await recount(t);
+    assert.equal(points.length, 60);
 
     // Another pixel size clears the maps and keeps the answers, which then test the next map.
     await t.page.click('.steps button:has-text("Look")');
@@ -4504,7 +4505,12 @@ const scenarios = {
     await t.method('Teach');
     await t.page.click('.choice:has-text("Random forest")');
     await t.run();
-    assert.match(await t.page.locator('.accuracy').innerText(), /judged by (5[5-9]|60) points/, 'a larger pixel at the edge may lie outside');
+    // Where the points fall is a matter of chance. One of them drops out only for a reason: an example of the map lies within two of the larger pixels, or it stands in a larger pixel that the edge of the city cuts through.
+    const tested = await t.page.locator('.accuracy').innerText();
+    const [judged, beside] = [/judged by (\d+) points/, /(\d+) points? beside examples that taught the map/].map((x) => Number(tested.match(x)?.[1] ?? 0));
+    const fromEdge = ({ geometry: { coordinates: [lng, lat] } }) => Math.min(...[lng - 103.8435, 103.874 - lng].map((d) => d * 111_320 * Math.cos((lat * Math.PI) / 180)), ...[lat - 13.427, 13.456 - lat].map((d) => d * 110_640));
+    const atEdge = points.filter((f) => fromEdge(f) < 45).length;
+    assert.ok(judged > 0 && judged + beside <= 60 && judged + beside >= 60 - atEdge, `of 60 points ${judged} are judged and ${beside} stand beside examples, but only ${atEdge} stand at the edge`);
     await t.shot('another-map');
   },
 
