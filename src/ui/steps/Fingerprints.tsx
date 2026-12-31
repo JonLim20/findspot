@@ -88,7 +88,7 @@ export function FingerprintDetail() {
   if (!s.teachPrints.value) return null;
   return (
     <p>
-      Satellite fingerprints are the yearly embeddings of AlphaEarth Foundations, with 64 bands at 10 m. Findspot turns the stored whole numbers back into values from -1 to 1 and adds them to the bands and scores as 64 more. Nothing is blended between two fingerprints, and ground without one is left blank. In “What it relied on”, the 64 are added up.{' '}
+      Satellite fingerprints are the yearly embeddings of AlphaEarth Foundations, with 64 bands at 10 m. Findspot turns the stored whole numbers back into values from -1 to 1 and adds them to the bands and indices as 64 more. Nothing is blended between two fingerprints, and ground without one is left blank. In “What it relied on”, the 64 are added up.{' '}
       <a href={PRINTS_CREDIT.url} target="_blank" rel="noreferrer" data-tip="About the archive that the fingerprints are read from. Opens in a new tab.">
         {PRINTS_CREDIT.text}
       </a>

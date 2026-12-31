@@ -81,7 +81,7 @@ export function MachineSettings() {
           <Slider
             id="svm-gamma"
             label={`Gamma: ${now.gamma === 1 ? 'the usual' : `${now.gamma < 1 ? `1/${1 / now.gamma}` : now.gamma} of the usual`}`}
-            tip="How near a pixel must be to an example to be pulled by it. Low gives broad, simple borders. High wraps the border tightly around each example. The usual value is 1 divided by the number of bands and scores in use."
+            tip="How near a pixel must be to an example to be pulled by it. Low gives broad, simple borders. High wraps the border tightly around each example. The usual value is 1 divided by the number of bands and indices in use."
             min={-6}
             max={6}
             step={1}
@@ -137,12 +137,12 @@ export function LearnerDetail() {
   return (
     <>
       <p>
-        A support vector classifier (C-SVC) with a radial basis function (RBF) kernel. Each click teaches a 3 by 3 pixel patch{texture && ', with the texture of the ground around it'}. Bands and scores are first put on a common scale. Every two classes get a border of their own, and a pixel goes to the class that wins the most pairs.
+        A support vector classifier (C-SVC) with a radial basis function (RBF) kernel. Each click teaches a 3 by 3 pixel patch{texture && ', with the texture of the ground around it'}. Bands and indices are first put on a common scale. Every two classes get a border of their own, and a pixel goes to the class that wins the most pairs.
       </p>
       <p>
         {own
           ? 'You set C and gamma yourself. The score comes from five rounds, each with a fifth of your clicks held back.'
-          : `C (${[...COSTS].sort((a, b) => a - b).map((c) => c.toLocaleString('en-GB')).join(', ')}) and gamma (${[...GAMMAS].sort((a, b) => a - b).map((g) => (g < 1 ? `1/${1 / g}` : g)).join(', ')} times 1 divided by the number of bands and scores) are chosen in five rounds, each with a fifth of your clicks held back. The most usual pair that does about as well as the best one is kept. The score comes from clicks that had no part in that choice, so it is an honest test.`}{' '}
+          : `C (${[...COSTS].sort((a, b) => a - b).map((c) => c.toLocaleString('en-GB')).join(', ')}) and gamma (${[...GAMMAS].sort((a, b) => a - b).map((g) => (g < 1 ? `1/${1 / g}` : g)).join(', ')} times 1 divided by the number of bands and indices) are chosen in five rounds, each with a fifth of your clicks held back. The most usual pair that does about as well as the best one is kept. The score comes from clicks that had no part in that choice, so it is an honest test.`}{' '}
         {doubts} the chance of the winning class is under one half.
       </p>
     </>

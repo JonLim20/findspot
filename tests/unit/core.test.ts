@@ -61,6 +61,17 @@ describe('map positions', () => {
     expect(parseCoordinates('Angkor Wat')).toBeNull();
     expect(parseCoordinates('113, 20')).toBeNull();
   });
+  it('reads degrees, minutes and seconds in the ways people write them', () => {
+    const ways = ['34°33\'36"N 38°16\'2"E', '34°33′36″N, 38°16′2″E', '34° 33\' 36" N 38° 16\' 2" E', 'N34°33\'36" E38°16\'2"', '34 33 36 N 38 16 02 E', '34 33 36, 38 16 2', '34º33\'36\'\' 38º16\'2\'\'', '38°16\'2"E 34°33\'36"N', '34°33.6\'N 38°16.0333\'E'];
+    for (const w of ways) {
+      const p = parseCoordinates(w);
+      expect(p?.[0], w).toBeCloseTo(38.26722, 4);
+      expect(p?.[1], w).toBeCloseTo(34.56, 4);
+    }
+    expect(parseCoordinates('13°24\'S 72°30\'W')).toEqual([-72.5, -13.4]);
+    expect(parseCoordinates('-33.5 -70.2')).toEqual([-70.2, -33.5]);
+    for (const no of ['34°75\'0"N 38°0\'0"E', '34 N 38 S', '10 E 20 E', '34°33\'36"N', '12 34 56', 'Route 66', '1, 2, 3', '34.5 30 N 38 10 E']) expect(parseCoordinates(no), no).toBeNull();
+  });
   it('sizes boxes in kilometres', () => {
     const c = gridCorners(utm48);
     const s = boxSizeKm([c[3][0], c[3][1], c[1][0], c[1][1]]);

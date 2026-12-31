@@ -188,16 +188,51 @@ export function coarsen(g: Grid, by: number): Grid {
   return by === 1 ? g : { ...g, resX: g.resX * by, resY: g.resY * by, width: Math.ceil(g.width / by), height: Math.ceil(g.height / by), step: (g.step ?? 1) * by };
 }
 
+/**
+ * Reads a pair of coordinates as people write them: 13.41, 103.87 or 34°33'36"N 38°16'2"E. This happens here, so that
+ * the place of a sensitive site is not sent to a search service.
+ */
 export function parseCoordinates(text: string): LngLat | null {
-  const m = text
+  const plain = text
     .trim()
-    .replace(/°/g, ' ')
-    .match(/^(-?\d+(?:\.\d+)?)\s*([NSns])?\s*[,;\s]\s*(-?\d+(?:\.\d+)?)\s*([EWew])?$/);
-  if (!m) return null;
-  let lat = Number(m[1]);
-  let lng = Number(m[3]);
-  if (/s/i.test(m[2] ?? '')) lat = -Math.abs(lat);
-  if (/w/i.test(m[4] ?? '')) lng = -Math.abs(lng);
+    .replace(/[′’‘´`]/g, "'")
+    .replace(/''|[″”“]/g, '"')
+    .replace(/[º˚]|\bdeg\b/gi, '°')
+    .replace(/−/g, '-')
+    .toUpperCase();
+  const parts = inTwo(plain);
+  if (!parts) return null;
+  const read = parts.map(readAngle);
+  if (read.some((x) => x === null)) return null;
+  let [a, b] = read as { value: number; side: string }[];
+  // Some write the longitude first, and say so with its letter.
+  if (/[EW]/.test(a.side) && !/[EW]/.test(b.side)) [a, b] = [b, a];
+  if (/[EW]/.test(a.side) || /[NS]/.test(b.side)) return null;
+  const lat = a.side === 'S' ? -Math.abs(a.value) : a.value;
+  const lng = b.side === 'W' ? -Math.abs(b.value) : b.value;
   if (Math.abs(lat) > 90 || Math.abs(lng) > 180) return null;
   return [lng, lat];
+}
+
+/** Cuts the text between latitude and longitude: at a comma or semicolon, after or before a letter for the side, or else in the middle. */
+function inTwo(t: string): [string, string] | null {
+  const cut = t.split(/[,;]/).map((x) => x.trim());
+  if (cut.length > 2) return null;
+  if (cut.length === 2) return [cut[0], cut[1]];
+  const sided = t.match(/^(.*\d\W*[NSEW])\s*(.*\d\W*[NSEW])$/) ?? t.match(/^([NSEW].*\d\W*?)\s*([NSEW].*)$/);
+  if (sided) return [sided[1], sided[2]];
+  const words = t.split(/\s+/);
+  return words.length % 2 === 0 ? [words.slice(0, words.length / 2).join(' '), words.slice(words.length / 2).join(' ')] : null;
+}
+
+function readAngle(t: string): { value: number; side: string } | null {
+  const side = t.match(/^[NSEW]|[NSEW]$/)?.[0] ?? '';
+  const m = t.replace(side, '').trim().match(/^(-?\d+(?:\.\d+)?)°?(?:\s*(\d+(?:\.\d+)?)'?(?:\s*(\d+(?:\.\d+)?)"?)?)?$/);
+  if (!m) return null;
+  const [minutes, seconds] = [Number(m[2] ?? 0), Number(m[3] ?? 0)];
+  if (minutes >= 60 || seconds >= 60) return null;
+  // Only the last figure can have decimals. "13.41 30" is two numbers, and not degrees and minutes.
+  if ((m[2] && m[1].includes('.')) || (m[3] && m[2].includes('.'))) return null;
+  const size = Math.abs(Number(m[1])) + minutes / 60 + seconds / 3600;
+  return { value: m[1].startsWith('-') ? -size : size, side };
 }

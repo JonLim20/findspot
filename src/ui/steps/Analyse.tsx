@@ -115,14 +115,16 @@ function ExplainCard({ id }: { id: MethodId }) {
   return (
     <>
       <BackToMethods />
-      <div>
-        <h1>{titleOf(id)}</h1>
+      <div class="method-head">
+        <h1>{layerOf(id) ? METHODS[id].name : titleOf(id)}</h1>
         <p class="technical muted">{capital(m.technical)}</p>
+        {/* In one line, so that the first thing to choose is not pushed out of a low window. What each is about stands under “What exactly is calculated”. */}
+        <Papers list={m.papers} brief />
       </div>
       {id === 'highlight' && <FirstStep />}
       {/* Open until the user closes it, and then closed for every method. Someone back from a result has read it already. */}
       <More name="how" open={s.prompts.value && (id === 'shapes' || (id === 'teach' ? !triedLearner() : !layerOf(id)))} title="How it works" tip="What the method does, in a picture and a few words. If you close it, it stays closed for every method.">
-        <figure class="picture">
+        <figure class="picture how">
           <MethodPicture id={id} patterns={patterns} learner={s.teachBy.value} />
           <figcaption>
             {m.steps.map((t) => (
@@ -132,8 +134,6 @@ function ExplainCard({ id }: { id: MethodId }) {
         </figure>
         <p>{withBands(m.what)}</p>
       </More>
-      {/* Outside the part that folds away, so that every method always names its sources. */}
-      <Papers list={m.papers} />
       <section class="settings">
         {id === 'highlight' && <HighlightSettings />}
         {id === 'group' && <GroupSettings />}
@@ -163,7 +163,7 @@ function ExplainCard({ id }: { id: MethodId }) {
         <Button kind="main" id="run" tip={blocked ?? 'Runs on your own computer. You can stop it at any time.'} disabled={blocked !== null || s.busy.value !== null} onClick={() => void RUN[id]()}>
           {m.run}
         </Button>
-        {blocked && <p class="small muted">{blocked}</p>}
+        {blocked && <Blocked id={id} why={blocked} />}
         {id === 'season' && !blocked && (
           <>
             <SeasonSize />
@@ -177,6 +177,20 @@ function ExplainCard({ id }: { id: MethodId }) {
         )}
       </div>
     </>
+  );
+}
+
+/** What is still missing, as a link to the control that it is about. A greyed-out button is often all that a low window shows. */
+function Blocked({ id, why }: { id: MethodId; why: string }) {
+  const go = (): void => {
+    const to = document.querySelector<HTMLElement>(id === 'teach' ? '.settings .classes' : id === 'compare' ? '.settings .dates' : '.settings');
+    to?.scrollIntoView({ block: 'start', behavior: 'smooth' });
+    to?.parentElement?.querySelector<HTMLElement>('button:not(.hint), input, select')?.focus({ preventScroll: true });
+  };
+  return (
+    <button type="button" id="blocked" class="link small" data-tip="Goes to the setting that this is about." onClick={go}>
+      {why}
+    </button>
   );
 }
 
@@ -253,6 +267,7 @@ function Detail({ id }: { id: MethodId }) {
   const scene = s.scene.value!;
   const score = id === 'highlight' ? highlightChoice(scene) : id === 'compare' ? compareChoice(scene) : id === 'season' ? (seasonChoice()?.id ?? null) : null;
   const measure = score && score !== 'pca' ? measureById(score) : null;
+  const words = id === 'teach' ? LEARNERS[s.teachBy.value] : score === 'pca' ? PATTERNS : METHODS[id];
   return (
     <>
       {measure && (
@@ -306,7 +321,7 @@ function Detail({ id }: { id: MethodId }) {
         </>
       )}
       {id === 'compare' && <p>Later minus earlier. A change counts when it is larger than the ordinary scatter between the dates, measured by the median absolute deviation.</p>}
-      <Papers list={[...(measure?.papers ?? []), ...(id === 'teach' ? LEARNERS[s.teachBy.value] : score === 'pca' ? PATTERNS : METHODS[id]).finer]} />
+      <Papers list={[...(measure?.papers ?? []), ...words.papers, ...words.finer]} />
     </>
   );
 }
@@ -412,7 +427,7 @@ function HighlightSettings() {
   const m = chosen === 'pca' ? null : measureById(chosen);
   return (
     <>
-      {first && <p class="label">Or go straight to one score</p>}
+      {first && <p class="label">Or go straight to one index</p>}
       <Scores use="highlight" label="What to highlight" value={chosen} withPca={!first} suggested={bestMeasure(s.goal.value, scene)?.id ?? null} onChange={(id) => (s.highlightMeasure.value = id)} />
       {m && (
         <div class="explain">
@@ -420,6 +435,7 @@ function HighlightSettings() {
           <LessonLink m={m} />
           <OnHills m={m} />
           <ScorePapers m={m} />
+          <p class="small muted">It is the same index as on Look. Here you can light up its strongest places alone, list them, and download the map.</p>
         </div>
       )}
     </>
@@ -434,9 +450,9 @@ function SeasonSettings() {
       {chosen && (
         <>
           <p class="label">
-            Score to follow <Hint tip="Worked out for every date. The curve of each place shows how it rose and fell." />
+            Index to follow <Hint tip="Worked out for every date. The curve of each place shows how it rose and fell." />
           </p>
-          <Scores use="season" label="Score to follow" value={chosen.id} withPca={false} suggested={bestMeasure(s.goal.value, followed.value)?.id ?? null} about={followed.value} onChange={(id) => (seasonMeasure.value = id)} />
+          <Scores use="season" label="Index to follow" value={chosen.id} withPca={false} suggested={bestMeasure(s.goal.value, followed.value)?.id ?? null} about={followed.value} onChange={(id) => (seasonMeasure.value = id)} />
           <div class="explain">
             <p>{chosen.what}</p>
             <Papers list={chosen.papers} />
@@ -619,7 +635,7 @@ function CompareSettings() {
       {chosen ? (
         <>
           <p class="label">
-            Compare by <Hint tip="The score worked out for both dates before one is taken from the other." />
+            Compare by <Hint tip="The index worked out for both dates before one is taken from the other." />
           </p>
           <Scores use="compare" label="Compare by" value={chosen} withPca={false} suggested={suggested} onChange={(id) => (s.compareMeasure.value = id)} />
           <div class="explain">
@@ -630,7 +646,7 @@ function CompareSettings() {
           <Toggle id="shift" label="Ignore change shared by the whole area" tip="Takes off any overall shift, such as a greener season, so that local change stands out." on={s.compareRemoveShift.value} onChange={(v) => (s.compareRemoveShift.value = v)} />
         </>
       ) : (
-        <p class="note">Findspot does not know what these bands are, so it cannot score them. Open the image again and name its bands to use Compare.</p>
+        <p class="note">Findspot does not know what these bands are, so it cannot work out an index from them. Open the image again and name its bands to use Compare.</p>
       )}
     </>
   );
@@ -742,17 +758,17 @@ function ResultCard() {
       <div class="run">
         {r.outlines?.list.length !== 0 && <KeepResult />}
         <Button id="to-download" kind={s.layer.value!.trial ? 'plain' : 'main'} tip={r.naming && !r.outlines?.list.length ? 'There is nothing on the list to download.' : r.outlines?.list.length === 0 ? 'Trace a feature first.' : 'Check it against the picture, then download it.'} disabled={r.outlines?.list.length === 0} onClick={() => (s.step.value = 'save')}>
-          Check and download
+          Next: download
         </Button>
         <Button
-          tip={alike ? 'Go back to your examples. Your answers are kept, and a new search starts from them.' : r.naming ? 'Go back and ask for something else. This result stays until you run it again.' : r.outlines ? 'Read again how Outline works. Your outlines are kept.' : r.shapes ? 'Read again how Shapes works. This result stays until you run it again.' : r.method === 'teach' ? 'Go back to your examples. The map shows the picture with stripes where it is unsure, which is where new ones help most.' : `Go back to ${m.name}’s settings. This result stays until you run it again.`}
+          tip={alike ? 'Go back to your examples. Your answers are kept, and a new search starts from them.' : r.naming ? 'Go back and ask for something else. This result stays until you run it again.' : r.outlines ? 'Read again how Outline works. Your outlines are kept.' : r.method === 'teach' ? 'Go back to your examples. The map shows the picture with stripes where it is unsure, which is where new ones help most.' : `Go back to ${m.name}’s settings. This result stays until you run it again.`}
           onClick={() => {
             s.methodFace.value = 'explain';
             s.mapMode.value = 'none';
             if (r.method === 'teach') s.showing.value = 'unsure';
           }}
         >
-          {r.naming ? 'Ask for something else' : r.shapes || r.outlines ? 'How it works' : r.method === 'teach' ? 'Add examples' : r.method === 'material' ? 'Change the clicks' : alike ? 'Change the examples' : 'Change settings'}
+          {r.naming ? 'Ask for something else' : r.outlines ? 'How it works' : r.method === 'teach' ? 'Add examples' : r.method === 'material' ? 'Change the clicks' : alike ? 'Change the examples' : 'Change settings'}
         </Button>
       </div>
     </>
@@ -784,13 +800,13 @@ function TryAnother() {
   const options = [...measureOptions(r.method === 'highlight', null, about), ...moreScores(String(r.settings.score), about).flatMap((g) => g.items.map((x) => ({ ...x, short: x.note })))].filter((o) => !o.off);
   return (
     <label class="row small again" for="again">
-      Try another score
+      Try another index
       <select
         id="again"
         class="slim"
         disabled={busy || (r.method === 'season' && seasonMissing() !== null)}
         value={String(r.settings.score)}
-        data-tip="Works it out again at once with this score. A feature that shows in two different scores is less likely to be chance."
+        data-tip="Works it out again at once with this index. A feature that shows in two different indices is less likely to be chance."
         onChange={(e) => {
           choice.value = e.currentTarget.value;
           void run();
@@ -948,6 +964,7 @@ function ClassKeys({ r }: { r: AnalysisResult }) {
           Put the usual colours back
         </button>
       )}
+      {r.plain && <Toggle id="show-plain" label={`Colour the ground without a clear change (${sayShare(classes.find((c) => c.value === r.plain)!.share)})`} tip="Off leaves it clear, so that you can see the place itself between the changes. The files you download always hold it." on={s.showPlain.value} onChange={(v) => (s.showPlain.value = v)} />}
       {s.step.value === 'analyse' && !r.season && <WhichColours r={r} />}
       {r.unreliable && (
         <Toggle id="unreliable" label={`Stripe the unreliable places (${sayShare(seen.unreliableShare ?? 0)})`} tip="Stripes mark ground unlike your examples, or where the method was torn between classes. Do not rely on the map there." on={s.showUnreliable.value} onChange={(v) => (s.showUnreliable.value = v)} />

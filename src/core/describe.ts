@@ -13,6 +13,13 @@ export function sayDate(iso: string | null): string {
   return new Date(Date.UTC(y, m - 1, d)).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' });
 }
 
+/** The same with the month in three letters, for places with little room. */
+export function sayShortDate(iso: string): string {
+  const [y, m, d] = iso.split('-').map(Number);
+  // Written out, because browsers disagree on whether September has three letters or four.
+  return `${d} ${['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][m - 1]} ${y}`;
+}
+
 /** The date of a picture, or the period and number of dates behind a mosaic. */
 export function sayWhen(scene: Pick<Scene, 'date' | 'mosaic'>): string {
   const m = scene.mosaic;

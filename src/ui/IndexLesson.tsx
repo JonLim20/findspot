@@ -1,10 +1,9 @@
 import type { ComponentChildren } from 'preact';
 import { COMMON, EXAMPLES, reflects, type Common } from '../core/ground';
-import { lngLatToPixel } from '../core/geo';
 import { entryOf, lessonOf, type Entry, type Topic } from '../core/library';
 import { BAND_NAMES, computeMeasure, measureById, measureProblem, type Measure } from '../core/measures';
-import type { Reading } from '../core/separate';
-import type { BandKey, LngLat, Scene } from '../core/types';
+import { readingsOf } from '../core/separate';
+import type { BandKey } from '../core/types';
 import * as s from '../state';
 import { shortBand } from './bandNames';
 import { LETTERS, SPOT_COLOURS } from './MapView';
@@ -72,12 +71,6 @@ function Curves({ needs, kinds }: { needs: BandKey[]; kinds: Common[] }) {
   );
 }
 
-/** What a place reflects in the bands that were read later, which a spot does not hold. */
-export function moreAt(scene: Scene, at: LngLat): Reading[] {
-  const p = lngLatToPixel(scene.grid, at);
-  return p ? (scene.more ?? []).map((b) => ({ key: b.key, label: b.label, value: b.data[p.row * scene.grid.width + p.col] })) : [];
-}
-
 interface Row {
   id: string;
   name: string;
@@ -92,7 +85,7 @@ function ownRows(m: Measure): Row[] {
   const scene = s.scene.value;
   if (!scene || scene.units === 'raw' || measureProblem(m, scene)) return [];
   return s.spotReadings.value.flatMap((spot, i) => {
-    const bands = [...spot.values, ...moreAt(scene, spot.at)].map((v) => ({ key: v.key, label: v.label, data: Float32Array.of(v.value) }));
+    const bands = readingsOf(scene, spot).map((v) => ({ key: v.key, label: v.label, data: Float32Array.of(v.value) }));
     if (!m.needs.every((k) => bands.some((b) => b.key === k))) return [];
     return [{ id: LETTERS[i], name: 'Your spot', letter: LETTERS[i], colour: SPOT_COLOURS[i], heat: bands.find((b) => b.key === 'heat')?.data[0], value: computeMeasure(m, { bands })[0] }];
   });

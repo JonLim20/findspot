@@ -1,4 +1,5 @@
 import { batch } from '@preact/signals';
+import { Fragment } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { BLENDINGS, BLEND_GROUPS, blending, type BlendMode } from '../core/blend';
 import { LIGHTS, MOST_LIFT, type Light } from '../core/hillshade';
@@ -6,11 +7,12 @@ import { LEAST_STEEP, MOST_STEEP, SLOPE_COLOURS, type SlopeColours } from '../co
 import { LEAST_TALL, LEAST_TALLEST, MOST_TALLEST, TREE_COLOURS, type TreeColours } from '../core/trees';
 import { RAMP_IDS, RAMPS, stopsFor, type RampId } from '../core/ramps';
 import { layerStops, SPOTLIGHT } from '../core/render';
-import { sayPixel } from '../core/describe';
+import { sayPixel, sayWhen } from '../core/describe';
 import { gridBox, pixelSizeM } from '../core/geo';
 import { mapPixel } from '../core/resample';
 import { isLayer, type View } from '../core/views';
-import { bringBack, copyLayer, copyPicture, hiddenBy, isFull, isOn, isTrial, keepLayer, layerName, letShow, madeByHand, moveLayer, openLayer, pictureAlone, RELIEF_NAMES, removeLayer, showAlone, showPicture, toggleLayer, waiting } from '../layers';
+import { bringBack, copyLayer, copyPicture, hiddenBy, isFull, isOn, isTrial, keepLayer, layerName, letShow, moveLayer, openLayer, pictureAlone, putBack, RELIEF_NAMES, removeLayer, showAlone, showPicture, toggleLayer, waiting } from '../layers';
+import { forgetWhatStayed, goBackToResults, leftBehind } from '../goBack';
 import { sayPixels } from '../pixels';
 import { fieldsLayer } from '../fields';
 import { citeTrees, TREES_CREDIT } from '../sources/trees';
@@ -41,8 +43,9 @@ const goTo = (id: number): void =>
   });
 
 /** A click on a name also brings the map to it. Every layer covers the open image. The eyes leave the map where it is, for comparing one place. */
-const goThere = (show: () => void): void => {
+const goThere = (show: () => void, id: number | null = null): void => {
   show();
+  if (id !== null) s.layerLook.value = id;
   flyTo(gridBox(s.scene.value!.grid));
 };
 
@@ -64,7 +67,7 @@ export function Layers() {
     e.preventDefault();
     setHeld(id);
     const move = (m: PointerEvent): void => {
-      const rows = [...(box.current?.children ?? [])].map((r) => r.getBoundingClientRect());
+      const rows = [...(box.current?.querySelectorAll(':scope > li:not(.was)') ?? [])].map((r) => r.getBoundingClientRect());
       const from = listed().findIndex((l) => l.id === id);
       const over = rows.findIndex((r) => m.clientY < r.bottom);
       const to = m.clientY < rows[0].top ? 0 : over < 0 ? rows.length - 1 : over;
@@ -87,6 +90,9 @@ export function Layers() {
   const full = isFull();
   const trial = late() ? s.results.value.find((l) => l.trial) : undefined;
   const elsewhere = late() ? 0 : results.length;
+  const was = s.removed.value;
+  /** How many of the rows stand above the place of the one that was taken off. */
+  const gap = was ? s.layers.value.slice(0, was.at).filter((l) => !isTrial(l)).length : -1;
   const away = waiting().filter((l) => late() || !s.isResult(l)).length;
   return (
     <section class="layers-window" aria-label="Layers">
@@ -99,6 +105,7 @@ export function Layers() {
         </Button>
       </header>
       <AddLayer />
+      <LeftBehind />
       {own && <OwnLayers />}
       {s.ownLayers.value.some((l) => !l.fields) && (
         <AddFiles id="more-files" kind="quiet">
@@ -106,10 +113,14 @@ export function Layers() {
         </AddFiles>
       )}
       {trial && <Trial l={trial} full={full} />}
-      {list.length > 0 && <ol ref={box} class={`stack ${held === null ? '' : 'moving'}`}>
+      {(list.length > 0 || was) && <ol ref={box} class={`stack ${held === null ? '' : 'moving'}`}>
         {list.map((l, i) => (
-          <Row key={l.id} l={l} i={i} last={i === list.length - 1} held={held === l.id} onGrab={(e) => grab(e, l.id)} />
+          <Fragment key={l.id}>
+            {i === gap && <Removed />}
+            <Row l={l} i={i} last={i === list.length - 1} held={held === l.id} onGrab={(e) => grab(e, l.id)} />
+          </Fragment>
         ))}
+        {gap === list.length && <Removed />}
       </ol>}
       {s.view.value && (
         <div class="layer-base small">
@@ -150,7 +161,7 @@ export function Layers() {
       )}
       {s.madeRoom.value.length > 0 && <p class="note small">Layers was full, so {s.madeRoom.value.map((x) => `“${x}”`).join(' and ')} had to go. Run it again to get it back.</p>}
       {!list.length && !trial && !fieldsLayer.value && <p class="small muted">Nothing lies over the picture yet. Add a layer here, or press “Keep in Layers” on a view or a result that you want to see again.</p>}
-      {list.length > elsewhere && !away && <p class="small muted">Click a name to go to it and see it by itself. Open more than one eye to lay them over each other.</p>}
+      {list.length > elsewhere && !away && <p class="small muted">Click a name to go to it and see it by itself, with its settings. Open more than one eye to lay them over each other.</p>}
       {results.length > 1 && !elsewhere && <WhatOnTop />}
       {list.length > elsewhere && <HowToBlend list={list} />}
       <WhyPixels list={list} />
@@ -159,6 +170,42 @@ export function Layers() {
       {list.some((l) => l.kind === 'trees') && <ReadTrees />}
       <ReadFields />
     </section>
+  );
+}
+
+/** Stands where a layer was, so that taking it off by mistake costs one click. */
+function Removed() {
+  const was = s.removed.value!;
+  return (
+    <li class="was" role="status">
+      <span>Removed “{layerName(was.layer)}”</span>
+      <button type="button" id="put-back" class="link" data-tip="Puts it back where it was, with its settings." onClick={putBack}>
+        Put it back
+      </button>
+    </li>
+  );
+}
+
+/** Says where the results went when another picture was opened, and leads back to them. */
+export function LeftBehind() {
+  const was = leftBehind.value;
+  if (!was) return null;
+  const { lost } = was;
+  const when = was.scene!.date ? sayWhen(was.scene!) : was.scene!.title;
+  return (
+    <div class="note small left-behind" role="status">
+      <p>
+        {lost === 1 ? 'One layer was' : `${lost} layers were`} made from {when}, and stayed with that image.
+      </p>
+      <div class="row">
+        <Button id="back-to-results" tip="Opens that image again as you left it, with everything that was in Layers. What you have now is kept in the same way." disabled={s.busy.value !== null} onClick={goBackToResults}>
+          Go back to {lost === 1 ? 'it' : 'them'}
+        </Button>
+        <Button kind="quiet" id="let-go" tip="Hides this and frees the memory. The layers of that image are then gone." onClick={forgetWhatStayed}>
+          Forget {lost === 1 ? 'it' : 'them'}
+        </Button>
+      </div>
+    </div>
   );
 }
 
@@ -212,6 +259,9 @@ function Row({ l, i, last, held, onGrab }: { l: s.Layer; i: number; last: boolea
     </>
   );
   const full = isFull();
+  // An archive that did not answer says so whether or not the settings are open.
+  const failed = (l.kind === 'relief' && s.reliefWait.value && 'failed' in s.reliefWait.value) || (l.kind === 'trees' && s.treesWait.value && 'failed' in s.treesWait.value);
+  const open = on && (s.layerLook.value === l.id || Boolean(failed));
   return (
     <li class={`${active ? 'active' : ''} ${on ? '' : 'off'} ${held ? 'held' : ''}`}>
       <button
@@ -240,9 +290,23 @@ function Row({ l, i, last, held, onGrab }: { l: s.Layer; i: number; last: boolea
         class="layer-name"
         aria-current={active || undefined}
         data-tip={waits(l) ? 'See it in Analyse, with its key, numbers and settings.' : s.isResult(l) ? 'Go to it and see it by itself, with its key, numbers and settings on the left.' : l.kind === 'relief' && reliefNow() ? `Go to it and see it over the picture alone. ${DETAIL[s.relief.value!.detail]}` : l.kind === 'trees' ? 'Go to it and see it over the picture alone.' : 'Go to it and see it by itself.'}
-        onClick={() => goThere(() => (waits(l) ? goTo(l.id) : s.isResult(l) ? openLayer(l.id) : showAlone(l.id)))}
+        onClick={() => goThere(() => (waits(l) ? goTo(l.id) : s.isResult(l) ? openLayer(l.id) : showAlone(l.id)), l.id)}
       >
         {label}
+      </button>
+      <button
+        type="button"
+        class="open-look"
+        aria-label={`Look of ${name}`}
+        aria-expanded={open}
+        data-tip={open ? 'Close these settings.' : 'Change how it looks: how strongly it covers or blends with what lies below, its colours and its pixels.'}
+        onClick={() => {
+          s.layerLook.value = open ? null : l.id;
+          // Settings for something out of sight would seem to do nothing.
+          if (!open && !on && !waits(l)) toggleLayer(l.id);
+        }}
+      >
+        <Icon name={open ? 'up' : 'down'} />
       </button>
       <button type="button" class="copy" aria-label={`Copy ${name}`} aria-disabled={full || undefined} data-tip={full ? FULL : 'Make a copy, right above this one. You can then change the look of each by itself.'} onClick={() => copyLayer(l.id)}>
         <Icon name="copy" />
@@ -259,11 +323,8 @@ function Row({ l, i, last, held, onGrab }: { l: s.Layer; i: number; last: boolea
         type="button"
         class="gone"
         aria-label={`Remove ${name}`}
-        data-tip={!s.isResult(l) || l.copy ? 'Take this layer off the list.' : l.result.method === 'outline' ? 'Take this result off the list. Your outlines are kept, and Outline brings them back.' : 'Take this result off the list. Run the method again to get it back.'}
-        onClick={() => {
-          if (s.isResult(l) && madeByHand(l) && l.result.method !== 'outline' && !window.confirm('Remove this result? Your Yes and No answers go with it.')) return;
-          removeLayer(l.id);
-        }}
+        data-tip={s.isResult(l) && l.result.method === 'outline' ? 'Take this result off the list. Your outlines are kept, and Outline brings them back.' : 'Take it off the list. You can put it back from the same place.'}
+        onClick={() => removeLayer(l.id)}
       >
         ×
       </button>
@@ -275,7 +336,7 @@ function Row({ l, i, last, held, onGrab }: { l: s.Layer; i: number; last: boolea
           </button>
         </p>
       )}
-      {on && (
+      {open && (
         <div class="look">
           <Named is="Blend">
             <Blend l={l} name={name} />
@@ -604,7 +665,7 @@ function WhatOnTop() {
             <strong>What has gaps goes on top.</strong> Outlines, shapes and the strongest part of a score leave room to see through. A map that fills every pixel hides whatever is under it.
           </li>
           <li>
-            <strong>Look for places where they agree.</strong> When two methods that use different information mark the same spot, chance is a poorer explanation. Two scores from the same bands agree anyway, so that says little.
+            <strong>Look for places where they agree.</strong> When two methods that use different information mark the same spot, chance is a poorer explanation. Two indices from the same bands agree anyway, so that says little.
           </li>
         </ul>
         {items.length > 0 && <Options items={items} />}

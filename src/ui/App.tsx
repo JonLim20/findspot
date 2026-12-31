@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
-import { confirmFile, layoutChoices, studyPart, undoExample } from '../actions';
+import { confirmFile, layoutChoices, REMOVED, studyPart, undoExample } from '../actions';
 import { undoOutline } from '../outlining';
 import { capital } from '../sources/local';
 import { HEIGHTS_CREDIT } from '../sources/heights';
@@ -85,6 +85,16 @@ function Workspace() {
   useEffect(() => {
     s.openPrompt.value = null;
   }, [step, s.sourceChosen.value, s.openMethod.value, s.methodFace.value]);
+  const arrived = useRef(false);
+  useEffect(() => {
+    // The button that led here is gone, and the focus with it. The next Tab would start at the top of the page, so it goes to the heading.
+    const h1 = body.current?.querySelector('h1');
+    if (arrived.current && h1 && (!document.activeElement || document.activeElement === document.body)) {
+      h1.tabIndex = -1;
+      h1.focus({ preventScroll: true });
+    }
+    arrived.current = true;
+  }, [step, s.openMethod.value, s.methodFace.value, s.pendingFile.value, library]);
   useEffect(() => {
     // Modes belong to the step that started them.
     s.mapMode.value = 'none';
@@ -204,7 +214,7 @@ const NEXT: Record<s.StepId, { to: s.StepId; label: string; tip: string } | null
   place: { to: 'image', label: 'Next: choose an image', tip: 'See every source Findspot can read for this place.' },
   image: { to: 'look', label: 'Next: look around', tip: 'Look at the image you have open.' },
   look: { to: 'analyse', label: 'Next: analyse it', tip: 'See the methods you can run on this image.' },
-  analyse: { to: 'save', label: 'Next: check and download', tip: 'Compare the result with the picture and download it.' },
+  analyse: { to: 'save', label: 'Next: download', tip: 'Compare the result with the picture and download it.' },
   save: null,
 };
 
@@ -253,8 +263,14 @@ function ConfirmBands() {
     <>
       <h1>Is this right?</h1>
       <p class="lead">
-        {image.guess.sure ? 'This looks like ' : 'This might be '}
-        <strong>{image.guess.layout.label}</strong>, because {image.guess.because}.
+        {image.guess.layout.id === 'named' ? (
+          <>The file names its own bands, so Findspot uses those names.</>
+        ) : (
+          <>
+            {image.guess.sure ? 'This looks like ' : 'This might be '}
+            <strong>{image.guess.layout.label}</strong>, because {image.guess.because}.
+          </>
+        )}
       </p>
       {image.guess.notes.map((n) => (
         <p key={n} class="note">
@@ -349,6 +365,7 @@ function ModeBanner() {
   if (mode === 'known' || mode === 'digitise') return <TruthBanner note={note} />;
   const text = mode === 'draw' ? 'Press and drag across the area you want' : mode === 'pin' ? 'Click where you want the pin' : mode === 'teach' && c ? `Click places that are ${c.name.toLowerCase()}` : mode === 'material' ? 'Click places where the material lies' : null;
   if (!text) return note ? <div class="banner plain" role="status">{note}</div> : null;
+  const putBack = note?.startsWith(REMOVED) ? 'Put it back' : 'Undo';
   const done = mode === 'teach' && c ? s.examples.value.filter((e) => e.classId === c.id).length : mode === 'material' ? materialReadings.value.list.length : 0;
   return (
     <div class="banner" role="status">
@@ -357,12 +374,12 @@ function ModeBanner() {
       {done > 0 && <span class="count">{done}</span>}
       {mode === 'material' && canUndoPlace.value && (
         <Button kind="quiet" tip="Take back the last click. Ctrl+Z does the same." onClick={undoPlace}>
-          Undo
+          {putBack}
         </Button>
       )}
       {mode === 'teach' && s.exampleHistory.value.length > 0 && (
         <Button kind="quiet" tip="Take back the last click. Ctrl+Z does the same." onClick={undoExample}>
-          Undo
+          {putBack}
         </Button>
       )}
       <Button kind="quiet" tip="Stop this and use the map normally. The Escape key does the same." onClick={() => (s.mapMode.value = 'none')}>
@@ -511,7 +528,7 @@ function Help() {
         <dt>
           <kbd>Esc</kbd>
         </dt>
-        <dd>Stop drawing, tracing, pinning or clicking examples</dd>
+        <dd>Stop drawing, tracing, pinning or clicking examples, or close Check accuracy</dd>
         <dt>
           <kbd>1</kbd> to <kbd>9</kbd>
         </dt>
@@ -521,6 +538,17 @@ function Help() {
         </dt>
         <dd>Close the area you are drawing in Check accuracy</dd>
       </dl>
+      <h2>Layers</h2>
+      <p>Layers, at the right of the map, lists everything that lies over your picture, the topmost first. The eye hides a layer, a click on its name goes to it and opens its settings, and dragging changes the order. The × takes it off the list, and “Put it back” returns it.</p>
+      <p>
+        <strong>Keep in Layers.</strong> What Highlight and Look show is a try, and the next one takes its place. “Keep in Layers” holds on to it, so that you can come back to it or lay it over another. Results of the other methods are kept without asking.
+      </p>
+      <p>
+        <strong>Strength and blending.</strong> A layer covers what lies below. Lower its strength to see through it, or choose how its colours join those below. “Multiply” darkens, so a hillshade under a map gives it relief.
+      </p>
+      <p>
+        <strong>Split screen.</strong> The button over the map puts two things side by side with a line that you can drag: two views, two dates, a result and the picture, or any of them and a basemap.
+      </p>
       <h2>Your own points, lines and areas</h2>
       <p>Drop a file anywhere on the page, as {SAY_FORMATS}. It lies over the map at every step, and Layers lists it. Any outline in it can become your study area, and the methods then stay inside it.</p>
       <h2>Your images stay with you</h2>

@@ -1,10 +1,10 @@
 import { batch, signal } from '@preact/signals';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { sayDate } from '../core/describe';
-import { CATALOGUE, citationsFor, countFor, inCatalogue, libraryFor, listed, sayingOf, searchLibrary, SOURCE, TOPICS, type Entry, type Listed, type Pictured, type Topic } from '../core/library';
+import { byFame, byName, CATALOGUE, citationsFor, countFor, inCatalogue, libraryFor, listed, rankApart, sayingOf, searchLibrary, shortName, SOURCE, TOPICS, type Entry, type Listed, type Pictured, type Topic } from '../core/library';
 import { BAND_NAMES, bandOf, type Measure } from '../core/measures';
 import { cite, paper, reference, type PaperId, type Reading } from '../core/papers';
-import { gapsBetween, type Gap } from '../core/separate';
+import { gapsBetween, readingsOf, type Gap } from '../core/separate';
 import type { Scene } from '../core/types';
 import { scoreView } from '../core/views';
 import { addView } from '../layers';
@@ -13,7 +13,7 @@ import { compareChoice, highlightChoice } from '../actions';
 import { moreFailed, readingMore, readMore, readsItself } from '../moreBands';
 import * as s from '../state';
 import { LETTERS, SPOT_COLOURS } from './MapView';
-import { Lesson, moreAt } from './IndexLesson';
+import { Lesson } from './IndexLesson';
 import { OnHills } from './OnHills';
 import { Papers } from './Papers';
 import { Button, Hint, Icon, More, Prompt } from './parts';
@@ -49,11 +49,20 @@ export function openLibrary(use: s.LibraryUse, by?: Order): void {
     if (by) list(() => ((order.value = by), (text.value = ''), (topic.value = null)))();
     s.openPrompt.value = null;
     s.library.value = use;
+    viewBefore = use === 'look' ? (s.view.value?.id ?? null) : null;
   });
 }
 const close = (): void => {
   s.library.value = null;
 };
+/** On Look, an index that is opened in the list shows on the map at once. This is what was there before. */
+let viewBefore: string | null = null;
+/** Leaves the list without taking anything from it. */
+const goBack = (): void =>
+  batch(() => {
+    if (s.library.value === 'look' && viewBefore) s.viewId.value = viewBefore;
+    close();
+  });
 
 const USES: Record<s.LibraryUse, { back: string; take: string; tip: string; now: () => string | null; pick: (m: Measure) => void }> = {
   look: { back: 'Look', take: 'Use this view', tip: 'Goes back to Look with this index on the map. It then stands among the suggested views.', now: () => s.view.value?.measure ?? null, pick: (m) => showOnMap(m) },
@@ -103,12 +112,11 @@ export function Library({ use }: { use: s.LibraryUse }) {
   const gaps = useMemo(() => {
     if (order.value !== 'apart' || !pair) return null;
     const usable = all.flatMap((x) => (x.problem || x.waits.length ? [] : [x.measure!]));
-    const [a, b] = pair.map((i) => [...spots[i].values, ...moreAt(scene, spots[i].at)]);
+    const [a, b] = pair.map((i) => readingsOf(scene, spots[i]));
     return new Map(gapsBetween(scene, usable, a, b).map((g) => [g.measure.id, g]));
   }, [scene, all, spots, order.value]);
 
-  const byName = (a: Listed, b: Listed): number => shortName(a).localeCompare(shortName(b), 'en');
-  const sorted = [...all].sort(order.value === 'name' ? byName : (a, b) => Number(isShort(b)) - Number(isShort(a)) || b.cited - a.cited || byName(a, b));
+  const sorted = [...all].sort(order.value === 'name' ? byName : byFame);
   const matching = searchLibrary(sorted, text.value);
   if (order.value === 'name') matching.sort(byName);
   const here = topic.value ? matching.filter((x) => x.topic === topic.value) : matching;
@@ -116,12 +124,10 @@ export function Library({ use }: { use: s.LibraryUse }) {
   let can = here.filter((x) => !x.problem);
   let repeats = 0;
   if (gaps) {
-    // Many formulas are another one written differently. In a ranking they would push everything else down.
-    const once = can.filter((x) => !(x.entry?.twin && x.entry.twin[1] !== 'order' && can.some((y) => y.key === x.entry!.twin![0])));
-    repeats = can.length - once.length;
-    // In steps of 5%, because smaller differences mean nothing. The better known one of two that do equally well comes first.
-    const gap = (x: Listed): number => Math.round((gaps.get(x.measure!.id)?.seen ?? -1) * 20);
-    can = once.sort((a, b) => gap(b) - gap(a));
+    // The better known one of two that do equally well comes first.
+    const ranked = rankApart(can, gaps);
+    repeats = can.length - ranked.length;
+    can = ranked;
   }
   const nowMissing = showMissing.value || (!can.length && missing.length > 0);
   const total = all.filter((x) => !x.problem).length;
@@ -131,7 +137,7 @@ export function Library({ use }: { use: s.LibraryUse }) {
   return (
     <div class="library">
       <div>
-        <Button kind="quiet" id="library-back" tip={`Goes back to ${USES[use].back}. Nothing changes.`} onClick={close}>
+        <Button kind="quiet" id="library-back" tip={use === 'look' ? 'Goes back to Look, with the view you had before. To keep the one on the map, press “Use this view” under its name.' : `Goes back to ${USES[use].back}. Nothing changes.`} onClick={goBack}>
           <Icon name="back" /> Back to {USES[use].back}
         </Button>
       </div>
@@ -217,11 +223,6 @@ const ORDERS: { id: Order; name: string; tip: string }[] = [
   { id: 'name', name: 'A to Z', tip: 'By short name.' },
 ];
 
-/** Whether it is one of the scores that Findspot describes itself, which are those that specialists use most. */
-const isShort = (x: Listed): boolean => !x.measure?.id.startsWith('asi-') && !x.problem;
-/** Some scores have no short name, only a longer one that says how they are made. */
-const shortName = (x: Listed): string => (x.measure && !x.measure.technical.includes(' ') ? x.measure.technical : x.entry ? x.key : x.name);
-
 /** Who made the catalogue. It stands above the list at all times. */
 function Credit() {
   return (
@@ -261,7 +262,7 @@ function WhichIndex() {
         </li>
       </ul>
       <p>Then see whether it still works in a second place and on another date. Many indices are close relatives, so two that agree are not two proofs.</p>
-      <Papers list={[{ id: 'cropMarks', on: '71 plant scores tried on crop marks' }, { id: 'stott', on: 'why finding a crop mark comes down to its contrast' }, { id: 'montero', on: 'how the catalogue was made' }]} />
+      <Papers list={[{ id: 'cropMarks', on: '71 plant indices tried on crop marks' }, { id: 'stott', on: 'why finding a crop mark comes down to its contrast' }, { id: 'montero', on: 'how the catalogue was made' }]} />
     </Prompt>
   );
 }

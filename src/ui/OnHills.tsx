@@ -15,5 +15,5 @@ export function OnHills({ m }: { m: Measure }) {
 
 /** What to read about a score, and about slopes where the sun matters to it. */
 export function ScorePapers({ m }: { m: Measure }) {
-  return <Papers list={onHills(m) ? [...m.papers, { id: 'matsushita', on: 'why slopes upset some scores and not others' }] : m.papers} />;
+  return <Papers list={onHills(m) ? [...m.papers, { id: 'matsushita', on: 'why slopes upset some indices and not others' }] : m.papers} />;
 }
