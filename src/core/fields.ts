@@ -63,7 +63,6 @@ export function fieldWindow(box: LngLatBox, around: LngLat | null): FieldWindow 
 
 export const tilesIn = ({ from, across, down }: FieldWindow): { x: number; y: number }[] => Array.from({ length: across * down }, (_, i) => ({ x: from.x + (i % across), y: from.y + Math.floor(i / across) }));
 
-
 /** The names of the two columns, as the user reads them. */
 export const SIZE = 'Size in hectares';
 export const CERTAINTY = 'Certainty, 0 to 100';
