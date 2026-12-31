@@ -1,6 +1,7 @@
+import { lngLatToPixel } from './geo';
 import { bandOf, computeMeasure, MEASURES, measureProblem, type Measure } from './measures';
 import { percentiles } from './stats';
-import type { Band, BandKey, Scene } from './types';
+import type { Band, BandKey, LngLat, Scene } from './types';
 
 /** What one place reflects, band by band, in the order of the scene's bands. */
 export interface Reading {
@@ -8,6 +9,15 @@ export interface Reading {
   label: string;
   value: number;
 }
+
+/** What a place reflects in the bands that were read later, which a spot does not hold. */
+export function moreAt(scene: Scene, at: LngLat): Reading[] {
+  const p = lngLatToPixel(scene.grid, at);
+  return p ? (scene.more ?? []).map((b) => ({ key: b.key, label: b.label, value: b.data[p.row * scene.grid.width + p.col] })) : [];
+}
+
+/** What a spot reflects in every band that the image has by now. */
+export const readingsOf = (scene: Scene, spot: { at: LngLat; values: Reading[] }): Reading[] => [...spot.values, ...moreAt(scene, spot.at)];
 
 export interface Difference {
   /** The band in which the two places differ most. */

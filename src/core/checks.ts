@@ -106,6 +106,28 @@ export function notice(x: Situation): Notice[] {
 
 const waters = new WeakMap<Scene, { share: number; is: (i: number) => boolean } | null>();
 
+/**
+ * Says in plain words how good a trained map did on examples it had not seen. The bar is what always naming the
+ * commonest class would reach, because a map that does no better has learned nothing.
+ */
+export function judgeTest(names: string[], table: number[][]): { good: 'weak' | 'fair' | 'good'; say: string; mixed: string | null } | null {
+  const sum = (a: number[]): number => a.reduce((x, y) => x + y, 0);
+  const total = sum(table.map(sum));
+  if (!total) return null;
+  const share = sum(table.map((row, i) => row[i])) / total;
+  const least = Math.max(...table.map(sum)) / total;
+  const good = share < 0.6 || share < least + 0.05 ? 'weak' : share < 0.8 ? 'fair' : 'good';
+  const say = {
+    weak: 'That is weak, so do not rely on this map yet.',
+    fair: 'That is fair. The broad pattern can be used, but single places are often wrong.',
+    good: 'That is good. Places unlike your examples may still do worse.',
+  }[good];
+  // Both ways round, because the user has to tell the two apart whichever the map got wrong.
+  let most = { n: 0, a: 0, b: 0 };
+  for (let a = 0; a < names.length; a++) for (let b = a + 1; b < names.length; b++) if (table[a][b] + table[b][a] > most.n) most = { n: table[a][b] + table[b][a], a, b };
+  return { good, say, mixed: most.n && good !== 'good' ? `It mixed up ${names[most.a]} and ${names[most.b]} most often. A few more examples of both would help.` : null };
+}
+
 /** How much of the image is surely open water, by a high water score (NDWI). Null when the image cannot tell. */
 function water(scene: Scene): { share: number; is: (i: number) => boolean } | null {
   const known = waters.get(scene);

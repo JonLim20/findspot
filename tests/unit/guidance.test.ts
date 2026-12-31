@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { notice, type Situation } from '../../src/core/checks';
+import { judgeTest, notice, type Situation } from '../../src/core/checks';
 import { readExamples, writeExamples } from '../../src/core/examples';
 import { renderResult } from '../../src/core/render';
 import { compareReadings } from '../../src/core/separate';
@@ -99,5 +99,34 @@ describe('what lies on the map', () => {
     const b = scene();
     b.bands = b.bands.filter((x) => x.key !== 'nir');
     expect(viewOn(b, plants).id).toBe('natural');
+  });
+});
+
+describe('how good a trained map is, in plain words', () => {
+  const names = ['Water', 'Trees', 'Soil'];
+  it('calls a map weak when it is right about half the time, and names the two that it mixes up', () => {
+    const j = judgeTest(names, [[2, 3, 1], [2, 3, 0], [1, 2, 3]])!;
+    expect(j.good).toBe('weak');
+    expect(j.say).toMatch(/do not rely/);
+    expect(j.mixed).toMatch(/mixed up Water and Trees most often/);
+  });
+  it('is not taken in by one large class', () => {
+    // 85% right, and naming everything Water would have done as well.
+    expect(judgeTest(names, [[17, 0, 0], [2, 0, 0], [1, 0, 0]])!.good).toBe('weak');
+  });
+  it('praises a good map without sending the user back for more examples', () => {
+    expect(judgeTest(names, [[10, 0, 0], [1, 9, 0], [0, 0, 10]])).toMatchObject({ good: 'good', mixed: null });
+    expect(judgeTest(names, [[7, 3, 0], [2, 8, 0], [0, 2, 8]])!.good).toBe('fair');
+    expect(judgeTest(names, [[0, 0, 0], [0, 0, 0], [0, 0, 0]])).toBeNull();
+  });
+});
+
+describe('ground where nothing happened', () => {
+  it('stays clear until the user wants it coloured or looks at it alone', () => {
+    const r = { method: 'compare', kind: 'classes', plain: 3, grid: { width: 2, height: 1 }, labels: Uint8Array.from([3, 5]), classes: [{ value: 3, color: '#eeeeee' }, { value: 5, color: '#00aa00' }] } as unknown as AnalysisResult;
+    const seen = (style: object): number[] => [3, 7].map((i) => renderResult(r, style)[i]);
+    expect(seen({})).toEqual([0, 255]);
+    expect(seen({ showPlain: true })).toEqual([255, 255]);
+    expect(seen({ only: 3 })).toEqual([255, 0]);
   });
 });

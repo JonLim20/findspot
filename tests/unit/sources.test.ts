@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { calibration, clearByMonth, groupItems, narrow, previewUrl, rankCandidates, reaches, sceneFacts, searchImages, SENSORS, sensorById, yearsOf, gapIn, joinTiles, finestOf, type Candidate } from '../../src/sources/catalogue';
+import { calibration, isBurntOut, clearByMonth, groupItems, narrow, previewUrl, rankCandidates, reaches, sceneFacts, searchImages, SENSORS, sensorById, yearsOf, gapIn, joinTiles, finestOf, type Candidate } from '../../src/sources/catalogue';
 import { mostPixels, mostPixelsWith, stepFor } from '../../src/sources/detail';
 import { boxAround, gridBox, projForEpsg } from '../../src/core/geo';
 import { writeGeoTiff } from '../../src/core/geotiffWrite';
@@ -239,5 +239,16 @@ describe('joining the tiles of one pass', () => {
     expect(opened).toEqual(['large', 'small']);
     expect(red.some((v) => v !== v)).toBe(false);
     expect([red[0], red[44], red[45], red[59], red[39 * 60 + 50]].map((v) => Number(v.toFixed(4)))).toEqual([0.3, 0.3, 0.1, 0.1, 0.1]);
+  });
+});
+
+describe('small pictures of bright ground', () => {
+  const picture = (...pixels: number[][]) => Uint8ClampedArray.from(pixels.flat());
+  it('counts desert that has turned full white in red, and leaves cloud and dark ground alone', () => {
+    const [desert, cloud, field, none] = [[255, 230, 170, 255], [255, 255, 255, 255], [60, 80, 50, 255], [0, 0, 0, 0]];
+    expect(isBurntOut(picture(desert, desert, field, field))).toBe(true);
+    expect(isBurntOut(picture(cloud, cloud, cloud, field))).toBe(false);
+    expect(isBurntOut(picture(field, field, none, none))).toBe(false);
+    expect(isBurntOut(picture(none))).toBe(false);
   });
 });

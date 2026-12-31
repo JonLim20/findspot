@@ -1,9 +1,11 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { AnalysisResult, MethodId } from '../../src/core/types';
 import { addRelief, turnRelief } from '../../src/relief';
-import { addKept, addLayer, addView, bringBack, chooseSide, copyLayer, copyPicture, hiddenBy, isFull, isTrial, keepLayer, keptView, layerName, letShow, MOST_LAYERS, moveLayer, openLayer, removeLayer, sayBlend, showAlone, showPicture, splitScreen, toggleLayer, waiting } from '../../src/layers';
+import { addKept, addLayer, addView, bringBack, chooseSide, copyLayer, copyPicture, hiddenBy, inSight, isFull, isTrial, keepLayer, keptView, layerName, letShow, MOST_LAYERS, moveLayer, openLayer, putBack, removeLayer, sayBlend, showAlone, showPicture, splitScreen, toggleLayer, waiting } from '../../src/layers';
 import { bandView } from '../../src/core/views';
+import { forgetWhatStayed, goBackToResults, leftBehind, rememberWhatStays } from '../../src/goBack';
 import * as s from '../../src/state';
+import { batch } from '@preact/signals';
 
 // A hillshade asks for heights as soon as it is added, and here nobody answers.
 vi.mock('../../src/sources/heights', () => ({ readHeights: () => new Promise(() => {}) }));
@@ -77,6 +79,57 @@ describe('several results on one image', () => {
     removeLayer(idOf('ndvi'));
     expect(s.result.value).toBeNull();
     expect(titles()).toEqual([]);
+  });
+
+  it('puts back what was removed last, where it was and as the one on screen', () => {
+    s.openMethod.value = 'group';
+    s.methodFace.value = 'result';
+    openLayer(idOf('group'));
+    removeLayer(idOf('group'));
+    expect(titles()).toEqual(['shapes', 'ndvi']);
+    expect(s.openMethod.value, 'the panel stays with the method').toBe('group');
+    expect(s.methodFace.value).toBe('explain');
+    putBack();
+    expect(titles()).toEqual(['shapes', 'group', 'ndvi']);
+    expect(s.result.value?.title).toBe('group');
+    expect(s.methodFace.value).toBe('result');
+    removeLayer(idOf('ndvi'));
+    addLayer(result('unmix'));
+    expect(s.removed.value, 'something new ends the offer').toBeNull();
+  });
+
+  it('opens the settings of one layer at a time, those of the newest', () => {
+    expect(s.layerLook.value).toBe(idOf('shapes'));
+    addLayer(result('unmix'));
+    expect(s.layerLook.value).toBe(idOf('unmix'));
+  });
+
+  it('leaves out of the key what a full layer hides', () => {
+    toggleLayer(idOf('group'));
+    expect(inSight(s.layers.value.filter((l) => l.shown)).map((l) => l.id)).toEqual([idOf('shapes')]);
+    s.changeLayer(idOf('shapes'), { opacity: 0.5 });
+    expect(inSight(s.layers.value.filter((l) => l.shown)).length).toBe(2);
+  });
+
+  it('keeps the results with their image, and goes back and forth between the two', () => {
+    const first = s.scene.value;
+    const other = { ...first!, date: '2026-03-04' };
+    batch(() => {
+      s.scene.value = other;
+      s.layers.value = [];
+      s.layerId.value = null;
+      rememberWhatStays();
+    });
+    expect(leftBehind.value?.lost).toBe(3);
+    addLayer(result('unmix'));
+    goBackToResults();
+    expect(s.scene.value).toBe(first);
+    expect(titles()).toEqual(['shapes', 'group', 'ndvi']);
+    expect(leftBehind.value?.scene, 'and what was made on the other one is not lost either').toBe(other);
+    goBackToResults();
+    expect(titles()).toEqual(['unmix']);
+    forgetWhatStayed();
+    expect(leftBehind.value).toBeNull();
   });
 
   it('settings of one result stay with it', () => {

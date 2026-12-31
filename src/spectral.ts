@@ -1,5 +1,5 @@
 import { batch, computed } from '@preact/signals';
-import { analysisBands, cloudMask, examplesInside, hideMask, sayOnMap, showResult, whileBusy } from './actions';
+import { analysisBands, cloudMask, examplesInside, hideMask, REMOVED, sayOnMap, showResult, whileBusy } from './actions';
 import { sayKm, sayShare } from './core/describe';
 import { lngLatToPixel, pixelSizeM } from './core/geo';
 import { averageOf, readClick } from './core/material';
@@ -117,6 +117,11 @@ export function changePlaces(next: s.MaterialPlace[]): void {
 export function undoPlace(): void {
   const before = history.pop();
   if (before) s.materialPlaces.value = [...before];
+}
+
+export function removePlace(id: number): void {
+  changePlaces(s.materialPlaces.value.filter((x) => x.id !== id));
+  sayOnMap(`${REMOVED} example of the material`);
 }
 
 export function addMaterialAt(at: LngLat): void {

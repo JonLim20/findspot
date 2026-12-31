@@ -1,9 +1,10 @@
-import { useRef, useState } from 'preact/hooks';
+import { useEffect, useRef, useState } from 'preact/hooks';
 import { openPractice, pickFile, setArea } from '../../actions';
 import { dropStudy } from '../../ownLayers';
 import { AddFiles, OwnLayers } from '../OwnLayers';
 import { sayKm } from '../../core/describe';
 import { boxAround, boxSizeKm } from '../../core/geo';
+import type { LngLat } from '../../core/types';
 import { findPlaces, placeFromCoordinates, type Place } from '../../sources/places';
 import { MANY_PIXELS, pixelsIn } from '../../sources/detail';
 import * as s from '../../state';
@@ -55,7 +56,8 @@ export function PlaceStep() {
           }}
         />
         <AddFiles id="own-files">
-          <Icon name="outline" /> Add points, lines or areas (KML)
+          <Icon name="outline" /> Add points, lines or areas
+          <span class="small muted">KML, GeoJSON, GPX, GeoPackage, shapefile</span>
         </AddFiles>
         <p class="small muted">You can also drop files anywhere on this page.</p>
       </div>
@@ -122,7 +124,7 @@ function PlaceSearch() {
         Place name or coordinates
       </label>
       <Icon name="search" />
-      <input id="place" type="search" autocomplete="off" placeholder="A place, or 13.41, 103.87" value={text} data-tip="Type a town, site or landmark, then press Enter. You can also type latitude and longitude." onInput={(e) => type(e.currentTarget.value)} />
+      <input id="place" type="search" autocomplete="off" placeholder="A place, or 13.41, 103.87" value={text} data-tip={`Type a town, site or landmark, then press Enter. Latitude and longitude work too, in decimals or like 13°24'45"N 103°52'0"E, and Findspot reads those without asking anyone.`} onInput={(e) => type(e.currentTarget.value)} />
       {text.trim().length > 1 && !places && state !== 'chosen' && (
         <button type="submit" class="btn quiet" data-tip="Look this name up on OpenStreetMap. The service sees the name you typed.">
           {state === 'busy' ? 'Looking' : 'Search'}
@@ -146,15 +148,65 @@ function PlaceSearch() {
   );
 }
 
+/** Kilometres. Below this a satellite picture has too few pixels to show much, and a method has little to compare. */
+const SMALL = 2;
+const WIDER = 8;
+
+/** What the area is called, to change with a click. Files that are downloaded carry the name. */
+function AreaName() {
+  const [writing, setWriting] = useState(false);
+  const name = s.placeName.value;
+  const field = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    if (writing) field.current?.select();
+  }, [writing]);
+  if (!writing)
+    return (
+      <>
+        <strong>{name || 'Your area'}</strong>{' '}
+        <button type="button" id="name-area" class="link small" data-tip="The files you download carry this name. It is not sent anywhere." onClick={() => setWriting(true)}>
+          {name ? 'Rename' : 'Give it a name'}
+        </button>
+      </>
+    );
+  return (
+    <input
+      ref={field}
+      id="area-name"
+      type="text"
+      maxLength={60}
+      aria-label="Name of this area"
+      placeholder="Name of this area"
+      data-tip="The files you download carry this name. It is not sent anywhere."
+      defaultValue={name}
+      onKeyDown={(e) => (e.key === 'Enter' ? e.currentTarget.blur() : e.key === 'Escape' && ((e.currentTarget.value = name), e.currentTarget.blur()))}
+      onBlur={(e) => {
+        s.placeName.value = e.currentTarget.value.trim();
+        setWriting(false);
+      }}
+    />
+  );
+}
+
 export function AreaSummary() {
   const a = s.area.value;
   if (!a) return <p class="muted small">Nothing chosen yet. An area of 5 to 15 km across is a good size to begin with.</p>;
   const size = boxSizeKm(a);
   const huge = size.width > 400 || size.height > 400;
+  const shorter = Math.min(size.width, size.height);
+  // An own image has the pixels it has, however small its area is.
+  const small = shorter < SMALL && s.source.value?.type !== 'file';
+  const across = Math.max(1, Math.round((shorter * 100) / (shorter < 0.2 ? 1 : 10)) * (shorter < 0.2 ? 1 : 10));
+  const widen = (): void => {
+    const middle: LngLat = [(a[0] + a[2]) / 2, (a[1] + a[3]) / 2];
+    const box = boxAround(middle, WIDER);
+    setArea(box, s.placeName.value, null, s.foundPlace.value?.at ?? null);
+    flyTo(box);
+  };
   return (
     <div class="summary">
       <div>
-        <strong>{s.placeName.value || 'Your area'}</strong>
+        <AreaName />{' '}
         <span class="muted">
           {' '}
           {sayKm(size.width)} by {sayKm(size.height)}
@@ -167,6 +219,16 @@ export function AreaSummary() {
           <button type="button" class="link" data-tip="Drops the outline, so that the methods use everything in the box around it." onClick={dropStudy}>
             Use the whole box
           </button>
+        </p>
+      )}
+      {small && (
+        <p class="small" id="small-area">
+          This is a small area. Its shorter side is only about {across} pixels in a picture from Sentinel-2, the finest free source for the whole world.{' '}
+          {!s.studyArea.value && (
+            <button type="button" id="widen" class="link" data-tip="Keeps the same middle and takes in the ground around it. Methods work better when they see what is usual there." onClick={widen}>
+              Make it {WIDER} km wide
+            </button>
+          )}
         </p>
       )}
       {huge ? (

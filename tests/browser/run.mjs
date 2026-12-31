@@ -498,7 +498,7 @@ const scenarios = {
     await answered(t, 'PCA');
     // The map file holds what is on the map, and the recipe the whole table.
     await t.page.click('#component-mix');
-    await t.page.click('text=Check and download');
+    await t.page.click('text=Next: download');
     const file = await t.download('#save-tiff');
     assert.equal((await (await fromArrayBuffer(file.buffer)).getImage()).getSamplesPerPixel(), 3);
     const recipe = JSON.parse((await t.download('#save-recipe')).data);
@@ -962,6 +962,11 @@ const scenarios = {
     assert.equal(await t.map(), natural);
     await page.click('#bring-back');
     assert.equal(await t.map(), both);
+    // The settings of one layer at a time are open, and a small arrow opens those of another without moving the map.
+    assert.equal(await page.locator('.stack .look').count(), 1);
+    await t.layer('Near-infrared');
+    assert.equal(await page.locator('.stack .look').count(), 1);
+    assert.equal(await t.map(), both);
     await page.locator('[aria-label="Strength of Near-infrared"]').fill('1');
     await page.click('#covered button');
     assert.equal(await t.map(), natural);
@@ -1164,6 +1169,7 @@ const scenarios = {
     const plants = await t.map();
     assert.notEqual(plants, groups);
     // Fading the upper one lets the lower one through.
+    await t.layer('Plant health');
     await t.page.locator('.layer-fade').first().fill('0.5');
     const both = await t.map();
     assert.ok(both !== plants && both !== groups);
@@ -1203,7 +1209,20 @@ const scenarios = {
     assert.equal(recipe.all_results_from_top.length, 2);
     writeFileSync(join(shots, 'layers-saved.png'), (await t.download('#save-picture')).data);
     await t.page.click('.steps button:has-text("Analyse")');
+    // What is taken off leaves a line in its place, and one click puts it back as it was.
+    const grouped = await t.map();
     await t.page.click('[aria-label="Remove 6 groups"]');
+    await t.page.waitForSelector('h1:text-is("Group")');
+    assert.deepEqual(await names(), ['Plant health']);
+    assert.match(await t.page.locator('.stack .was').innerText(), /Removed “6 groups”/);
+    await tipped(t, 'a layer that was removed');
+    await t.shot('removed');
+    await t.page.click('#put-back');
+    await t.page.waitForSelector('h1:text-is("6 groups")');
+    assert.deepEqual(await names(), ['Plant health', '6 groups']);
+    assert.equal(await t.map(), grouped);
+    await t.page.click('[aria-label="Remove 6 groups"]');
+    await t.page.click('.back');
     await t.page.waitForSelector('.methods');
     assert.deepEqual(await names(), ['Plant health']);
     // A run with other settings gets a row of its own, and the first one stays as it was.
@@ -1282,8 +1301,11 @@ const scenarios = {
     const names = () => page.locator('.layers-window li .layer-name strong').allInnerTexts();
     await page.click('[aria-label="Copy Hillshade"]');
     assert.deepEqual(await names(), ['Hillshade, copy', 'Hillshade']);
-    await page.locator('.light').first().selectOption('45');
-    assert.deepEqual(await page.locator('.light').evaluateAll((all) => all.map((e) => e.value)), ['45', '315']);
+    await page.locator('.light').selectOption('45');
+    await t.layer('Hillshade');
+    assert.equal(await page.locator('.light').inputValue(), '315');
+    await t.layer('Hillshade, copy');
+    assert.equal(await page.locator('.light').inputValue(), '45');
     await page.click('[aria-label="Show Hillshade, copy"]');
     assert.equal(await t.map(), lit);
     // A copy of the picture differs from the picture nowhere, until one of them shows another view.
@@ -1410,6 +1432,7 @@ const scenarios = {
     await page.click('[aria-label="Remove Hillshade"]');
     await page.click('.layers-window .ask:has-text("blend")');
     await page.click('.layers-window .options button:has-text("by itself")');
+    await t.layer('Slope map');
     assert.deepEqual(await look(), ['normal', '1', 'slope']);
     await page.click('.layers-window .ask:has-text("blend")');
     await t.shot('alone');
@@ -1630,7 +1653,7 @@ const scenarios = {
     await t.settle();
     assert.notDeepEqual(await middle(), before);
     await t.traced(2);
-    await t.page.click('text=Check and download');
+    await t.page.click('text=Next: download');
     await t.shot('save');
     const { features } = JSON.parse((await t.download('#save-outlines')).data);
     assert.equal(features.length, 2);
@@ -1661,7 +1684,7 @@ const scenarios = {
     const infrared = await t.hectares(2);
     assert.ok(infrared > 160 && infrared < 220, `in near-infrared the moat and what it encloses came to ${infrared} ha`);
     await t.shot('one-band');
-    await t.page.click('text=Check and download');
+    await t.page.click('text=Next: download');
     const third = JSON.parse((await t.download('#save-outlines')).data).features[2];
     assert.equal(third.properties.traced_on, 'Near-infrared only');
   },
@@ -1749,7 +1772,7 @@ const scenarios = {
     await t.page.press('#score-low-value', 'Enter');
     assert.match(await t.page.locator('.legend .right b').first().innerText(), /^0\.\d\d$/);
     await t.shot('colours');
-    await t.page.click('text=Check and download');
+    await t.page.click('text=Next: download');
     await t.shot('save');
     await tipped(t, 'Find alike, download');
     assert.equal((await file('#samples-geojson')).length, 4);
@@ -1826,7 +1849,7 @@ const scenarios = {
     const marked = async () => {
       await page.click('.steps >> text=Analyse');
       await page.locator('#least-sure').fill('0.2');
-      await page.click('text=Check and download');
+      await page.click('text=Next: download');
       const image = await (await fromArrayBuffer((await t.download('#save-tiff')).buffer)).getImage();
       return Uint8Array.from((await image.readRasters())[0], (v) => (v > 0 ? 1 : 0));
     };
@@ -1869,7 +1892,7 @@ const scenarios = {
     const lngs = features.flatMap((f) => f.geometry.coordinates.flat(Infinity).filter((_, i) => i % 2 === 0));
     assert.ok(Math.min(...lngs) > 103.8 && Math.max(...lngs) < 103.95, 'the places lie on the image');
     assert.equal(String((await t.download('#found-areas-kml')).data).match(/<Placemark>/g).length, first);
-    await page.click('text=Check and download');
+    await page.click('text=Next: download');
     await t.shot('save');
     await tipped(t, 'Find by name, download');
     const { result } = JSON.parse((await t.download('#save-recipe')).data);
@@ -1985,10 +2008,33 @@ const scenarios = {
       await t.shot(`list-${list}`);
       await t.page.click('.spot-card .ask');
     }
-    await t.page.click('text=Try it in Highlight');
-    assert.match(await t.page.locator('.choice.on').innerText(), /Open water/);
-    await t.page.click('text=Which score suits my question?');
-    assert.match(await t.page.locator('.options li').nth(1).innerText(), /my last two spots[\s\S]*Open water/);
+    // The card folds to its first line, and shows the index that it names on the map right there, with its value at each spot.
+    const named = await t.page.locator('.verdict strong').innerText();
+    await t.page.click('#show-best');
+    assert.ok((await t.page.locator('#view').innerText()).toLowerCase().startsWith(named.toLowerCase()), 'it shows the index that it names');
+    assert.match(await t.page.locator('#spot-view').innerText(), new RegExp(`^${named} \\(\\w+\\):\\s*A −?0\\.\\d+\\s*B −?0\\.\\d+$`, 'i'));
+    assert.equal(await t.page.locator('#show-best').count(), 0, 'it is on the map already');
+    const unfolded = await t.page.locator('.spot-card').boundingBox();
+    await t.page.click('#fold-spots');
+    const fold = await t.page.locator('.spot-card').boundingBox();
+    assert.ok(fold.height < 100 && fold.height < unfolded.height / 2, `folded from ${unfolded.height} to ${fold.height}`);
+    assert.equal(await t.page.locator('.spot-mark').count(), 2, 'the spots stay on the map');
+    await tipped(t, 'The folded card of the spots');
+    await t.shot('folded');
+    await t.page.click('#fold-spots');
+    // The pointer reads the index too, and says nothing over a colour picture.
+    const over = await t.onScreen(0.55, 0.745);
+    await t.page.mouse.move(...over);
+    await t.page.waitForSelector('.under-pointer:has-text("Plant health (NDVI): ")');
+    await t.page.click('#view');
+    await t.page.click('.menu-list >> text=Natural colour');
+    await t.page.mouse.move(over[0] + 3, over[1]);
+    await t.page.waitForTimeout(200);
+    assert.equal(await t.page.locator('.under-pointer').count(), 0);
+    await t.page.click('#next');
+    await t.method('Highlight');
+    await t.page.click('text=Which index suits my question?');
+    assert.match(await t.page.locator('.options li').nth(1).innerText(), new RegExp(`my last two spots[^]*${named}`, 'i'));
   },
 
   /** From one date to the next without going back to the list. */
@@ -2014,9 +2060,30 @@ const scenarios = {
       return m.getZoom();
     });
     await t.shot('one');
+    await t.page.click('#keep');
+    await t.page.click('#next');
+    await t.method('Group');
+    await t.run();
+    await t.page.click('.steps button:has-text("Look")');
     await t.page.click('.step-date:has-text("Later")');
     await t.page.waitForFunction((old) => document.querySelector('#image-when').innerText !== old, first);
     await t.idle();
+    // A picture comes along. A result stays with the image that it was made from, and the way back is said.
+    assert.equal(await t.page.locator('.stack > li').count(), 1);
+    assert.match(await t.page.locator('.left-behind').innerText(), /One layer was made from .*, and stayed with that image/);
+    await tipped(t, 'Layers of another date');
+    await t.shot('left-behind');
+    const second = await date();
+    await t.page.click('#back-to-results');
+    await t.page.waitForFunction((old) => document.querySelector('#image-when').innerText === old, first);
+    await t.idle();
+    assert.equal(await t.page.locator('.stack > li').count(), 2, 'with everything that was in Layers');
+    assert.equal(await t.page.locator('.left-behind').count(), 0);
+    await t.page.click('.step-date:has-text("Later")');
+    await t.page.waitForFunction((now) => document.querySelector('#image-when').innerText === now, second);
+    await t.idle();
+    await t.page.click('#let-go');
+    assert.equal(await t.page.locator('.left-behind').count(), 0);
     assert.equal(await t.page.evaluate(() => window.findspotMap.getZoom()), zoom, 'the map stays where it was');
     assert.equal(await t.page.locator('.spot-mark').count(), 1, 'the spot is read again');
     await t.page.click('#whole');
@@ -2041,7 +2108,7 @@ const scenarios = {
     await t.shot('one-group');
     await t.page.locator('.keys .alone').first().click();
     await t.shot('result');
-    await t.page.click('text=Check and download');
+    await t.page.click('text=Next: download');
     await t.shot('save');
 
     const tif = await t.download('#save-tiff');
@@ -2083,6 +2150,8 @@ const scenarios = {
     // Clicking an example again takes it away.
     await t.clickImage(...LAND.Water[7]);
     assert.match(await t.panel(), /7 of 20/);
+    assert.match(await t.page.locator('.banner').innerText(), /Removed an example of Water[^]*Put it back/);
+    await tipped(t, 'an example that was removed');
     await t.page.keyboard.press('Control+z');
     assert.doesNotMatch(await t.panel(), /7 of 20/, 'a click can be taken back');
     await t.page.click('.banner >> text=Undo');
@@ -2113,6 +2182,7 @@ const scenarios = {
     const text = await t.panel();
     const [, right, of] = text.match(/it got (\d+) of (\d+) right/);
     assert.ok(right / of > 0.7, `only ${right} of ${of} right`);
+    assert.match(text, /right\. That is (weak|fair|good)/, 'and says whether that is good');
     assert.match(text, /marked as unreliable/);
     await t.shot('result');
     await t.page.click('#unreliable');
@@ -2179,7 +2249,7 @@ const scenarios = {
     await tipped(t, 'settings by hand');
     await t.shot('by-hand');
     await t.run();
-    const recipe = JSON.parse((await (async () => { await t.page.click('text=Check and download'); return t.download('#save-recipe'); })()).data);
+    const recipe = JSON.parse((await (async () => { await t.page.click('text=Next: download'); return t.download('#save-recipe'); })()).data);
     assert.equal(recipe.result.settings.learner, 'support vector machine');
     assert.equal(recipe.result.settings.cost, 1000);
     assert.equal(recipe.result.settings.settings_chosen_by_testing, false);
@@ -2230,7 +2300,7 @@ const scenarios = {
     assert.equal(await t.page.locator('.legend .note').count(), 0);
     await t.shot('changed');
 
-    await t.page.click('text=Check and download');
+    await t.page.click('text=Next: download');
     assert.deepEqual((await all()).slice(0, 2), ['#ff00ff', '#ff8000']);
     const tif = await t.download('#save-tiff');
     const image = await (await fromArrayBuffer(tif.buffer)).getImage();
@@ -2322,7 +2392,7 @@ const scenarios = {
     await t.page.waitForSelector('h1:text-is("Unlike the rest of the image")');
     await t.idle();
     await t.shot('whole-image');
-    await t.page.click('text=Check and download');
+    await t.page.click('text=Next: download');
     const tiff = await t.download('#save-tiff');
     const [v] = await (await (await fromArrayBuffer(tiff.buffer)).getImage()).readRasters();
     const all = v.filter((x) => !Number.isNaN(x)).sort();
@@ -2374,7 +2444,7 @@ const scenarios = {
     await t.idle();
     await t.shot('kind');
     // The file knows water from forest at places that were not clicked.
-    await t.page.click('text=Check and download');
+    await t.page.click('text=Next: download');
     const at = async () => {
       const image = await (await fromArrayBuffer((await t.download('#save-tiff')).buffer)).getImage();
       const [v] = await image.readRasters();
@@ -2420,7 +2490,7 @@ const scenarios = {
     await t.page.locator('summary:has-text("The numbers behind it")').scrollIntoViewIfNeeded();
     await t.shot('numbers');
     // Whatever the map shows, the file holds each share and the misfit.
-    await t.page.click('text=Check and download');
+    await t.page.click('text=Next: download');
     await t.shot('save');
     const image = await (await fromArrayBuffer((await t.download('#save-tiff')).buffer)).getImage();
     assert.equal(image.getSamplesPerPixel(), 5);
@@ -2461,17 +2531,26 @@ const scenarios = {
     // Either date can be looked at before and after the comparison.
     const pixel = () => t.page.evaluate(() => [...window.findspotMap.getSource('image').canvas.getContext('2d').getImageData(60, 300, 1, 1).data].join());
     const now = await pixel();
-    await t.page.click('.segments >> text=14 January 2020');
+    await t.page.click('.segments >> text=14 Jan 2020');
     assert.notEqual(await pixel(), now, 'the other date is on the map');
     await t.shot('other-date');
-    await t.page.click('.segments >> text=2 January 2026');
+    await t.page.click('.segments >> text=2 Jan 2026');
     assert.equal(await pixel(), now);
     await t.shot('explain');
     await t.run();
     assert.match(await t.panel(), /from 14 January 2020 to 2 January 2026/);
+    // Ground without a clear change is left clear, so that the place can be recognised, until the user wants it coloured.
+    const clear = await t.map();
+    await t.page.click('#show-plain');
+    assert.notEqual(await t.map(), clear);
+    await t.page.click('#show-plain');
+    assert.equal(await t.map(), clear);
+    // The bar over the map stays on one line, with both dates in it.
+    assert.deepEqual(await t.page.locator('.segments button').allInnerTexts(), ['14 Jan 2020', '2 Jan 2026', 'Result']);
+    assert.ok((await t.page.locator('.map-bar').boundingBox()).height < 60, 'the bar takes one line');
     await t.page.click('text=Where should I look first?');
     await t.shot('result');
-    await t.page.click('text=Check and download');
+    await t.page.click('text=Next: download');
     const handle = t.page.locator('.divider [role=slider]');
     const from = await handle.boundingBox();
     await t.page.mouse.move(from.x + from.width / 2, from.y + from.height / 2);
@@ -2522,7 +2601,7 @@ const scenarios = {
     assert.equal(await t.page.locator('.spot-mark').count(), 0, 'old numbers go when the shapes change');
     await t.shot('long');
 
-    await t.page.click('text=Check and download');
+    await t.page.click('text=Next: download');
     const lit = await number();
     const saved = JSON.parse((await t.download('#save-shapes')).data);
     assert.equal(saved.features.length, lit);
@@ -2640,9 +2719,69 @@ const scenarios = {
     await t.dragImage([0.3, 0.3], [0.7, 0.7]);
     await t.traced(1);
     await t.shot('outline-away');
-    await t.page.click('text=Check and download');
+    await t.page.click('text=Next: download');
     const { features } = JSON.parse((await t.download('#save-outlines')).data);
     assert.deepEqual(features.map((f) => f.properties.name).sort(), ['Feature 1', 'Feature 2']);
+  },
+
+  /** Coordinates as a map writes them, an area that is too small, a name of one's own, and the keyboard from step to step. */
+  async firststeps(t) {
+    const { page } = t;
+    const asked = [];
+    page.on('request', (r) => /nominatim|photon/.test(r.url()) && asked.push(r.url()));
+    await page.fill('#place', '13°24\'45"N 103°52\'0"E');
+    assert.match(await page.locator('ul.found').innerText(), /13\.4125, 103\.8667/);
+    await page.keyboard.press('Enter');
+    assert.match(await page.locator('.summary').innerText(), /8 km by 8 km/);
+    assert.equal(await page.locator('#small-area').count(), 0);
+    assert.deepEqual(asked, [], 'nobody else is told');
+    // A box of a few hundred metres holds next to no pixels.
+    await page.evaluate(() => window.findspotMap.jumpTo({ center: [103.8667, 13.4125], zoom: 15 }));
+    await page.click('text=Draw a box on the map');
+    await page.mouse.move(800, 300);
+    await page.mouse.down();
+    await page.mouse.move(980, 460, { steps: 5 });
+    await page.mouse.up();
+    assert.match(await page.locator('#small-area').innerText(), /This is a small area\. Its shorter side is only about \d+ pixels/);
+    await tipped(t, 'A small area');
+    await t.shot('small');
+    await page.click('#widen');
+    assert.match(await page.locator('.summary').innerText(), /Your area[^]*8 km by 8 km/);
+    assert.equal(await page.locator('#small-area').count(), 0);
+    // Files carry the name that the user gives.
+    await t.practice(false);
+    await page.click('.steps button:has-text("Place")');
+    await page.click('#name-area');
+    await tipped(t, 'Naming the area');
+    await page.fill('#area-name', 'West Baray, north bank');
+    await page.keyboard.press('Enter');
+    assert.equal(await page.locator('.summary strong').innerText(), 'West Baray, north bank');
+    // With the keyboard alone, each step begins at its heading.
+    await page.click('.steps button:has-text("Look")');
+    await page.focus('#next');
+    await page.keyboard.press('Enter');
+    await page.waitForFunction(() => document.activeElement.textContent === 'Choose a method');
+    await page.keyboard.press('Tab');
+    assert.ok(await page.evaluate(() => document.activeElement.closest('.panel .body') !== null), 'and Tab goes on from there');
+    await t.method('Group');
+    await page.waitForFunction(() => document.activeElement.textContent === 'Group');
+    // The hint under a greyed-out button leads to the control that it names.
+    await page.click('.back');
+    await t.method('Compare');
+    await page.click('#blocked');
+    await page.waitForFunction(() => {
+      const [dates, body] = ['.settings .dates', '.panel .body'].map((q) => document.querySelector(q).getBoundingClientRect());
+      return dates.top >= body.top - 2 && dates.bottom < body.bottom;
+    });
+    await page.click('.back');
+    await t.method('Group');
+    await t.run();
+    await page.click('#to-download');
+    assert.match((await t.download('#save-picture')).name, /west-baray/i);
+    // Escape closes this window as it does Help.
+    await page.click('#open-accuracy');
+    await page.keyboard.press('Escape');
+    assert.equal(await page.locator('.accuracy').count(), 0);
   },
 
   async box(t) {
@@ -2701,7 +2840,7 @@ const scenarios = {
     assert.ok(Math.abs(inside.share - 0.0249) < 0.0015, `${inside.share} of the image is grouped`);
     inside.box.forEach((v, i) => assert.ok(Math.abs(v - [0.46, 0.567, 0.676, 0.782][i]) < 0.01, `${inside.box} is not the moat`));
     await t.shot('inside');
-    await t.page.click('text=Check and download');
+    await t.page.click('text=Next: download');
     const kept = JSON.parse((await t.download('#save-recipe')).data).result.only_inside;
     assert.equal(kept.name, 'Moat');
     assert.equal(kept.outline.coordinates[0].length, 2, 'the outline and the hole in it');
@@ -3395,7 +3534,7 @@ const scenarios = {
     const share = (x) => Number(x.replace('under 1%', '0').replace('%', ''));
     const joined = share(await t.page.locator('.keys li .small').first().innerText());
     assert.ok(Math.abs(joined - share(before[0]) - share(before[1])) <= 1, `${before[0]} and ${before[1]} make ${joined}%`);
-    await t.page.click('text=Check and download');
+    await t.page.click('text=Next: download');
     const recipe = JSON.parse((await t.download('#save-recipe')).data);
     assert.equal(recipe.result.classes.length, 7);
     assert.ok(!recipe.result.settings.bands.includes('blue'));
@@ -3602,7 +3741,7 @@ const scenarios = {
     await t.page.click('[role=option]:has-text("Magma")');
     assert.notEqual(await t.map(), plain);
     await t.shot('highlight');
-    await t.page.click('text=Check and download');
+    await t.page.click('text=Next: download');
     const recipe = JSON.parse((await t.download('#save-recipe')).data);
     assert.equal(recipe.result.formula, '(NIR − red) ÷ SWIR1 + 0');
     assert.equal(recipe.result.colours.colour_ramp, 'magma');
@@ -3699,9 +3838,18 @@ const scenarios = {
     await t.clickImage(0.1, 0.72);
     assert.notDeepEqual(await cards(), water);
     assert.match(await t.page.locator('#order-apart').innerText(), /Tells B from C/);
-    // Going back finds the panel where it was, with what was looked at last on the map and in the menu.
+    // Going back finds the panel and the map as they were. What was opened in the list was only a look.
     await t.page.click('#library-back');
     assert.ok(Math.abs((await t.page.locator('.panel .body').evaluate((e) => e.scrollTop)) - was) < 2);
+    await t.page.click('.spot-card >> text=Clear');
+    await t.page.mouse.move(5, 5);
+    assert.equal(await t.map(), first);
+    for (const [x, y] of [[0.55, 0.745], [0.72, 0.4], [0.1, 0.72]]) await t.clickImage(x, y);
+    // To keep one, the user takes it.
+    await t.page.click('#browse-indices');
+    await t.page.fill('#find-index', 'MSI');
+    await open('MSI');
+    await t.page.click('#take-index');
     assert.match(await t.page.locator('#view').innerText(), /Moisture Stress Index\s*MSI/);
     assert.match(await t.panel(), /Hunt/);
     await t.shot('look');
@@ -3818,7 +3966,7 @@ const scenarios = {
     await t.page.selectOption('#again', 'ndvi');
     await t.page.waitForSelector('.papers.brief a:text-is("Tucker 1979")');
     await t.page.hover('.papers.brief a:text-is("Tucker 1979")');
-    await t.page.waitForSelector('.tip:has-text("Where this score comes from. Tucker")');
+    await t.page.waitForSelector('.tip:has-text("Where this index comes from. Tucker")');
     await t.shot('result');
     await t.page.click('.back');
     assert.match(await run('Unmix'), /Keshava and Mustard 2002/);
@@ -4504,6 +4652,11 @@ async function tools(browser, name, address) {
     async hectares(n) {
       const text = await page.locator('.outlined > li').nth(n).locator('.figure').innerText();
       return Number.parseFloat(text) * (/km/.test(text) ? 100 : 1);
+    },
+    /** Opens the settings of a layer in the list, which closes those of the one before. */
+    async layer(name) {
+      const arrow = page.locator(`[aria-label="Look of ${name}"]`);
+      if ((await arrow.getAttribute('aria-expanded')) !== 'true') await arrow.click();
     },
     /** Drops files on the page as the user would, by name and content. Whatever happens while they hang over it comes in between. */
     async drop(files, meanwhile) {
