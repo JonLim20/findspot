@@ -2,7 +2,7 @@ import { batch } from '@preact/signals';
 import type { ComponentChildren } from 'preact';
 import { useRef } from 'preact/hooks';
 import { sayOnMap } from '../../actions';
-import { list } from '../../core/describe';
+import { inText, list } from '../../core/describe';
 import { featureNames, type SavedModel } from '../../core/model';
 import type { AnalysisResult, MethodId } from '../../core/types';
 import { MODEL_FILES, openModel, putAwayTrained, sortedNow, SPECTRA_FILES, openSpectra, trainedNow } from '../../models';
@@ -143,7 +143,7 @@ export function ModelDecides({ model }: { model: SavedModel }) {
   const names = model.method === 'teach' ? featureNames({ ...model, prints: null }) : model.used.map((k) => model.bands.find((b) => b.key === k)!.label);
   return (
     <p class="small muted">
-      The saved {model.method === 'teach' ? 'model' : 'groups'} decide{model.method === 'teach' ? 's' : ''} what to look at: {list(names.map((n) => (/^[A-Z][a-z]/.test(n) ? n.charAt(0).toLowerCase() + n.slice(1) : n)))}
+      The saved {model.method === 'teach' ? 'model' : 'groups'} decide{model.method === 'teach' ? 's' : ''} what to look at: {list(names.map(inText))}
       {model.method === 'teach' && model.prints ? ', and satellite fingerprints' : ''}.
     </p>
   );

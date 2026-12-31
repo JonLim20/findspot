@@ -7,7 +7,7 @@ import type { Form, Shape, ShapeTree } from './shapes';
 /** Names Findspot uses for bands, whichever satellite or file they came from. */
 export type BandKey =
   | 'coastal' | 'blue' | 'greenI' | 'green' | 'yellow' | 'red'
-  | 'rededge' | 'nir' | 'nir2' | 'swir1' | 'swir2'
+  | 'rededge' | 'rededge2' | 'rededge3' | 'nir' | 'nirNarrow' | 'nir2' | 'swir1' | 'swir2' | 'heat'
   | 'vv' | 'vh'
   | 'height' | 'slope' | 'relief' | 'shade'
   | `band${number}`;
@@ -60,6 +60,10 @@ export interface Scene {
   units: Units;
   grid: Grid;
   bands: Band[];
+  /** Bands that only a few indices need. They are read when one of those is asked for, and nothing else uses them. */
+  more?: Band[];
+  /** The bands of that kind that its source has. */
+  canRead?: BandKey[];
   /** 1 where the satellite's own quality layer reports cloud or cloud shadow. */
   cloud: Uint8Array | null;
   /** Finest pixel size the source holds, in metres. */

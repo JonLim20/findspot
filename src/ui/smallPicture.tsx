@@ -3,12 +3,13 @@ import { converter, gridBox, pixelSizeM, sharedBox } from '../core/geo';
 import { computeMeasure, type Measure } from '../core/measures';
 import { paintScore } from '../core/render';
 import { usualRange } from '../core/separate';
-import type { LngLatBox, Scene } from '../core/types';
+import type { Band, LngLatBox, Scene } from '../core/types';
 
 /** A few thousand pixels of the open picture, to show many scores of the same ground at once. */
 export interface Cutting {
   scene: Scene;
   bands: Scene['bands'];
+  more?: Scene['more'];
   width: number;
   height: number;
 }
@@ -41,7 +42,8 @@ export function cutOut(scene: Scene, screen: LngLatBox | null, width: number, he
       from[j * width + i] = col >= 0 && row >= 0 && col < g.width && row < g.height && !(hideCloud && scene.cloud?.[at]) ? at : -1;
     }
   }
-  return { scene, width, height, bands: scene.bands.map((b) => ({ ...b, data: Float32Array.from(from, (at) => (at < 0 ? NaN : b.data[at])) })) };
+  const cut = (b: Band): Band => ({ ...b, data: Float32Array.from(from, (at) => (at < 0 ? NaN : b.data[at])) });
+  return { scene, width, height, bands: scene.bands.map(cut), more: scene.more?.map(cut) };
 }
 
 /** A score on that piece of ground, in the colours it would have on the map. */

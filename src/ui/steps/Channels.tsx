@@ -1,4 +1,4 @@
-import { measureById } from '../../core/measures';
+import { bandOf, measureById } from '../../core/measures';
 import type { Band, BandKey } from '../../core/types';
 import { lower, PAIRS, type View } from '../../core/views';
 import * as s from '../../state';
@@ -17,7 +17,7 @@ const LIGHTS = [
 /** From short to long waves, each in its own colour, or in grey where our eyes see nothing. */
 const SPECTRUM: Partial<Record<BandKey, string>> = {
   coastal: '#6a62d2', blue: '#3f7be0', greenI: '#3fae8c', green: '#4aa84e', yellow: '#e0bd3c', red: '#d94a40',
-  rededge: '#8b7f80', nir: '#7d898c', nir2: '#7d898c', swir1: '#667478', swir2: '#525f63',
+  rededge: '#8b7f80', rededge2: '#87817f', rededge3: '#828586', nir: '#7d898c', nirNarrow: '#7d898c', nir2: '#7d898c', swir1: '#667478', swir2: '#525f63', heat: '#a8705a',
 };
 const ORDER = Object.keys(SPECTRUM);
 const SEEN = ORDER.indexOf('red');
@@ -30,9 +30,9 @@ export function Channels({ view }: { view: View }) {
   const used = m ? m.needs : view.bands;
   if (!m && used.length !== 3) return null;
   const place = (b: Band): number => (ORDER.includes(b.key) ? ORDER.indexOf(b.key) : ORDER.length);
-  const all = scene.bands.filter((b) => b.key !== 'shade').sort((a, b) => place(a) - place(b));
+  const all = [...scene.bands, ...(scene.more ?? []).filter((b) => used.includes(b.key))].filter((b) => b.key !== 'shade').sort((a, b) => place(a) - place(b));
   const row = all.length > MOST ? all.filter((b) => used.includes(b.key)) : all;
-  const label = (k: BandKey): string => scene.bands.find((b) => b.key === k)!.label;
+  const label = (k: BandKey): string => bandOf(scene, k)!.label;
   const from = (k: BandKey): number => ((row.findIndex((b) => b.key === k) + 0.5) / row.length) * 100;
   const known = scene.kind === 'optical' && row.every((b) => ORDER.includes(b.key));
   const seen = known ? row.filter((b) => ORDER.indexOf(b.key) <= SEEN).length : 0;

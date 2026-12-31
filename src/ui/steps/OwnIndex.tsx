@@ -1,24 +1,27 @@
 import type { ComponentChildren } from 'preact';
-import { useLayoutEffect, useRef, useState } from 'preact/hooks';
+import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { FormulaError, readFormula, typedBand, type Formula } from '../../core/formula';
 import { formulaOf, ownId, recognise } from '../../core/indices';
 import { everyMeasure } from '../../core/library';
-import { BAND_NAMES, measureById, measureProblem, MEASURES, MORE_MEASURES, type Measure } from '../../core/measures';
+import { list } from '../../core/describe';
+import { BAND_NAMES, bandsToRead, measureById, measureProblem, MEASURES, MORE_MEASURES, type Measure } from '../../core/measures';
 import type { BandKey, Scene } from '../../core/types';
 import { isLayer, type View } from '../../core/views';
+import { moreFailed, readMore } from '../../moreBands';
 import * as s from '../../state';
 import { BrowseIndices } from '../Library';
 import { Menu, type MenuItem } from '../Menu';
+import { LessonLink } from '../IndexLesson';
 import { OnHills, ScorePapers } from '../OnHills';
 import { Papers } from '../Papers';
 import { Button, Hint, Icon, Prompt } from '../parts';
 import { openMethod } from './MethodHelp';
 
-const usable = () => s.scene.value!.bands.filter((b) => b.key !== 'shade');
+const usable = () => [...s.scene.value!.bands, ...(s.scene.value!.more ?? [])].filter((b) => b.key !== 'shade');
 
 /** What B1, B2 and so on mean in the open picture, or null where they could mean the satellite's own numbers or the order in the file. */
 function bandNumbers(scene: Scene): Map<number, BandKey> | null {
-  if (scene.sensorId === 'sentinel2' || scene.sensorName === 'Sentinel-2') return new Map([[1, 'coastal'], [2, 'blue'], [3, 'green'], [4, 'red'], [5, 'rededge'], [8, 'nir'], [11, 'swir1'], [12, 'swir2']]);
+  if (scene.sensorId === 'sentinel2' || scene.sensorName === 'Sentinel-2') return new Map([[1, 'coastal'], [2, 'blue'], [3, 'green'], [4, 'red'], [5, 'rededge'], [6, 'rededge2'], [7, 'rededge3'], [8, 'nir'], [11, 'swir1'], [12, 'swir2']]);
   return scene.sensorId.startsWith('file') && scene.sensorId !== 'file-named' ? new Map(scene.bands.filter((b) => scene.kind !== 'elevation' || b.key === 'height').map((b, i) => [i + 1, b.key])) : null;
 }
 
@@ -35,7 +38,13 @@ function tryDraft(d: s.IndexDraft, show = true): string | null {
   try {
     const f = readFormula(d.by === 'pair' ? pairText(d.pair) : d.text, bandNumbers(s.scene.value!));
     const id = ownId(nameOf(d, f), f);
-    const problem = measureProblem(measureById(id), s.scene.value!);
+    const m = measureById(id);
+    if (bandsToRead(m, s.scene.value!).length) {
+      if (moreFailed.value) return 'The bands for this could not be read. “Find another index” lets you try again.';
+      void readMore();
+      return `Reading ${list(bandsToRead(m, s.scene.value!).map((k) => BAND_NAMES[k]!))}. Your index appears when they are here.`;
+    }
+    const problem = measureProblem(m, s.scene.value!);
     if (problem) return problem;
     s.indexId.value = id;
     if (show) s.viewId.value = 'index';
@@ -117,6 +126,12 @@ export function OwnIndex({ children }: { children?: ComponentChildren }) {
   };
   // Leaving for another view must not bring this one back a moment later. A layout effect is in place before the first press.
   useLayoutEffect(() => () => void finish(false), []);
+  // Bands that the formula was waiting for have come, or have failed to.
+  const come = s.moreRead.value;
+  const failed = moreFailed.value;
+  useEffect(() => {
+    if (wrong !== null && s.indexDraft.value) setWrong(tryDraft(s.indexDraft.value));
+  }, [come, failed]);
   if (!d) return null;
   const change = (part: Partial<s.IndexDraft>, wait = 0): void => {
     const next = { ...d, ...part };
@@ -222,6 +237,7 @@ export function OwnIndex({ children }: { children?: ComponentChildren }) {
           {d.by === 'formula' && plain(d.text) !== plain(m.typed) && <p class="formula">{m.formula}</p>}
           <p>{m.what}</p>
           {!same && d.by === 'formula' && <p class="small muted">{m.misleads}</p>}
+          {same && <LessonLink m={same} />}
           <OnHills m={m} />
           <ScorePapers m={m} />
         </div>

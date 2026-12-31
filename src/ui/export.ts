@@ -810,7 +810,7 @@ export function recipe(): Blob {
     location: hide ? 'rounded to about 10 km' : 'exact',
     place: hide ? null : s.placeName.value || null,
     area_west_south_east_north: box,
-    image: { ...facts(scene), units: scene.units, bands: scene.bands.map((b) => b.key), pixel_size: [scene.grid.resX, scene.grid.resY], projection: scene.grid.epsg ? `EPSG:${scene.grid.epsg}` : scene.grid.proj, cloud_hidden: Boolean(scene.cloud) && s.hideCloud.value },
+    image: { ...facts(scene), units: scene.units, bands: scene.bands.map((b) => b.key), bands_read_for_indices: scene.more?.length ? scene.more.map((b) => b.key) : undefined, pixel_size: [scene.grid.resX, scene.grid.resY], projection: scene.grid.epsg ? `EPSG:${scene.grid.epsg}` : scene.grid.proj, cloud_hidden: Boolean(scene.cloud) && s.hideCloud.value },
     view: viewFacts(scene, s.view.value!),
     own_layers: s.ownLayers.value.length && !hide ? s.ownLayers.value.map((l) => ({ name: l.name, format: l.format, contents: sayContents(l.features), on_the_map: l.shown, look: lookFacts(l) })) : undefined,
     second_image: r?.method === 'compare' && s.second.value ? facts(s.second.value.scene) : undefined,

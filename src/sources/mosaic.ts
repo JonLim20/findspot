@@ -1,12 +1,12 @@
 import { BAND_NAMES } from '../core/measures';
-import { COVER, coverBits, EMPTY, type BlendId, type Cover } from '../core/composite';
+import { COVER, coverBits, EMPTY, inStack, type BlendId, type Cover } from '../core/composite';
 import { tooCoarse } from '../core/bandsets';
 import { sayShare } from '../core/describe';
 import { boxCentre, boxSizeKm, coarsen, pixelSizeM, utmEpsg } from '../core/geo';
 import { openRaster, PlainError, type OpenRaster } from '../core/raster';
 import type { Band, BandKey, Grid, LngLatBox, Scene } from '../core/types';
 import type { BlendInput, BlendOutput } from '../worker/blend';
-import { gridFor, joinTiles, partsRead, quickGrid, signedHref, type Archive, type Candidate, type Sensor } from './catalogue';
+import { fileOf, gridFor, joinTiles, partsRead, quickGrid, signedHref, type Archive, type Candidate, type Sensor } from './catalogue';
 import { inTurn, MAX_PIXELS, stepFor, type Coarser } from './detail';
 import { capital } from './local';
 
@@ -204,7 +204,7 @@ export function megabytesOf(sensor: Sensor, archive: Archive, area: LngLatBox, m
   const km = boxSizeKm(area);
   let total = 0;
   for (const key of keys) {
-    const own = sensor.id !== 'sentinel2' ? sensor.res : key === 'coastal' ? 60 : ['rededge', 'swir1', 'swir2'].includes(key) ? 20 : sensor.res;
+    const own = sensor.id !== 'sentinel2' ? sensor.res : key === 'coastal' ? 60 : ['blue', 'green', 'red', 'nir'].includes(key) ? sensor.res : 20;
     const res = Math.max(own, metres);
     const block = res > own ? stored.reduced : stored.block;
     const across = (length: number): number => (length * 1000) / res / block + 1;
@@ -313,7 +313,7 @@ export async function readStacks(chosen: Candidate[], grid: Grid, keys: BandKey[
   // One file can hold one band or several, depending on the satellite.
   const files = new Map<string, BandKey[]>();
   for (const key of keys) {
-    const name = chosen[0].archive.assets[key]!.split('#')[0];
+    const name = chosen[0].archive.assets[key]?.split('#')[0] ?? key;
     files.set(name, [...(files.get(name) ?? []), key]);
   }
   const steps = chosen.length * (files.size + (masked ? 1 : 0));
@@ -340,8 +340,8 @@ export async function readStacks(chosen: Candidate[], grid: Grid, keys: BandKey[
   const stacks = new Map<BandKey, Int16Array[]>(keys.map((k) => [k, chosen.map(() => new Int16Array(size).fill(EMPTY))]));
   const jobs = [
     ...(masked ? chosen.map((c, d) => () => safely(d, async () => void (cover[d] = await readCover(c, grid, openerOf(c, signal), signal)), 'Cloud maps')) : []),
-    ...[...files].flatMap(([asset, held]) =>
-      chosen.map((c, d) => () => safely(d, () => readBands(c, asset, held, grid, openerOf(c, signal), held.map((k) => stacks.get(k)![d]), signal), capital(BAND_NAMES[held[0]] ?? held[0]))),
+    ...[...files.values()].flatMap((held) =>
+      chosen.map((c, d) => () => safely(d, () => readBands(c, held, grid, openerOf(c, signal), held.map((k) => stacks.get(k)![d]), signal), capital(BAND_NAMES[held[0]] ?? held[0]))),
     ),
   ];
   await inTurn(AT_ONCE, jobs, (job) => job());
@@ -359,13 +359,14 @@ const FEW = 4;
 export const SPECK_RADIUS = 40;
 
 /** Reads the bands held in one file. */
-async function readBands(c: Candidate, asset: string, keys: BandKey[], grid: Grid, open: (href: string) => Promise<OpenRaster>, into: Int16Array[], signal?: AbortSignal): Promise<void> {
-  const { sensor, archive } = c;
-  const unit = stackScale(sensor);
-  const samples = keys.map((k) => Number(archive.assets[k]!.split('#')[1] ?? 0));
-  const got = await joinTiles(c, asset, samples, grid, open, { signal });
+async function readBands(c: Candidate, keys: BandKey[], grid: Grid, open: (href: string) => Promise<OpenRaster>, into: Int16Array[], signal?: AbortSignal): Promise<void> {
+  const { sensor } = c;
+  const places = keys.map((k) => fileOf(c, k)?.split('#') ?? []);
+  if (!places[0][0]) throw new Error(`No ${keys[0]} in ${c.id}`);
+  const got = await joinTiles(c, places[0][0], places.map(([, sample]) => Number(sample ?? 0)), grid, open, { signal });
   got.forEach((v, k) => {
     const to = into[k];
+    const unit = inStack(keys[k], stackScale(sensor));
     for (let i = 0; i < v.length; i++) {
       const x = sensor.units === 'decibels' ? (v[i] > 0 ? 10 * Math.log10(v[i]) : NaN) : v[i];
       if (x === x) to[i] = Math.max(-32767, Math.min(32767, Math.round(x * unit)));

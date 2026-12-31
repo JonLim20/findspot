@@ -33,8 +33,8 @@ const CUTS = [0, 0.01, USUAL_CUT, 0.05];
  * Colours and limits of a picture that shows one value per pixel. The choice is kept under a name, so the same band
  * or score looks the same wherever it is shown.
  */
-export function LayerControls({ name, values, clear, usual, unit, low, high, id }: { name: string; values: Float32Array; clear?: Uint8Array | null; usual: string[]; unit: Unit; low?: string; high?: string; id: string }) {
-  const style: LayerStyle = s.layerStyles.value[name] ?? {};
+export function LayerControls({ name, values, clear, usual, start, unit, low, high, id }: { name: string; values: Float32Array; clear?: Uint8Array | null; usual: string[]; /** What holds until the user changes something. */ start?: LayerStyle; unit: Unit; low?: string; high?: string; id: string }) {
+  const style: LayerStyle = s.layerStyles.value[name] ?? start ?? {};
   const set = (part: Partial<LayerStyle>): void => {
     const next = { ...style, ...part };
     for (const k of Object.keys(next) as (keyof LayerStyle)[]) if (next[k] === undefined) delete next[k];
@@ -74,7 +74,7 @@ export function LayerControls({ name, values, clear, usual, unit, low, high, id 
   const [p2, p98] = limits(values, undefined, clear);
   const wide = Math.max(Math.abs(p2), Math.abs(p98));
   const even = p2 < 0 && p98 > 0;
-  const changed = Object.keys(style).length > 0;
+  const changed = Object.keys(s.layerStyles.value[name] ?? {}).length > 0;
   return (
     <section class="layer" aria-label="Colours and range">
       <div class="row">
