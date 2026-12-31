@@ -71,14 +71,18 @@ export function WhatAreFingerprints() {
       <p>
         One image shows one day. A model by Google DeepMind, AlphaEarth Foundations, read whole years of optical, radar and other satellite measurements, and summed up each year of every 10 m of land in 64 numbers. Ground that behaves alike through the year gets similar numbers. No single number means anything by itself, but Teach can learn from all of them together.
       </p>
-      <Options
-        items={[
-          { label: 'Use them', why: 'When you have few examples, or when classes look alike on the day of your image and differ through the year, such as two crops.', ...pick(true) },
-          { label: 'Leave them out', why: 'When the day itself is the point, such as a flood or a mark in crops, or when you look for something smaller than 10 m.', ...pick(false) },
-        ]}
-      />
+      {s.trained.value ? (
+        <p>Your trained model has settled this. Put it away to choose for yourself.</p>
+      ) : (
+        <Options
+          items={[
+            { label: 'Use them', why: 'When you have few examples, or when classes look alike on the day of your image and differ through the year, such as two crops.', ...pick(true) },
+            { label: 'Leave them out', why: 'When the day itself is the point, such as a flood or a mark in crops, or when you look for something smaller than 10 m.', ...pick(false) },
+          ]}
+        />
+      )}
       <p>
-        We tried them on six Sentinel-2 images and checked the maps against the ESA WorldCover map. With 8 examples in each class, a random forest agreed with that map at 78 places out of 100 with fingerprints, and at 65 without. With 20 examples it was 81 and 70. We have not tested them on archaeological sites, or on images sharper than 10 m.
+        We tried them on six Sentinel-2 images and checked the maps against the ESA WorldCover map. With 8 examples in each class, a random forest agreed with that map at 78 places out of 100 with fingerprints. Without them it was 69 with snippets as its texture, and 64 with rough and even. With 20 examples it was 81, 74 and 69. With fingerprints, the choice of texture made no difference. We have not tested them on archaeological sites, or on images sharper than 10 m.
       </p>
       <p>Look at the edges of the map with care. A narrow road or bank inside a 10 m square shares its fingerprint with whatever lies beside it.</p>
       <Papers list={[{ id: 'alphaEarth', on: 'how the fingerprints were made and tested' }]} />

@@ -57,7 +57,7 @@ function takeUp(model: TaughtModel, name: string): void {
     s.teachBy.value = model.learnt.machine ? 'svm' : 'forest';
     if (model.learnt.trees) s.teachTrees.value = model.learnt.trees.roots.length;
     s.teachSetting.value = null;
-    s.teachTexture.value = model.scale !== null;
+    s.teachTexture.value = model.snippets ? 'snippets' : model.scale ? 'rough' : 'off';
     s.teachPrints.value = model.prints !== null;
     s.mapMode.value = 'none';
   });

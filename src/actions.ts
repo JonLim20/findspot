@@ -13,7 +13,7 @@ import { readPattern } from './core/patterns';
 import { paintComponent } from './core/pca';
 import { lookedAt } from './core/named';
 import { covers } from './core/outline';
-import { NO_PRINT, printAt, PRINT_VALUES, type Prints } from './core/prints';
+import { NO_PRINT, PRINT_NUMBERS, printAt, PRINT_VALUES, type Prints } from './core/prints';
 import { RAMPS } from './core/ramps';
 import { PlainError } from './core/raster';
 import { sayPixel } from './core/season';
@@ -22,6 +22,7 @@ import { countLabels, meanAndSd, percentiles, validMask } from './core/stats';
 import { bestMeasure, pcaFirst } from './core/suggest';
 import type { AnalysisResult, Band, ClassInfo, Grid, LngLat, LngLatBox, Scene } from './core/types';
 import { topThreshold } from './core/render';
+import { SNIPPET_BANDS, type Snippets } from './core/snippets';
 import { besideRing, sayOffset, type Offset } from './core/unusual';
 import { cutShapes, FEWEST_SHAPES, formLimit, formMatch, formScore, measureShapes, middles, SMALLEST_SHAPE, type Form, type Shape, type ShapeTree } from './core/shapes';
 import type { TrainingSet } from './core/forest';
@@ -899,11 +900,38 @@ export const taughtClasses = (scene: Scene): s.TeachClass[] => {
   return [...[...saved.keys()].flatMap((id) => enough.find((c) => c.id === id) ?? []), ...enough.filter((c) => !saved.has(c.id))];
 };
 
+/** Each click teaches the pixel and its eight neighbours, as far as they are in the image. */
+function patchAround({ col, row }: { col: number; row: number }, { width, height }: Grid): { col: number; row: number }[] {
+  return [-1, 0, 1].flatMap((dy) => [-1, 0, 1].map((dx) => ({ col: col + dx, row: row + dy }))).filter((p) => p.col >= 0 && p.row >= 0 && p.col < width && p.row < height);
+}
+
+/** How much the ground at every new example looks like each snippet, of this image or of the one that a trained model learned from. */
+interface TaughtLikeness {
+  snippets: Snippets;
+  /** Where the scores of a pixel begin. */
+  at: Map<number, number>;
+  scores: Float32Array;
+}
+
+async function likenessOfExamples(scene: Scene, bands: Float32Array[], hide: Uint8Array | null, known: Snippets | null, report: Report, signal: AbortSignal): Promise<TaughtLikeness> {
+  const { width, height } = scene.grid;
+  const inside = newExamples(scene);
+  const places = new Set(taughtClasses(scene).flatMap((c) => inside.get(c.id)!.flatMap((p) => patchAround(p, scene.grid).map(({ col, row }) => row * width + col))));
+  const { snippets, scores } = await runJob('snippets', { bands, hide, known, places: Int32Array.from(places), width, height }, report, signal);
+  return { snippets, scores, at: new Map([...places].map((place, i) => [place, i * SNIPPET_BANDS])) };
+}
+
+/** What a pixel has besides its bands: how much it looks like each snippet, and the fingerprints. */
+interface Besides {
+  likes: TaughtLikeness | null;
+  prints: Prints | null;
+}
+
 /** Reads what lies under the examples. A trained model adds the pixels that it learned from. "fresh" counts the examples it did not have yet. */
-export function buildTraining(scene: Scene, bands: Float32Array[], hide: Uint8Array | null, prints: Prints | null = null, known: { training: TrainingSet; ids: number[] } | null = null): { training: TrainingSet; classes: s.TeachClass[]; fresh: number } {
+export function buildTraining(scene: Scene, bands: Float32Array[], hide: Uint8Array | null, { likes, prints }: Besides = { likes: null, prints: null }, known: { training: TrainingSet; ids: number[] } | null = null): { training: TrainingSet; classes: s.TeachClass[]; fresh: number } {
   const inside = newExamples(scene);
   const classes = taughtClasses(scene);
-  const F = bands.length + (prints?.numbers.length ?? 0);
+  const F = bands.length + (likes ? SNIPPET_BANDS : 0) + (prints?.numbers.length ?? 0);
   const x: number[] = [];
   const y: number[] = [];
   const group: number[] = [];
@@ -922,25 +950,19 @@ export function buildTraining(scene: Scene, bands: Float32Array[], hide: Uint8Ar
       group.push(renumbered.get(click)!);
     });
   });
-  const { width, height } = scene.grid;
   classes.forEach((c, ci) => {
     for (const p of inside.get(c.id)!) {
       const start = y.length;
-      // Each click teaches the pixel and its eight neighbours.
-      for (let dy = -1; dy <= 1; dy++) {
-        for (let dx = -1; dx <= 1; dx++) {
-          const col = p.col + dx;
-          const row = p.row + dy;
-          if (col < 0 || row < 0 || col >= width || row >= height) continue;
-          const i = row * width + col;
-          if (hide?.[i] || !bands.every((b) => Number.isFinite(b[i]))) continue;
-          const print = prints ? printAt(prints, col, row) : 0;
-          if (prints && prints.numbers[0][print] === NO_PRINT) continue;
-          for (const b of bands) x.push(b[i]);
-          if (prints) for (const n of prints.numbers) x.push(PRINT_VALUES[n[print] + 128]);
-          y.push(ci);
-          group.push(g);
-        }
+      for (const { col, row } of patchAround(p, scene.grid)) {
+        const i = row * scene.grid.width + col;
+        if (hide?.[i] || !bands.every((b) => Number.isFinite(b[i]))) continue;
+        const print = prints ? printAt(prints, col, row) : 0;
+        if (prints && prints.numbers[0][print] === NO_PRINT) continue;
+        for (const b of bands) x.push(b[i]);
+        if (likes) x.push(...likes.scores.subarray(likes.at.get(i)!, likes.at.get(i)! + SNIPPET_BANDS));
+        if (prints) for (const n of prints.numbers) x.push(PRINT_VALUES[n[print] + 128]);
+        y.push(ci);
+        group.push(g);
       }
       if (y.length === start) continue;
       g++;
@@ -971,15 +993,19 @@ async function featuresFor(scene: Scene, model: TaughtModel | null, signal: Abor
   const usable = new Set(bands.map((b) => b.key));
   const extra: Measure[] = model ? measuresOf(model) : MEASURES.filter((m) => HELPERS.includes(m.id) && m.kinds.includes(scene.kind) && m.needs.every((k) => usable.has(k)) && !measureProblem(m, scene));
   const { width, height } = scene.grid;
-  const ground = (model ? model.scale : s.teachTexture.value) ? await runJob('texture', { bands: bands.map((b) => b.data), hide: cloud, scale: model?.scale, width, height }, report, signal) : null;
+  const texture: s.Texture = model ? (model.snippets ? 'snippets' : model.scale ? 'rough' : 'off') : s.teachTexture.value;
+  const ground = texture === 'rough' ? await runJob('texture', { bands: bands.map((b) => b.data), hide: cloud, scale: model?.scale, width, height }, report, signal) : null;
+  const likes = texture === 'snippets' ? await likenessOfExamples(scene, bands.map((b) => b.data), cloud, model?.snippets ?? null, report, signal) : null;
   const read = (model ? model.prints : s.teachPrints.value) ? await fingerprintsOf(scene, signal, report) : null;
   if (model?.prints && !read) throw new PlainError('This model goes by satellite fingerprints, and there are none of this place. They cover land and the water near it.');
   return {
     bands,
     extra,
+    texture,
     scale: ground?.scale ?? null,
     values: [...bands.map((b) => b.data), ...extra.map((m) => computeMeasure(m, scene)), ...(ground ? [ground.rough, ground.even] : [])],
     names: [...bands.map((b) => b.label), ...extra.map((m) => m.name), ...(ground ? ['How rough the ground looks', 'How even the ground looks'] : [])],
+    likes,
     read,
   };
 }
@@ -991,17 +1017,18 @@ export function runTeach(): Promise<void> {
   return whileBusy(open && usesAsItIs(scene) ? 'Using your trained model' : 'Learning from your examples', async (signal, report) => {
     if (taughtClasses(scene).length < 2) throw new PlainError(`Findspot needs at least two classes with ${MIN_EXAMPLES} examples each, inside the picture and away from cloud.`);
     const hide = hideMask(scene);
-    const { bands, extra, scale, values: features, names, read } = await featuresFor(scene, old, signal, report);
+    const { bands, extra, texture, scale, values: features, names, likes, read } = await featuresFor(scene, old, signal, report);
     const prints = read?.prints ?? null;
     const { width, height } = scene.grid;
-    const built = buildTraining(scene, features, cloudMask(scene), prints, open && { training: open.model.training, ids: open.ids });
+    const cloud = cloudMask(scene);
+    const built = buildTraining(scene, features, cloud, { likes, prints }, open && { training: open.model.training, ids: open.ids });
     const { classes, fresh } = built;
     // Nothing new to learn from, so the model labels the image just as it was saved.
     const asItIs = old !== null && fresh === 0 && sameWay(old) && classes.length === open!.ids.length && classes.every((c, i) => c.id === open!.ids[i]);
     const training = asItIs ? old.training : built.training;
     const svm = s.teachBy.value === 'svm';
     const trees = s.teachTrees.value;
-    const r = await runJob('teach', { bands: features, prints, hide, training, by: svm ? { learner: 'svm', setting: s.teachSetting.value } : { learner: 'forest', trees }, known: asItIs ? old.learnt : null, tidy: s.tidy.value, width, height }, report, signal);
+    const r = await runJob('teach', { bands: features, snippets: likes && { snippets: likes.snippets, cloud }, prints, hide, training, by: svm ? { learner: 'svm', setting: s.teachSetting.value } : { learner: 'forest', trees }, known: asItIs ? old.learnt : null, tidy: s.tidy.value, width, height }, report, signal);
     const { confusion, importance } = r.test ?? old!;
     const own = r.learnt.machine;
     const clicks = new Set(training.group).size;
@@ -1024,9 +1051,11 @@ export function runTeach(): Promise<void> {
       }
     }
     const share = bad / (seen || 1);
-    // One of the 64 numbers by itself means nothing to anyone, so they are judged together.
     const relied: [string, number][] = names.map((n, i) => [n, importance[i]]);
-    if (prints) relied.push(['Satellite fingerprints', importance.slice(names.length).reduce((a, b) => a + b, 0)]);
+    // One of these numbers by itself means nothing to anyone, so each set of them is judged together.
+    const together = (from: number, count: number): number => importance.slice(from, from + count).reduce((a, b) => a + b, 0);
+    if (likes) relied.push(['Snippets of the image', together(names.length, SNIPPET_BANDS)]);
+    if (prints) relied.push(['Satellite fingerprints', together(names.length + (likes ? SNIPPET_BANDS : 0), PRINT_NUMBERS)]);
     const top = [...relied].sort((a, b) => b[1] - a[1]).slice(0, 2).map(([n]) => n.toLowerCase());
     const count = (n: number): string => n.toLocaleString('en-GB');
     const meaning = asItIs
@@ -1062,7 +1091,7 @@ export function runTeach(): Promise<void> {
       checks,
       settings: {
         ...(machine ? { learner: 'support vector machine', cost: machine.cost, gamma: Number(machine.gamma.toPrecision(4)), settings_chosen_by_testing: s.teachSetting.value === null } : { learner: 'random forest', trees }),
-        texture: scale !== null,
+        texture,
         fingerprints: read ? read.plan.year : false,
         tidy: s.tidy.value,
         bands: bands.map((b) => b.key),
@@ -1075,7 +1104,7 @@ export function runTeach(): Promise<void> {
         ? old
         : {
             method: 'teach', ...(old && !fresh ? { bands: old.bands, image: old.image, before: old.before } : { bands: bandsIn(scene), image: imageOf(scene), before: old ? [...new Set([...old.before, learnedOn(old)])] : [] }), used: bands.map((b) => b.key), saved: today(), classes: classes.map(({ name, color }) => ({ name, color })),
-            measures: extra.map((m) => m.id), scale, prints: read?.plan.year ?? null, learnt: r.learnt, training,
+            measures: extra.map((m) => m.id), scale, snippets: likes?.snippets ?? null, prints: read?.plan.year ?? null, learnt: r.learnt, training,
             confusion, importance, ...(machine ? { setting: { cost: machine.cost, clicks: machine.clicks } } : {}),
           },
     });

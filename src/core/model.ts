@@ -7,6 +7,7 @@ import { MEASURES, type Measure } from './measures';
 import { Calculation, readNotes, TREES } from './onnx';
 import { PRINT_NUMBERS } from './prints';
 import { PlainError } from './raster';
+import { BIAS, REACH, SNIPPET_BANDS, SNIPPET_SIDE, SNIPPETS, type Snippets } from './snippets';
 import { quoted, SAY_UNITS } from './spectra';
 import { pairsOf, type Machine } from './svm';
 import type { BandKey, Scene, SensorKind, Units } from './types';
@@ -40,8 +41,10 @@ export interface TaughtModel extends Common {
   method: 'teach';
   /** Scores that are worked out from the bands first. */
   measures: string[];
-  /** The darkest and brightest value of each band, for telling grey levels apart. Null when it did not look at texture. */
+  /** The darkest and brightest value of each band, for telling grey levels apart. Null when it did not look at how rough and even the ground is. */
   scale: [number, number][] | null;
+  /** What it holds against every place to see texture. Null when it did not. */
+  snippets: Snippets | null;
   /** The year of the fingerprints it learned from. */
   prints: number | null;
   learnt: Learnt;
@@ -69,16 +72,22 @@ export const HELPERS = ['ndvi', 'ndwi', 'bsi', 'gli', 'rvi'];
 
 export const measuresOf = (m: Pick<TaughtModel, 'measures'>): Measure[] => m.measures.map((id) => MEASURES.find((x) => x.id === id)!);
 
+const numbered = (n: number, name: (i: string) => string): string[] => Array.from({ length: n }, (_, i) => name(String(i + 1).padStart(2, '0')));
+
 /** Values that go into each decision, in order. */
-export const featureNames = (m: Pick<TaughtModel, 'bands' | 'used' | 'measures' | 'scale' | 'prints'>): string[] => [
+export const featureNames = (m: Pick<TaughtModel, 'bands' | 'used' | 'measures' | 'scale' | 'snippets' | 'prints'>): string[] => [
   ...m.used.map((k) => m.bands.find((b) => b.key === k)!.label),
   ...measuresOf(m).map((x) => x.name),
   ...(m.scale ? ['How rough the ground looks', 'How even the ground looks'] : []),
+  ...(m.snippets ? [...numbered(SNIPPETS, (i) => `Like snippet ${i}`), ...numbered(SNIPPETS, (i) => `Unlike snippet ${i}`)] : []),
   ...(m.prints ? Array.from({ length: PRINT_NUMBERS }, (_, i) => `Fingerprint ${i + 1}`) : []),
 ];
 
 /** Short names of the same values for the head of a table. The fingerprints have the names that their makers gave them. */
-const columnNames = (m: TaughtModel): string[] => [...m.used, ...m.measures, ...(m.scale ? ['texture_rough', 'texture_even'] : []), ...(m.prints ? Array.from({ length: PRINT_NUMBERS }, (_, i) => `A${String(i).padStart(2, '0')}`) : [])];
+const columnNames = (m: TaughtModel): string[] => [
+  ...m.used, ...m.measures, ...(m.scale ? ['texture_rough', 'texture_even'] : []), ...(m.snippets ? [...numbered(SNIPPETS, (i) => `like_snippet_${i}`), ...numbered(SNIPPETS, (i) => `unlike_snippet_${i}`)] : []),
+  ...(m.prints ? Array.from({ length: PRINT_NUMBERS }, (_, i) => `A${String(i).padStart(2, '0')}`) : []),
+];
 
 /** Every pixel that taught the model, with its class, as a table that any other program can learn from. It holds no positions. */
 export function writeTraining(m: TaughtModel): string {
@@ -145,6 +154,7 @@ function prepare(g: Calculation, m: SavedModel): { x: string; ok: string; shape:
       ok = g.step('And', [ok, has]);
     }
     if (m.scale) features.push(...roughAndEven(g, m.used.map((k) => one.get(k)!), m.scale, seen));
+    if (m.snippets) features.push(...likeSnippets(g, bands, m.snippets, seen));
     if (prints) {
       const v = g.step('Slice', [input, g.sizes(all), g.sizes(all + PRINT_NUMBERS), g.sizes(1)]);
       const has = finite(v);
@@ -204,6 +214,22 @@ function roughAndEven(g: Calculation, bands: string[], scale: [number, number][]
   const count = g.step('Max', [g.step('Add', [right.has, below.has]), g.double(1)]);
   const mean = (a: string, b: string): string => g.cast(g.step('Div', [g.step('Add', [g.step('Mul', [a, right.has]), g.step('Mul', [b, below.has])]), count]), 'float');
   return [g.cast(g.step('Sqrt', [g.cast(mean(right.rough, below.rough), 'double')]), 'float'), mean(right.even, below.even)];
+}
+
+/** The same as "likeness" in snippets.ts, but for the rounding of the last decimal. */
+function likeSnippets(g: Calculation, bands: string, { mean, sd, weights }: Snippets, seen: string): string[] {
+  const n = mean.length;
+  const zero = g.constant('float', [], [0]);
+  const onScale = g.cast(g.step('Div', [g.step('Sub', [g.cast(bands, 'double'), g.constant('double', [1, n, 1, 1], mean)]), g.constant('double', [1, n, 1, 1], sd)]), 'float');
+  // What is hidden or lies beyond the edge counts as average ground, which is 0 on this scale.
+  const even = g.step('Where', [seen, onScale, zero]);
+  const answer = g.step('Conv', [even, g.constant('float', [SNIPPETS, n, SNIPPET_SIDE, SNIPPET_SIDE], weights), g.constant('float', [SNIPPETS], new Float32Array(SNIPPETS).fill(BIAS))], { kernel_shape: [SNIPPET_SIDE, SNIPPET_SIDE], pads: [1, 1, 1, 1] });
+  const has = g.cast(seen, 'float');
+  const side = 2 * REACH + 1;
+  /** On average over the square around each pixel, of the pixels that are there. */
+  const average = (v: string): string => g.step('AveragePool', [v], { kernel_shape: [side, side], pads: [REACH, REACH, REACH, REACH], count_include_pad: 1 });
+  const count = g.step('Max', [average(has), g.constant('float', [], [0.5 / side ** 2])]);
+  return [answer, g.step('Neg', [answer])].map((v) => g.step('Div', [average(g.step('Mul', [g.step('Relu', [v]), has])), count]));
 }
 
 /** Squared distances between every pixel and some points. "square" is the squared length of each pixel. */
@@ -411,6 +437,7 @@ function pack(m: SavedModel): { head: Head; data: string } {
   } else {
     const { learnt, training: t } = m;
     Object.assign(arrays, { x: t.x, y: t.y, group: t.group });
+    if (m.snippets) arrays.snippets = m.snippets.weights;
     if (learnt.trees) Object.assign(arrays, { nodes: learnt.trees.nodes, votes: learnt.trees.votes, roots: learnt.trees.roots });
     if (learnt.machine) {
       const { points, starts, weights, shifts, mean, sd, curves } = learnt.machine;
@@ -418,7 +445,7 @@ function pack(m: SavedModel): { head: Head; data: string } {
     }
     rest = {
       learner: learnt.trees ? 'random forest' : 'support vector machine',
-      measures: m.measures, texture: m.scale, fingerprints: m.prints, features: featureNames(m), examples: clicksPerClass(t),
+      measures: m.measures, texture: m.scale, snippets: m.snippets && { mean: m.snippets.mean, sd: m.snippets.sd }, fingerprints: m.prints, features: featureNames(m), examples: clicksPerClass(t),
       before: m.before, confusion: m.confusion, importance: m.importance, weights: learnt.weights, gamma: learnt.machine?.gamma, setting: m.setting,
     };
   }
@@ -510,13 +537,16 @@ function unpack(h: Head, data: string): SavedModel {
     return { ...common, method, sorting, of: [...of] };
   }
 
-  const { measures, texture: scale, fingerprints: prints, before, confusion, importance, weights, setting } = h as unknown as { before: string[]; measures: string[]; texture: [number, number][] | null; fingerprints: number | null; confusion: number[][]; importance: number[]; weights: number[]; setting?: TaughtModel['setting'] };
+  const { measures, texture: scale, snippets: cut, fingerprints: prints, before, confusion, importance, weights, setting } = h as unknown as { before: string[]; measures: string[]; texture: [number, number][] | null; snippets: Omit<Snippets, 'weights'> | null; fingerprints: number | null; confusion: number[][]; importance: number[]; weights: number[]; setting?: TaughtModel['setting'] };
   const C = classes.length;
   check(C > 1 && Array.isArray(measures) && measures.every((id) => HELPERS.includes(id)) && measuresOf({ measures }).every((x) => x.needs.every((k) => used.includes(k))));
   check(scale === null || (Array.isArray(scale) && scale.length === used.length && scale.every((x) => areNumbers(x, 2))));
+  check(cut === null || (areNumbers(cut.mean, used.length) && areNumbers(cut.sd, used.length) && cut.sd.every((v) => v > 0)));
+  const snippets = cut && { mean: cut.mean, sd: cut.sd, weights: take('snippets', 'f4', SNIPPETS * used.length * SNIPPET_SIDE ** 2) };
+  check(!snippets || real(snippets.weights));
   check(prints === null || isIndex(prints, 3000));
   check(Array.isArray(before) && before.length < 100 && before.every((t) => isText(t)));
-  const F = used.length + measures.length + (scale ? 2 : 0) + (prints ? PRINT_NUMBERS : 0);
+  const F = used.length + measures.length + (scale ? 2 : 0) + (snippets ? SNIPPET_BANDS : 0) + (prints ? PRINT_NUMBERS : 0);
   check(Array.isArray(confusion) && confusion.length === C && confusion.every((row) => areNumbers(row, C)) && areNumbers(importance, F) && areNumbers(weights, F));
   const y = take('y', 'u1');
   const training: TrainingSet = { x: take('x', 'f4', y.length * F), y, group: take('group', 'i4', y.length), features: F, classes: C };
@@ -551,7 +581,7 @@ function unpack(h: Head, data: string): SavedModel {
     check(setting && isNumber(setting.cost) && isNumber(setting.clicks));
     learnt.machine = machine;
   }
-  return { ...common, method, measures: [...measures], scale, prints, learnt, training, before: [...before], confusion, importance, ...(setting ? { setting: { cost: setting.cost, clicks: setting.clicks } } : {}) };
+  return { ...common, method, measures: [...measures], scale, snippets, prints, learnt, training, before: [...before], confusion, importance, ...(setting ? { setting: { cost: setting.cost, clicks: setting.clicks } } : {}) };
 }
 
 // ---------- Using it on an image ----------
@@ -579,7 +609,7 @@ export function suits(m: SavedModel, scene: Pick<Scene, 'bands' | 'units' | 'sen
   if (scene.date && m.image.date && seasonGap(scene.date, m.image.date) >= OTHER_SEASON) notes.push(`It learned from an image of ${sayMonth(m.image.date)}, and this one is of ${sayMonth(scene.date)}. Plants, damp ground and shadows look different then.`);
   if (scene.units === 'raw' && scene.date !== m.image.date) notes.push('Both images hold raw brightness, which changes with the light and haze of the day. A model carries over better between images of surface reflectance.');
   const times = pixel / m.image.pixel;
-  if (times > 1.5 || times < 1 / 1.5) notes.push(`It learned from pixels of ${sayMetres(m.image.pixel)}, and these are ${sayMetres(pixel)}.${m.method === 'teach' && m.scale ? ' How rough the ground looks depends on that.' : ''}`);
+  if (times > 1.5 || times < 1 / 1.5) notes.push(`It learned from pixels of ${sayMetres(m.image.pixel)}, and these are ${sayMetres(pixel)}.${m.method === 'teach' && (m.scale || m.snippets) ? ' The texture of the ground looks different then.' : ''}`);
   return { problem: null, notes };
 }
 

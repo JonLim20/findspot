@@ -5,6 +5,7 @@ import { HELPERS, measuresOf, readModel, suits, TILE, writeModel, writeTraining,
 import { computeMeasure, MEASURES } from '../../src/core/measures';
 import { NO_PRINT, printBands, PRINT_NUMBERS, type Prints } from '../../src/core/prints';
 import { readTable } from '../../src/core/spectra';
+import { SNIPPET_BANDS } from '../../src/core/snippets';
 import { seededRandom } from '../../src/core/stats';
 import { texture } from '../../src/core/texture';
 import type { Band, BandKey, Scene } from '../../src/core/types';
@@ -46,12 +47,14 @@ const prints: Prints = {
 };
 
 /** Learns from a picture, and gives the map along with everything that is saved. */
-async function teach(bands: Band[], by: LearnBy, { looks = true, used = KEYS, withPrints = false } = {}): Promise<{ model: TaughtModel; labels: Uint8Array; unreliable: Uint8Array }> {
+async function teach(bands: Band[], by: LearnBy, { looks = 'rough', used = KEYS, withPrints = false }: { looks?: 'rough' | 'snippets' | 'off'; used?: BandKey[]; withPrints?: boolean } = {}): Promise<{ model: TaughtModel; labels: Uint8Array; unreliable: Uint8Array }> {
   const own = bands.filter((b) => used.includes(b.key));
   const scene = { bands: own, units: 'reflectance', kind: 'optical' } as Scene;
   const extra = MEASURES.filter((m) => HELPERS.includes(m.id) && m.kinds.includes('optical') && m.needs.every((k) => used.includes(k)));
-  const ground = looks ? texture(own.map((b) => b.data), new Uint8Array(W * H).map((_, i) => (own.every((b) => b.data[i] === b.data[i]) ? 1 : 0)), W, H) : null;
+  const ground = looks === 'rough' ? texture(own.map((b) => b.data), new Uint8Array(W * H).map((_, i) => (own.every((b) => b.data[i] === b.data[i]) ? 1 : 0)), W, H) : null;
   const features = [...own.map((b) => b.data), ...extra.map((m) => computeMeasure(m, scene)), ...(ground ? [ground.rough, ground.even] : [])];
+  const every = Int32Array.from({ length: W * H }, (_, i) => i);
+  const likes = looks === 'snippets' ? await runners.snippets({ bands: own.map((b) => b.data), hide: null, places: every, width: W, height: H }, () => {}) : null;
   const x: number[] = [];
   const y: number[] = [];
   const group: number[] = [];
@@ -59,18 +62,18 @@ async function teach(bands: Band[], by: LearnBy, { looks = true, used = KEYS, wi
     for (let k = 0; k < 14; k++) {
       for (let p = 0; p < 4; p++) {
         const i = (10 + k * 5) * W + c * 44 + 10 + ((k * 7) % 25) + p;
-        x.push(...features.map((f) => f[i]), ...(withPrints ? printBands(prints, W, i, i + 1).map((b) => b[0]) : []));
+        x.push(...features.map((f) => f[i]), ...(likes ? likes.scores.subarray(i * SNIPPET_BANDS, (i + 1) * SNIPPET_BANDS) : []), ...(withPrints ? printBands(prints, W, i, i + 1).map((b) => b[0]) : []));
         y.push(c);
         group.push(c * 14 + k);
       }
     }
   }
-  const training: TrainingSet = { x: Float32Array.from(x), y: Uint8Array.from(y), group: Int32Array.from(group), features: features.length + (withPrints ? PRINT_NUMBERS : 0), classes: 3 };
-  const r = await runners.teach({ bands: features, prints: withPrints ? prints : null, hide: null, training, by, tidy: 0, width: W, height: H }, () => {});
+  const training: TrainingSet = { x: Float32Array.from(x), y: Uint8Array.from(y), group: Int32Array.from(group), features: features.length + (likes ? SNIPPET_BANDS : 0) + (withPrints ? PRINT_NUMBERS : 0), classes: 3 };
+  const r = await runners.teach({ bands: features, snippets: likes && { snippets: likes.snippets, cloud: null }, prints: withPrints ? prints : null, hide: null, training, by, tidy: 0, width: W, height: H }, () => {});
   const { importance, confusion, machine } = r.test!;
   return {
     model: {
-      method: 'teach', bands: bandsOf(bands), used: own.map((b) => b.key), image, saved: '2026-12-31', classes: CLASSES, measures: extra.map((m) => m.id), scale: ground?.scale ?? null, prints: withPrints ? 2025 : null,
+      method: 'teach', bands: bandsOf(bands), used: own.map((b) => b.key), image, saved: '2026-12-31', classes: CLASSES, measures: extra.map((m) => m.id), scale: ground?.scale ?? null, snippets: likes?.snippets ?? null, prints: withPrints ? 2025 : null,
       learnt: r.learnt, training, before: ['Sentinel-2, 3 May 2024'], confusion, importance, ...(machine ? { setting: { cost: machine.cost, clicks: machine.clicks } } : {}),
     },
     labels: r.labels,
@@ -109,7 +112,7 @@ describe('a saved model', () => {
     ort.env.logLevel = 'error';
   });
 
-  it.each([['forest', FOREST, {}], ['svm', MACHINE, {}], ['forest, fewer bands and no texture', FOREST, { looks: false, used: ['green', 'nir'] as BandKey[] }], ['svm with fingerprints', MACHINE, { looks: false, withPrints: true }]] as const)('gives the same map in another program (%s)', async (_, by, how) => {
+  it.each([['forest', FOREST, {}], ['svm', MACHINE, {}], ['forest, fewer bands and no texture', FOREST, { looks: 'off', used: ['green', 'nir'] as BandKey[] }], ['svm with fingerprints', MACHINE, { looks: 'off', withPrints: true }], ['forest with snippets', FOREST, { looks: 'snippets' }], ['svm with snippets and fingerprints', MACHINE, { looks: 'snippets', used: ['green', 'red', 'nir'] as BandKey[], withPrints: true }]] as const)('gives the same map in another program (%s)', async (_, by, how) => {
     const { model, labels, unreliable } = await teach(bands, by, how as Parameters<typeof teach>[2]);
     const file = writeModel(model, { title: 'A test', version: '1' });
     const out = await runElsewhere(file, [...raw.map((b) => b.data), ...('withPrints' in how ? printBands(prints, W, 0, W * H) : [])]);
@@ -133,14 +136,14 @@ describe('a saved model', () => {
     expect(readModel(writeModel(model, { title: 'A test', version: '1' }))).toEqual(model);
   }, 60_000);
 
-  it.each([['forest', FOREST], ['svm', MACHINE]] as const)('opens again just as it was (%s)', async (_, by) => {
-    const { model, labels } = await teach(bands, by);
+  it.each([['forest', FOREST, 'rough'], ['svm', MACHINE, 'rough'], ['forest with snippets', FOREST, 'snippets']] as const)('opens again just as it was (%s)', async (_, by, looks) => {
+    const { model, labels } = await teach(bands, by, { looks });
     const back = readModel(writeModel(model, { title: 'A test', version: '1' })) as TaughtModel;
     expect(back).toEqual(model);
     const own = back.used.map((k) => bands.find((b) => b.key === k)!);
-    const ground = texture(own.map((b) => b.data), new Uint8Array(W * H).map((_, i) => (own.every((b) => b.data[i] === b.data[i]) ? 1 : 0)), W, H, back.scale!);
-    const features = [...own.map((b) => b.data), ...measuresOf(back).map((m) => computeMeasure(m, { bands: own, units: 'reflectance', kind: 'optical' } as Scene)), ground.rough, ground.even];
-    const r = await runners.teach({ bands: features, hide: null, training: back.training, by, known: back.learnt, tidy: 0, width: W, height: H }, () => {});
+    const ground = back.scale && texture(own.map((b) => b.data), new Uint8Array(W * H).map((_, i) => (own.every((b) => b.data[i] === b.data[i]) ? 1 : 0)), W, H, back.scale);
+    const features = [...own.map((b) => b.data), ...measuresOf(back).map((m) => computeMeasure(m, { bands: own, units: 'reflectance', kind: 'optical' } as Scene)), ...(ground ? [ground.rough, ground.even] : [])];
+    const r = await runners.teach({ bands: features, snippets: back.snippets && { snippets: back.snippets, cloud: null }, hide: null, training: back.training, by, known: back.learnt, tidy: 0, width: W, height: H }, () => {});
     expect(r.test).toBeNull();
     expect(r.labels).toEqual(labels);
   }, 60_000);
@@ -148,7 +151,7 @@ describe('a saved model', () => {
 
 describe('a model from a file', () => {
   const about = { title: 'A test', version: '1' };
-  const small = async (): Promise<TaughtModel> => (await teach(opened(picture(5)), { learner: 'forest', trees: 10 }, { looks: false })).model;
+  const small = async (): Promise<TaughtModel> => (await teach(opened(picture(5)), { learner: 'forest', trees: 10 }, { looks: 'off' })).model;
   /** The file with its notes changed, as a careless or ill-meaning hand might. */
   const altered = (file: Uint8Array, from: string, to: string): Uint8Array => {
     const text = Buffer.from(file).toString('latin1');

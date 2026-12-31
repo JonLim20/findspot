@@ -23,6 +23,7 @@ npm run dev
 | `npm run test:browser` | Walks through the built site in Chrome |
 | `npm run test:browser -- live` | Does the same with the real satellite archives |
 | `npm run test:browser -- world` | Does the same with the real archives of tree heights and satellite fingerprints, about 130 MB |
+| `npm run test:browser -- farms` | Does the same with the real archive of field boundaries, less than 1 MB |
 
 Every push to `main` is tested, built and published to GitHub Pages by `.github/workflows/pages.yml`.
 

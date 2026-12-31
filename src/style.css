@@ -618,6 +618,10 @@ ol.stack .copy .icon { width: 16px; height: 16px; }
 .look .about-pixels { grid-column: 1 / -1; font-size: 13px; line-height: 1.35; }
 .look .about-pixels .more { margin-top: 2px; font-size: 13px; }
 .look .about-pixels .more-body { gap: 7px; padding: 5px 0 3px; font-size: 13px; }
+.about-fields { grid-column: 1 / -1; font-size: 13px; line-height: 1.35; }
+.about-fields .more { margin: 2px 5px 0; font-size: 13px; }
+.about-fields .more-body { gap: 7px; padding: 5px 0 3px; font-size: 13px; }
+.about-fields .more-body p { padding: 0; }
 .look .treetops { grid-column: 1 / -1; font-size: 13px; line-height: 1.35; }
 .bumps { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
 .bumps figure { display: flex; flex-direction: column; align-items: center; gap: 6px; margin: 0; font-size: 13px; text-align: center; }
@@ -670,6 +674,8 @@ ol.stack .copy .icon { width: 16px; height: 16px; }
 .own-layers p { grid-column: 1 / -1; padding: 0 5px; font-size: 13px; line-height: 1.35; }
 .as-area { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 5px; padding: 0 4px; }
 .as-area select { flex: 1 1 110px; }
+.as-area label { flex: 1 1 auto; gap: 6px; padding-left: 1px; white-space: nowrap; }
+.as-area label select { flex: 1; min-height: 32px; padding: 3px 8px; font-size: 14px; }
 .as-area .btn { flex: 1 1 auto; justify-content: center; gap: 6px; }
 .as-area .icon { width: 17px; height: 17px; }
 .add-layer { display: flex; flex-direction: column; gap: 10px; }

@@ -57,18 +57,27 @@ export function isImitation(info: GPUAdapterInfo): boolean {
 type Cut = (piece: Piece) => { bands: Float32Array[]; mask: Uint8Array };
 type Place = (out: Labelled, piece: Piece) => void;
 
+export interface GraphicsHelper {
+  helps: () => boolean;
+  /** Takes the same trees each time it is asked, and can be asked again for the next part of an image. */
+  label: (trees: Trees, cut: Cut, place: Place) => Helper;
+  close: () => void;
+}
+
 /** Starts waking the card, which takes a moment, and returns a way to give it work once the trees are grown. */
-export function graphicsHelper(allowImitation = false): { helps: () => boolean; label: (trees: Trees, cut: Cut, place: Place) => Helper } {
+export function graphicsHelper(allowImitation = false): GraphicsHelper {
   const waking = graphicsCard(allowImitation);
   let helped = false;
+  let failed = false;
+  let counter: ReturnType<typeof counterOn> | null = null;
+  // The first batch is small, to see how fast this card is.
+  let perPiece = 0;
   const label = (trees: Trees, cut: Cut, place: Place): Helper => async (queue) => {
     const device = await waking;
-    if (!device) return;
+    if (!device || failed) return;
     let taken: Piece[] = [];
     try {
-      const count = await counterOn(device, trees);
-      // The first batch is small, to see how fast this card is.
-      let perPiece = 0;
+      const count = await (counter ??= counterOn(device, trees));
       for (;;) {
         // Take as many as the card can finish by the time the cores are through the rest.
         const fair = perPiece ? queue.left.length / (1 + perPiece * queue.pace()) : 2;
@@ -94,12 +103,11 @@ export function graphicsHelper(allowImitation = false): { helps: () => boolean; 
     } catch (e) {
       // A driver can fail at any time. The processor then does what is left.
       console.warn('The graphics card stopped helping', e);
+      failed = true;
       queue.left.push(...taken);
-    } finally {
-      device.destroy();
     }
   };
-  return { helps: () => helped, label };
+  return { helps: () => helped, label, close: () => void waking.then((device) => device?.destroy()) };
 }
 
 /** Prepares the card to count votes, and tries it on a few pixels, because a wrong map would be worse than a slow one. */

@@ -11,8 +11,10 @@ import { fileURLToPath } from 'node:url';
 import { crc32, deflateSync } from 'node:zlib';
 import { fromArrayBuffer } from 'geotiff';
 import { chromium } from 'playwright-core';
+import { zxyToTileId } from 'pmtiles';
 import proj4 from 'proj4';
 import { build, preview } from 'vite';
+import { fieldTile, squares, stepsAt, ZOOM } from '../files/farmland.mjs';
 import { makePlanetFile, tiff } from './planetFile.mjs';
 
 const here = fileURLToPath(new URL('.', import.meta.url));
@@ -194,6 +196,20 @@ async function madeUpPrints() {
   return tiff({ width, height, pixels, left, top, size: 10, epsg: 32648, nodata: -128, apart: true, rising: true });
 }
 
+/** A number as PMTiles writes it, in as few bytes as it needs. */
+function number(n) {
+  const out = [];
+  for (; n > 127; n = Math.floor(n / 128)) out.push((n % 128) | 128);
+  return [...out, n];
+}
+
+/** Answers with the bytes that were asked for. */
+function partOf(r, file) {
+  const [, a, b] = r.request().headers().range.match(/bytes=(\d+)-(\d+)/).map(Number);
+  const end = Math.min(file.length - 1, b);
+  return r.fulfill({ status: 206, body: file.subarray(a, end + 1), headers: { ...CORS, 'content-range': `bytes ${a}-${end}/${file.length}` } });
+}
+
 /** A stand-in for the archive of heights: one PMTiles file of the world, in which the same rolling hills repeat in every tile. */
 async function hillyArchive(page) {
   const hills = Buffer.alloc(512 * 512 * 3);
@@ -203,11 +219,6 @@ async function hillyArchive(page) {
     hills.set([height >> 8, height & 255, Math.round((height % 1) * 2) * 128], i * 3);
   }
   const tile = png(512, hills);
-  const number = (n) => {
-    const out = [];
-    for (; n > 127; n = Math.floor(n / 128)) out.push((n % 128) | 128);
-    return [...out, n];
-  };
   // One entry stands for every tile down to zoom 12: how many entries, the first tile, how many in a row, bytes, and where.
   const list = Buffer.from([1, 0, ...number((4 ** 13 - 1) / 3), ...number(tile.length), 1]);
   const head = Buffer.alloc(127);
@@ -223,11 +234,43 @@ async function hillyArchive(page) {
     asked.push(name);
     if (r.request().method() === 'OPTIONS') return r.fulfill({ status: 204, headers: CORS });
     if (name !== 'planet.pmtiles') return r.fulfill({ status: 404, headers: CORS });
-    const [, a, b] = r.request().headers().range.match(/bytes=(\d+)-(\d+)/).map(Number);
-    const end = Math.min(file.length - 1, b);
-    return r.fulfill({ status: 206, body: file.subarray(a, end + 1), headers: { ...CORS, 'content-range': `bytes ${a}-${end}/${file.length}` } });
+    return partOf(r, file);
   });
   return asked;
+}
+
+/** A stand-in for the archive of field boundaries: one PMTiles file for each year, with made-up fields on the practice image. In 2020 there are fewer, and in 2017 none here. */
+async function farmArchive(page) {
+  const [west, north] = stepsAt(103.829, 13.449);
+  const land = {
+    2025: squares({ from: [west, north], columns: 9, rows: 9, wide: 560, gap: 50, name: 'new' }),
+    2020: squares({ from: [west + 200, north + 200], columns: 4, rows: 4, wide: 1200, gap: 90, name: 'old' }),
+    2017: squares({ from: [west - 400_000, north], columns: 2, rows: 2, wide: 800, gap: 60, name: 'far' }),
+  };
+  const fileOf = (fields) => {
+    const places = new Set(fields.flatMap((f) => f.rings[0].map(([x, y]) => `${Math.floor(x / 4096)} ${Math.floor(y / 4096)}`)));
+    const tiles = [...places].map((p) => p.split(' ').map(Number)).map(([x, y]) => ({ id: zxyToTileId(ZOOM, x, y), data: Buffer.from(fieldTile(x, y, fields)) })).sort((a, b) => a.id - b.id);
+    let start = 0;
+    const from = tiles.map((x) => (start += x.data.length) - x.data.length);
+    const list = Buffer.from([...number(tiles.length), ...tiles.flatMap((x, i) => number(x.id - (tiles[i - 1]?.id ?? 0))), ...tiles.flatMap(() => [1]), ...tiles.flatMap((x) => number(x.data.length)), ...from.flatMap((x) => number(x + 1))]);
+    const head = Buffer.alloc(127);
+    head.write('PMTiles');
+    head[7] = 3;
+    const body = 127 + list.length + 2;
+    [127, list.length, 127 + list.length, 2, 0, 0, body, start, tiles.length, tiles.length, tiles.length].forEach((v, i) => head.writeBigUInt64LE(BigInt(v), 8 + i * 8));
+    head.set([1, 1, 1, 1, ZOOM, ZOOM], 96);
+    return Buffer.concat([head, list, Buffer.from('{}'), ...tiles.map((x) => x.data)]);
+  };
+  const files = Object.fromEntries(Object.entries(land).map(([year, fields]) => [year, fileOf(fields)]));
+  const state = { asked: [], answers: 'works', land };
+  await page.route('**/ftw/global-data-2e/vector/**', (r) => {
+    const year = new URL(r.request().url()).pathname.match(/fields-(\d+)\.pmtiles/)[1];
+    state.asked.push(year);
+    if (r.request().method() === 'OPTIONS') return r.fulfill({ status: 204, headers: CORS });
+    if (state.answers === 'fails') return r.fulfill({ status: 503, headers: CORS });
+    return partOf(r, files[year]);
+  });
+  return state;
 }
 
 /** One picture a month for two years. */
@@ -1548,6 +1591,170 @@ const scenarios = {
     await t.shot('none');
   },
 
+  /** Field boundaries: an archive that first does not answer, other years, their use as a study area, and who traced them. */
+  async fields(t) {
+    const { page } = t;
+    await t.practice(false);
+    const plain = await t.map();
+    const archive = await farmArchive(page);
+    const state = () => page.locator('#fields-state').innerText();
+    const ready = (pattern) => page.waitForFunction((x) => new RegExp(x).test(document.querySelector('#fields-state')?.textContent ?? ''), pattern);
+    archive.answers = 'fails';
+    await page.click('#look-fields');
+    await page.waitForSelector('#fields [role=alert]');
+    assert.match(await page.locator('#fields [role=alert]').innerText(), /The archive of field boundaries did not answer/);
+    assert.equal(await state(), 'Not read');
+    archive.answers = 'works';
+    await page.click('#fields [role=alert] button');
+    await ready('81 fields, traced by a model');
+    assert.equal(await page.locator('#fields strong').first().innerText(), 'Field boundaries, 2025');
+    assert.match(await page.locator('#fields').innerText(), /Your image is from 2026\. Fields may have been joined/);
+    assert.equal(await page.locator('#look-fields').count(), 0, 'one is enough');
+    assert.equal(await page.locator('#more-files').count(), 0, 'they are no file of the user');
+    const now = await t.map();
+    assert.notEqual(now, plain);
+    await page.waitForFunction(() => /Fields: Fields of The World, CC BY 4\.0/.test(document.querySelector('.maplibregl-ctrl-attrib').textContent));
+    await tipped(t, 'Field boundaries');
+    await t.shot('usual');
+    await t.clickMap(0.5, 0.95);
+    await page.mouse.move(...(await t.onScreen(0.5, 0.5)));
+    assert.match(await page.locator('.under-pointer').innerText(), /Field of 42 ha/);
+    // Their look is that of any other shapes, and they can carry their size.
+    await page.click('#fields .layer-name');
+    await tipped(t, 'The look of field boundaries');
+    assert.deepEqual(await page.locator('#fields .look select option').allInnerTexts(), ['None', 'Names', 'Size in hectares', 'Certainty, 0 to 100']);
+    await page.selectOption('#fields .look select', 'column Size in hectares');
+    await page.locator('#fields input[aria-label^="Line width"]').fill('4');
+    assert.notEqual(await t.map(), now);
+    await t.shot('labels');
+    await page.click('#fields .look >> text=Put the usual look back');
+    assert.equal(await t.map(), now);
+    await page.click('#fields .layer-name');
+    // Who traced them is in plain sight, and how is one click away, also for users who switched the questions off.
+    const source = page.locator('.about-fields');
+    assert.match(await source.locator('> p').innerText(), /^Source: Fields of The World, 2nd edition, with Taylor Geospatial\. Traced by a model, not surveyed\./);
+    await source.locator('summary').click();
+    const method = await source.locator('.more-body').innerText();
+    for (const part of [/The pictures\. Sentinel-2/, /The model\./, /What was left out\..*0\.09 ha/, /Certainty is the average chance/, /Do not compare years\./, /To cite the data: Fields of The World.* 2025\. CC BY 4\.0\. Accessed \d+ \w+ \d{4}\. Free to use/, /Kerner and others,? \(?2024/]) assert.match(method, part);
+    const links = await source.locator('a').evaluateAll((all) => all.map((a) => a.href));
+    assert.ok(links.includes('https://source.coop/ftw/global-data-2e') && links.includes('https://creativecommons.org/licenses/by/4.0/') && links.includes('https://arxiv.org/abs/2409.16252'), links.join());
+    await tipped(t, 'How these fields were traced');
+    assert.equal(await source.evaluate((e) => e.scrollWidth - e.clientWidth), 0, 'the method fits in its layer');
+    await source.locator('summary').scrollIntoViewIfNeeded();
+    await t.shot('method');
+    await source.locator('summary').click();
+    await page.click('.ask:has-text("What can field boundaries tell me?")');
+    await tipped(t, 'What can field boundaries tell me?');
+    await t.shot('told');
+    await page.click('.ask:has-text("What can field boundaries tell me?")');
+    // Another year, and one with none. What was read is not asked for again.
+    await page.selectOption('#field-year', '2020');
+    await ready('^16 fields');
+    assert.notEqual(await t.map(), now);
+    await page.selectOption('#field-year', '2017');
+    await ready('None here');
+    assert.match(await page.locator('#fields').innerText(), /traced no fields here in 2017\. That does not prove that there were none/);
+    assert.equal(await page.locator('#only-fields').count(), 0);
+    await page.selectOption('#field-year', '2025');
+    await ready('^81 fields');
+    assert.equal(await t.map(), now);
+    // The methods can stay inside the fields.
+    await page.click('#only-fields');
+    assert.equal(await page.locator('#only-fields').innerText(), 'Your study area');
+    await page.click('#next');
+    await t.score('Plants');
+    assert.match(await t.panel(), /Only inside “Field boundaries, 2025”/);
+    await t.run();
+    await t.shot('inside');
+    await page.click('.steps button:has-text("Download")');
+    const recipe = JSON.parse((await t.download('#save-recipe')).data);
+    const [saved] = recipe.own_layers;
+    assert.deepEqual([saved.name, saved.contents, saved.year, saved.whole_image, saved.source], ['Field boundaries, 2025', '81 areas', 2025, true, 'https://source.coop/ftw/global-data-2e']);
+    assert.match(saved.credit, /^Fields of The World and Taylor Geospatial.*2025\. CC BY 4\.0\. Accessed/);
+    const map = await (await fromArrayBuffer((await t.download('#save-tiff')).buffer)).getImage();
+    const [scores] = await map.readRasters();
+    const share = scores.filter((v) => v === v && v > -9000).length / scores.length;
+    assert.ok(share > 0.5 && share < 0.92, `${share} of the image lies in a field`);
+    writeFileSync(join(shots, 'fields-saved.png'), (await t.download('#save-picture')).data);
+    // A model traced them, so they are no ground truth, and they lie below the user's own files.
+    await page.click('.steps button:has-text("Look")');
+    await t.drop({ 'survey.kml': KML });
+    await page.waitForSelector('.own-layers li:has-text("survey")');
+    assert.deepEqual(await page.locator('.own-layers .layer-name strong').allInnerTexts(), ['survey', 'Field boundaries, 2025']);
+    const order = await page.evaluate(() => window.findspotMap.getStyle().layers.filter((l) => /^own \d+ (line|label)$/.test(l.id)).map((l) => l.id));
+    assert.deepEqual(order.map((id) => id.split(' ')[2]), ['line', 'line', 'label', 'label']);
+    const [first] = await page.evaluate(() => window.findspotMap.queryRenderedFeatures().filter((f) => /^Field of/.test(f.properties.name ?? '') && / line$/.test(f.layer.id)).map((f) => f.layer.id));
+    assert.equal(order[0], first);
+    // Of a very large image only a part is read, and the user can say which.
+    await page.click('#only-fields');
+    await t.drop({ 'wide.tif': tiff({ width: 640, height: 640, pixels: new Uint16Array(640 * 640 * 4).map((_, i) => 300 + (i % 97)), left: 340000, top: 1490000, size: 120, epsg: 32648 }) });
+    await page.click('text=Yes, open it');
+    await page.waitForSelector('text=Take a look around');
+    await page.waitForSelector('#fields-part');
+    assert.match(await page.locator('#fields-part').innerText(), /^Your image is large, so these are the fields of 38 by 38 km of it\./);
+    const before = await state();
+    await page.evaluate(() => window.findspotMap.jumpTo({ center: [103.86, 13.42], zoom: 12 }));
+    await page.click('#fields-part button');
+    await ready('^81 fields');
+    assert.notEqual(before, await state());
+    await t.shot('part');
+    await page.click('[aria-label="Remove Field boundaries, 2025"]');
+    assert.equal(await page.locator('#fields').count(), 0);
+    assert.equal(await page.locator('#look-fields').count(), 1);
+  },
+
+  /** The three ways in which Teach can look at texture, from one set of examples. */
+  async texture(t) {
+    const { page } = t;
+    await t.practice();
+    await t.method('Teach');
+    await openLand(t);
+    await page.click('.ask:has-text("How does it see texture?")');
+    await tipped(t, 'How does it see texture?');
+    assert.match(await page.locator('.answer').innerText(), /Snippets are cut from your image[\s\S]*Rolf and others,? \(?2021/);
+    assert.equal(await page.locator('.answer .options .on').innerText().then((x) => x.split('\n')[0]), 'Snippets of your image');
+    await page.locator('.answer .picture').scrollIntoViewIfNeeded();
+    await t.shot('asked');
+    const maps = {};
+    for (const [way, label] of [['snippets', 'Snippets of your image'], ['rough', 'Rough and even'], ['off', 'None']]) {
+      if (!(await page.locator('.answer').count())) await page.click('.ask:has-text("How does it see texture?")');
+      await page.click(`.answer .options button:has(strong:text-is("${label}"))`);
+      await page.click('.ask:has-text("How does it see texture?")');
+      if (way === 'snippets') {
+        await page.click('#section-fine > summary');
+        assert.equal(await page.locator('[aria-label="Texture"] [aria-checked=true] .choice-name').innerText(), 'Snippets');
+        await tipped(t, 'Teach, fine settings');
+        await page.evaluate(() => document.querySelector('[aria-label="Texture"]').scrollIntoView({ block: 'center' }));
+        await t.shot('choice');
+        await page.click('#section-papers > summary');
+        assert.match(await page.locator('#section-papers').innerText(), /random convolutional features, a method also known as MOSAIKS/);
+      }
+      const began = Date.now();
+      await t.run();
+      const text = await t.panel();
+      const [, right] = text.match(/it got (\d+) of 24 right/);
+      console.log(`        ${way}: ${right} of 24 right, ${((Date.now() - began) / 1000).toFixed(1)} s`);
+      assert.ok(right >= 17, `${way}: only ${right} of 24 right`);
+      const relied = Object.keys(JSON.parse(await page.evaluate(() => JSON.stringify([...document.querySelectorAll('.relied li, .bars li')].map((e) => e.textContent)))));
+      maps[way] = { map: await t.map(), relied: relied.length };
+      if (way === 'snippets') {
+        assert.match(text, /It relied most on [^.]*snippets of the image/i);
+        assert.match(text, /Rolf and others/);
+        await t.shot('result');
+      }
+      await page.click('.steps button:has-text("Download")');
+      assert.equal(JSON.parse((await t.download('#save-recipe')).data).result.settings.texture, way);
+      await page.click('.steps button:has-text("Analyse")');
+      await page.click('text=Add examples');
+    }
+    assert.equal(new Set(Object.values(maps).map((x) => x.map)).size, 3, 'each way gives a map of its own');
+    // The same image and examples give the same map again.
+    await page.click('.ask:has-text("How does it see texture?")');
+    await page.click('.answer .options button:has(strong:text-is("Snippets of your image"))');
+    await t.run();
+    assert.equal(await t.map(), maps.snippets.map);
+  },
+
   /** Teach with 64 more numbers for each pixel, from an archive that first does not answer. */
   async fingerprints(t) {
     const { page } = t;
@@ -1568,6 +1775,7 @@ const scenarios = {
     assert.equal(await page.locator('#fingerprint-year').inputValue(), '2025');
     assert.match(await t.panel(), /Your image is from 2026, and the newest fingerprints are of 2025/);
     await tipped(t, 'Teach with fingerprints');
+    assert.match(await page.locator('#texture-spare').textContent(), /texture made no difference/);
     archive.answers = 'fails';
     await page.click('#run');
     await page.waitForSelector('.problem >> text=The archive of satellite fingerprints did not answer');
@@ -2251,7 +2459,7 @@ const scenarios = {
     const again = await keep('#save-model', 'model.onnx');
     assert.doesNotMatch(`${again.name} ${again.data.toString('latin1')}`, /angkor/i, 'nothing in it tells where it comes from');
     const table = (await keep('#save-table', 'training.csv')).data.toString().trim().split('\r\n');
-    assert.match(table[0], /^class,class_id,example,blue,green,red,.*ndvi.*texture_rough,texture_even$/);
+    assert.match(table[0], /^class,class_id,example,blue,green,red,.*ndvi.*like_snippet_01,.*unlike_snippet_32$/);
     assert.ok(table.length > 200 && table.length <= 24 * 9 + 1);
     await t.page.click('#hide-location');
     await keep('#save-tiff', 'map-2026.tif');
@@ -2270,7 +2478,7 @@ const scenarios = {
     await t.shot('opened');
     await answered(t, 'Teach with a trained model');
     await t.page.click('#section-fine summary');
-    assert.match(await t.panel(), /The saved model decides what to look at: blue, green/);
+    assert.match(await t.panel(), /The saved model decides what to look at: blue, green.*the snippets it cut from its first image/);
     await t.shot('fine');
     // Specks are tidied up after the model has done its work, so the file cannot know of it.
     await t.page.locator('#tidy').fill('0');
@@ -2400,7 +2608,7 @@ const scenarios = {
     await t.practice();
     assert.match(await t.page.locator('.methods li:has(strong:text-is("Teach"))').innerText(), /Random forest or support vector machine/);
     await t.method('Teach');
-    assert.equal(await t.page.locator('.choice[aria-checked=true]').innerText(), 'Random forest\nMany small trees vote');
+    assert.equal(await t.page.locator('[aria-label="How it learns"] [aria-checked=true]').innerText(), 'Random forest\nMany small trees vote');
     await openLand(t);
     await t.run();
     assert.match(await t.panel(), /Random forest classification/);
@@ -4683,6 +4891,27 @@ const online = {
     assert.match(await t.panel(), /Random forest classification with AlphaEarth embeddings[\s\S]*It relied most on satellite fingerprints/);
     assert.deepEqual(await t.page.locator('.stack .layer-name strong').allInnerTexts(), ['Land cover, random forest, with fingerprints', 'Land cover, random forest', 'Tree heights']);
     await t.shot('with-fingerprints');
+  },
+
+  /** Field boundaries around the practice image, from their archive. */
+  async farms(t) {
+    const { page } = t;
+    await t.practice(false);
+    await page.click('#look-fields');
+    await page.waitForFunction(() => /traced by a model/.test(document.querySelector('#fields-state')?.textContent ?? ''), null, { timeout: 120_000 });
+    const state = await page.locator('#fields-state').innerText();
+    console.log(await page.locator('#fields strong').first().innerText(), state);
+    assert.ok(Number(state.replace(/\D/g, '')) > 300, state);
+    await t.shot('fields');
+    const seen = new Set();
+    for (let x = 480; x < 640; x += 3) {
+      await page.mouse.move(x, 640);
+      seen.add(await page.evaluate(() => document.querySelector('.under-pointer')?.innerText ?? ''));
+    }
+    assert.ok([...seen].some((x) => /Field of [\d.]+ ha/.test(x)), [...seen].join());
+    await page.click('#fields .layer-name');
+    await page.locator('#fields .about-fields summary').click();
+    await t.shot('method');
   },
 
   /** The streets of the Roman town of Venta Icenorum, which showed in the crops of the dry summer of 2018. */

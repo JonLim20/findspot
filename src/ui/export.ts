@@ -14,7 +14,7 @@ import { mapPixel, sayResampled } from '../core/resample';
 import { capital } from '../sources/local';
 import type { AnalysisResult, Grid, LngLat, Scene } from '../core/types';
 import { sayContents, type Shape } from '../core/vectors';
-import { cornersOf, dashes, EDGE, fillOf, kindsIn, LABEL, labelsOf, type VectorStyle } from '../core/vectorStyle';
+import { cornersOf, dashes, EDGE, edgeOf, FIELDS_AFAR, fillOf, kindsIn, LABEL, labelsOf, type VectorStyle } from '../core/vectorStyle';
 import { isLayer, layerKey, PAIRS, type View } from '../core/views';
 import { blending } from '../core/blend';
 import { LIGHTS } from '../core/hillshade';
@@ -24,6 +24,7 @@ import { inSight, layerName, nameOf, sayBlend } from '../layers';
 import { canvasGrid, isReady, newPixels, placeOn, sayMadeInto, sayPixels, seenLand, seenResult, seenTrees, viewPainting } from '../pixels';
 import { liftOf, reliefNow, reliefPainting, steepestOf } from '../relief';
 import { HEIGHTS_CREDIT } from '../sources/heights';
+import { citeFields, FIELDS_CREDIT } from '../sources/fields';
 import { citeTrees, TREES_CREDIT } from '../sources/trees';
 import { accuracyFacts, outcome } from '../matrix';
 import { modelOf } from '../models';
@@ -158,7 +159,7 @@ function layerFactsFor(l: s.Layer) {
 }
 
 /** The user's own layers that are switched on and reach into the image, the topmost first. */
-const ownInPicture = (g: Grid): s.OwnLayer[] => s.ownLayers.value.filter((l) => l.shown && boxesOverlap(padded(l.box), gridBox(g))).reverse();
+const ownInPicture = (g: Grid): s.OwnLayer[] => s.ownLayers.value.filter((l) => l.shown && l.features.length > 0 && boxesOverlap(padded(l.box), gridBox(g))).reverse();
 /** A single point has no width, and would overlap nothing. */
 const padded = (b: s.OwnLayer['box']): s.OwnLayer['box'] => [b[0] - 1e-6, b[1] - 1e-6, b[2] + 1e-6, b[3] + 1e-6];
 
@@ -166,8 +167,8 @@ const padded = (b: s.OwnLayer['box']): s.OwnLayer['box'] => [b[0] - 1e-6, b[1] -
 const SCREEN = 0.073;
 
 /** Draws the user's own shapes as the map does. The place is where a position falls in the picture. */
-function drawShapes(c: CanvasRenderingContext2D, shapes: Shape[], look: VectorStyle, place: (p: GeoJSON.Position) => [number, number], u: number): void {
-  const px = u * SCREEN;
+function drawShapes(c: CanvasRenderingContext2D, shapes: Shape[], look: VectorStyle & Pick<s.OwnLayer, 'fields'>, place: (p: GeoJSON.Position) => [number, number], u: number): void {
+  const px = u * SCREEN * (look.fields ? FIELDS_AFAR : 1);
   const edges = new Path2D();
   const dots: [number, number][] = [];
   const trace = (path: Path2D, list: GeoJSON.Position[]): void => list.forEach((p, i) => (i ? path.lineTo(...place(p)) : path.moveTo(...place(p))));
@@ -190,7 +191,7 @@ function drawShapes(c: CanvasRenderingContext2D, shapes: Shape[], look: VectorSt
   if (look.width > 0) {
     c.setLineDash((dashes(look.stroke, look.width) ?? []).map((d) => d * px));
     c.globalAlpha = EDGE.lineStrength;
-    c.lineWidth = (look.width + EDGE.line) * px;
+    c.lineWidth = (look.width + edgeOf(look)) * px;
     c.strokeStyle = EDGE.color;
     c.stroke(edges);
     c.globalAlpha = 1;
@@ -246,11 +247,13 @@ function drawLabels(c: CanvasRenderingContext2D, own: s.OwnLayer[], place: (p: G
 }
 
 /** Everyone whose data is in the picture. */
-function creditsFor(scene: Scene, all: s.Layer[]): string {
+function creditsFor(scene: Scene, all: s.Layer[], own: s.OwnLayer[]): string {
   const results = all.filter(s.isResult).flatMap((l) => [l.result.season?.credit, l.result.credit]);
   const heights = all.some((l) => l.kind === 'relief') && `Heights: ${HEIGHTS_CREDIT.name} (${HEIGHTS_CREDIT.url.replace('https://', '')})`;
   const trees = all.some((l) => l.kind === 'trees') && `Tree heights: ${citeTrees()}`;
-  return [...new Set([scene.credit, ...results]), heights, trees, 'Made with Findspot. Results are leads to check on the ground.'].filter(Boolean).join('. ');
+  const read = own.find((l) => l.fields)?.fields!.read;
+  const fields = read && `Fields: ${citeFields(read.year)}`;
+  return [...new Set([scene.credit, ...results]), heights, trees, fields, 'Made with Findspot. Results are leads to check on the ground.'].filter(Boolean).join('. ');
 }
 
 /** A finished picture with title, key, scale bar and credit, ready for a report. */
@@ -282,7 +285,7 @@ export async function makePicture(): Promise<Blob> {
   const font = (size: number, weight = 400): void => void (c.font = `${weight} ${size}px "Figtree Variable", system-ui, sans-serif`);
   font(u * 0.82);
   // Licences ask for these names, so the picture grows until all of them fit.
-  const credits = rowsOf(c, creditsFor(scene, everything), canvas.width - pad * 2);
+  const credits = rowsOf(c, creditsFor(scene, everything, own), canvas.width - pad * 2);
   canvas.height = Math.round(H + pad * 2 + u * (7.4 + (credits.length - 1) * 1.15));
   c.fillStyle = '#fff';
   c.fillRect(0, 0, canvas.width, canvas.height);
@@ -348,7 +351,7 @@ export async function makePicture(): Promise<Blob> {
     c.fillStyle = '#12282d';
     font(u * 1.05, 550);
     // The name of a file can give a place away.
-    c.fillText(fit(c, s.hideLocation.value ? `Own layer ${i + 1}` : l.name, room - u * 2), x + u * 2, y);
+    c.fillText(fit(c, s.hideLocation.value && !l.fields ? `Own layer ${i + 1}` : l.name, room - u * 2), x + u * 2, y);
     y += u * 2.1;
   });
   if (own.length > MOST_OWN_KEYS) {
@@ -815,7 +818,7 @@ export function recipe(): Blob {
     area_west_south_east_north: box,
     image: { ...facts(scene), units: scene.units, bands: scene.bands.map((b) => b.key), bands_read_for_indices: scene.more?.length ? scene.more.map((b) => b.key) : undefined, pixel_size: [scene.grid.resX, scene.grid.resY], projection: scene.grid.epsg ? `EPSG:${scene.grid.epsg}` : scene.grid.proj, cloud_hidden: Boolean(scene.cloud) && s.hideCloud.value },
     view: viewFacts(scene, s.view.value!),
-    own_layers: s.ownLayers.value.length && !hide ? s.ownLayers.value.map((l) => ({ name: l.name, format: l.format, contents: sayContents(l.features), on_the_map: l.shown, look: lookFacts(l) })) : undefined,
+    own_layers: s.ownLayers.value.length && !hide ? s.ownLayers.value.map((l) => ({ name: l.name, format: l.format, contents: sayContents(l.features), on_the_map: l.shown, look: lookFacts(l), ...(l.fields?.read && { year: l.fields.read.year, whole_image: l.fields.read.part === null, credit: citeFields(l.fields.read.year), source: FIELDS_CREDIT.url }) })) : undefined,
     second_image: r?.method === 'compare' && s.second.value ? facts(s.second.value.scene) : undefined,
     result: s.layer.value && resultFacts(s.layer.value, hide),
     // The order on the map, for a picture that shows several.

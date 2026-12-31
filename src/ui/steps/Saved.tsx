@@ -140,11 +140,12 @@ export function SavedGroups() {
 
 /** Under Fine settings, in place of the choices that a saved model has made already. */
 export function ModelDecides({ model }: { model: SavedModel }) {
-  const names = model.method === 'teach' ? featureNames({ ...model, prints: null }) : model.used.map((k) => model.bands.find((b) => b.key === k)!.label);
+  const names = model.method === 'teach' ? featureNames({ ...model, snippets: null, prints: null }) : model.used.map((k) => model.bands.find((b) => b.key === k)!.label);
   return (
     <p class="small muted">
       The saved {model.method === 'teach' ? 'model' : 'groups'} decide{model.method === 'teach' ? 's' : ''} what to look at: {list(names.map(inText))}
-      {model.method === 'teach' && model.prints ? ', and satellite fingerprints' : ''}.
+      {model.method === 'teach' && model.snippets && ', and how much the ground looks like the snippets it cut from its first image'}
+      {model.method === 'teach' && model.prints && ', and satellite fingerprints'}.
     </p>
   );
 }
@@ -179,10 +180,10 @@ export function ReusePrompt({ r }: { r: AnalysisResult }) {
         <SaveModel what="trained model" />
         <ul class="plain">
           <li>
-            <strong>Expect it to do worse there.</strong> Light, damp and plants change between two pictures, so the same ground reflects something else. In our test on six areas, a model was right 69% of the time on its own image, 57% on the same place a year later, 53% in another season, and less far away. The same satellite, season and kind of land work best.
+            <strong>Expect it to do worse there.</strong> Light, damp and plants change between two pictures, so the same ground reflects something else. In our test on six areas, a model was right 74% of the time on its own image, 63% on the same place a year later, 59% in another season, and 49% at another place. The same satellite, season and kind of land work best.
           </li>
           <li>
-            <strong>Add a few examples there.</strong> Five for each class brought it back to 65%. Ground unlike anything it has seen is striped, so that is a good place to click.
+            <strong>Add a few examples there.</strong> Five for each class brought it back to about 70%. Ground unlike anything it has seen is striped, so that is a good place to click.
           </li>
           <li>
             <strong>Test it there.</strong> The score you have belongs to this image. <ToAccuracy /> measures it afresh on the new one.

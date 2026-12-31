@@ -500,6 +500,35 @@ function UnmixPicture() {
   );
 }
 
+/** Woods and a field of the same green, told apart by snippets cut from both. */
+export function SnippetsPicture() {
+  const wood = (c: number, r: number): boolean => c + r * 0.4 < 4.4;
+  const land = (c: number, r: number): string => (wood(c, r) ? ['#1f5d38', '#5f9a5c', '#2f7345', '#7fb273'][(c * 3 + r * 5 + ((c * r) % 3)) % 4] : ['#4c8a50', '#508d54'][(c + r) % 2]);
+  const cuts = [
+    { c: 0, r: 1, y: 6, colour: '#c2543f' },
+    { c: 4, r: 4, y: 62, colour: '#6d4e9c' },
+  ];
+  return (
+    <Frame label="Two snippets are cut from the image, one from speckled woods and one from a smooth field. Held against every place, the snippet of the woods gives the woods a high score and the field a low one.">
+      <Pixels x={4} y={10} fill={land} />
+      {cuts.map(({ c, r, colour }) => (
+        <rect key={colour} x={4 + c * CELL - 1} y={10 + r * CELL - 1} width={3 * CELL + 0.5} height={3 * CELL + 0.5} rx="3" fill="none" stroke={colour} stroke-width="2.6" />
+      ))}
+      <Arrow x={106} />
+      {cuts.map(({ c, r, y, colour }) => (
+        <g key={colour} transform={`translate(148 ${y})`}>
+          {Array.from({ length: 9 }, (_, i) => (
+            <rect key={i} x={3 + (i % 3) * 14} y={3 + Math.floor(i / 3) * 14} width="12.5" height="12.5" rx="2" fill={land(c + (i % 3), r + Math.floor(i / 3))} />
+          ))}
+          <rect width="46.500" height="46.500" rx="4" fill="none" stroke={colour} stroke-width="2.6" />
+        </g>
+      ))}
+      <Arrow x={220} />
+      <Pixels x={258} y={10} fill={(c, r) => (wood(c, r) ? ['#b5432f', '#c2543f', '#cb6451'][(c + 2 * r) % 3] : wood(c - 1, r) ? '#e6b3a6' : ['#f4e4df', '#f1ddd7'][(c + r) % 2])} />
+    </Frame>
+  );
+}
+
 export function MethodPicture({ id, patterns, learner }: { id: MethodId; patterns?: boolean; learner?: Learner }) {
   switch (id) {
     case 'highlight':
