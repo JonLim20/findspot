@@ -36,6 +36,33 @@
 
 Results are leads to check, not proof. The published research behind each method stands under its description in the app, with links. The [full references](#published-sources) are at the end of this page, and **Help** in the app lists them too.
 
+## Running a method on something Findspot made
+
+A component, an index or a slope map can be more use to a method than the picture you began with. How that works depends on what the method reads.
+
+**Outline, Find alike and Find by name look at a picture.** They read the map as you see it: the view, with every layer that is switched on over it, blended as on the screen. Outlines, marks and your own files are left out. The panel says what the model reads before each run, and the result and the recipe keep it. So you can trace a moat on a PCA component, or a hillfort on a slope map.
+
+We scored Outline on 29 known places, with one loose box each. The figures are the overlap with the mapped outline.
+
+| What the model read | All 29 | 9 hillforts | 9 mounds, tells and pyramids | 11 moats, ponds and other flat places |
+| --- | --- | --- | --- | --- |
+| Natural colour | 73% | 69% | 62% | 86% |
+| PCA component 2 | 73% | 71% | 63% | 84% |
+| First three components in colour | 75% | 72% | 65% | 86% |
+| Plant health (NDVI) | 75% | 70% | 70% | 83% |
+| Slope map laid over natural colour (Multiply) | 78% | 77% | 71% | 84% |
+| Slope map by itself | 76% | 83% | 70% | 74% |
+
+After two corrections by click, all of them reached 82 to 84%. So the picture matters most for the first try. In Find alike, a slope map from fine heights found 15 of the 21 mounds of Moundville in the first 24 places, and natural colour 7 or 8. With heights 30 m apart it brought nothing.
+
+**Teach and Shapes read the bands, and can take more.** Two switches under Fine settings add all the components of a PCA, and the slope of the ground. See [Teach](#with-pca-components-or-the-slope) and [Shapes](#shapes-with-pca-components-or-the-slope).
+
+**A component also works on other dates.** One button under the bars of a PCA writes the component as a formula, such as `14 * NIR + 3.02 * SWIR1 - 9.34 * blue - 3.417`, and puts it among your own views. Look, Highlight, Compare and Seasonal change then measure every date in the same way. Running PCA again on the other date would give new amounts, so its component 2 may show something else. The formula suits the satellite, the ground and the season that it comes from. It is a sum and not a ratio, so haze and shade count too.
+
+**Where a PCA changes nothing.** Group already works with components inside. Find unusual and Find material take out what the bands repeat, so all the components give the very same map as the bands. The first three alone lose something: Find unusual found 27 of 100 hidden patches with them, and 34 with all the bands. Unmix gives the same shares from components as from bands. Indices spoil it, because they do not mix evenly: two of them put the shares wrong by 6 points on average, on mixtures that we had made ourselves.
+
+**Files that Findspot saved** open again as what they are. A component comes back under its name and with its date, and not as a map of heights. A map of classes comes with a warning that its numbers are labels.
+
 ## Highlight: start with the strongest patterns
 
 Bands mostly repeat each other. A principal component analysis mixes them into new pictures, called components, that do not, and puts the ones that show the most differences first. Findspot recommends it as the first step, because it shows what stands out in an image before you decide what to look for.
@@ -131,6 +158,39 @@ We tried them on the same six areas, with images and fingerprints of 2021 and si
 A support vector machine gained about as much. The stripes that mark unreliable places can be trusted more, too. With 8 examples a class, the ground without stripes was right 90% of the time with fingerprints and 76% without, and about as much of the map was striped, 28% with them and 26% without.
 
 They have limits. They describe a whole year, so a flood or a mark in crops that lasted for a few weeks may hardly show in them. A narrow road or bank inside a 10 m square shares its fingerprint with what lies beside it. They were not tested on archaeological sites, on images sharper than 10 m, or on images and fingerprints from different years. The WorldCover map that we scored them against was itself made from satellite images of the same year, which may flatter them.
+
+### With PCA components or the slope
+
+Under Fine settings, Teach can learn from two more things.
+
+- **All PCA components too.** The bands repeat each other and the components do not, so two classes that differ a little in several bands can differ clearly in one component. They are added to the bands and do not replace them.
+- **Slope of the ground.** The steepness in degrees, from the same open heights as the slope map.
+
+We tried them on the six areas above, with images of 2021 against ESA WorldCover and all kinds of ground that cover at least half a percent. The figures are averages over the six, and can be compared with each other only.
+
+| Learned from | Forest, 8 examples a class | Forest, 20 examples | Support vector machine, 8 | Support vector machine, 20 |
+| --- | --- | --- | --- | --- |
+| Bands, indices and texture | 65% | 71% | 65% | 72% |
+| All components as well | 67% | 73% | 67% | 73% |
+| The slope as well | 65% | 72% | 65% | 72% |
+| The first three components in place of the bands | 59% | 63% | | |
+
+With a forest the components helped in all six areas. They also made it a little less sure of itself: 27% of the map was striped, and 23% without them. We have not tested either on archaeological classes, or together with satellite fingerprints.
+
+## Shapes with PCA components or the slope
+
+Shapes joins neighbours that look alike in every band. Bands that show nearly the same have a vote each, so their shared brightness decides most of it. With **All PCA components, instead of the bands**, each component gets one vote, and a difference that shows in only one or two bands can draw an edge. **Slope of the ground** adds the steepness, so that banks and mounds make edges of their own.
+
+We cut Sentinel-2 images of 27 known places into shapes at every size and kept the best one for each place. The figures are its overlap with the mapped outline.
+
+| Built from | All 27 | 16 hillforts, mounds, tells and pyramids | 11 moats, ponds and tombs |
+| --- | --- | --- | --- |
+| Bands | 62% | 52% | 78% |
+| All components | 69% | 63% | 78% |
+| Bands and slope | 71% | 70% | 72% |
+| All components and slope | 73% | 74% | 71% |
+
+These are the best shapes there were, which you still have to find with the slider. The slope helps where a country has published fine heights. Satellite heights, 30 m apart, are too coarse for most banks and mounds, and the edge of a wood looks steep in them.
 
 ## Seasonal change, and how far to trust it
 
@@ -241,6 +301,7 @@ These are the papers that the app names beside each method. The small print says
 - Montero, D., Aybar, C., Mahecha, M. D., Martinuzzi, F., Söchting, M. and Wieneke, S. (2023). [A standardized catalogue of spectral indices to advance the use of remote sensing in Earth system research](https://doi.org/10.1038/s41597-023-02096-0). Scientific Data 10, 197. Free to read. <sub>The catalogue behind “Find another index”, with the formula and the source of each.</sub>
 - Jolliffe, I. T. and Cadima, J. (2016). [Principal component analysis: a review and recent developments](https://doi.org/10.1098/rsta.2015.0202). Philosophical Transactions of the Royal Society A 374, 20150202. Free to read. <sub>How principal components work.</sub>
 - Peña-Villasenín, S., Gil-Docampo, M. and Ortiz-Sanz, J. (2024). [Hidden archaeological remains in heterogeneous vegetation: a crop marks study in fortified settlements of northwestern Iberian Peninsula](https://doi.org/10.3390/rs16213923). Remote Sensing 16(21), 3923. Free to read. <sub>Crop marks that components brought out.</sub>
+- Crist, E. P. and Cicone, R. C. (1984). [A physically-based transformation of Thematic Mapper data: the TM Tasseled Cap](https://doi.org/10.1109/TGRS.1984.350619). IEEE Transactions on Geoscience and Remote Sensing GE-22(3), 256–263. <sub>Fixed amounts of the bands, used in the same way on any date.</sub>
 - Eklundh, L. and Singh, A. (1993). [A comparative analysis of standardised and unstandardised Principal Components Analysis in remote sensing](https://doi.org/10.1080/01431169308953962). International Journal of Remote Sensing 14(7), 1359–1370. <sub>Why the bands are put on a common scale first.</sub>
 
 ### Group
@@ -258,6 +319,8 @@ These are the papers that the app names beside each method. The small print says
 - Tilton, J. C., Comer, D. C., Priebe, C. E., Sussman, D. and Chen, L. (2012). [Refinement of a method for identifying probable archaeological sites from remotely sensed data](https://ntrs.nasa.gov/citations/20120011782). NASA Goddard Space Flight Center. Free to read. <sub>Archaeological sites compared with rings of ground around them.</sub>
 - Chang, C.-I. and Chiang, S.-S. (2002). [Anomaly detection and classification for hyperspectral imagery](https://doi.org/10.1109/TGRS.2002.800280). IEEE Transactions on Geoscience and Remote Sensing 40(6), 1314–1325. <sub>What is unlike its surroundings, and what is rare in the image.</sub>
 - Liu, W.-M. and Chang, C.-I. (2013). [Multiple-window anomaly detection for hyperspectral imagery](https://doi.org/10.1109/JSTARS.2013.2239959). IEEE Journal of Selected Topics in Applied Earth Observations and Remote Sensing 6(2), 644–658. <sub>Looking for several sizes at once.</sub>
+
+- Taitano, Y. P., Geier, B. A. and Bauer, K. W. (2010). [A locally adaptable iterative RX detector](https://doi.org/10.1155/2010/341908). EURASIP Journal on Advances in Signal Processing 2010, 341908. Free to read. <sub>Images with very many bands, where the first components alone did help.</sub>
 
 ### Find material
 
@@ -298,6 +361,8 @@ These are the papers that the app names beside each method. The small print says
 **With either**
 
 - Brown, C. F., Kazmierski, M. R., Pasquarella, V. J. and others (2025). [AlphaEarth Foundations: An embedding field model for accurate and efficient global mapping from sparse label data](https://arxiv.org/abs/2507.22291). arXiv:2507.22291. Free to read. <sub>How the satellite fingerprints were made and tested.</sub>
+- Khatami, R., Mountrakis, G. and Stehman, S. V. (2016). [A meta-analysis of remote sensing research on supervised pixel-based land-cover image classification processes: General guidelines for practitioners and future research](https://doi.org/10.1016/j.rse.2016.02.028). Remote Sensing of Environment 177, 89–100. <sub>How much data from other sources adds to a map, over many studies.</sub>
+- Rodríguez, J. J., Kuncheva, L. I. and Alonso, C. J. (2006). [Rotation Forest: A new classifier ensemble method](https://lucykuncheva.co.uk/papers/jrlkcatpami06.pdf). IEEE Transactions on Pattern Analysis and Machine Intelligence 28(10), 1619–1630. Free to read. <sub>Trees that learn from components, set against a random forest.</sub>
 - Haralick, R. M., Shanmugam, K. and Dinstein, I. (1973). [Textural features for image classification](https://doi.org/10.1109/TSMC.1973.4309314). IEEE Transactions on Systems, Man, and Cybernetics SMC-3(6), 610–621. <sub>Measuring texture.</sub>
 - Meyer, H. and Pebesma, E. (2021). [Predicting into unknown space? Estimating the area of applicability of spatial prediction models](https://doi.org/10.1111/2041-210X.13650). Methods in Ecology and Evolution 12(9), 1620–1633. Free to read. <sub>Marking where a map is unreliable.</sub>
 - Huang, X., Lu, Q., Zhang, L. and Plaza, A. (2014). [New postprocessing methods for remote sensing image classification: A systematic study](https://doi.org/10.1109/TGRS.2014.2308192). IEEE Transactions on Geoscience and Remote Sensing 52(11), 7140–7159. <sub>Ways to tidy up a finished map, compared.</sub>

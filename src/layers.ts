@@ -1,5 +1,6 @@
 import { batch, computed, effect, untracked } from '@preact/signals';
 import { blending } from './core/blend';
+import { sayAlso } from './core/describe';
 import type { AnalysisResult, MethodId } from './core/types';
 import type { Season } from './core/season';
 import type { View } from './core/views';
@@ -35,7 +36,10 @@ export function nameOf(r: AnalysisResult): string {
   if (r.pca) return r.pca.shown === 'mix' ? 'PCA in colour' : `PCA component ${r.pca.shown}`;
   if (r.naming) return `${r.outlines!.list.length} × ${r.naming.word ?? 'like the example'}`;
   if (r.outlines) return r.outlines.list.length === 1 ? r.outlines.list[0].name : `${r.outlines.list.length} traced features`;
-  if (r.method === 'teach') return `Land cover, ${r.settings.learner}${r.settings.fingerprints ? ', with fingerprints' : ''}`;
+  // The same map made from more than the bands is another layer, and has to be told apart.
+  const also = r.also ? `, with ${sayAlso(r.also)}` : '';
+  if (r.method === 'teach') return `Land cover, ${r.settings.learner}${r.settings.fingerprints ? ', with fingerprints' : ''}${also}`;
+  if (r.shapes) return `${r.title}${also}`;
   if (r.mixture) return `Unmix, ${typeof r.mixture.shown === 'number' ? lowerFirst(r.mixture.materials[r.mixture.shown - 1].name) : r.mixture.shown === 'mix' ? 'all materials' : 'misfit'}`;
   if (r.method === 'material') return `${r.title}, ${r.settings.scored_by === 'matched filter' ? 'how much' : 'how closely'}`;
   // Another year of the same place would otherwise have the same name.

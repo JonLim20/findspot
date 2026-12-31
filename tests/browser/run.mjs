@@ -542,6 +542,111 @@ const scenarios = {
     await t.shot('compared');
   },
 
+  /** What Findspot saved can be opened again under any name, and says what it is. */
+  async reopen(t) {
+    const { page } = t;
+    await t.practice();
+    await t.method('Highlight');
+    await t.run();
+    await page.click('#component-2');
+    const component = await t.map();
+    await page.click('text=Next: download');
+    const score = await t.download('#save-tiff');
+    const bands = await t.download('#save-bands');
+    await page.click('.steps button:has-text("Analyse")');
+    await page.click('text=All methods');
+    await t.method('Group');
+    await t.run();
+    await page.click('text=Next: download');
+    const groups = await t.download('#save-tiff');
+    const open = async (file, name) => {
+      await page.click('.steps button:has-text("Place")');
+      await page.setInputFiles('#own-image', { name, mimeType: 'image/tiff', buffer: file.data });
+      await page.waitForSelector('text=Is this right?');
+      return t.panel();
+    };
+    const look = async () => {
+      await page.click('#confirm-bands');
+      await page.waitForSelector('text=Take a look around');
+      return t.panel();
+    };
+    assert.match(await open(score, 'mine.tif'), /Findspot saved this file\. It holds PCA component 2, from an image of 2 January 2026\./);
+    assert.equal(await page.locator('#layout').inputValue(), 'findspot');
+    await tipped(t, 'a file from Findspot');
+    await t.shot('component');
+    assert.match(await look(), /2 January 2026[\s\S]*PCA component 2\s*one band/);
+    await t.shot('component-look');
+    assert.equal(await t.map(), component, 'it looks as it did when it was saved');
+    assert.match(await open(groups, 'groups.tif'), /It holds [\s\S]*groups, from an image of 2 January 2026[\s\S]*label and not an amount/);
+    assert.match(await open(bands, 'whole.tif'), /It holds Angkor, 2 January 2026/);
+    await t.shot('bands');
+    assert.match(await look(), /2 January 2026[\s\S]*Natural colour/);
+  },
+
+  /** Shapes and Teach made from all components and the slope as well, each with its own explanation and a name that says so. */
+  async also(t) {
+    const { page } = t;
+    await t.practice();
+    const asked = await hillyArchive(page);
+    await t.method('Shapes');
+    await page.click('.ask:has-text("Would PCA components or the slope help?")');
+    await t.shot('question');
+    await page.click('text=Fine settings');
+    await tipped(t, 'Shapes, settings');
+    await answered(t, 'Shapes');
+    await t.run();
+    const names = () => page.locator('.layers-window li .layer-name strong').allInnerTexts();
+    const shapes = async () => (await t.map(), page.locator('.technical').first().innerText());
+    const plain = await t.map();
+    assert.equal(await shapes(), 'Superpixels and region merging');
+    assert.equal(asked.length, 0, 'no heights are read unless they are wanted');
+    await page.click('text=Change settings');
+    await page.check('#also-pca');
+    await page.check('#also-slope');
+    assert.match(await page.locator('#slope-note').innerText(), /30 m apart/);
+    await page.locator('.also-use').scrollIntoViewIfNeeded();
+    await t.shot('settings');
+    await tipped(t, 'Shapes, with more');
+    await page.click('text=What exactly is calculated');
+    assert.match(await t.panel(), /PCA whitening[\s\S]*angle of the ground in degrees/);
+    await t.run();
+    assert.equal(await shapes(), 'Superpixels and region merging with PCA and slope');
+    assert.notEqual(await t.map(), plain);
+    assert.ok(asked.length > 0);
+    assert.match((await names()).join(), /Shapes in your image, with PCA and slope/);
+    await t.shot('shapes');
+    // Moving a slider cuts the same tree again, and forgets nothing.
+    await page.locator('#shape-size').fill('0.3');
+    await page.waitForTimeout(400);
+    assert.equal(await shapes(), 'Superpixels and region merging with PCA and slope');
+    await page.click('text=Next: download');
+    const recipe = JSON.parse((await t.download('#save-recipe')).data);
+    assert.equal(recipe.result.settings.pca_components, 7);
+    assert.match(recipe.result.settings.slope_from, /satellite/);
+    assert.match(recipe.result.credit, /Mapterhorn/);
+    await page.click('.steps button:has-text("Analyse")');
+    await page.click('text=All methods');
+    // Teach has switches of its own.
+    await t.method('Teach');
+    for (const [name, spots] of Object.entries(LAND)) {
+      await page.click(`.goal:has-text("+ ${name}")`);
+      for (const [x, y] of spots) await t.clickImage(x, y);
+    }
+    // The fine settings stay open from one method to the next.
+    assert.equal(await page.locator('#also-pca').isChecked(), false);
+    await page.check('#also-pca');
+    await page.check('#also-slope');
+    assert.match(await page.locator('#slope-note').innerText(), /here already/);
+    await answered(t, 'Teach, with more');
+    await t.run();
+    assert.match(await page.locator('.technical').first().innerText(), /^Random forest classification with PCA and slope$/);
+    assert.match((await names()).join(), /Land cover, random forest, with PCA and slope/);
+    await page.click('summary:has-text("The numbers behind it")');
+    assert.match(await t.panel(), /PCA component \d/);
+    await tipped(t, 'Teach, a map from more');
+    await t.shot('teach');
+  },
+
   /** Mixing bands begins with a tip to do a PCA first, and ends with the bands that it found. */
   async mixtip(t) {
     await t.practice(false);

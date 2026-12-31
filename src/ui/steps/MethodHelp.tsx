@@ -7,6 +7,7 @@ import { list, sayDate, sayShare } from '../../core/describe';
 import { GOALS, suggestMethods } from '../../core/suggest';
 import { measureById, measureProblem } from '../../core/measures';
 import { bestApart } from '../../core/library';
+import type { Reading } from '../../core/papers';
 import { compareReadings, readingsOf } from '../../core/separate';
 import type { AnalysisResult, BandKey, MethodId, PcaTable, Scene } from '../../core/types';
 import { lower, type Mix } from '../../core/views';
@@ -15,7 +16,9 @@ import { leaning } from '../../core/patterns';
 import { layerOf, openLayer } from '../../layers';
 import { showPart } from '../../spectral';
 import { openDay, seasonChoosing, seasonPlan, sourceNow } from '../../season';
+import { canUse } from '../../alsoUse';
 import * as s from '../../state';
+import { WhatElse } from './AlsoUse';
 import { passOf } from '../../sources/mosaic';
 import { canTest, testIt, ToAccuracy } from '../accuracy/ToAccuracy';
 import { METHODS } from '../methods';
@@ -123,7 +126,8 @@ export function MethodPrompts({ id }: { id: MethodId }) {
       {id === 'unusual' && <UnusualPrompts />}
       {id === 'material' && <MaterialPrompts />}
       {id === 'unmix' && <UnmixPrompts />}
-      {(id === 'group' || id === 'teach' || id === 'shapes' || id === 'unusual' || id === 'material' || id === 'unmix') && <WhichBands />}
+      {(id === 'group' || id === 'teach' || id === 'shapes' || id === 'unusual' || id === 'material' || id === 'unmix') && <WhichBands id={id} />}
+      {(id === 'teach' || id === 'shapes') && <WhatElse of={id} />}
       {id === 'outline' && <WhatIsTheEdge />}
       {id === 'outline' && <WhichPicture id="outline" />}
       {id === 'alike' && <GoodExample />}
@@ -280,13 +284,22 @@ function HowStrict() {
   );
 }
 
-function WhichBands() {
+/** Why a PCA beforehand changes nothing for the methods that weigh the bands against each other themselves. */
+const NO_PCA: Partial<Record<MethodId, { why: string; paper?: Reading }>> = {
+  group: { why: 'No. Group already works with components inside, so that bands which repeat each other do not outvote the rest. In our tests in six areas, groups made from the components fitted a known map no better, and with the first three alone they fitted it a little worse.' },
+  unusual: { why: 'No. This method already takes out what the bands repeat, so all the components give the very same places. The first three alone lose some of them. In our tests, 27 of 100 hidden patches were found with three, and 34 with all the bands.', paper: { id: 'taitano', on: 'images with very many bands, where the first components alone did help' } },
+  material: { why: 'No. This method already takes out what the bands repeat, so all the components give the very same map. With the first three alone, about half of the best places changed in our tests, and four in five of those judged by how closely they match.' },
+  unmix: { why: 'No. Half soil and half plants lies halfway between the two in the bands, and in the components as well, so the shares come out the same. An index would do harm, because it does not mix evenly. In our tests two of them put the shares wrong by 6 more points in 100.' },
+};
+
+function WhichBands({ id }: { id: MethodId }) {
   const scene = s.scene.value!;
   const leaveOut = (keys: string[]) => {
     const present = scene.bands.map((b) => b.key).filter((k) => keys.includes(k));
     return { pick: () => void (s.bandsLeftOut.value = present), on: s.bandsLeftOut.value.join() === present.join() };
   };
   const has = (k: string): boolean => scene.bands.some((b) => b.key === k);
+  const none = scene.bands.length > 2 ? NO_PCA[id] : undefined;
   const first = leftOutAtFirst(scene);
   const items: Option[] = first.length
     ? [
@@ -300,7 +313,12 @@ function WhichBands() {
     <Prompt id="which-bands" ask="Which bands should I use?">
       <Options items={items} />
       <p>You can switch single bands on and off under Fine settings.</p>
-      <Papers list={[{ id: 'palFoody', on: 'when more bands make a map worse' }, ...(has('blue') ? [{ id: 'chavez', on: 'how haze changes with the colour of the light' } as const] : [])]} />
+      {none && (
+        <p>
+          <strong>Would a PCA help here first?</strong> {none.why}
+        </p>
+      )}
+      <Papers list={[{ id: 'palFoody', on: 'when more bands make a map worse' }, ...(none?.paper ? [none.paper] : []), ...(has('blue') ? [{ id: 'chavez', on: 'how haze changes with the colour of the light' } as const] : [])]} />
     </Prompt>
   );
 }
@@ -552,6 +570,7 @@ function NextStep({ r }: { r: AnalysisResult }) {
     shapes: [
       { label: 'Check the matches one by one', why: 'Start with the largest. Fields and roofs are regular too, so rule those out first.', pick: () => void (s.step.value = 'save') },
       { label: 'See whether another index shows them', why: 'Highlight. A shape that is also damp, or greener, is a stronger lead than a shape alone.', pick: goTo('highlight') },
+      ...(r.also?.slope || !canUse(s.scene.value!.bands).slope ? [] : [{ label: 'Let the slope of the ground count too', why: 'Banks, mounds and ditches then make edges of their own. This switches it on under Fine settings, and you find the shapes again.', pick: () => (again(), (s.alsoUse.shapes.slope.value = true), void (s.sections.value = { ...s.sections.value, fine: true })) }]),
       { label: 'Trace one of them exactly', why: 'Outline. Its edge follows the picture more closely, and you can correct it by hand.', pick: goTo('outline') },
       ...testIt('Count how many matches are right', 'It asks you about places drawn at random, inside and outside the matches, so you also learn how much was missed.'),
     ],

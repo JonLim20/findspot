@@ -38,7 +38,7 @@ export interface MachineFacts {
 /** Work that runs away from the page so that it never freezes. */
 export interface Jobs {
   group: { in: { bands: Float32Array[]; hide: Uint8Array | null; k: number; tidy: number; width: number; height: number }; out: { labels: Uint8Array; centres: number[][] } };
-  pca: { in: { bands: Float32Array[]; hide: Uint8Array | null; width: number }; out: PcaResult };
+  pca: { in: { bands: Float32Array[]; hide: Uint8Array | null; width: number; /** Paints every component, and not only the first three. */ all?: boolean }; out: PcaResult };
   teach: {
     /** The numbers of the fingerprints come after the bands, both here and in the training set. */
     in: { bands: Float32Array[]; prints?: Prints | null; hide: Uint8Array | null; training: TrainingSet; by: LearnBy; tidy: number; width: number; height: number };
@@ -144,9 +144,9 @@ export const runners: { [K in JobName]: (input: Jobs[K]['in'], report: Report) =
     const r = kmeans(bands, validMask(bands, hide), k, { onProgress: (p) => report(p, p < 0.5 ? 'Looking for natural groups' : 'Sorting every pixel') });
     return { labels: tidyLabels(r.labels, width, height, tidy), centres: r.centres };
   },
-  pca({ bands, hide, width }, report) {
+  pca({ bands, hide, width, all }, report) {
     report(0.2, 'Finding the strongest patterns');
-    return pca(bands, validMask(bands, hide), width);
+    return pca(bands, validMask(bands, hide), width, all ? bands.length : undefined);
   },
   async teach({ bands, prints, hide, training, by, tidy, width, height }, report) {
     const mask = validMask(bands, hide);

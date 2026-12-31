@@ -3,7 +3,7 @@ import { tooCoarse } from './core/bandsets';
 import { judgeTest } from './core/checks';
 import type { BlockCache } from './core/blocks';
 import { boxesOverlap, lngLatToPixel, sharedBox, pixelSizeM, pixelToLngLat, gridBox } from './core/geo';
-import { inText, sayArea, sayDate, sayKm, sayShare, seasonGap, trim, sayWhen } from './core/describe';
+import { inText, sayAlso, sayArea, sayDate, sayKm, sayShare, seasonGap, trim, sayWhen } from './core/describe';
 import { CHANGE_COLOURS, CLASS_IDEAS, OWN_COLOURS } from './core/classColours';
 import { nameGroups } from './core/groups';
 import { examplesOf, writeExamples } from './core/examples';
@@ -19,7 +19,7 @@ import { sayPixel } from './core/season';
 import { largestPatches } from './core/spots';
 import { countLabels, meanAndSd, percentiles, validMask } from './core/stats';
 import { bestMeasure, pcaFirst } from './core/suggest';
-import type { AnalysisResult, Band, ClassInfo, Grid, LngLat, LngLatBox, Scene } from './core/types';
+import type { AlsoUsed, AnalysisResult, Band, ClassInfo, Grid, LngLat, LngLatBox, Scene } from './core/types';
 import { topThreshold } from './core/render';
 import { besideRing, sayOffset, type Offset } from './core/unusual';
 import { cutShapes, FEWEST_SHAPES, formLimit, formMatch, formScore, measureShapes, middles, SMALLEST_SHAPE, type Form, type Shape, type ShapeTree } from './core/shapes';
@@ -32,6 +32,7 @@ import { loadLocal, openLocal, type LocalImage } from './sources/local';
 import { readVectorFiles } from './sources/vectors';
 import { choosePictures, expectLooks, glanceAt, judge, likeliest, loadMosaic, megabytes, megabytesFor, megabytesOf, passOf, pixelOf, usualBlend, type Choosing, type Glance, type MosaicSettings } from './sources/mosaic';
 import { readToMatch, type ReadPart, type RunResample } from './sources/resampled';
+import { moreInputs, settingsOf } from './alsoUse';
 import { rememberWhatStays } from './goBack';
 import { addKept, addLayer, layerName, revealLayer } from './layers';
 import { readFor } from './moreBands';
@@ -856,8 +857,9 @@ export function runTeach(): Promise<void> {
     const extra = MEASURES.filter((m) => ['ndvi', 'ndwi', 'bsi', 'gli', 'rvi'].includes(m.id) && m.kinds.includes(scene.kind) && m.needs.every((k) => usable.has(k)) && !measureProblem(m, scene));
     const { width, height } = scene.grid;
     const ground = s.teachTexture.value ? await runJob('texture', { bands: bands.map((b) => b.data), hide: cloud, width, height }, report, signal) : null;
-    const features = [...bands.map((b) => b.data), ...extra.map((m) => computeMeasure(m, scene)), ...(ground ? [ground.rough, ground.even] : [])];
-    const names = [...bands.map((b) => b.label), ...extra.map((m) => m.name), ...(ground ? ['How rough the ground looks', 'How even the ground looks'] : [])];
+    const more = await moreInputs('teach', scene, bands, cloud, signal, report);
+    const features = [...bands.map((b) => b.data), ...extra.map((m) => computeMeasure(m, scene)), ...(ground ? [ground.rough, ground.even] : []), ...more.patterns, ...more.slope];
+    const names = [...bands.map((b) => b.label), ...extra.map((m) => m.name), ...(ground ? ['How rough the ground looks', 'How even the ground looks'] : []), ...more.patterns.map((_, i) => `PCA component ${i + 1}`), ...more.slope.map(() => 'Slope of the ground')];
     const read = s.teachPrints.value ? await fingerprintsOf(scene, signal, report) : null;
     const prints = read?.prints ?? null;
     const { training, classes } = buildTraining(scene, features, cloud, prints);
@@ -884,7 +886,7 @@ export function runTeach(): Promise<void> {
     // One of the 64 numbers by itself means nothing to anyone, so they are judged together.
     const relied: [string, number][] = names.map((n, i) => [n, r.importance[i]]);
     if (prints) relied.push(['Satellite fingerprints', r.importance.slice(names.length).reduce((a, b) => a + b, 0)]);
-    const top = [...relied].sort((a, b) => b[1] - a[1]).slice(0, 2).map(([n]) => n.toLowerCase());
+    const top = [...relied].sort((a, b) => b[1] - a[1]).slice(0, 2).map(([n]) => inText(n));
     const meaning = [
       `When tested on examples it had not seen, it got ${right} of ${tested} right.${judged ? ` ${judged.say}` : ''}`,
       ...(judged?.mixed ? [judged.mixed] : []),
@@ -902,7 +904,7 @@ export function runTeach(): Promise<void> {
     showResult({
       method: 'teach',
       title: 'Your land cover map',
-      technical: `${svm ? 'Support vector machine classification' : 'Random forest classification'}${read ? ' with AlphaEarth embeddings' : ''}`,
+      technical: `${svm ? 'Support vector machine classification' : 'Random forest classification'}${read ? ' with AlphaEarth embeddings' : ''}${read && more.also ? ',' : ''}${more.also ? ` with ${sayAlso(more.also)}` : ''}`,
       grid: scene.grid,
       kind: 'classes',
       labels: r.labels,
@@ -912,8 +914,9 @@ export function runTeach(): Promise<void> {
       unreliableShare: share,
       meaning,
       checks,
-      settings: { ...(r.machine ? { learner: 'support vector machine', cost: r.machine.cost, gamma: Number(r.machine.gamma.toPrecision(4)), settings_chosen_by_testing: s.teachSetting.value === null } : { learner: 'random forest', trees }), texture: ground !== null, fingerprints: read ? read.plan.year : false, tidy: s.tidy.value, bands: bands.map((b) => b.key) },
-      credit: read ? PRINTS_CREDIT.text : undefined,
+      settings: { ...(r.machine ? { learner: 'support vector machine', cost: r.machine.cost, gamma: Number(r.machine.gamma.toPrecision(4)), settings_chosen_by_testing: s.teachSetting.value === null } : { learner: 'random forest', trees }), texture: ground !== null, fingerprints: read ? read.plan.year : false, tidy: s.tidy.value, bands: bands.map((b) => b.key), ...more.settings },
+      also: more.also,
+      credit: [read && PRINTS_CREDIT.text, more.credit].filter(Boolean).join('. ') || undefined,
       taught: s.examples.value.filter((e) => classes.some((c) => c.id === e.classId)).map((e) => e.at),
       figures: { classes: classes.map((c) => c.name), confusion: r.confusion, importance: Object.fromEntries(relied), machine: r.machine },
     });
@@ -931,9 +934,12 @@ export function runShapes(): Promise<void> {
   const scene = s.scene.value!;
   return whileBusy('Finding the shapes', async (signal, report) => {
     const { width, height } = scene.grid;
-    const tree = await runJob('shapes', { bands: analysisBands(scene).map((b) => b.data), hide: hideMask(scene), width, height }, report, signal);
+    const bands = analysisBands(scene);
+    const more = await moreInputs('shapes', scene, bands, hideMask(scene), signal, report);
+    // Shapes puts all it is given on one scale, so the components stand in for the bands: beside them they would count twice.
+    const tree = await runJob('shapes', { bands: [...(more.patterns.length ? more.patterns : bands.map((b) => b.data)), ...more.slope], hide: hideMask(scene), width, height }, report, signal);
     if (tree.count === 0) throw new PlainError(`Cloud covers ${s.outside.value ? 'the whole of your study area' : 'this whole picture'}, so there are no shapes to find. Try another date.`);
-    showResult(shapesResult(scene, tree));
+    showResult({ ...shapesResult(scene, tree, more.also), credit: more.credit });
   });
 }
 
@@ -941,14 +947,14 @@ export function runShapes(): Promise<void> {
 export function recutShapes(): void {
   const r = s.result.value;
   if (!r?.shapes) return;
-  const next = { ...shapesResult(s.scene.value!, r.shapes.tree), inside: r.inside };
+  const next = { ...shapesResult(s.scene.value!, r.shapes.tree, r.also), inside: r.inside, credit: r.credit };
   batch(() => {
     s.result.value = next;
     s.spots.value = [];
   });
 }
 
-function shapesResult(scene: Scene, tree: ShapeTree): AnalysisResult {
+function shapesResult(scene: Scene, tree: ShapeTree, also?: AlsoUsed): AnalysisResult {
   const { grid } = scene;
   const form = s.shapeForm.value;
   // Each step of the slider multiplies the number of shapes, so that it feels even from end to end.
@@ -966,7 +972,8 @@ function shapesResult(scene: Scene, tree: ShapeTree): AnalysisResult {
   return {
     method: 'shapes',
     title: form === 'any' ? 'Shapes in your image' : `${FORMS.find((f) => f.id === form)!.name} shapes`,
-    technical: 'Superpixels and region merging',
+    technical: `Superpixels and region merging${also ? ` with ${sayAlso(also)}` : ''}`,
+    also,
     grid,
     kind: 'shapes',
     shapes: { tree, ids, list, form, match },
@@ -979,7 +986,7 @@ function shapesResult(scene: Scene, tree: ShapeTree): AnalysisResult {
       form === 'any'
         ? ['An outline marks a change in what the sensor saw, which is not always a real edge on the ground.']
         : ['Fields, roads and buildings have regular forms too. A match is a lead to check, not proof.', 'A feature lights up only when the shapes are about its own size, so try a few sizes before you decide that nothing is there.'],
-    settings: { shapes: count, form, closeness },
+    settings: { shapes: count, form, closeness, ...settingsOf(also) },
     figures: form === 'any' ? undefined : { matches: lit, judged, lowestScore: formLimit(form, closeness) },
   };
 }

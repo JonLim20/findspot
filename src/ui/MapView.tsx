@@ -496,9 +496,9 @@ function start(container: HTMLElement): () => void {
           }
         };
         const on = (kind: s.Layer['kind']): boolean => s.layers.value.some((l) => l.kind === kind && l.shown && isReady(l));
-        credit('heights', on('relief'), `Heights: <a href="${HEIGHTS_CREDIT.url}">${HEIGHTS_CREDIT.name}</a>`);
+        credit('heights', on('relief') || s.results.value.some((l) => l.result.also?.slope && s.onMap.value.includes(l.id)), `Heights: <a href="${HEIGHTS_CREDIT.url}">${HEIGHTS_CREDIT.name}</a>`);
         credit('trees', on('trees'), `Tree heights: <a href="${TREES_CREDIT.url}">${TREES_CREDIT.name}</a>, imagery © 2016 Vantor`);
-        credit('prints', s.results.value.some((l) => l.result.credit && s.onMap.value.includes(l.id)), `Fingerprints: <a href="${PRINTS_CREDIT.url}">AlphaEarth Foundations</a>, Google and Google DeepMind`);
+        credit('prints', s.results.value.some((l) => l.result.settings.fingerprints && s.onMap.value.includes(l.id)), `Fingerprints: <a href="${PRINTS_CREDIT.url}">AlphaEarth Foundations</a>, Google and Google DeepMind`);
       }),
       effect(() => {
         void s.divider.value;

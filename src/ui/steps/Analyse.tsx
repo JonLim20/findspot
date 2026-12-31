@@ -41,6 +41,8 @@ import { FingerprintChoice, FingerprintDetail } from './Fingerprints';
 import { ChoosingAMethod, MethodPrompts, Noticed, openMethod, ResultPrompts } from './MethodHelp';
 import { LearnAgain, LearnerChoice, LearnerDetail, MachineSettings, triedLearner, wayOf } from './Learner';
 import { Numbers } from './Numbers';
+import type { Takes } from '../../alsoUse';
+import { AlsoDetail, alsoPapers, AlsoUse } from './AlsoUse';
 import { Components, PatternTable } from './Patterns';
 import { SecondMosaic } from './Mosaic';
 import { SeasonDates, SeasonFine, SeasonLooking, SeasonPixels, SeasonSize, SeasonViews } from './Season';
@@ -206,6 +208,7 @@ function FineSettings({ id }: { id: MethodId }) {
       {id === 'unusual' && <UnusualFine />}
       {id === 'material' && <MaterialFine />}
       {id !== 'compare' && <BandPicker />}
+      {(id === 'teach' || id === 'shapes') && <AlsoUse of={id} />}
       {id === 'teach' && (
         <>
           <Toggle id="texture" label="Look at texture too" tip="Adds how rough and how even the ground looks around each pixel. It helps tell forest from fields, and blurs edges a little." on={s.teachTexture.value} onChange={(v) => (s.teachTexture.value = v)} />
@@ -284,6 +287,7 @@ function Detail({ id }: { id: MethodId }) {
       {id === 'group' && <p>Bands are put on a common scale. Centres are learned from up to 20,000 pixels spread over the image, with four careful starts, and then every pixel joins its nearest centre.</p>}
       {id === 'teach' && <LearnerDetail />}
       {id === 'teach' && <FingerprintDetail />}
+      {(id === 'teach' || id === 'shapes') && <AlsoDetail of={id} />}
       {id === 'shapes' && (
         <p>
           Bands are put on a common scale and the image is cut into small pieces about 5 pixels wide. Then the two most alike neighbours join, over and over. Alike means that little detail is lost for each step of border that goes. A rectangular shape is scored by how much of the smallest rectangle around it lies inside its outer edge, a round one by how much of a circle, and a long one by length over width. Holes count as part of the shape, so a moat scores as the enclosure it surrounds.
@@ -716,7 +720,8 @@ function SecondDate() {
 /** What to read about the way a result was made, down to the score or the way of learning it used. */
 function sourcesOf(r: AnalysisResult): Reading[] {
   if (r.pca) return PATTERNS.papers;
-  if (r.method === 'teach') return [...LEARNERS[wayOf(r)].papers, ...(r.settings.fingerprints ? [{ id: 'alphaEarth', on: 'the satellite fingerprints it learned from' } as const] : [])];
+  if (r.method === 'teach') return [...LEARNERS[wayOf(r)].papers, ...(r.settings.fingerprints ? [{ id: 'alphaEarth', on: 'the satellite fingerprints it learned from' } as const] : []), ...(r.also ? alsoPapers('teach', r.also) : [])];
+  if (r.also) return [...METHODS[r.method].papers, ...alsoPapers(r.method as Takes, r.also)];
   const score = ['highlight', 'compare', 'season'].includes(r.method) ? measureById(String(r.settings.score)) : null;
   return [...(score?.papers ?? []), ...METHODS[r.method].papers];
 }

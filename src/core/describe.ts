@@ -1,5 +1,5 @@
 import { fromComponent } from './recipe';
-import type { Scene } from './types';
+import type { AlsoUsed, Scene } from './types';
 
 /** Turns numbers into words a newcomer can use. */
 
@@ -99,3 +99,6 @@ export function list(items: string[]): string {
   if (items.length <= 1) return items[0] ?? '';
   return `${items.slice(0, -1).join(', ')} and ${items[items.length - 1]}`;
 }
+
+/** What a method was given besides the bands, for its name in a list. */
+export const sayAlso = ({ patterns, slope }: AlsoUsed): string => list([...(patterns ? ['PCA'] : []), ...(slope ? ['slope'] : [])]);

@@ -323,6 +323,8 @@ export const teachTrees = signal(100);
 /** Null while Findspot chooses the settings of the support vector machine by testing. */
 export const teachSetting = signal<Setting | null>(null);
 export const teachTexture = signal(true);
+/** What Teach and Shapes are given besides the bands themselves. */
+export const alsoUse = { teach: { patterns: signal(false), slope: signal(false) }, shapes: { patterns: signal(false), slope: signal(false) } };
 /** Whether Teach learns from satellite fingerprints too, and from which year. Null follows the image. */
 export const teachPrints = signal(false);
 export const teachPrintYear = signal<number | null>(null);

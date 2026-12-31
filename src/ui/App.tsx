@@ -10,6 +10,7 @@ import { gridBox } from '../core/geo';
 import { sayDate } from '../core/describe';
 import { ENTRY_COUNT, INDEX_PAPER_IDS, LICENCE, SOURCE } from '../core/library';
 import { BAND_NAMES } from '../core/measures';
+import { sayOwnWhen } from '../core/ownFile';
 import { paper, PAPERS, reference, type PaperId } from '../core/papers';
 import type { BandKey } from '../core/types';
 import * as a from '../accuracy';
@@ -250,7 +251,8 @@ function ConfirmBands() {
   const r = image.raster;
   const count = Math.min(16, r.hasAlpha ? r.bandCount - 1 : r.bandCount);
   const fits = layoutChoices.filter((l) => l.bands.length === count || l.id === 'unknown');
-  const options = image.guess.layout.id === 'named' ? [image.guess.layout, ...fits] : fits;
+  const options = layoutChoices.includes(image.guess.layout) ? fits : [image.guess.layout, ...fits];
+  const { own } = image.guess;
   const custom = layout.id === 'custom';
   const keys = Array.from({ length: count }, (_, i): BandKey => layout.bands[i] ?? `band${i + 1}`);
   const setKey = (i: number, key: BandKey): void => {
@@ -262,7 +264,12 @@ function ConfirmBands() {
     <>
       <h1>Is this right?</h1>
       <p class="lead">
-        {image.guess.layout.id === 'named' ? (
+        {own ? (
+          <>
+            Findspot saved this file. It holds <strong>{own.name}</strong>
+            {sayOwnWhen(own)}.
+          </>
+        ) : image.guess.layout.id === 'named' ? (
           <>The file names its own bands, so Findspot uses those names.</>
         ) : (
           <>
