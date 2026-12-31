@@ -15,7 +15,7 @@ import type { AnalysisResult, LngLat, MethodId, Scene } from '../../core/types';
 import type { Candidate } from '../../sources/catalogue';
 import { capital } from '../../sources/local';
 import { VECTOR_FILES } from '../../sources/vectors';
-import { layerOf } from '../../layers';
+import { isOn, layerOf, looksAtMap } from '../../layers';
 import { sayPixels, seenResult } from '../../pixels';
 import * as s from '../../state';
 import { MethodPicture } from '../diagrams';
@@ -44,6 +44,7 @@ import { Numbers } from './Numbers';
 import { Components, PatternTable } from './Patterns';
 import { SecondMosaic } from './Mosaic';
 import { SeasonDates, SeasonFine, SeasonLooking, SeasonPixels, SeasonSize, SeasonViews } from './Season';
+import { ModelReads } from './ModelReads';
 import { OutlineControls } from './Outline';
 import { AlikeControls, alikeMissing, AlikeSettings, searchAlike } from './Alike';
 import { BeforeYouRun, NamedControls, NamedDetail, namedMissing, NamedSettings } from './Named';
@@ -146,6 +147,7 @@ function ExplainCard({ id }: { id: MethodId }) {
         {id === 'material' && <MaterialSettings />}
         {id === 'unmix' && <UnmixSettings />}
         {id === 'season' && <SeasonSettings />}
+        {looksAtMap(id) && <ModelReads />}
         {id !== 'outline' && <StayInside />}
         <MethodPrompts id={id} />
       </section>
@@ -723,7 +725,7 @@ function ResultCard() {
   const r = s.result.value!;
   const m = METHODS[r.method];
   const alike = r.method === 'alike';
-  const layer = !alike || s.over.value === 'result';
+  const layer = !alike || isOn(s.layer.value!);
   return (
     <>
       <BackToMethods />
@@ -731,6 +733,7 @@ function ResultCard() {
         <h1>{r.method === 'outline' || alike ? m.name : r.title}</h1>
         <p class="technical muted">{r.technical}</p>
         <Papers list={sourcesOf(r)} brief />
+        {r.settings.picture && <p class="small muted">The model read: {String(r.settings.picture)}.</p>}
         {r.inside && <p class="small muted">Only inside “{r.inside.name}”, your study area.</p>}
       </div>
       {!r.pca && <TryAnother />}

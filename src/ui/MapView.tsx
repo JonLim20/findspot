@@ -8,13 +8,13 @@ import { BASEMAPS } from '../basemaps';
 import { addExampleAt, describeAt, focusOn, readSpot, removeExample, sayOnMap, setArea, undoExample } from '../actions';
 import { converter, gridBox, gridCorners, sharedBox } from '../core/geo';
 import { blending, type BlendMode } from '../core/blend';
-import { renderResult, renderView, SPOTLIGHT } from '../core/render';
+import { renderView, SPOTLIGHT } from '../core/render';
 import type { Grid, LngLat, LngLatBox, Scene } from '../core/types';
 import { dashes, EDGE, fillOf, LABEL, labelsOf, MARK_RADIUS, markPicture, MARKS, needsShaping } from '../core/vectorStyle';
 import { viewOn, type View } from '../core/views';
 import { addWanted } from '../alike';
-import { canvasGrid, isReady, placeOn, seenLand, seenResult, seenTrees, viewPainting } from '../pixels';
-import { reliefPainting } from '../relief';
+import { canvasGrid, isReady, placeOn } from '../pixels';
+import { forgetPaintings, paintLayer, Paintings, type Painting } from '../paintings';
 import { lookAhead, stopOutliner, traceAt, traceBox, undoOutline } from '../outlining';
 import { stopNamer } from '../named';
 import { PRINTS_CREDIT } from '../sources/fingerprints';
@@ -24,8 +24,7 @@ import { addMaterialAt, awaitingMaterial, MATERIAL_COLOUR, materialReadings, rem
 import { readingSeason } from '../season';
 import * as a from '../accuracy';
 import * as s from '../state';
-import { treesPainting } from '../trees';
-import { inSight } from '../layers';
+import { inSight, readNow } from '../layers';
 import { docked, dockWidth } from './dock';
 import { describeViews } from './viewValue';
 import { closeAccuracy } from './accuracy/Accuracy';
@@ -123,33 +122,6 @@ interface Piece {
   blend: BlendMode;
   side: 'both' | 'left' | 'right';
 }
-/** A finished picture with a number that goes up each time it is painted again. */
-interface Painting {
-  canvas: HTMLCanvasElement;
-  version: number;
-}
-
-/** Keeps finished pictures, and paints one again only when something it depends on has changed. */
-class Paintings {
-  private readonly kept = new Map<string | number, { painting: Painting; from: unknown[] }>();
-
-  get(id: string | number, grid: Grid, from: unknown[], paint: () => Uint8ClampedArray<ArrayBuffer>): Painting {
-    const old = this.kept.get(id);
-    if (old && old.from.length === from.length && old.from.every((v, i) => v === from[i])) return old.painting;
-    const painting: Painting = old ? { canvas: old.painting.canvas, version: old.painting.version + 1 } : { canvas: document.createElement('canvas'), version: 0 };
-    painting.canvas.width = grid.width;
-    painting.canvas.height = grid.height;
-    painting.canvas.getContext('2d')!.putImageData(new ImageData(paint(), grid.width, grid.height), 0, 0);
-    this.kept.set(id, { painting, from });
-    return painting;
-  }
-
-  /** Lets go of what is not on the list. */
-  keepOnly(ids: (string | number)[]): void {
-    for (const id of this.kept.keys()) if (!ids.includes(id)) this.kept.delete(id);
-  }
-}
-
 /** Pictures laid over the map, from the bottom up. Redrawing keeps the same canvas so that the map does not flicker. */
 class Overlay {
   private canvas: HTMLCanvasElement | null = null;
@@ -412,7 +384,6 @@ function start(container: HTMLElement): () => void {
 
   const cleanups: (() => void)[] = [];
   const pictures = new Paintings();
-  const results = new Paintings();
   /** The picture itself, or one on each side of a split screen. */
   const picturePieces = (scene: Scene, f: { left: s.Face; right: s.Face }): Piece[] => {
     const { grid } = scene;
@@ -492,38 +463,13 @@ function start(container: HTMLElement): () => void {
       effect(() => {
         const scene = s.scene.value;
         const f = s.faces.value;
-        if (!scene || !f) {
-          results.keepOnly([]);
-          return found.remove();
-        }
+        forgetPaintings();
+        if (!scene || !f) return found.remove();
         const { left, right } = f;
-        results.keepOnly(s.layers.value.flatMap((l) => [l.id, `unsure ${l.id}`, `main ${l.id}`, `second ${l.id}`]));
-        const working = s.step.value === 'analyse';
         const piece = (l: s.Layer, { picture, unsure }: s.Face, side: Piece['side'], noShade: boolean): Piece | null => {
-          const { blend } = l;
+          const painted = paintLayer(l, { picture, unsure, noShade });
           // Relief, trees and copies of the picture belong to the picture, so they fade to the map with it.
-          const opacity = s.isResult(l) ? l.opacity : l.opacity * s.imageOpacity.value;
-          if (l.kind === 'relief') {
-            const land = seenLand(l);
-            if (!land) return null;
-            const { from, paint } = reliefPainting(l, land);
-            return { picture: results.get(l.id, land.grid, from, paint), grid: land.grid, opacity, blend, side };
-          }
-          if (l.kind === 'trees') {
-            const canopy = seenTrees(l);
-            if (!canopy) return null;
-            const { from, paint } = treesPainting(l, canopy);
-            return { picture: results.get(l.id, canopy.grid, from, paint), grid: canopy.grid, opacity, blend, side };
-          }
-          if (l.kind === 'picture') {
-            const { grid, from, paint } = viewPainting(l, picture);
-            return { picture: results.get(`${picture} ${l.id}`, grid, from, paint), grid, opacity, blend, side };
-          }
-          const layer = s.styleOf(l);
-          const r = seenResult(l);
-          const mine = working && Boolean(l.result.outlines);
-          const painting = results.get(unsure ? `unsure ${l.id}` : l.id, r.grid, [r, l.onlyClass, l.topShare, l.showUnreliable, l.showPlain, unsure, layer, mine, noShade], () => renderResult(r, { like: l.result, only: l.onlyClass, topShare: l.topShare, showUnreliable: l.showUnreliable, showPlain: l.showPlain, onlyUnreliable: unsure, layer, working: mine, noShade }));
-          return { picture: painting, grid: r.grid, opacity, blend, side };
+          return painted && { ...painted, opacity: s.isResult(l) ? l.opacity : l.opacity * s.imageOpacity.value, blend: l.blend, side };
         };
         /** From the lowest to the topmost, because that is the order of painting. */
         const paint = (face: s.Face, side: Piece['side']): Piece[] =>
@@ -583,7 +529,7 @@ function start(container: HTMLElement): () => void {
       }),
       effect(() => {
         // Another view is another picture to the model.
-        void [s.view.value, s.brightness.value, s.clip.value, s.hideCloud.value, s.mapMode.value];
+        void [s.view.value, s.brightness.value, s.clip.value, s.hideCloud.value, s.mapMode.value, readNow.value, s.relief.value, s.trees.value];
         lookSoon();
       }),
     );

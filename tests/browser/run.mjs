@@ -1689,6 +1689,94 @@ const scenarios = {
     assert.equal(third.properties.traced_on, 'Near-infrared only');
   },
 
+  /** Outline, Find alike and Find by name look at the map as it is shown. What they look at is named, and saved with what they find. */
+  async reads(t) {
+    const { page } = t;
+    const reads = () => page.locator('#reads p >> nth=0').innerText();
+    /** The mean colour of the example that Find alike cuts from its picture. */
+    const cutout = () =>
+      page.evaluate(() => {
+        const c = document.querySelector('.examples canvas');
+        const { data } = c.getContext('2d').getImageData(0, 0, c.width, c.height);
+        return [0, 1, 2].map((k) => data.filter((_, i) => i % 4 === k).reduce((a, b) => a + b, 0) / (data.length / 4));
+      });
+    const apart = (a, b) => Math.max(...a.map((v, i) => Math.abs(v - b[i])));
+    await t.practice();
+    await t.method('Highlight');
+    await t.run();
+    await page.click('text=All methods');
+    // The picture comes first, and the PCA is one click away.
+    await t.method('Outline');
+    const plain = await t.map();
+    assert.match(await reads(), /^The model reads: natural colour/);
+    await tipped(t, 'Outline, what it reads');
+    await answered(t, 'Outline, what it reads');
+    await page.click('#read-other');
+    assert.match(await reads(), /^The model reads: PCA component 1/);
+    const pca = await t.map();
+    assert.notEqual(pca, plain);
+    await t.shot('pca');
+    await page.click('#run');
+    await page.waitForSelector('#trace', { timeout: 120_000 });
+    await t.idle();
+    assert.equal(await t.map(), pca, 'the PCA stays on the map');
+    assert.match(await reads(), /PCA component 1/);
+    await t.dragImage([0.455, 0.575], [0.665, 0.77]);
+    await t.traced(1);
+    await t.shot('traced-on-pca');
+    // The next one is traced on the picture with a slope map over it, and the first stays on the map.
+    await page.click('#read-picture');
+    assert.match(await reads(), /natural colour/);
+    assert.equal(await page.locator('.outline-mark').count(), 1);
+    await hillyArchive(page);
+    await page.click('.ask:has-text("Which picture should the model read?")');
+    await page.click('.options button:has-text("A slope map over the picture")');
+    await page.waitForFunction(() => /slope map over natural colour/.test(document.querySelector('#reads').innerText) && !document.querySelector('#reads [role=status]'));
+    assert.equal(await page.getAttribute('.options button:has-text("A slope map over the picture")', 'aria-pressed'), 'true');
+    await t.dragImage([0.455, 0.575], [0.665, 0.77]);
+    await t.traced(2);
+    await t.shot('slope');
+    await page.click('text=Next: download');
+    const { features } = JSON.parse((await t.download('#save-outlines')).data);
+    assert.deepEqual(features.map((f) => f.properties.traced_on), ['PCA component 1', 'Slope map (multiply, 70% strength) over natural colour']);
+    for (const f of features) assert.ok(f.properties.area_with_holes_m2 > 1.6e6 && f.properties.area_with_holes_m2 < 2.2e6, `the moat and what it encloses came to ${f.properties.area_with_holes_m2} square metres`);
+    // Find alike cuts its examples from the very same picture.
+    await page.click('.steps >> text=Analyse');
+    await page.click('text=All methods');
+    await t.method('Find alike');
+    assert.match(await reads(), /slope map over natural colour/);
+    await page.click('#mark');
+    await t.dragImage([0.756, 0.162], [0.794, 0.202]);
+    await page.waitForSelector('.examples canvas');
+    const shaded = await cutout();
+    await page.click('[aria-label="Show Slope map"]');
+    assert.match(await reads(), /reads: natural colour/);
+    const bare = await cutout();
+    assert.ok(bare.every((v, k) => v > shaded[k] + 1), `the slope map darkens what the model gets, from ${bare} to ${shaded}`);
+    await page.click('#read-other');
+    const mixed = await cutout();
+    assert.ok(apart(mixed, bare) > 20, `the PCA has colours of its own, ${mixed} and not ${bare}`);
+    await page.click('#run');
+    await page.waitForSelector('.finds li', { timeout: 240_000 });
+    await t.idle();
+    // The places are judged on the picture that was searched.
+    assert.match(await t.panel(), /The model read: PCA component 1, /);
+    assert.equal(await page.isChecked('#likeness-map'), false);
+    const judged = await t.map();
+    await t.shot('finds-on-pca');
+    await page.click('#likeness-map');
+    assert.notEqual(await t.map(), judged);
+    await page.click('#likeness-map');
+    assert.equal(await t.map(), judged);
+    // Classes are answers and no picture, so they are left out, and the panel says so.
+    await page.click('text=All methods');
+    await t.method('Group');
+    await t.run();
+    await page.click('text=All methods');
+    await t.method('Outline');
+    assert.match(await reads(), /natural colour/);
+  },
+
   /** One temple in the forest leads to the others, and the user's answers put the rest in a new order. */
   async alike(t) {
     await t.practice();

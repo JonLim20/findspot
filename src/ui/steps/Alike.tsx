@@ -1,11 +1,11 @@
 import { useEffect, useRef } from 'preact/hooks';
-import { A_ROUND, judge, judgedBefore, learn, likelySeconds, MOST_PARTS, nextSearch, placesFound, removeWanted, runAlike, sampleAreas, suggestMore, thisRound, wantedInside } from '../../alike';
+import { A_ROUND, judge, judgedBefore, learn, likelySeconds, MOST_PARTS, nextSearch, placesFound, removeWanted, runAlike, sampleAreas, showLikeness, suggestMore, thisRound, wantedInside } from '../../alike';
 import { sayAbout } from '../../core/alike';
 import { boxAround, gridBox, lngLatToPixel, pixelSizeM } from '../../core/geo';
 import { marksGeoJson, marksKml, type Mark } from '../../core/samples';
 import type { Spot } from '../../core/types';
-import { picture } from '../../outlining';
-import { revealLayer } from '../../layers';
+import { picture } from '../../asShown';
+import { isOn } from '../../layers';
 import * as s from '../../state';
 import { flyTo } from '../MapView';
 import { fileStem, saveFile } from '../export';
@@ -157,7 +157,7 @@ export function AlikeControls() {
   const now = thisRound.value;
   const before = judgedBefore.value;
   const answered = now.some((p) => p.verdict);
-  const map = s.showing.value === 'result';
+  const map = isOn(s.layer.value!);
   const rounds = s.alikeRounds.value;
   const last = rounds.at(-1);
   return (
@@ -195,7 +195,7 @@ export function AlikeControls() {
           </ol>
         </More>
       )}
-      <Toggle id="likeness-map" label="Show the likeness of every place" tip="Colours the whole area by how much each place looks like your examples. Useful for seeing where such places cluster." on={map} onChange={(v) => (v ? revealLayer(s.layerId.value!) : (s.showing.value = 'picture'))} />
+      <Toggle id="likeness-map" label="Show the likeness of every place" tip="Colours the whole area by how much each place looks like your examples. Useful for seeing where such places cluster." on={map} onChange={(v) => showLikeness(v)} />
       <AlikeFiles />
     </section>
   );

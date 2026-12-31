@@ -4,8 +4,8 @@ import { sayWhen } from './core/describe';
 import { converter, gridBox } from './core/geo';
 import { covers, frameAround, fromPolygons, holds, measure, pieceFrom, sameGrid, suits, toModel, toPolygons, type Correction, type Frame, type Piece, type PixelBox } from './core/outline';
 import { PlainError } from './core/raster';
-import { renderView } from './core/render';
 import type { AnalysisResult, Grid, LngLat, LngLatBox, Scene } from './core/types';
+import { picture } from './asShown';
 import * as s from './state';
 import { Outliner, type Answer } from './worker/outliner';
 
@@ -41,15 +41,6 @@ let stopStarting = (): void => {};
 export function stopOutliner(): void {
   stopStarting();
   starting = outliner = null;
-}
-
-/** The model sees the picture just as it is on the map, so a view in which the edge is clear helps it as much as it helps the eye. */
-let shown: { key: string; scene: Scene; rgba: Uint8ClampedArray<ArrayBuffer>; view: string } | null = null;
-export function picture(scene: Scene): NonNullable<typeof shown> {
-  const view = s.view.value!;
-  const key = [scene.id, view.id, view.bands.join('+'), view.measure, view.pair, JSON.stringify(view.style), s.brightness.value, s.clip.value, s.hideCloud.value].join('|');
-  if (shown?.key !== key || shown.scene !== scene) shown = { key, scene, rgba: renderView(scene, view, s.brightness.value, s.hideCloud.value, s.clip.value), view: view.name };
-  return shown;
 }
 
 export function cut(rgba: Uint8ClampedArray, f: Frame, width: number): Uint8ClampedArray<ArrayBuffer> {

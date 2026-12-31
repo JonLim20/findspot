@@ -9,7 +9,9 @@ import { limits } from './core/render';
 import type { Mark } from './core/samples';
 import type { AnalysisResult, Grid, LngLat, LngLatBox, Scene, Spot } from './core/types';
 import type { Shape } from './core/vectors';
-import { boxInPixels, picture } from './outlining';
+import { revealLayer } from './layers';
+import { boxInPixels } from './outlining';
+import { picture, readOver } from './asShown';
 import * as s from './state';
 import { NoModel, readParts } from './worker/alikeReader';
 import { runJob } from './worker/client';
@@ -97,6 +99,8 @@ export function runAlike(): Promise<void> {
   if ('missing' in search) return Promise.resolve();
   const { plan, examples } = search;
   const p = picture(scene);
+  // The places are judged on what the model looked at, so a result that it read stays on the map.
+  const over = readOver().length > 0;
   const { width, height } = scene.grid;
   s.mapMode.value = 'none';
   return whileBusy(
@@ -141,12 +145,20 @@ export function runAlike(): Promise<void> {
         s.alikeRounds.value = [];
         s.roundStart.value = next.next;
         // The places are easier to judge on the picture itself than under a layer of scores.
-        s.showing.value = 'picture';
+        showLikeness(false, over);
         suggest(next, scores, A_ROUND);
       });
     },
     () => void runAlike(),
   );
+}
+
+/** Lays the scores of every place over the map, or takes them off and leaves what the model looked at. */
+export function showLikeness(on: boolean, over = readOver().length > 0): void {
+  const id = s.layerId.peek()!;
+  if (on) revealLayer(id);
+  else if (over) s.changeLayer(id, { shown: false });
+  else s.showing.value = 'picture';
 }
 
 const judged = (list: Spot[], verdict: 'right' | 'wrong'): Spot[] => list.filter((p) => p.verdict === verdict);

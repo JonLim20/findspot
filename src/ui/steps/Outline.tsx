@@ -1,9 +1,11 @@
 import { sayArea, sayKm, sayShare } from '../../core/describe';
 import { formScore } from '../../core/shapes';
+import { inSentence } from '../../asShown';
 import * as s from '../../state';
 import { boxOf, nameOutline, pickOutline, pickSize, removeOutline, undoOutline } from '../../outlining';
 import { flyTo } from '../MapView';
 import { Button, Choice, Hint } from '../parts';
+import { ModelReads } from './ModelReads';
 
 /** The traced features, and the controls for the one being worked on. */
 export function OutlineControls() {
@@ -31,6 +33,7 @@ export function OutlineControls() {
           </Button>
         )}
       </div>
+      <ModelReads />
       {list.length > 0 && (
         <ol class="outlined">
           {list.map((o, i) => (
@@ -121,6 +124,7 @@ function Active({ o }: { o: s.Outline }) {
       </dl>
       {size.pixels < 100 && <p class="small">This is only {size.pixels} pixels, so its edge and area are rough. A sharper image would settle them.</p>}
       {o.cut && <p class="small">It runs off the image, so its true size is larger.</p>}
+      <p class="small muted">Traced on: {inSentence(o.view)}.</p>
       <p class="small muted">
         {o.frame
           ? s.mapMode.value === 'outline'

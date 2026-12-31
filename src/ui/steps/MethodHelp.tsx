@@ -23,6 +23,7 @@ import { Papers } from '../Papers';
 import { Options, Prompt, type Option } from '../parts';
 import { WhatAreFingerprints } from './Fingerprints';
 import { otherWay, WhichLearner } from './Learner';
+import { WhichPicture } from './ModelReads';
 import { NamedPrompts, NamedResultPrompts } from './Named';
 import { MaterialPrompts, SpectralResultPrompts, UnmixPrompts, UnusualPrompts } from './Spectral';
 import { SeasonPrompts, SeasonResultPrompts } from './Season';
@@ -124,11 +125,11 @@ export function MethodPrompts({ id }: { id: MethodId }) {
       {id === 'unmix' && <UnmixPrompts />}
       {(id === 'group' || id === 'teach' || id === 'shapes' || id === 'unusual' || id === 'material' || id === 'unmix') && <WhichBands />}
       {id === 'outline' && <WhatIsTheEdge />}
-      {id === 'outline' && <WhichView />}
+      {id === 'outline' && <WhichPicture id="outline" />}
       {id === 'alike' && <GoodExample />}
-      {id === 'alike' && <WhichPicture />}
+      {id === 'alike' && <WhichPicture id="alike" />}
       {id === 'named' && <NamedPrompts />}
-      {id === 'named' && <WhichPicture />}
+      {id === 'named' && <WhichPicture id="named" />}
       {id === 'season' && <SeasonPrompts />}
       <WhenToUse id={id} />
     </div>
@@ -324,29 +325,6 @@ function WhatIsTheEdge() {
   );
 }
 
-function WhichView() {
-  const now = s.view.value;
-  const why: Record<string, string> = {
-    natural: 'The model learned from ordinary photos, so this is the usual start.',
-    plants: 'Often better for moats and for marks in crops, because water turns dark and plants turn bright.',
-    soil: 'For bare ground, where natural colour looks the same all over.',
-    farm: 'For damp ground and field edges.',
-    shade: 'For banks, mounds and terraces.',
-    radar: 'Where cloud or trees hide the ground. Radar speckle makes ragged edges.',
-    ndvi: 'For marks that are only a difference in plant health.',
-    ndwi: 'For open water, which stands out from everything else.',
-  };
-  const items: Option[] = s.views.value.filter((v) => why[v.id]).map((v) => ({ label: v.name, why: why[v.id], pick: () => void (s.viewId.value = v.id), on: now?.id === v.id }));
-  if (!items.length) return null;
-  return (
-    <Prompt id="which-view" ask="Which view should I trace on?">
-      <p>The model sees the picture just as the map shows it. If you can hardly see the edge, neither can the model, so choose the view in which it is clearest to you. You can switch at the top of the map at any time.</p>
-      <Options items={items} />
-      <Papers list={[{ id: 'jiSam', on: 'where such a model does well, and where it does not' }]} />
-    </Prompt>
-  );
-}
-
 function GoodExample() {
   return (
     <Prompt id="good-example" ask="What makes a good example?">
@@ -365,24 +343,6 @@ function GoodExample() {
         </li>
       </ul>
       <Papers list={[{ id: 'demir', on: 'choosing the examples that teach a search most' }]} />
-    </Prompt>
-  );
-}
-
-function WhichPicture() {
-  const now = s.view.value;
-  const items: Option[] = s.views.value.filter((v) => ['natural', 'plants', 'shade', 'radar'].includes(v.id)).map((v) => ({
-    label: v.name,
-    why: { natural: 'The model learned from ordinary photos, so this is the usual start.', plants: 'When your example stands out by its plants or by water. In our tests it did about as well as natural colour.', shade: 'For banks, mounds and terraces.', radar: 'Where cloud or trees hide the ground.' }[v.id]!,
-    pick: () => void (s.viewId.value = v.id),
-    on: now?.id === v.id,
-  }));
-  if (items.length < 2) return null;
-  return (
-    <Prompt id="which-picture" ask="Which view should I search in?">
-      <p>The model sees the picture just as the map shows it, so choose the view in which your example is clearest to you. You can switch at the top of the map.</p>
-      <Options items={items} />
-      <Papers list={[{ id: 'corley', on: 'how models that learned from ordinary photos do on satellite images' }]} />
     </Prompt>
   );
 }
@@ -516,7 +476,7 @@ export function ResultPrompts({ r }: { r: AnalysisResult }) {
       <SpectralResultPrompts r={r} />
       {r.naming && <NamedResultPrompts />}
       {r.method === 'outline' && <WhatIsTheEdge />}
-      {r.method === 'outline' && <WhichView />}
+      {r.method === 'outline' && <WhichPicture id="outline" />}
       {r.method === 'outline' && (
         <Prompt id="better-outline" ask="How do I get a better outline?">
           <ul class="plain">

@@ -1,6 +1,6 @@
 import type { ComponentChildren } from 'preact';
 import { useState } from 'preact/hooks';
-import { layerName, openLayer } from '../../layers';
+import { isOn, layerName, openLayer } from '../../layers';
 import { sayPixels } from '../../pixels';
 import { curvesFile } from '../../season';
 import * as s from '../../state';
@@ -54,7 +54,7 @@ export function SaveStep() {
             </div>
           )}
           {r.method === 'alike' && <p>{sayTally(s.spots.value) ?? 'You have not said yet which of these places are right. The files will say so.'}</p>}
-          {(r.method !== 'alike' || s.over.value === 'result') && <Legend />}
+          {(r.method !== 'alike' || isOn(s.layer.value!)) && <Legend />}
           <HowToCheck />
         </>
       ) : (
