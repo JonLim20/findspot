@@ -378,11 +378,11 @@ export function focusOn(box: LngLatBox): Promise<void> {
 /** As many places as can be told apart on one chart. */
 export const MOST_SPOTS = 4;
 
-let noteTimer = 0;
-/** Says something on the map for a moment. */
 /** How a note about something the last click took away begins. The way to undo it stands beside it. */
 export const REMOVED = 'Removed an';
 
+let noteTimer = 0;
+/** Says something on the map for a moment. */
 export function sayOnMap(text: string): void {
   window.clearTimeout(noteTimer);
   s.mapNote.value = text;
