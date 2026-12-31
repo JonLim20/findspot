@@ -260,6 +260,8 @@ export interface AnalysisResult {
   /** 1 where the method itself says not to trust the map. */
   /** Whether ground without a class is shaded, so that the few places that have one stand out. */
   dim?: boolean;
+  /** The class that says nothing happened there. It is left clear until the user wants it coloured, so that the place itself can be seen. */
+  plain?: number;
   unreliable?: Uint8Array;
   unreliableShare?: number;
   /** Sentences explaining the result. */

@@ -155,6 +155,8 @@ export interface ResultStyle {
   /** Show only scores in this top share, 0 to 1. */
   topShare?: number;
   showUnreliable?: boolean;
+  /** Colour the class that says nothing happened, too. */
+  showPlain?: boolean;
   /** Leave out the shade around what is lit up. Over another result it would change the colours that its key explains. */
   noShade?: boolean;
   /** Only stripe the unreliable places and leave the rest clear, to see what lies beneath them. */
@@ -186,7 +188,7 @@ export function renderResult(r: AnalysisResult, style: ResultStyle): Uint8Clampe
   if (r.kind === 'classes' && r.labels && r.classes) {
     // A table of finished pixels keeps up with a colour that is being dragged. Values without a class stay clear.
     const table = new Uint8ClampedArray(256 * 4);
-    for (const c of r.classes) if (!style.only || style.only === c.value) table.set([...hexToRgb(c.color), 255], c.value * 4);
+    for (const c of r.classes) if (style.only ? style.only === c.value : style.showPlain || c.value !== r.plain) table.set([...hexToRgb(c.color), 255], c.value * 4);
     if (r.dim && !style.noShade) table.set(SHADE, 0);
     const pixels = new Uint32Array(out.buffer);
     const colours = new Uint32Array(table.buffer);

@@ -36,7 +36,7 @@ function numbersFor(r: AnalysisResult) {
         <dl>
           <dt>Counts as change from</dt>
           <dd>
-            {(f.threshold as number).toFixed(3)} <Hint tip="Smallest difference in the score that counts, worked out from the ordinary scatter between the two dates." />
+            {(f.threshold as number).toFixed(3)} <Hint tip="Smallest difference in the index that counts, worked out from the ordinary scatter between the two dates." />
           </dd>
           <dt>Shift of the whole area</dt>
           <dd>
@@ -83,7 +83,7 @@ function Dates({ x }: { x: Season }) {
                 Clear <Hint tip="Share of the area that was not under cloud on this date." />
               </th>
               <th scope="col">
-                Middle <Hint tip="The middle value of the score over the whole area." />
+                Middle <Hint tip="The middle value of the index over the whole area." />
               </th>
               <th scope="col">
                 Scatter <Hint tip="How far pixels ordinarily stray from what is expected of them on this date. A hazy or noisy date has a larger one, and counts for less." />
@@ -174,7 +174,7 @@ function Accuracy({ names, table, importance, machine, testedOn }: { testedOn?: 
         {testedOn ? 'For figures about this map,' : 'You chose these places yourself, so the map may do worse elsewhere.'} <ToAccuracy /> tests it at places drawn at random, and gives each figure its margin.
       </p>
       <p>
-        What it relied on <Hint tip="How much each band or score helped to tell your classes apart. Bands that carry the same information share the credit." />
+        What it relied on <Hint tip="How much each band or index helped to tell your classes apart. Bands that carry the same information share the credit." />
       </p>
       <ul class="weights">
         {top.map(([name, v]) => (
@@ -193,7 +193,7 @@ function Accuracy({ names, table, importance, machine, testedOn }: { testedOn?: 
           </dd>
           <dt>Gamma</dt>
           <dd>
-            {Number(machine.gamma.toPrecision(3))} <Hint tip="How near a pixel must be to an example to be pulled by it, with bands and scores on a common scale." />
+            {Number(machine.gamma.toPrecision(3))} <Hint tip="How near a pixel must be to an example to be pulled by it, with bands and indices on a common scale." />
           </dd>
           <dt>Support vectors</dt>
           <dd>

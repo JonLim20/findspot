@@ -1,5 +1,6 @@
 import { batch, computed } from '@preact/signals';
 import { tooCoarse } from './core/bandsets';
+import { judgeTest } from './core/checks';
 import type { BlockCache } from './core/blocks';
 import { boxesOverlap, isGeographic, lngLatToPixel, sharedBox, pixelSizeM, pixelToLngLat, gridBox } from './core/geo';
 import { inText, list, sayArea, sayDate, sayKm, sayShare, seasonGap, trim, sayWhen } from './core/describe';
@@ -32,6 +33,7 @@ import { loadLocal, openLocal, type LocalImage } from './sources/local';
 import { readVectorFiles } from './sources/vectors';
 import { choosePictures, expectLooks, glanceAt, judge, likeliest, loadMosaic, megabytes, megabytesFor, megabytesOf, passOf, pixelOf, usualBlend, type Choosing, type Glance, type MosaicSettings } from './sources/mosaic';
 import { readToMatch, type ReadPart, type RunResample } from './sources/resampled';
+import { rememberWhatStays } from './goBack';
 import { addKept, addLayer, layerName, revealLayer } from './layers';
 import { readFor } from './moreBands';
 import { fingerprintsOf } from './prints';
@@ -377,12 +379,15 @@ export function focusOn(box: LngLatBox): Promise<void> {
 /** As many places as can be told apart on one chart. */
 export const MOST_SPOTS = 4;
 
+/** How a note about something the last click took away begins. The way to undo it stands beside it. */
+export const REMOVED = 'Removed an';
+
 let noteTimer = 0;
 /** Says something on the map for a moment. */
 export function sayOnMap(text: string): void {
   window.clearTimeout(noteTimer);
   s.mapNote.value = text;
-  noteTimer = window.setTimeout(() => (s.mapNote.value = null), 2600);
+  noteTimer = window.setTimeout(() => (s.mapNote.value = null), text.startsWith(REMOVED) ? 6000 : 2600);
 }
 
 function readingAt(scene: Scene, at: LngLat): Omit<s.SpotReading, 'id'> | null {
@@ -440,6 +445,7 @@ export async function showSecond(source: s.Source, signal: AbortSignal, report: 
 export function show(scene: Scene, from: s.Source | null): void {
   batch(() => {
     s.showScene(scene, from);
+    rememberWhatStays();
     readSpotsAgain(scene);
   });
 }
@@ -823,6 +829,15 @@ export function removeClass(id: number): void {
   });
 }
 
+/** Takes away one example. A click near it can mean a new one beside it, so the map says what went. */
+export function removeExample(id: number): void {
+  const gone = s.examples.value.find((e) => e.id === id);
+  if (!gone) return;
+  changeExamples(s.examples.value.filter((e) => e !== gone));
+  const c = s.teachClasses.value.find((x) => x.id === gone.classId);
+  sayOnMap(`${REMOVED} example${c ? ` of ${c.name}` : ''}`);
+}
+
 export function addExampleAt(at: LngLat): void {
   const scene = s.scene.value;
   if (!scene || s.teachActive.value === null) return;
@@ -952,7 +967,7 @@ async function featuresFor(scene: Scene, model: TaughtModel | null, signal: Abor
   // Examples from outside the study area still teach what their kind of ground looks like.
   const cloud = cloudMask(scene);
   const bands = model ? bandsFor(model, scene) : analysisBands(scene);
-  // Ready-made scores help the method learn from few examples.
+  // Ready-made indices help the method learn from few examples.
   const usable = new Set(bands.map((b) => b.key));
   const extra: Measure[] = model ? measuresOf(model) : MEASURES.filter((m) => HELPERS.includes(m.id) && m.kinds.includes(scene.kind) && m.needs.every((k) => usable.has(k)) && !measureProblem(m, scene));
   const { width, height } = scene.grid;
@@ -996,6 +1011,8 @@ export function runTeach(): Promise<void> {
     const tested = confusion.flat().reduce((a, b) => a + b, 0);
     let worst = { n: 0, a: 0, b: 0 };
     confusion.forEach((row, a) => row.forEach((n, b) => a !== b && n > worst.n && (worst = { n, a, b })));
+    // What a saved model reached on its own image does not judge this map.
+    const judged = asItIs ? null : judgeTest(classes.map((c) => c.name), confusion);
     const unreliable = new Uint8Array(r.labels.length);
     let bad = 0;
     let seen = 0;
@@ -1017,7 +1034,7 @@ export function runTeach(): Promise<void> {
           `Your trained model made this map. It learned from ${count(clicks)} examples on another image (${learnedOn(old)}), and nothing was learned anew.`,
           `There it got ${right} of ${tested} right on examples it had not seen. That does not say how good it is here.`,
         ]
-      : [...(old ? [`It learned from ${count(clicks - fresh)} examples in your trained model and ${fresh ? count(fresh) : 'none'} on this image.`] : []), `When tested on examples it had not seen${old && fresh ? ', from both images' : ''}, it got ${right} of ${tested} right.`];
+      : [...(old ? [`It learned from ${count(clicks - fresh)} examples in your trained model and ${fresh ? count(fresh) : 'none'} on this image.`] : []), `When tested on examples it had not seen${old && fresh ? ', from both images' : ''}, it got ${right} of ${tested} right.${judged ? ` ${judged.say}` : ''}`, ...(judged?.mixed ? [judged.mixed] : [])];
     meaning.push(
       `${sayShare(share)} of the map is marked as unreliable, because the ground there looks unlike ${asItIs ? 'the examples it learned from' : 'your examples'} or the method was torn between classes.`,
       `It relied most on ${top.join(' and ')}.`,
@@ -1142,11 +1159,11 @@ export function runCompare(): Promise<void> {
   const other = s.second.value!.scene;
   const id = compareChoice(main);
   return whileBusy('Comparing the two dates', async (signal, report) => {
-    if (!id) throw new PlainError('This image has no bands that Compare can score. Name its bands first, or use Group.');
+    if (!id) throw new PlainError('This image has no bands that an index can be worked out from. Name its bands first, or use Group.');
     const m = measureById(id);
     await readFor(m, signal);
     const missing = measureProblem(m, other);
-    if (missing) throw new PlainError(`The second image cannot be scored for ${inText(m.name)}. ${missing}`);
+    if (missing) throw new PlainError(`${m.name} cannot be worked out for the second image. ${missing}`);
     const mainFirst = !main.date || !other.date || main.date <= other.date;
     const [early, late] = mainFirst ? [main, other] : [other, main];
     const { width, height } = main.grid;
@@ -1167,7 +1184,7 @@ export function runCompare(): Promise<void> {
     if (s.compareRemoveShift.value && Math.abs(r.shift) > m.floor / 2) {
       meaning.push(`The whole area went ${r.shift > 0 ? 'up' : 'down'} a little, perhaps because of the season. Findspot took that off, so what you see is local change.`);
     }
-    const checks = ['A change in the score is not always a change on the ground. Harvests, rain, shadows and haze can all cause it.'];
+    const checks = ['A change in the index is not always a change on the ground. Harvests, rain, shadows and haze can all cause it.'];
     const warning = early.date && late.date && seasonGap(early.date, late.date) > 45 ? 'These dates are from different seasons, so many differences may simply be seasonal.' : undefined;
     showResult({
       method: 'compare',
@@ -1177,6 +1194,7 @@ export function runCompare(): Promise<void> {
       kind: 'classes',
       labels: r.labels,
       classes,
+      plain: 3,
       values: r.difference,
       meaning,
       warning,

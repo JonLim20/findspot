@@ -80,10 +80,10 @@ function same(a: AnalysisResult, b: AnalysisResult): boolean {
 const fills = (l: s.Layer): boolean => l.kind !== 'trees' && (l.kind !== 'relief' || (l.blend === 'normal' && l.opacity === 1));
 
 /** Whether nothing at all can be seen through a layer. Strongest places, single classes and outlines leave the rest open. */
-function hides(l: s.Layer): boolean {
+export function hides(l: s.Layer): boolean {
   if (l.blend !== 'normal' || l.opacity < 1) return false;
   if (!s.isResult(l)) return l.kind !== 'trees';
-  return l.result.kind === 'score' ? l.topShare >= 1 : (l.result.kind === 'classes' && !l.result.dim && l.onlyClass === null) || l.result.kind === 'colour';
+  return l.result.kind === 'score' ? l.topShare >= 1 : (l.result.kind === 'classes' && !l.result.dim && l.onlyClass === null && (!l.result.plain || l.showPlain)) || l.result.kind === 'colour';
 }
 
 /** The layers on the map that lie over this one and leave nothing of it to see. A split screen can show them side by side, so there it is not said. */
@@ -91,6 +91,12 @@ export function hiddenBy(l: s.Layer): s.Layer[] {
   if (s.split.value || !isOn(l)) return [];
   const all = s.layers.value;
   return all.slice(0, all.indexOf(l)).filter((x) => isOn(x) && hides(x));
+}
+
+/** The layers of one side that can be seen, down to the first that hides everything below it. */
+export function inSight(layers: s.Layer[]): s.Layer[] {
+  const last = layers.findIndex(hides);
+  return last < 0 ? layers : layers.slice(0, last + 1);
 }
 
 /** Makes everything that hides a layer half see-through. */
@@ -126,7 +132,7 @@ export function addLayer(r: AnalysisResult): void {
   // The same again is what the user has already, with the names and colours they gave it.
   if (old && !trial && !buildsOn(r) && same(old.result, r)) return openLayer(old.id, !stacked);
   const look = stacked && old ? { opacity: old.opacity, blend: old.blend } : { opacity: 1, blend: 'normal' as const };
-  const fresh: s.ResultLayer = { kind: 'result', id: old?.id ?? s.newId(), result: r, trial, shown: true, ...look, copy: 0, onlyClass: null, topShare: 1, showUnreliable: true, spots: [] };
+  const fresh: s.ResultLayer = { kind: 'result', id: old?.id ?? s.newId(), result: r, trial, shown: true, ...look, copy: 0, onlyClass: null, topShare: 1, showUnreliable: true, showPlain: false, spots: [] };
   // A map that is brought up to date keeps the pixel size that the user gave it.
   if (!trial && old?.pixels) fresh.pixels = old.pixels;
   if (!trial && !old) fresh.nth = nthOf(fresh);
@@ -173,7 +179,7 @@ export function keepLayer(id: number): void {
 export function addKept(r: AnalysisResult): void {
   const there = s.results.peek().find((l) => !l.copy && same(l.result, r));
   if (!there && isFull()) return;
-  const made: s.ResultLayer = there ?? { kind: 'result', id: s.newId(), result: r, trial: true, shown: true, opacity: 1, blend: 'normal', copy: 0, onlyClass: null, topShare: 1, showUnreliable: true, spots: [] };
+  const made: s.ResultLayer = there ?? { kind: 'result', id: s.newId(), result: r, trial: true, shown: true, opacity: 1, blend: 'normal', copy: 0, onlyClass: null, topShare: 1, showUnreliable: true, showPlain: false, spots: [] };
   batch(() => {
     putOnTop(made);
     keepLayer(made.id);
@@ -337,6 +343,21 @@ export function bringBack(): void {
   });
 }
 
+let known = new Set<number>();
+// Someone who adds a layer wants to set how it looks, so its settings open and those of the one before close.
+effect(() => {
+  const ids = s.layers.value.map((l) => l.id);
+  const fresh = ids.filter((id) => !known.has(id));
+  known = new Set(ids);
+  if (fresh.length !== 1) return;
+  untracked(() =>
+    batch(() => {
+      s.layerLook.value = fresh[0];
+      if (s.removed.value) s.removed.value = null;
+    }),
+  );
+});
+
 /** What the user last did to the look of the picture, by picture. */
 let looked: { scene: unknown; look: string } | null = null;
 // A layer that covers the picture would hide any change to it, and the controls would seem to do nothing.
@@ -391,15 +412,31 @@ export function removeLayer(id: number): void {
     const at = all.findIndex((l) => l.id === id);
     const next = all.filter((l) => l.id !== id);
     s.madeRoom.value = [];
+    const active = s.layerId.value === id;
+    const place = s.layers.value.findIndex((l) => l.id === id);
+    if (place < 0) return;
+    s.removed.value = { layer: s.layers.value[place], at: place, active, face: s.methodFace.value };
     s.layers.value = s.layers.value.filter((l) => l.id !== id);
-    if (s.layerId.value !== id) return;
+    if (!active) return;
     const heir = next[Math.min(at, next.length - 1)] ?? null;
     s.layerId.value = heir?.id ?? null;
-    // Its card would be about something that is gone.
-    if (s.methodFace.value === 'result' && s.step.value === 'analyse') {
-      s.openMethod.value = null;
-      s.methodFace.value = 'explain';
-    }
+    // Its card would be about something that is gone, so the settings that it was made with take its place.
+    if (s.methodFace.value === 'result' && s.step.value === 'analyse') s.methodFace.value = 'explain';
+  });
+}
+
+/** Puts what was taken off the list last back where it was. */
+export function putBack(): void {
+  const was = s.removed.value;
+  if (!was) return;
+  batch(() => {
+    s.removed.value = null;
+    const list = [...s.layers.value];
+    list.splice(was.at, 0, was.layer);
+    s.layers.value = list;
+    if (!was.active) return;
+    s.layerId.value = was.layer.id;
+    if (s.step.value === 'analyse' && s.isResult(was.layer) && s.openMethod.value === was.layer.result.method) s.methodFace.value = was.face;
   });
 }
 

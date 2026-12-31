@@ -45,7 +45,7 @@ export const pcaFirst = (scene: SceneFacts): boolean => scene.kind !== 'elevatio
 
 export function suggestMethods(goal: GoalId, scene: SceneFacts): Suggestion[] {
   const start: Partial<Record<MethodId, string>> = {};
-  const best = bestMeasure(goal, scene)?.name ?? 'A single score';
+  const best = bestMeasure(goal, scene)?.name ?? 'A single index';
   /** Highlight comes first whatever the question is. What it can do for this one goes behind that. */
   const highlight = (then: string): string => `${pcaFirst(scene) ? 'Begin with the strongest patterns (PCA). They show what differs most in your image, before you decide what to look for.' : `Begin with ${best.toLowerCase()}. It is quick, and needs nothing from you.`} ${then}`.trim();
   const directly = (what: string): string => highlight(pcaFirst(scene) ? `${best} then picks out ${what} directly.` : '');
@@ -179,7 +179,7 @@ export function suggestMethods(goal: GoalId, scene: SceneFacts): Suggestion[] {
   }));
 }
 
-/** Best first score for a goal, among those the image can support. */
+/** Best first index for a goal, among those the image can support. */
 export function bestMeasure(goal: GoalId, scene: SceneFacts) {
   const order: Record<GoalId, string[]> = {
     unsure: ['ndvi', 'gli', 'rough', 'relief'],

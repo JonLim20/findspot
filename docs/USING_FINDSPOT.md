@@ -21,9 +21,9 @@
 
 Every option is on the screen. Beside the choices sit small questions, such as “How much cloud is too much?”. Click one to see how a specialist would decide, or hide them all with **Prompts** at the top.
 
-1. **Place.** Search for a place, type coordinates, draw a box, open your own image, or use an outline from a KML or shapefile. A practice image of Angkor is one click away.
+1. **Place.** Search for a place, type coordinates in decimals or in degrees, minutes and seconds, draw a box, open your own image, or use an outline from a KML or shapefile. A practice image of Angkor is one click away.
 2. **Image.** Choose from the full catalogue of sources, each with who made it and where it is read from. Then filter every scene by date, month and cloud, with small previews of your own area. Open one date, or combine a period into one cloud-free mosaic.
-3. **Look.** Search for contrast: a view in which what you are after stands out from the ground around it. Pick a suggested view from a menu that says what each one is good for, mix your own bands, or make your own index. “What is a band?” shows your own image in four kinds of light. Step to the next or previous date with one click. Click up to four spots to compare what they reflect, and Findspot names the score that tells them apart best. Resample the image to larger or smaller pixels.
+3. **Look.** Search for contrast: a view in which what you are after stands out from the ground around it. Pick a suggested view from a menu that says what each one is good for, mix your own bands, or make your own index. “What is a band?” shows your own image in four kinds of light. Point at the map to read the value of the index on screen. Step to the next or previous date with one click. Results stay with the image they were made from, and Layers offers the way back to them. Click up to four spots to compare what they reflect, and Findspot names the index that tells them apart best. Resample the image to larger or smaller pixels.
 4. **Analyse.** Pick a method. The suggested start is **Highlight** with a principal component analysis (PCA), and every other method is open from the beginning. A diagram shows how it works, and you choose its bands and settings. Each result comes with the figures behind it, such as accuracy tables and band weights. Before a run, Findspot points out what a specialist would stop at in your own work, such as two dates from different seasons or examples that all lie in one corner. You decide what to do about it.
 5. **Download.** Compare the result with the picture, then download it.
 
@@ -91,7 +91,7 @@ A Sentinel-2 image can make almost 250 indices, and an 8-band PlanetScope image 
 - **Look at the small pictures.** Each index stands beside a picture of the ground that is on your screen now. Move the map, and the pictures follow.
 - **Let two spots decide.** Click your feature on the map, and then the ordinary ground beside it. The list then puts first what gives the two the most different colours. With so many indices some come first by luck, so click a second pair and see which ones stay near the top.
 
-Click an index to see it on the map, with what high and low scores mean, its formula, the numbers in it that you can change, whether it holds on hills, and its sources. Below the formula stands a page that teaches how it works:
+Click an index to see it on the map at once. **Use this view** keeps it, and **Back to Look** brings back the view you had. The panel says what high and low scores mean, and gives its formula, the numbers in it that you can change, whether it holds on hills, and its sources. Below the formula stands a page that teaches how it works:
 
 - **Why these bands.** What the light in them has to do with plants, water or soil. A chart shows what four kinds of common ground reflect, with the bands of this index marked.
 - **How the formula works.** What each part of it does.
@@ -140,9 +140,9 @@ The automatic tests compare the results with [GDAL](https://gdal.org), the libra
 ## Compare on the map
 
 - **Split screen** stands above the map at every step. Each side shows a view, a date, a result or a basemap, and you drag the line between them. The basemaps are a street map and a cloud-free satellite picture of 2020 with 10 m pixels.
-- **Layers** lists your own files and everything that lies over the picture. It stands open beside the image, and **Hide** gives its room to the map until you click **Layers** in the same corner. What you read off the picture, such as the lines of the spots you click, stands under it. In a window narrower than 1240 pixels it lies over the map instead, and opens once there is something in it. Click a name to go to that layer and see it by itself. The eyes leave the map where it is, so use them to compare one spot in several layers, or to lay them over each other. Drag layers into another order, and fade one to see the next. The downloaded picture shows them as you stacked them.
+- **Layers** lists your own files and everything that lies over the picture. It stands open beside the image, and **Hide** gives its room to the map until you click **Layers** in the same corner. What you read off the picture, such as the lines of the spots you click, stands under it. In a window narrower than 1240 pixels it lies over the map instead, and opens once there is something in it. Each layer takes one line. Click a name to go to that layer, see it by itself and open its settings, which closes those of the layer before. The × takes a layer off the list, and **Put it back** returns it. The eyes leave the map where it is, so use them to compare one spot in several layers, or to lay them over each other. Drag layers into another order, and fade one to see the next. The downloaded picture shows them as you stacked them.
 - **Keep in Layers.** What Highlight shows is a try, and the next try takes its place. Press **Keep in Layers** on the ones you want to look at again. They stay as they are, whatever you try next. Results of the other methods go into Layers by themselves. The same button on Look keeps a view.
-- **Add a layer**, at the top of Layers, puts one more thing over what is on the map, such as a single band over a picture of three: any band, view or index, a component of your PCA, a hillshade, a slope map or tree heights.
+- **Add a layer**, at the top of Layers, puts one more thing over what is on the map, such as a single band over a picture of three: any band, view or index, a component of your PCA, a hillshade, a slope map, tree heights or a file of your own points, lines or areas.
 - **Hillshade.** One click lays light and shade over the open image, from any side or several, to show hills, banks and hollows. The heights are [Mapterhorn](https://mapterhorn.com): 30 m satellite heights for the whole world, and finer surveys, mostly 0.5 to 10 m, where a country publishes them. Findspot reads only the part under your image, straight from the [copy on Source Cooperative](https://source.coop/mapterhorn/mapterhorn), and works out the shade in the browser. It suggests how much to raise the heights, so that a bank on a plain shows as well as a mountain.
 - **Blending.** Every layer has a menu with 14 ways to join it to those below, such as Multiply, Overlay and Colour. A prompt offers what a specialist would do with the layers you have, and shows what each way does. Only the look changes, never the values.
 - **Slope map.** The same heights as a map of how steep the ground is, in degrees, beside the hillshade or in its place. Banks and terraces show whichever way they run, because there is no light, and the pointer reads the steepness at any place. A menu on the layer turns one into the other. Findspot suggests from how many degrees the darkest colour begins, few on a plain and many in mountains.
@@ -155,6 +155,7 @@ The automatic tests compare the results with [GDAL](https://gdal.org), the libra
 Group, Teach and Compare sort the ground into classes, and you choose the colours.
 
 - **Click a colour in the key** to change it. The map, the layers and the examples you clicked follow at once, and so do the picture, the GeoTIFF and the recipe you save.
+- **Ground without a clear change** stays see-through in Compare, so that you can recognise the place between the changes. A switch in the key colours it too.
 - **Ready sets** stand under “Which colours should I choose?”. One keeps every class easy to tell apart for people with colour blindness too, and Compare has three pairs of colours for drops and rises.
 - Findspot says so when two of your colours look almost the same, and one click puts the usual ones back. A new run of Group or Compare takes over your colours for the classes it finds again.
 
@@ -165,7 +166,7 @@ Four methods learn something that can be saved on the **Download** step, and use
 | Method | File | What is in it | Open it again in |
 | --- | --- | --- | --- |
 | Teach | **Trained model** (ONNX) | The random forest or support vector machine, its classes and colours, and what every example pixel reflects | Teach, QGIS, Python |
-| Teach | **Training table** (CSV) | The example pixels, one in each row, with class, bands and scores | R, Python, a spreadsheet |
+| Teach | **Training table** (CSV) | The example pixels, one in each row, with class, bands and indices | R, Python, a spreadsheet |
 | Group | **Groups** (ONNX) | The groups with their names and colours, joined as you joined them | Group, QGIS, Python |
 | Unmix, Find material | **Spectra** (CSV) | What each material reflects in every band | Unmix, Find material, R, Python, a spreadsheet |
 

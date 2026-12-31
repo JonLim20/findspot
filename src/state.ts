@@ -447,6 +447,8 @@ export interface ResultLayer extends LayerBase {
   /** Shows only the highest scores, 0 to 1. */
   topShare: number;
   showUnreliable: boolean;
+  /** Colours the ground where nothing happened, too. */
+  showPlain: boolean;
   /** Places listed from it. */
   spots: Spot[];
 }
@@ -484,6 +486,10 @@ export const covers = (l: Layer): boolean => l.kind === 'picture' && l.blend ===
 export const layers = signal<Layer[]>([]);
 /** The names of results that had to go when the last one came, because Layers was full. */
 export const madeRoom = signal<string[]>([]);
+/** The layer whose settings are open. One at a time, so that the list stays short. */
+export const layerLook = signal<number | null>(null);
+/** What the user took off the list last, and the place in the list it had, until something else is added or taken away. */
+export const removed = signal<{ layer: Layer; at: number; active: boolean; face: 'explain' | 'result' } | null>(null);
 /** The results alone, in the same order. */
 export const results = computed(() => layers.value.filter(isResult));
 /** The one being worked on. Its card is open, and the files are made from it. */
@@ -518,6 +524,7 @@ export const resultOpacity = ofLayer('opacity', 1);
 export const onlyClass = ofLayer('onlyClass', null);
 export const topShare = ofLayer('topShare', 1);
 export const showUnreliable = ofLayer('showUnreliable', true);
+export const showPlain = ofLayer('showPlain', false);
 export const spots = ofLayer('spots', [] as Spot[]);
 
 /** Position of the line of the split screen across the map, 0 to 1, or null when the screen is not split. */
@@ -666,6 +673,7 @@ export function showScene(next: Scene, from: Source | null): void {
     scene.value = next;
     source.value = from;
     layers.value = layers.value.filter(staysWith(next, before));
+    removed.value = null;
     madeRoom.value = [];
     layerId.value = null;
     aside.value = [];

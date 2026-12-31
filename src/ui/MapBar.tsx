@@ -1,14 +1,14 @@
 import { BASEMAPS, basemapById, type BasemapId } from '../basemaps';
-import { sayDate, sayWhen } from '../core/describe';
+import { sayShortDate, sayWhen } from '../core/describe';
 import type { Scene } from '../core/types';
 import { chooseSide, layerName, showResults, splitScreen } from '../layers';
 import * as s from '../state';
 import { middleOfMap } from './MapView';
 import { Button, Icon } from './parts';
 
-/** A mosaic's whole period is too long for a button, so its first and last year stand in. */
+/** Short enough for a button. Of a mosaic's period only the first and last year are said. */
 export function shortWhen(scene: Scene): string {
-  if (!scene.mosaic) return scene.date ? sayDate(scene.date) : scene.title;
+  if (!scene.mosaic) return scene.date ? sayShortDate(scene.date) : scene.title;
   const [from, to] = [scene.mosaic.from.slice(0, 4), scene.mosaic.to.slice(0, 4)];
   return from === to ? `Mosaic ${from}` : `Mosaic ${from} to ${to}`;
 }
@@ -71,9 +71,10 @@ function Segments({ scene }: { scene: Scene }) {
   const old = r && s.step.value === 'analyse' && s.openMethod.value && s.openMethod.value !== r.method;
   if (r && !(old && comparing)) {
     if (!old && r.unreliable && (r.unreliableShare ?? 0) > 0) parts.push({ id: 'unsure', name: 'Unsure places', tip: 'The picture with stripes where the map is unreliable. This is where new examples help most.' });
-    parts.push({ id: 'result', name: views ? (several ? 'Layers' : 'Layer') : several ? 'Results' : old ? 'Last result' : r.method === 'compare' ? 'Change' : r.method === 'alike' ? 'Likeness' : 'Result', tip: several || views ? `What lies over the picture, as Layers has it.${quick}` : `The result over the picture.${quick}` });
+    // The same word whatever the method, because it is the same switch. The tip says what it stands for now.
+    parts.push({ id: 'result', name: 'Result', tip: several || views ? `What lies over the picture, as Layers has it.${quick}` : `${old ? 'Your last result' : 'The result'} over the picture: ${layerName(s.layer.value!)}.${quick}` });
   }
-  if (views && !parts.some((p) => p.id === 'result')) parts.push({ id: 'result', name: several ? 'Layers' : 'Layer', tip: `What Layers has over the picture.${quick}` });
+  if (views && !parts.some((p) => p.id === 'result')) parts.push({ id: 'result', name: 'Layers', tip: `What Layers has over the picture.${quick}` });
   const now: s.Showing = s.under.value === 'second' ? 'second' : s.over.value !== 'none' ? s.over.value : s.faces.value?.left.layers.some(s.covers) ? 'result' : 'picture';
   if (parts.length < 2) return null;
   return (

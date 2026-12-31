@@ -80,7 +80,7 @@ export function SaveStep() {
           </li>
           {r?.season && (
             <li>
-              <Button id="save-stack" disabled={hide} tip={hide ? 'Switched off while the exact location is hidden.' : 'The score on every date, as one GeoTIFF with a band for each. For your own work on the season in QGIS, R or Python.'} onClick={() => void save('-dates.tif', 'The file with all dates', makeSeasonStack)}>
+              <Button id="save-stack" disabled={hide} tip={hide ? 'Switched off while the exact location is hidden.' : 'The index on every date, as one GeoTIFF with a band for each. For your own work on the season in QGIS, R or Python.'} onClick={() => void save('-dates.tif', 'The file with all dates', makeSeasonStack)}>
                 <Icon name="download" /> All dates
               </Button>
               <Said what="The file with all dates" saved={saved}>One band per date (GeoTIFF)</Said>
@@ -88,7 +88,7 @@ export function SaveStep() {
           )}
           {r?.season && (
             <li>
-              <Button id="save-season-curves" tip="The score of the whole area on every date, and of each place you clicked, as a table for a spreadsheet. It holds no positions." onClick={() => void save('-curves.csv', 'The curves', () => curvesFile(r.season!, LETTERS))}>
+              <Button id="save-season-curves" tip="The value of the whole area on every date, and of each place you clicked, as a table for a spreadsheet. It holds no positions." onClick={() => void save('-curves.csv', 'The curves', () => curvesFile(r.season!, LETTERS))}>
                 <Icon name="download" /> Curves
               </Button>
               <Said what="The curves" saved={saved}>For a spreadsheet (CSV)</Said>
@@ -120,7 +120,7 @@ export function SaveStep() {
           )}
           {r?.model?.method === 'teach' && (
             <li>
-              <Button id="save-table" tip="Every pixel that taught the map, with its class, bands and scores, as a table. Teach any other method with it in R, Python or a spreadsheet. It holds no positions." onClick={() => void save('-training.csv', 'The training table', trainingFile)}>
+              <Button id="save-table" tip="Every pixel that taught the map, with its class, bands and indices, as a table. Teach any other method with it in R, Python or a spreadsheet. It holds no positions." onClick={() => void save('-training.csv', 'The training table', trainingFile)}>
                 <Icon name="download" /> Training table
               </Button>
               <Said what="The training table" saved={saved}>For R, Python or a spreadsheet (CSV)</Said>

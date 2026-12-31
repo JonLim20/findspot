@@ -64,7 +64,7 @@ export interface GroupModel extends Common {
 
 export type SavedModel = TaughtModel | GroupModel;
 
-/** The scores that help Teach to learn from few examples. */
+/** The indices that help Teach to learn from few examples. */
 export const HELPERS = ['ndvi', 'ndwi', 'bsi', 'gli', 'rvi'];
 
 export const measuresOf = (m: Pick<TaughtModel, 'measures'>): Measure[] => m.measures.map((id) => MEASURES.find((x) => x.id === id)!);

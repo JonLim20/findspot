@@ -6,7 +6,8 @@ import { leftOutAtFirst } from '../../core/bandsets';
 import { list, sayDate, sayShare } from '../../core/describe';
 import { GOALS, suggestMethods } from '../../core/suggest';
 import { measureById, measureProblem } from '../../core/measures';
-import { compareReadings } from '../../core/separate';
+import { bestApart } from '../../core/library';
+import { compareReadings, readingsOf } from '../../core/separate';
 import type { AnalysisResult, BandKey, MethodId, PcaTable, Scene } from '../../core/types';
 import { lower, type Mix } from '../../core/views';
 import { capital } from '../../sources/local';
@@ -184,15 +185,15 @@ function WhichScore() {
   const spots = s.spotReadings.value;
   if (spots.length > 1) {
     const d = compareReadings(scene, spots.at(-2)!.values, spots.at(-1)!.values);
-    const m = d.score?.measure;
-    if (m && !d.alike) items.unshift({ label: 'Whatever separates my last two spots', why: `${m.name}. Of all the scores, it sets the two places you clicked in Look furthest apart.`, pick: () => void (s.highlightMeasure.value = m.id), on: now === m.id });
+    const m = bestApart(scene, readingsOf(scene, spots.at(-2)!), readingsOf(scene, spots.at(-1)!))?.usual?.gap.measure;
+    if (m && !d.alike) items.unshift({ label: 'Whatever separates my last two spots', why: `${m.name}. Of the usual indices, it sets the two places you clicked in Look furthest apart.`, pick: () => void (s.highlightMeasure.value = m.id), on: now === m.id });
   }
-  items.unshift({ label: 'I have not looked at this image yet', why: 'Strongest patterns (PCA). It lets the image decide, and it often brings out things nobody thought to look for. Pick a score afterwards, once you know which bands tell things apart.', pick: () => void (s.highlightMeasure.value = 'pca'), on: now === 'pca' });
+  items.unshift({ label: 'I have not looked at this image yet', why: 'Strongest patterns (PCA). It lets the image decide, and it often brings out things nobody thought to look for. Pick an index afterwards, once you know which bands tell things apart.', pick: () => void (s.highlightMeasure.value = 'pca'), on: now === 'pca' });
   return (
-    <Prompt id="which-score" ask="Which score suits my question?">
-      <p>A score works when your feature and the ground beside it differ in the bands it uses. To find out, click both of them on the image in Look, and Findspot says which score sets them furthest apart.</p>
+    <Prompt id="which-score" ask="Which index suits my question?">
+      <p>An index works when your feature and the ground beside it differ in the bands it uses. To find out, click both of them on the image in Look, and Findspot says which index sets them furthest apart.</p>
       <Options items={items} />
-      <Papers list={[{ id: 'cropMarks', on: '71 plant scores tried on crop marks' }, { id: 'montero', on: 'a catalogue of indices, with the formula and the source of each' }]} />
+      <Papers list={[{ id: 'cropMarks', on: '71 plant indices tried on crop marks' }, { id: 'montero', on: 'a catalogue of indices, with the formula and the source of each' }]} />
     </Prompt>
   );
 }
@@ -561,8 +562,8 @@ function NextStep({ r }: { r: AnalysisResult }) {
   const save = { label: 'Check it against the picture', why: 'Put the two side by side and look for places where the result is wrong, not only where it is right.', pick: () => void (s.step.value = 'save') };
   const items: Record<MethodId, Option[]> = {
     highlight: r.pca ? afterPca(r.pca, save) : [
-      ...(s.results.value.some((l) => l.result.pca) ? [] : [{ label: 'See the strongest patterns (PCA)', why: 'A score only answers the question you put to it. The strongest patterns can show what you did not think to ask about.', pick: openPca }]),
-      { label: 'Try a second score', why: 'Pick one at the top of this result. If the feature shows in two scores that use different bands, it is less likely to be chance.', pick: () => void document.getElementById('again')?.focus() },
+      ...(s.results.value.some((l) => l.result.pca) ? [] : [{ label: 'See the strongest patterns (PCA)', why: 'An index only answers the question you put to it. The strongest patterns can show what you did not think to ask about.', pick: openPca }]),
+      { label: 'Try a second index', why: 'Pick one at the top of this result. If the feature shows in two indices that use different bands, it is less likely to be chance.', pick: () => void document.getElementById('again')?.focus() },
       { label: 'Look for it on another date', why: 'Compare. Something buried tends to come back in the same place, while a wet patch or a mown strip does not.', pick: goTo('compare') },
       { label: 'Look for its form', why: 'Shapes. Straight sides and right angles say more about people than any score.', pick: goTo('shapes') },
       ...(canTest()
@@ -592,7 +593,7 @@ function NextStep({ r }: { r: AnalysisResult }) {
     ],
     shapes: [
       { label: 'Check the matches one by one', why: 'Start with the largest. Fields and roofs are regular too, so rule those out first.', pick: () => void (s.step.value = 'save') },
-      { label: 'See whether another score shows them', why: 'Highlight. A shape that is also damp, or greener, is a stronger lead than a shape alone.', pick: goTo('highlight') },
+      { label: 'See whether another index shows them', why: 'Highlight. A shape that is also damp, or greener, is a stronger lead than a shape alone.', pick: goTo('highlight') },
       { label: 'Trace one of them exactly', why: 'Outline. Its edge follows the picture more closely, and you can correct it by hand.', pick: goTo('outline') },
       ...testIt('Count how many matches are right', 'It asks you about places drawn at random, inside and outside the matches, so you also learn how much was missed.'),
     ],
@@ -642,7 +643,7 @@ function NextStep({ r }: { r: AnalysisResult }) {
       ...(r.mixture?.from === 'image' ? [{ label: 'Use pure places you know', why: 'Click examples of each kind of ground in Teach, then unmix with those. The shares are then of something you chose, and can be compared between dates.', pick: () => ((s.mixFrom.value = 'examples'), openMethod('teach')) }] : []),
       { label: 'See what is left unexplained', why: 'A clear shape there is made of something that is not on the list. That can be the most interesting ground in the image.', pick: () => (showPart('misfit'), void (s.openPrompt.value = null)) },
       { label: 'Find where one of them is purest', why: 'Press the eye beside a material and move the slider. What is left can be listed, saved, and tested with Check accuracy.', pick: () => (showPart(1), void (s.openPrompt.value = null)) },
-      { label: 'Compare it with a plain score', why: 'Highlight. For green plants, plant health shows more and less just as well. What unmixing adds is a percentage, and an answer for soil and other ground.', pick: goTo('highlight') },
+      { label: 'Compare it with a plain index', why: 'Highlight. For green plants, plant health shows more and less just as well. What unmixing adds is a percentage, and an answer for soil and other ground.', pick: goTo('highlight') },
       save,
     ],
   };
@@ -657,7 +658,7 @@ function afterPca(p: PcaTable, save: Option): Option[] {
   const items: Option[] = [];
   if (next <= p.explained.length) items.push({ label: `Look at component ${next} by itself`, why: 'Go through them one at a time. A faint feature often sits in one of the weaker ones, away from the big differences.', pick: () => showComponent(next) });
   if (three.length === 3) items.push({ label: 'Mix the bands that count most in it', why: `${capital(list(three.map((k) => lower(scene.bands.find((b) => b.key === k)!.label))))}. Shows in plain bands what the component brought out, in Look.`, pick: () => mixThese(three) });
-  items.push({ label: 'Follow it up with one score', why: 'A component means something only in this image. A score such as plant health means the same everywhere, so you can compare it and report it.', pick: () => void document.getElementById('again')?.focus() });
+  items.push({ label: 'Follow it up with one index', why: 'A component means something only in this image. A score such as plant health means the same everywhere, so you can compare it and report it.', pick: () => void document.getElementById('again')?.focus() });
   items.push(save);
   return items;
 }
