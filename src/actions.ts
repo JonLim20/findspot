@@ -1017,7 +1017,7 @@ export function runTeach(): Promise<void> {
           `Your trained model made this map. It learned from ${count(clicks)} examples on another image (${learnedOn(old)}), and nothing was learned anew.`,
           `There it got ${right} of ${tested} right on examples it had not seen. That does not say how good it is here.`,
         ]
-      : [...(old ? [`It learned from ${count(clicks - fresh)} examples in your trained model and ${fresh ? count(fresh) : 'none'} on this image.`] : []), `When tested on examples it had not seen, it got ${right} of ${tested} right.`];
+      : [...(old ? [`It learned from ${count(clicks - fresh)} examples in your trained model and ${fresh ? count(fresh) : 'none'} on this image.`] : []), `When tested on examples it had not seen${old && fresh ? ', from both images' : ''}, it got ${right} of ${tested} right.`];
     meaning.push(
       `${sayShare(share)} of the map is marked as unreliable, because the ground there looks unlike ${asItIs ? 'the examples it learned from' : 'your examples'} or the method was torn between classes.`,
       `It relied most on ${top.join(' and ')}.`,
@@ -1029,7 +1029,7 @@ export function runTeach(): Promise<void> {
     if (worst.n > 0) checks.push(`${asItIs ? 'On the image it learned from, it' : 'It'} most often mistook ${classes[worst.a].name} for ${classes[worst.b].name}. A few more examples of both would help.`);
     if (share > 0.15) checks.push(asItIs ? 'Add a few examples inside the striped areas, then run it again. It then learns from them as well as from those it has.' : 'Add examples inside the striped areas, then run it again. The map should improve.');
     if (!asItIs && tested < 60) checks.push(`${tested} examples is a small test, so treat the score as a rough guide.`);
-    if (!asItIs) checks.push('Your examples decide the score. It is only fair if they are spread across the whole area.');
+    if (!asItIs) checks.push(old ? 'The score counts the examples of the other image too. Check accuracy tests this map alone.' : 'Your examples decide the score. It is only fair if they are spread across the whole area.');
     showResult({
       method: 'teach',
       title: 'Your land cover map',

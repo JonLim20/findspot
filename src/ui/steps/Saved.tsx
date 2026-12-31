@@ -120,7 +120,7 @@ export function TrainedModel() {
     >
       <p class="small" id="model-plan">
         {t.asItIs
-          ? 'It is ready to make the map as it is. If you add examples here, it learns again from both.'
+          ? 'It is ready to make the map as it is. About five examples for each class on this image usually make that map much better. It then learns from both.'
           : `It will learn again from its own examples${fresh > 0 ? ` and ${count(fresh, 'new one')}` : ', because its classes or settings changed'}.`}
       </p>
     </InUse>
@@ -179,10 +179,10 @@ export function ReusePrompt({ r }: { r: AnalysisResult }) {
         <SaveModel what="trained model" />
         <ul class="plain">
           <li>
-            <strong>Stay close to home.</strong> The same satellite, a similar season and similar land work best. In one study, a forest map that was carried from one Landsat image to the next lost about 2% of its accuracy at each step.
+            <strong>Expect it to do worse there.</strong> Light, damp and plants change between two pictures, so the same ground reflects something else. In our test on six areas, a model was right 69% of the time on its own image, 57% on the same place a year later, 53% in another season, and less far away. The same satellite, season and kind of land work best.
           </li>
           <li>
-            <strong>Add a few examples there.</strong> Ground it has never seen is striped. A handful of clicks in the stripes helps most.
+            <strong>Add a few examples there.</strong> Five for each class brought it back to 65%. Ground unlike anything it has seen is striped, so that is a good place to click.
           </li>
           <li>
             <strong>Test it there.</strong> The score you have belongs to this image. <ToAccuracy /> measures it afresh on the new one.
@@ -193,7 +193,7 @@ export function ReusePrompt({ r }: { r: AnalysisResult }) {
         </ul>
         <Papers
           list={[
-            { id: 'knorn', on: 'one trained map after another, across neighbouring images' },
+            { id: 'knorn', on: 'a forest map carried across neighbouring images, which lost about 2% at each step' },
             { id: 'woodcockForest', on: 'using a trained model at other places and dates' },
             { id: 'meyer', on: 'knowing where a model no longer holds' },
             { id: 'deepness', on: 'the QGIS plugin that runs such files' },

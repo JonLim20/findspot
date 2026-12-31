@@ -132,6 +132,34 @@ A support vector machine gained about as much. The stripes that mark unreliable 
 
 They have limits. They describe a whole year, so a flood or a mark in crops that lasted for a few weeks may hardly show in them. A narrow road or bank inside a 10 m square shares its fingerprint with what lies beside it. They were not tested on archaeological sites, on images sharper than 10 m, or on images and fingerprints from different years. The WorldCover map that we scored them against was itself made from satellite images of the same year, which may flatter them.
 
+### On another image
+
+A trained model can be saved and used on another image. Light, haze, damp and the state of the plants differ from one picture to the next, so the same ground reflects something else, and the model has only seen the first.
+
+We measured what that costs, on the same six areas of 8 by 8 km. A random forest learned from 20 examples a class on a Sentinel-2 image from 2021. It then mapped the same place about a year later, and in another season, once as it was and once after five new examples a class on the new image. The examples were drawn at random from WorldCover, six times for each figure, and scored as in the test with satellite fingerprints.
+
+| Area | Its own image | A year later, as it is | With five new examples a class | Another season, as it is | With five new examples a class |
+| --- | --- | --- | --- | --- | --- |
+| Stonehenge, England | 81% | 57% | 80% | 60% | 74% |
+| Po plain, Italy | 68% | 58% | 61% | 53% | 66% |
+| Angkor, Cambodia | 72% | 59% | 67% | 62% | 68% |
+| Cahokia, Illinois | 69% | 55% | 64% | 49% | 63% |
+| Saqqara, Egypt | 64% | 62% | 62% | 50% | 61% |
+| Khabur valley, Syria | 62% | 51% | 55% | 45% | 55% |
+| All six | 69% | 57% | 65% | 53% | 65% |
+
+- **Another place costs more.** Models carried between Stonehenge, the Po plain and Cahokia fell from 71% at home to 50% there. Five new examples a class brought them to 63%.
+- **A few new examples win most of it back.** Twenty new ones a class, without the old model, gave 68% a year later and 70% in the other season.
+- **Both ways to learn lose about as much.** A support vector machine, tried with two draws, came to 70% on its own image, 56% and 67% a year later without and with new examples, and 52% and 67% in another season.
+- **The old examples help in the same season.** The five new ones by themselves gave 62% a year later, against 65% together with the old. In another season or place the old ones added only about a point.
+- **The stripes warn you, but not of everything.** They covered 22% of the model’s own image, and about half or more of the others: 48% a year later, 65% in another season and 52% at another place. The ground without stripes was right 79% of the time at home, but 62%, 60% and 42% there.
+
+A published study did better by carrying a map between neighbouring Landsat images that overlap, where the first map taught the next: each step lost about 2% ([Knorn and others 2009](https://doi.org/10.1016/j.rse.2009.01.010)). It told only forest from other ground, and learned from extensive training data.
+
+Not tested: archaeological sites, PlanetScope, and how well saved groups or spectra carry over. Use **Check accuracy** on the new image, because the score saved with a model belongs to the image it learned from.
+
+**The same map in other programs.** We saved a model from Teach and one from Group, both learned at Angkor in 2026, and ran them on an image of 2020 of 576,000 pixels. [`run_model.py`](run_model.py) gave the same class as Findspot at every pixel. The code of the QGIS plugin Deepness (version 0.8.0, in QGIS 4.4.0) gave another class at 8 pixels for Teach and at 1 for Group. We ran that code from a script and not through the window of the plugin. ArcGIS and R were not tried.
+
 ## Seasonal change, and how far to trust it
 
 Marks in crops may show for a few weeks in a dry summer and then be gone. Seasonal change reads the same place on many dates, follows one score such as plant health at every pixel, and picks out the places that stood out from the ground beside them for a while. Click any place to see its whole season as a curve, and click the ground beside it to compare the two. Where such a map is mostly speckle, Findspot says so.

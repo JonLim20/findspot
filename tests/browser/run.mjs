@@ -2229,6 +2229,7 @@ const scenarios = {
     await t.shot('more-examples');
     await t.run();
     assert.match(await t.panel(), /It learned from 24 examples in your trained model and 3 on this image/);
+    assert.match(await t.panel(), /had not seen, from both images, it got/);
     await t.shot('learned-on');
     assert.equal(await t.page.locator('.layers-window .stack .layer-name:has-text("Land cover")').count(), 2, 'the map of the saved model is still there');
     // Put away, only the class with examples here is left.
