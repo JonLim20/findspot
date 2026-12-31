@@ -10,7 +10,7 @@ import { converter, gridBox, gridCorners, sharedBox } from '../core/geo';
 import { blending, type BlendMode } from '../core/blend';
 import { renderView, SPOTLIGHT } from '../core/render';
 import type { Grid, LngLat, LngLatBox, Scene } from '../core/types';
-import { dashes, EDGE, fillOf, LABEL, labelsOf, MARK_RADIUS, markPicture, MARKS, needsShaping } from '../core/vectorStyle';
+import { dashes, EDGE, edgeOf, FIELDS_AFAR, fillOf, LABEL, labelsOf, MARK_RADIUS, markPicture, MARKS, needsShaping } from '../core/vectorStyle';
 import { viewOn, type View } from '../core/views';
 import { addWanted } from '../alike';
 import { canvasGrid, isReady, placeOn } from '../pixels';
@@ -19,6 +19,7 @@ import { lookAhead, stopOutliner, traceAt, traceBox, undoOutline } from '../outl
 import { stopNamer } from '../named';
 import { PRINTS_CREDIT } from '../sources/fingerprints';
 import { HEIGHTS_CREDIT } from '../sources/heights';
+import { FIELDS_CREDIT } from '../sources/fields';
 import { TREES_CREDIT } from '../sources/trees';
 import { addMaterialAt, awaitingMaterial, MATERIAL_COLOUR, materialReadings, removePlace, undoPlace } from '../spectral';
 import { readingSeason } from '../season';
@@ -239,14 +240,15 @@ const byZoom = (v: number): maplibregl.ExpressionSpecification => ['interpolate'
 /** One part of a layer in the words of the map. */
 function ownLook(l: s.OwnLayer, part: OwnPart): Pick<maplibregl.AddLayerObject & { filter?: maplibregl.FilterSpecification }, 'type' | 'filter'> & { layout: Record<string, unknown>; paint: Record<string, unknown> } {
   const visible = (on: boolean): 'visible' | 'none' => (l.shown && on ? 'visible' : 'none');
-  const line = (width: number): Record<string, unknown> => ({ 'line-width': width, 'line-dasharray': dashes(l.stroke, l.width)?.map((d) => d / width) });
+  const wide = (width: number): number | maplibregl.ExpressionSpecification => (l.fields ? ['interpolate', ['linear'], ['zoom'], 11, width * 0.3, 13, width * FIELDS_AFAR, 15, width] : width);
+  const line = (width: number): Record<string, unknown> => ({ 'line-width': wide(width), 'line-dasharray': dashes(l.stroke, l.width)?.map((d) => d / width) });
   const round = { 'line-join': 'round', 'line-cap': 'round' };
   switch (part) {
     case 'fill':
       // Even an open area has one, because it lets the pointer find the area anywhere inside it.
       return { type: 'fill', filter: ['==', ['geometry-type'], 'Polygon'], layout: { visibility: visible(true) }, paint: { 'fill-color': fillOf(l), 'fill-opacity': l.fillStrength } };
     case 'halo':
-      return { type: 'line', filter: NOT_POINTS, layout: { visibility: visible(l.width > 0), ...round }, paint: { 'line-color': EDGE.color, 'line-opacity': EDGE.lineStrength, ...line(l.width + EDGE.line) } };
+      return { type: 'line', filter: NOT_POINTS, layout: { visibility: visible(l.width > 0), ...round }, paint: { 'line-color': EDGE.color, 'line-opacity': EDGE.lineStrength, ...line(l.width + edgeOf(l)) } };
     case 'line':
       return { type: 'line', filter: NOT_POINTS, layout: { visibility: visible(l.width > 0), ...round }, paint: { 'line-color': l.color, ...line(l.width) } };
     case 'point':
@@ -315,8 +317,8 @@ function ownLayers(m: MapLibre): () => void {
   const shapes = (l: s.OwnLayer): GeoJSON.FeatureCollection => ({ type: 'FeatureCollection', features: l.features.map((f) => ({ type: 'Feature', properties: { name: f.name }, geometry: f.shape })) });
   const labels = (l: s.OwnLayer): GeoJSON.FeatureCollection => ({ type: 'FeatureCollection', features: labelsOf(l).map(({ text, at, beside }) => ({ type: 'Feature', properties: { text, beside, drawn: needsShaping(text) }, geometry: { type: 'Point', coordinates: at } })) });
   const add = (l: s.OwnLayer): void => {
-    // Labels lie over the shapes of every file, so that no filled area hides them.
-    const over = [...drawn.keys()].map((id) => ownPart(id, 'label'))[0] ?? 'area-halo';
+    // Labels lie over the shapes of every file, so that no filled area hides them. Field boundaries lie below every file.
+    const over = [...drawn.keys()].map((id) => ownPart(id, l.fields ? OWN_PARTS[0] : 'label'))[0] ?? 'area-halo';
     m.addSource(ownSource(l.id), { type: 'geojson', data: shapes(l), tolerance: 0.2 });
     m.addSource(ownSource(l.id, 'label'), { type: 'geojson', data: labels(l) });
     for (const p of OWN_PARTS) {
@@ -498,6 +500,7 @@ function start(container: HTMLElement): () => void {
         const on = (kind: s.Layer['kind']): boolean => s.layers.value.some((l) => l.kind === kind && l.shown && isReady(l));
         credit('heights', on('relief') || s.results.value.some((l) => l.result.also?.slope && s.onMap.value.includes(l.id)), `Heights: <a href="${HEIGHTS_CREDIT.url}">${HEIGHTS_CREDIT.name}</a>`);
         credit('trees', on('trees'), `Tree heights: <a href="${TREES_CREDIT.url}">${TREES_CREDIT.name}</a>, imagery © 2016 Vantor`);
+        credit('fields', s.ownLayers.value.some((l) => l.fields && l.shown && l.features.length > 0), `Fields: <a href="${FIELDS_CREDIT.url}">${FIELDS_CREDIT.name}</a>, CC BY 4.0`);
         credit('prints', s.results.value.some((l) => l.result.settings.fingerprints && s.onMap.value.includes(l.id)), `Fingerprints: <a href="${PRINTS_CREDIT.url}">AlphaEarth Foundations</a>, Google and Google DeepMind`);
       }),
       effect(() => {

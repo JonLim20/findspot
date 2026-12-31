@@ -4,6 +4,7 @@ import { sayContents } from '../core/vectors';
 import { changeOwn, dropStudy, enclosing, openFiles, removeOwn, setStudy, studyFrom, whyNot, working } from '../ownLayers';
 import { SAY_FORMATS, VECTOR_FILES } from '../sources/vectors';
 import * as s from '../state';
+import { FieldsRow } from './Fields';
 import { flyTo } from './MapView';
 import { Button, Icon, Toggle } from './parts';
 import { Sample, VectorLook } from './VectorLook';
@@ -39,15 +40,16 @@ export function AddFiles({ id, kind = 'plain', children }: { id: string; kind?: 
   );
 }
 
-/** The user's own points, lines and areas, the topmost first. */
+/** The user's own points, lines and areas, the topmost first, and field boundaries below them. */
 export function OwnLayers() {
   // One at a time, so that the list stays short.
   const [open, setOpen] = useState<number | null>(null);
   return (
     <ul class="own-layers">
-      {[...s.ownLayers.value].reverse().map((l) => (
-        <Row key={l.id} l={l} open={open === l.id} onOpen={(yes) => setOpen(yes ? l.id : null)} />
-      ))}
+      {[...s.ownLayers.value].reverse().map((l) => {
+        const Kind = l.fields ? FieldsRow : Row;
+        return <Kind key={l.id} l={l} open={open === l.id} onOpen={(yes) => setOpen(yes ? l.id : null)} />;
+      })}
     </ul>
   );
 }

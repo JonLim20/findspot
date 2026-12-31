@@ -10,8 +10,8 @@ import { Options, Prompt, Toggle, type Option } from '../parts';
 /** What Teach and Shapes can use besides the bands: the switches, when a specialist would want them, and what is calculated. */
 
 const PATTERNS = {
-  teach: { label: 'All PCA components too', tip: 'Adds every component of a principal component analysis to the bands. The bands repeat each other and the components do not, which makes classes easier to tell apart. In our tests the map was then right at 2 more places in 100.' },
-  shapes: { label: 'All PCA components, instead of the bands', tip: 'Bands that show nearly the same, such as green and red, have a vote each. Components do not repeat each other, so a faint difference counts as much as a strong one. In our tests the shapes fitted known sites better at 19 of 28.' },
+  teach: { label: 'All PCA components too', tip: 'Adds every component of a principal component analysis to the bands. The bands repeat each other and the components do not, which can make classes easier to tell apart. In our tests that helped a little with Rough and even texture, and not with snippets.' },
+  shapes: { label: 'All PCA components, instead of the bands', tip: 'Bands that show nearly the same, such as green and red, have a vote each. Components do not repeat each other, so a faint difference counts as much as a strong one. In our tests the shapes fitted known sites better at 19 of 27.' },
 };
 const SLOPE = {
   teach: { label: 'Slope of the ground', tip: 'Adds how steep the ground is, worked out from open heights. It helps where classes lie on different slopes, such as terraces and valley floors. The heights are read when you make the map.' },
@@ -26,6 +26,11 @@ export function AlsoUse({ of }: { of: Takes }) {
     <div class="field also-use">
       <span class="label">Use as well</span>
       {can.patterns && <Toggle id="also-pca" {...PATTERNS[of]} on={patterns.value} onChange={(v) => (patterns.value = v)} />}
+      {of === 'teach' && can.patterns && patterns.value && s.teachTexture.value === 'snippets' && (
+        <p class="small muted" id="patterns-spare">
+          With texture from snippets, components made next to no difference in our tests on images of 10 m.
+        </p>
+      )}
       {can.slope && <Toggle id="also-slope" {...SLOPE[of]} on={slope.value} onChange={(v) => (slope.value = v)} />}
       {can.slope && slope.value && (
         <p class="small muted" id="slope-note">
@@ -47,8 +52,8 @@ export function WhatElse({ of }: { of: Takes }) {
   const items: Option[] =
     of === 'teach'
       ? [
-          { label: 'The bands alone', why: 'The place to begin. Bands, their indices and texture say most of it.', ...set(false, false) },
-          { label: 'All PCA components as well', why: 'When two classes keep getting mixed up. It costs only a little time.', ...set(true, false) },
+          { label: 'The bands alone', why: 'The place to begin, and usually enough. Bands, their indices and texture say most of it.', ...set(false, false) },
+          { label: 'All PCA components as well', why: 'When two classes keep getting mixed up, above all without snippets. It costs only a little time.', ...set(true, false) },
           { label: 'The slope as well', why: 'When your classes lie on different ground, such as terraces, banks and valley floors.', ...set(false, true) },
         ]
       : [
@@ -63,12 +68,25 @@ export function WhatElse({ of }: { of: Takes }) {
         <p>
           <strong>Why all the components?</strong>{' '}
           {of === 'teach'
-            ? 'The first three hold most of what varies in the image, but what sets two classes apart is often faint and sits in a later one. In our tests, three components in place of the bands made the map wrong at 6 to 8 more places in 100. All of them beside the bands made it right at 2 more. A support vector machine gained 1 to 2. A little more of the map was striped as unreliable, 27% instead of 23%.'
+            ? 'The first three hold most of what varies in the image, but what sets two classes apart is often faint and sits in a later one. In our tests, three components in place of the bands made the map wrong at 6 to 8 more places in 100.'
             : 'Each is put on the same scale, so a component that holds little counts as much as the first. That is the point: it lets a faint difference draw an edge. It also lets grain in, so expect more ragged edges in a noisy image.'}
         </p>
       )}
       {of === 'teach' ? (
-        can.slope && <p>In the same tests the slope made the map of a random forest right at 1 more place in 100, and that of a support vector machine no better. They were about plants, water, towns and bare ground. We have not tested it on classes that are about the form of the land.</p>
+        <>
+          <p>
+            Do not expect much from {can.patterns && can.slope ? 'either' : 'it'}. We tried both on six Sentinel-2 images and checked the maps against the ESA WorldCover map:
+          </p>
+          <ul class="plain">
+            <li>
+              <strong>With texture from snippets,</strong> which is how Teach starts, neither changed the share of places that were right by even 1 in 100.
+            </li>
+            <li>
+              <strong>With Rough and even texture,</strong> all the components made the map right at 1 to 2 more places in 100, and the slope at 1 more at best.
+            </li>
+          </ul>
+          <p>Those classes were plants, water, towns and bare ground. We have not tested classes that are about the form of the land, where the slope has more to say, nor components or slope together with satellite fingerprints.</p>
+        </>
       ) : (
         <>
           <p>We tried it on 27 known sites in Sentinel-2 images, and compared the best shape at any size with the true outline. This much of the two overlapped on average:</p>

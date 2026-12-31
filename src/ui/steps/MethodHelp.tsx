@@ -27,6 +27,7 @@ import { Options, Prompt, type Option } from '../parts';
 import { WhatAreFingerprints } from './Fingerprints';
 import { otherWay, WhichLearner } from './Learner';
 import { WhichPicture } from './ModelReads';
+import { HowItSeesTexture } from './Texture';
 import { NamedPrompts, NamedResultPrompts } from './Named';
 import { MaterialPrompts, SpectralResultPrompts, UnmixPrompts, UnusualPrompts } from './Spectral';
 import { SeasonPrompts, SeasonResultPrompts } from './Season';
@@ -119,6 +120,7 @@ export function MethodPrompts({ id }: { id: MethodId }) {
       {id === 'highlight' && <WhichScore />}
       {id === 'group' && <HowManyGroups />}
       {id === 'teach' && <WhichLearner />}
+      {id === 'teach' && <HowItSeesTexture />}
       {id === 'teach' && <WhatAreFingerprints />}
       {id === 'teach' && <GoodExamples />}
       {id === 'compare' && <WhichDate />}
@@ -386,7 +388,7 @@ export function Noticed({ id }: { id: MethodId }) {
     second: s.second.value?.scene,
     directions: [directionOf(s.source.value), directionOf(s.second.value?.source)],
     classes: inside ? s.teachClasses.value.map((c) => ({ name: c.name, at: inside.get(c.id) ?? [] })) : undefined,
-    texture: s.teachTexture.value,
+    texture: s.teachTexture.value !== 'off',
     example: id === 'alike' ? exampleSize(scene) : undefined,
     dates: id === 'season' ? seasonPlan.value?.dates : undefined,
   }).slice(0, 2);
