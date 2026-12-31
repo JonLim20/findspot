@@ -157,7 +157,7 @@ function Workspace() {
         <div class="drop-message">
           <div>
             Drop your files to open them
-            <p>An image as GeoTIFF, or points, lines and areas as {SAY_FORMATS}</p>
+            <p>An image as GeoTIFF, points, lines and areas as {SAY_FORMATS}, or a trained model saved here</p>
           </div>
         </div>
       )}

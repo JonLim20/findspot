@@ -792,7 +792,7 @@ export function spectraFile(): Blob {
   const scene = s.scene.value!;
   const f = r.figures!;
   const keys = (r.mixture?.bands ?? f.bands) as string[];
-  const materials = r.mixture?.materials ?? [{ name: String(r.settings.material), values: f.average_of_clicks as number[] }];
+  const materials = r.mixture?.materials ?? [{ name: r.settings.material === 'your clicks' ? 'Material' : String(r.settings.material), values: (f.average_of_clicks ?? f.spectrum) as number[] }];
   return new Blob([writeSpectra(keys.map((k) => scene.bands.find((b) => b.key === k)!), scene.units, materials)], { type: CSV });
 }
 
@@ -819,7 +819,7 @@ export function recipe(): Blob {
     all_results_from_top: s.results.value.length > 1 ? s.results.value.map((l) => ({ ...resultFacts(l, hide), on_the_map: s.onMap.value.includes(l.id), opacity: l.opacity, only_highest_share: l.topShare < 1 ? l.topShare : undefined })) : undefined,
     layers_from_top: s.layers.value.some((l) => !s.isResult(l) || l.copy || l.blend !== 'normal') ? s.layers.value.map(layerFactsFor) : undefined,
     accuracy_assessment: outcome.value ? accuracyFacts(outcome.value) : undefined,
-    clicks_on_the_material: r?.method === 'material' && !hide ? r.taught!.map((at) => at.map((v) => Number(v.toFixed(6)))) : undefined,
+    clicks_on_the_material: r?.method === 'material' && !hide ? r.taught?.map((at) => at.map((v) => Number(v.toFixed(6)))) : undefined,
     examples:
       r?.method === 'teach' && !hide
         ? s.examples.value.map((e) => ({ class: classes.find((c) => c.id === e.classId)?.name, lng: Number(e.at[0].toFixed(6)), lat: Number(e.at[1].toFixed(6)) }))

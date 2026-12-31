@@ -1,13 +1,13 @@
 import { batch, computed } from '@preact/signals';
 import { tooCoarse } from './core/bandsets';
 import type { BlockCache } from './core/blocks';
-import { boxesOverlap, lngLatToPixel, sharedBox, pixelSizeM, pixelToLngLat, gridBox } from './core/geo';
+import { boxesOverlap, isGeographic, lngLatToPixel, sharedBox, pixelSizeM, pixelToLngLat, gridBox } from './core/geo';
 import { list, sayArea, sayDate, sayKm, sayShare, seasonGap, trim, sayWhen } from './core/describe';
 import { CHANGE_COLOURS, CLASS_IDEAS, OWN_COLOURS } from './core/classColours';
 import { nameGroups } from './core/groups';
 import { examplesOf, writeExamples } from './core/examples';
 import { computeMeasure, measureById, measureProblem, MEASURES, type Measure } from './core/measures';
-import { HELPERS, measuresOf, suits, type GroupModel, type SavedModel, type TaughtModel } from './core/model';
+import { HELPERS, measuresOf, suits, UNKNOWN, type GroupModel, type SavedModel, type TaughtModel } from './core/model';
 import { readPattern } from './core/patterns';
 import { paintComponent } from './core/pca';
 import { lookedAt } from './core/named';
@@ -660,12 +660,13 @@ const lower = (t: string): string => t.charAt(0).toLowerCase() + t.slice(1);
 /** The facts about an image that whoever uses a model later needs to know. */
 const imageOf = (scene: Scene): SavedModel['image'] => {
   const { x, y } = pixelSizeM(scene.grid);
-  return { sensorId: scene.sensorId, sensorName: scene.sensorName, kind: scene.kind, units: scene.units, date: scene.date, pixel: Number(Math.sqrt(x * y).toPrecision(6)) };
+  const pixel = Number(Math.sqrt(x * y).toPrecision(6));
+  return { sensorId: scene.sensorId, sensorName: scene.sensorName, kind: scene.kind, units: scene.units, date: scene.date, pixel, onMap: isGeographic(scene.grid.proj) ? pixel : scene.grid.resX };
 };
 const bandsIn = (scene: Scene): SavedModel['bands'] => scene.bands.filter((b) => b.key !== 'shade').map(({ key, label }) => ({ key, label }));
 
 /** The image that a model learned from, in a few words. */
-export const learnedOn = ({ image }: SavedModel): string => `${image.sensorName}${image.date ? `, ${sayDate(image.date)}` : ''}`;
+export const learnedOn = ({ image }: SavedModel): string => `${image.sensorName === UNKNOWN ? 'an image of yours' : image.sensorName}${image.date ? `, ${sayDate(image.date)}` : ''}`;
 
 /** Whether an opened model can be used with the open image. */
 export const suitsHere = (m: SavedModel, scene: Scene) => suits(m, scene, imageOf(scene).pixel);
@@ -759,6 +760,34 @@ export function examplesInside(scene: Scene): Map<number, { col: number; row: nu
   return out;
 }
 
+/** What the example pixels of a trained model reflect, each with its class. */
+const knownPixels = new WeakMap<TaughtModel, Set<string>>();
+
+/**
+ * The examples in the image that the trained model does not have yet. After saving a model, the examples it learned from
+ * are often still on the map, and they must not count twice.
+ */
+export function newExamples(scene: Scene): ReturnType<typeof examplesInside> {
+  const inside = examplesInside(scene);
+  const t = s.trained.value;
+  const bands = t?.model.used.map((k) => scene.bands.find((b) => b.key === k)?.data);
+  if (!t || !bands?.every((b) => b !== undefined)) return inside;
+  let known = knownPixels.get(t.model);
+  if (!known) {
+    const { x, y, features } = t.model.training;
+    known = new Set(Array.from(y, (c, i) => `${c} ${x.subarray(i * features, i * features + bands.length).join()}`));
+    knownPixels.set(t.model, known);
+  }
+  const { width, height } = scene.grid;
+  const has = known;
+  return new Map(
+    [...inside].map(([id, list]) => {
+      const c = t.ids.indexOf(id);
+      return [id, c < 0 ? list : list.filter(({ col, row }) => !(col < width && row < height && has.has(`${c} ${bands.map((b) => b[row * width + col]).join()}`)))];
+    }),
+  );
+}
+
 /** Replaces the examples, and remembers the ones before so that this can be undone. */
 export function changeExamples(next: s.Example[]): void {
   batch(() => {
@@ -848,7 +877,7 @@ export async function openExamples(files: File[]): Promise<void> {
 
 /** The classes with enough examples to learn from, in the image or in the trained model that is open. Those of the model come first, in its order. */
 export const taughtClasses = (scene: Scene): s.TeachClass[] => {
-  const inside = examplesInside(scene);
+  const inside = newExamples(scene);
   const saved = s.savedExamples.value;
   const enough = s.teachClasses.value.filter((c) => (inside.get(c.id)?.length ?? 0) + (saved.get(c.id) ?? 0) >= MIN_EXAMPLES);
   return [...[...saved.keys()].flatMap((id) => enough.find((c) => c.id === id) ?? []), ...enough.filter((c) => !saved.has(c.id))];
@@ -856,7 +885,7 @@ export const taughtClasses = (scene: Scene): s.TeachClass[] => {
 
 /** Reads what lies under the examples. A trained model adds the pixels that it learned from. "fresh" counts the examples it did not have yet. */
 export function buildTraining(scene: Scene, bands: Float32Array[], hide: Uint8Array | null, prints: Prints | null = null, known: { training: TrainingSet; ids: number[] } | null = null): { training: TrainingSet; classes: s.TeachClass[]; fresh: number } {
-  const inside = examplesInside(scene);
+  const inside = newExamples(scene);
   const classes = taughtClasses(scene);
   const F = bands.length + (prints?.numbers.length ?? 0);
   const x: number[] = [];
@@ -864,14 +893,12 @@ export function buildTraining(scene: Scene, bands: Float32Array[], hide: Uint8Ar
   const group: number[] = [];
   let g = 0;
   let fresh = 0;
-  const had = new Set<string>();
   classes.forEach((c, ci) => {
     const own = known?.ids.indexOf(c.id) ?? -1;
     const renumbered = new Map<number, number>();
     known?.training.y.forEach((k, i) => {
       if (k !== own) return;
       const row = known.training.x.subarray(i * F, (i + 1) * F);
-      had.add(row.join());
       for (const v of row) x.push(v);
       y.push(ci);
       const click = known.training.group[i];
@@ -900,12 +927,6 @@ export function buildTraining(scene: Scene, bands: Float32Array[], hide: Uint8Ar
         }
       }
       if (y.length === start) continue;
-      // The examples of a model can still be on the map that it was made from. They must not count twice.
-      if (known && Array.from({ length: y.length - start }, (_, k) => Float32Array.from(x.slice((start + k) * F, (start + k + 1) * F)).join()).every((row) => had.has(row))) {
-        x.length = start * F;
-        y.length = group.length = start;
-        continue;
-      }
       g++;
       fresh++;
     }
@@ -921,7 +942,7 @@ export const usesAsItIs = (scene: Scene): boolean => {
   const t = s.trained.value;
   if (!t || !sameWay(t.model)) return false;
   const classes = taughtClasses(scene);
-  const inside = examplesInside(scene);
+  const inside = newExamples(scene);
   return classes.length === t.ids.length && classes.every((c, i) => c.id === t.ids[i] && !inside.get(c.id)?.length);
 };
 
@@ -1035,8 +1056,8 @@ export function runTeach(): Promise<void> {
       model: asItIs
         ? old
         : {
-            method: 'teach', bands: bandsIn(scene), used: bands.map((b) => b.key), image: imageOf(scene), saved: today(), classes: classes.map(({ name, color }) => ({ name, color })),
-            measures: extra.map((m) => m.id), scale, prints: read?.plan.year ?? null, learnt: r.learnt, training, before: old ? [...new Set([...old.before, learnedOn(old)])] : [],
+            method: 'teach', ...(old && !fresh ? { bands: old.bands, image: old.image, before: old.before } : { bands: bandsIn(scene), image: imageOf(scene), before: old ? [...new Set([...old.before, learnedOn(old)])] : [] }), used: bands.map((b) => b.key), saved: today(), classes: classes.map(({ name, color }) => ({ name, color })),
+            measures: extra.map((m) => m.id), scale, prints: read?.plan.year ?? null, learnt: r.learnt, training,
             confusion, importance, ...(machine ? { setting: { cost: machine.cost, clicks: machine.clicks } } : {}),
           },
     });

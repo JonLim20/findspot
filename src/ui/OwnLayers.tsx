@@ -4,12 +4,15 @@ import { sayContents } from '../core/vectors';
 import { changeOwn, dropStudy, enclosing, openFiles, removeOwn, setStudy, studyFrom, whyNot, working } from '../ownLayers';
 import { SAY_FORMATS, VECTOR_FILES } from '../sources/vectors';
 import * as s from '../state';
+import { isLearned, openLearned } from './steps/Saved';
 import { flyTo } from './MapView';
 import { Button, Icon, Toggle } from './parts';
 import { Sample, VectorLook } from './VectorLook';
 
 /** Opens files wherever they came from, and shows where they are. */
 export async function openAndGo(files: File[]): Promise<void> {
+  const learned = files.find(isLearned);
+  if (learned && !s.busy.value) return openLearned(learned);
   const box = await openFiles(files);
   if (box) flyTo(box);
 }

@@ -10,6 +10,9 @@ const [FIRST_YEAR, LAST_YEAR] = [PRINT_YEARS[0], PRINT_YEARS.at(-1)!];
 
 export function FingerprintChoice() {
   const on = s.teachPrints.value;
+  // A trained model has settled this.
+  const model = s.trained.value?.model;
+  if (model) return model.prints === null ? null : <div class="field"><span class="label">Satellite fingerprints, which your model goes by</span><ToRead /></div>;
   return (
     <div class="field">
       <Toggle

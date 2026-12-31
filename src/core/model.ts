@@ -30,7 +30,7 @@ interface Common {
   bands: { key: BandKey; label: string }[];
   /** The bands that it looks at. */
   used: BandKey[];
-  image: { sensorId: string; sensorName: string; kind: SensorKind; units: Units; date: string | null; /** Side of a pixel in metres. */ pixel: number };
+  image: { sensorId: string; sensorName: string; kind: SensorKind; units: Units; date: string | null; /** Side of a pixel in metres on the ground. */ pixel: number; /** The same as other programs know it: in metres on the map, which many map systems stretch a little. */ onMap: number };
   /** ISO date on which it was made. */
   saved: string;
   classes: { name: string; color: string }[];
@@ -366,7 +366,7 @@ export function writeModel(m: SavedModel, about: About): Uint8Array<ArrayBuffer>
       // What the Deepness plugin for QGIS looks for. It divides every value by 255, and this takes that back.
       model_type: JSON.stringify('Segmentor'),
       class_names: JSON.stringify(heads.length > 1 ? heads : names),
-      resolution: JSON.stringify(Number((m.image.pixel * 100).toPrecision(6))),
+      resolution: JSON.stringify(Number((m.image.onMap * 100).toPrecision(6))),
       tile_size: JSON.stringify(TILE),
       tiles_overlap: JSON.stringify(5),
       seg_thresh: JSON.stringify(0),
@@ -471,12 +471,12 @@ function unpack(h: Head, data: string): SavedModel {
   check(isText(saved, 10) && Array.isArray(bands) && bands.length > 0 && bands.length < 1000 && bands.every((b) => /^[a-zA-Z0-9]{1,20}$/.test(b.key) && isText(b.label)));
   check(Array.isArray(used) && used.length > 0 && new Set(used).size === used.length && used.every((k) => bands.some((b) => b.key === k)));
   check(isText(image.sensorId) && isText(image.sensorName) && ['optical', 'radar', 'elevation'].includes(image.kind) && ['reflectance', 'raw', 'decibels', 'metres'].includes(image.units));
-  check((image.date === null || /^\d{4}-\d\d-\d\d$/.test(image.date)) && isNumber(image.pixel) && image.pixel > 0);
+  check((image.date === null || /^\d{4}-\d\d-\d\d$/.test(image.date)) && [image.pixel, image.onMap].every((v) => isNumber(v) && v > 0));
   check(Array.isArray(classes) && classes.length > 0 && classes.length < 256 && classes.every((c) => isText(c.name) && /^#[0-9a-f]{6}$/i.test(c.color)));
   const common: Common = {
     bands: bands.map(({ key, label }) => ({ key, label })),
     used: [...used],
-    image: { sensorId: image.sensorId, sensorName: image.sensorName, kind: image.kind, units: image.units, date: image.date, pixel: image.pixel },
+    image: { sensorId: image.sensorId, sensorName: image.sensorName, kind: image.kind, units: image.units, date: image.date, pixel: image.pixel, onMap: image.onMap },
     saved,
     classes: classes.map(({ name, color }) => ({ name, color })),
   };
@@ -563,6 +563,8 @@ export interface Suits {
   notes: string[];
 }
 
+/** What an image is called when its file does not say where it comes from. */
+export const UNKNOWN = 'Your image';
 /** From about this many days apart in the year, plants look different. */
 const OTHER_SEASON = 45;
 
@@ -572,7 +574,8 @@ export function suits(m: SavedModel, scene: Pick<Scene, 'bands' | 'units' | 'sen
   if (missing.length) return { problem: `It looks at ${list(missing.map((k) => m.bands.find((b) => b.key === k)!.label.toLowerCase()))}, which this image does not have.`, notes: [] };
   if (scene.units !== m.image.units) return { problem: `It learned from ${SAY_UNITS[m.image.units]}, and this image holds ${SAY_UNITS[scene.units]}. The same ground has quite different numbers in the two.`, notes: [] };
   const notes: string[] = [];
-  if (scene.sensorName !== m.image.sensorName) notes.push(`It learned from ${m.image.sensorName}, and this image is from ${scene.sensorName}. Bands of the same name see slightly different light, so check the map with care.`);
+  if ([scene.sensorName, m.image.sensorName].includes(UNKNOWN)) notes.push(`${m.image.sensorName === UNKNOWN ? 'It does not say which satellite it learned from' : `It learned from ${m.image.sensorName}`}. If this image is from another one, bands of the same name see slightly different light, so check the map with care.`);
+  else if (scene.sensorName !== m.image.sensorName) notes.push(`It learned from ${m.image.sensorName}, and this image is from ${scene.sensorName}. Bands of the same name see slightly different light, so check the map with care.`);
   if (scene.date && m.image.date && seasonGap(scene.date, m.image.date) >= OTHER_SEASON) notes.push(`It learned from an image of ${sayMonth(m.image.date)}, and this one is of ${sayMonth(scene.date)}. Plants, damp ground and shadows look different then.`);
   if (scene.units === 'raw' && scene.date !== m.image.date) notes.push('Both images hold raw brightness, which changes with the light and haze of the day. A model carries over better between images of surface reflectance.');
   const times = pixel / m.image.pixel;

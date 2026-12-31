@@ -1,9 +1,10 @@
 import * as ort from 'onnxruntime-web/wasm';
 import { beforeAll, describe, expect, it } from 'vitest';
 import type { TrainingSet } from '../../src/core/forest';
-import { HELPERS, measuresOf, readModel, TILE, writeModel, type GroupModel, type SavedModel, type TaughtModel } from '../../src/core/model';
+import { HELPERS, measuresOf, readModel, suits, TILE, writeModel, writeTraining, type GroupModel, type SavedModel, type TaughtModel } from '../../src/core/model';
 import { computeMeasure, MEASURES } from '../../src/core/measures';
 import { NO_PRINT, printBands, PRINT_NUMBERS, type Prints } from '../../src/core/prints';
+import { readTable } from '../../src/core/spectra';
 import { seededRandom } from '../../src/core/stats';
 import { texture } from '../../src/core/texture';
 import type { Band, BandKey, Scene } from '../../src/core/types';
@@ -34,7 +35,7 @@ const opened = (bands: Band[]): Band[] => {
   return bands.map((b) => ({ ...b, data: b.data.map((v, i) => (empty[i] ? NaN : v)) }));
 };
 
-const image: SavedModel['image'] = { sensorId: 'sentinel-2', sensorName: 'Sentinel-2', kind: 'optical', units: 'reflectance', date: '2026-01-02', pixel: 10 };
+const image: SavedModel['image'] = { sensorId: 'sentinel-2', sensorName: 'Sentinel-2', kind: 'optical', units: 'reflectance', date: '2026-01-02', pixel: 10.01, onMap: 10 };
 const bandsOf = (bands: Band[]) => bands.map(({ key, label }) => ({ key, label }));
 const CLASSES = [{ name: 'Forest', color: '#155a30' }, { name: 'Bare “soil”', color: '#c08a4a' }, { name: 'Water', color: '#2b7fe1' }];
 
@@ -143,4 +144,50 @@ describe('a saved model', () => {
     expect(r.test).toBeNull();
     expect(r.labels).toEqual(labels);
   }, 60_000);
+});
+
+describe('a model from a file', () => {
+  const about = { title: 'A test', version: '1' };
+  const small = async (): Promise<TaughtModel> => (await teach(opened(picture(5)), { learner: 'forest', trees: 10 }, { looks: false })).model;
+  /** The file with its notes changed, as a careless or ill-meaning hand might. */
+  const altered = (file: Uint8Array, from: string, to: string): Uint8Array => {
+    const text = Buffer.from(file).toString('latin1');
+    expect(text).toContain(from);
+    expect(to.length).toBe(from.length);
+    return new Uint8Array(Buffer.from(text.replace(from, to), 'latin1'));
+  };
+
+  it('says plainly why it cannot be opened', async () => {
+    const file = writeModel(await small(), about);
+    expect(() => readModel(new Uint8Array(0))).toThrow(/not an ONNX model/);
+    expect(() => readModel(new TextEncoder().encode('{"type":"FeatureCollection"}'))).toThrow(/not an ONNX model/);
+    expect(() => readModel(altered(file, 'findspot_data', 'fundspot_data'))).toThrow(/damaged/);
+    expect(() => readModel(altered(file, '"edition":1', '"edition":9'))).toThrow(/newer Findspot/);
+    expect(() => readModel(altered(file, '"used":["blue"', '"used":["glue"'))).toThrow(/damaged/);
+    expect(() => readModel(altered(file, '"method":"teach"', '"method":"group"'))).toThrow(/damaged/);
+    // Cut short at any point, as a broken download is.
+    for (let part = 1; part < 20; part++) expect(() => readModel(file.slice(0, Math.floor((file.length * part) / 20)))).toThrow(/ONNX model|damaged|not made with Findspot/);
+  });
+
+  it('says whether it suits another image', async () => {
+    const m = await small();
+    const scene = { bands: opened(picture(1)), units: 'reflectance', sensorName: 'Sentinel-2', date: '2026-01-20' } as Pick<Scene, 'bands' | 'units' | 'sensorName' | 'date'>;
+    expect(suits(m, scene, 10)).toEqual({ problem: null, notes: [] });
+    expect(suits(m, { ...scene, bands: scene.bands.slice(0, 3) }, 10).problem).toMatch(/nir and swir1, which this image does not have/);
+    expect(suits(m, { ...scene, units: 'raw' }, 10).problem).toMatch(/surface reflectance.*raw brightness/);
+    expect(suits(m, { ...scene, sensorName: 'PlanetScope', date: '2026-07-01' }, 3).notes).toHaveLength(3);
+    // The end of one year and the start of the next are the same season.
+    expect(suits(m, { ...scene, date: '2024-12-15' }, 10).notes).toEqual([]);
+  });
+
+  it('gives its examples as a table', async () => {
+    const m = await small();
+    const table = readTable(writeTraining(m));
+    expect(table[0]).toEqual(['class', 'class_id', 'example', ...KEYS, ...m.measures]);
+    expect(table).toHaveLength(m.training.y.length + 1);
+    const last = table.at(-1)!;
+    expect(last.slice(0, 3)).toEqual(['Water', '3', '42']);
+    expect(table.find((r) => r[1] === '2')![0]).toBe('Bare “soil”');
+    last.slice(3).forEach((v, i) => expect(Number(v)).toBeCloseTo(m.training.x.at(i - last.length + 3)!, 5));
+  });
 });

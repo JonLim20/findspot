@@ -302,6 +302,9 @@ These are the papers that the app names beside each method. The small print says
 - Meyer, H. and Pebesma, E. (2021). [Predicting into unknown space? Estimating the area of applicability of spatial prediction models](https://doi.org/10.1111/2041-210X.13650). Methods in Ecology and Evolution 12(9), 1620–1633. Free to read. <sub>Marking where a map is unreliable.</sub>
 - Huang, X., Lu, Q., Zhang, L. and Plaza, A. (2014). [New postprocessing methods for remote sensing image classification: A systematic study](https://doi.org/10.1109/TGRS.2014.2308192). IEEE Transactions on Geoscience and Remote Sensing 52(11), 7140–7159. <sub>Ways to tidy up a finished map, compared.</sub>
 - Olofsson, P., Foody, G. M., Herold, M., Stehman, S. V., Woodcock, C. E. and Wulder, M. A. (2014). [Good practices for estimating area and assessing accuracy of land change](https://doi.org/10.1016/j.rse.2014.02.015). Remote Sensing of Environment 148, 42–57. <sub>Reporting how accurate a map is.</sub>
+- Knorn, J., Rabe, A., Radeloff, V. C., Kuemmerle, T., Kozak, J. and Hostert, P. (2009). [Land cover mapping of large areas using chain classification of neighboring Landsat satellite images](https://doi.org/10.1016/j.rse.2009.01.010). Remote Sensing of Environment 113(5), 957–964. <sub>Carrying a trained map from image to image.</sub>
+- Woodcock, C. E., Macomber, S. A., Pax-Lenney, M. and Cohen, W. B. (2001). [Monitoring large areas for forest change using Landsat: Generalization across space, time and Landsat sensors](https://digitalcommons.unl.edu/usdafsfacpub/171). Remote Sensing of Environment 78, 194–203. Free to read. <sub>Using a trained model at other places and dates.</sub>
+- Aszkowski, P., Ptak, B., Kraft, M., Pieczyński, D. and Drapikowski, P. (2023). [Deepness: Deep neural remote sensing plugin for QGIS](https://doi.org/10.1016/j.softx.2023.101495). SoftwareX 23, 101495. Free to read. <sub>The QGIS plugin that runs saved models.</sub>
 
 ### Compare
 

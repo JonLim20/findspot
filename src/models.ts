@@ -1,5 +1,5 @@
 import { batch, computed } from '@preact/signals';
-import { freeColour, learnedOn, MIN_EXAMPLES, MOST_CLASSES, sayOnMap, suitsHere, taughtClasses, usesAsItIs } from './actions';
+import { freeColour, learnedOn, MIN_EXAMPLES, MOST_CLASSES, newExamples, suitsHere, taughtClasses, usesAsItIs } from './actions';
 import { readModel, type SavedModel, type TaughtModel } from './core/model';
 import { PlainError } from './core/raster';
 import { readSpectra, spectraProblem } from './core/spectra';
@@ -88,9 +88,8 @@ export const trainedNow = computed(() => {
   const scene = s.scene.value;
   if (!t || !scene) return null;
   const { problem, notes } = suitsHere(t.model, scene);
-  const saved = s.savedExamples.value;
-  const count = (n: number, c: s.TeachClass): number => n + (saved.get(c.id) ?? 0);
-  return { ...t, problem, notes, from: learnedOn(t.model), examples: taughtClasses(scene).reduce(count, 0), asItIs: usesAsItIs(scene) };
+  const added = newExamples(scene);
+  return { ...t, problem, notes, from: learnedOn(t.model), fresh: taughtClasses(scene).reduce((n, c) => n + (added.get(c.id)?.length ?? 0), 0), asItIs: usesAsItIs(scene) };
 });
 
 export const sortedNow = computed(() => {
@@ -107,10 +106,12 @@ export function teachMissing(): string | null {
 
 // ---------- Spectra ----------
 
-export const openSpectra = (file: File, use: 'material' | 'unmix'): Promise<boolean | null> =>
+export const openSpectra = (file: File, wanted: 'material' | 'unmix' | null): Promise<'material' | 'unmix' | null> =>
   attempt(async () => {
     if (file.size > MOST_BYTES) throw new PlainError('This file is too large to be a table of spectra.');
     const model = readSpectra(await file.text());
+    // Unmixing takes at least two.
+    const use = wanted ?? (model.materials.length < 2 ? 'material' : 'unmix');
     batch(() => {
       s.spectra.value = { name: file.name, model, picked: 0 };
       if (use === 'unmix') s.mixFrom.value = 'file';
@@ -119,7 +120,7 @@ export const openSpectra = (file: File, use: 'material' | 'unmix'): Promise<bool
         s.mapMode.value = 'none';
       }
     });
-    return true;
+    return use;
   });
 
 /** The opened spectra, and why they cannot be used with the bands that are in use. */
@@ -131,14 +132,7 @@ export const spectraNow = (bands: Parameters<typeof spectraProblem>[1]['bands'],
   return { problem, materials: problem ? [] : materials.map((m) => ({ name: m.name, values: bands.map((b) => m.values[b.key]!) })) };
 };
 
-// ---------- Opening from anywhere ----------
-
-/** Opens a model that was dropped on the page. Without an image it waits. */
-export async function dropModel(file: File): Promise<MethodId | null> {
-  const method = await openModel(file);
-  if (method && !s.scene.value) sayOnMap(`Opened. It waits for you in ${method === 'teach' ? 'Teach' : 'Group'}, once an image is open`);
-  return method;
-}
+// ---------- Saving ----------
 
 /** What was learned for a result, with the names and colours that its classes have now. */
 export function modelOf(r: AnalysisResult): SavedModel | null {

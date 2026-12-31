@@ -10,6 +10,7 @@
 - [Resample to another pixel size](#resample-to-another-pixel-size)
 - [Compare on the map](#compare-on-the-map)
 - [Colours of a map](#colours-of-a-map)
+- [Use what a method learned elsewhere](#use-what-a-method-learned-elsewhere)
 - [Check how right a map is](#check-how-right-a-map-is)
 - [Your images stay with you](#your-images-stay-with-you)
 - [It uses your whole computer](#it-uses-your-whole-computer)
@@ -28,7 +29,7 @@ Every option is on the screen. Beside the choices sit small questions, such as �
 
 The twelve methods, and how far to trust each, are in [METHODS.md](METHODS.md).
 
-You can save a picture for a report, the result or the image itself as a GeoTIFF for QGIS or ArcGIS, the outlines of shapes and traced features, a list of places to check, your training examples and check points to open again later, and a recipe file that records how the result was made. A switch hides the exact location of sensitive sites.
+You can save a picture for a report, the result or the image itself as a GeoTIFF for QGIS or ArcGIS, the outlines of shapes and traced features, a list of places to check, your training examples and check points to open again later, a trained model to use on other images, and a recipe file that records how the result was made. A switch hides the exact location of sensitive sites.
 
 Results are leads to check, not proof.
 
@@ -143,6 +144,51 @@ Group, Teach and Compare sort the ground into classes, and you choose the colour
 - **Click a colour in the key** to change it. The map, the layers and the examples you clicked follow at once, and so do the picture, the GeoTIFF and the recipe you save.
 - **Ready sets** stand under “Which colours should I choose?”. One keeps every class easy to tell apart for people with colour blindness too, and Compare has three pairs of colours for drops and rises.
 - Findspot says so when two of your colours look almost the same, and one click puts the usual ones back. A new run of Group or Compare takes over your colours for the classes it finds again.
+
+## Use what a method learned elsewhere
+
+Four methods learn something that can be saved on the **Download** step, and used on another image or in another program. None of these files holds a position.
+
+| Method | File | What is in it | Open it again in |
+| --- | --- | --- | --- |
+| Teach | **Trained model** (ONNX) | The random forest or support vector machine, its classes and colours, and what every example pixel reflects | Teach, QGIS, Python |
+| Teach | **Training table** (CSV) | The example pixels, one in each row, with class, bands and scores | R, Python, a spreadsheet |
+| Group | **Groups** (ONNX) | The groups with their names and colours, joined as you joined them | Group, QGIS, Python |
+| Unmix, Find material | **Spectra** (CSV) | What each material reflects in every band | Unmix, Find material, R, Python, a spreadsheet |
+
+The examples themselves, as points on the map, are still saved in Teach with **Download these examples** (GeoJSON). Each point has its class as a name and as a whole number, which is what QGIS, ArcGIS and scripts ask for.
+
+### In Findspot
+
+Open the other image, and then the file, with the link in the method or by dropping it on the page. Findspot says what the file learned from, and what is different here: another satellite, season or pixel size. It refuses a file that needs bands the image does not have, or whose values are in other units.
+
+A trained model makes the map as it is. If you add examples on the new image, it learns again from both, and you can save the result as a new model. That is worth doing: see [how well a model carries over](METHODS.md#on-another-image). **Put away** goes back to your own work.
+
+A spectrum can also come from a field spectrometer. Write a table with the bands in the first column, such as `blue`, `red` or `nir`, and one column for each material, in the units of the image. For surface reflectance that is 0 to 1. Average the readings over the width of each satellite band first, because Findspot goes by the names of the bands and knows no wavelengths.
+
+### In QGIS
+
+The free plugin [Deepness](https://github.com/PUTvision/qgis-plugin-deepness) runs models in the ONNX format.
+
+1. In Findspot, save **Image bands** of the image you want to map. This file has the bands in the order and units that the model expects.
+2. Install Deepness from **Plugins, Manage and Install Plugins**. The first time, it asks to install the Python packages it needs. Open the file of image bands.
+3. In the Deepness panel, choose that file as **Input layer** and **Entire layer** as **Processed area mask**. Set **Model type** to **Segmentor**, and choose the `.onnx` file under **Model file path**. The model fills in the tile size, the resolution and the other parameters. If it does not, press **Load default parameters**.
+4. Press **Run**. You get one layer of areas for each class, and one called “Unreliable” for a model from Teach.
+
+### In Python
+
+[`run_model.py`](run_model.py) is a short script that runs a model on a file of image bands and saves the map as a GeoTIFF:
+
+```
+pip install numpy onnxruntime rasterio
+python run_model.py model.onnx image-bands.tif map.tif
+```
+
+### Good to know
+
+- Findspot tidies up single specks, leaves out cloud and stays inside your study area after a model has done its work. Other programs do none of that. Set **Tidy up single specks** to “Raw” to get the same map in both.
+- A model that learned from satellite fingerprints needs all 64 of them as bands, and Findspot does not save those. Use such a model in Findspot, or teach one without them for other programs.
+- Anyone who gets the model can read what your examples reflect, though not where they are. For a very sensitive site, keep it to yourself.
 
 ## Check how right a map is
 

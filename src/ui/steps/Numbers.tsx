@@ -30,7 +30,7 @@ function numbersFor(r: AnalysisResult) {
     case 'group':
       return <Centres r={r} centres={f.centres as number[][]} bands={f.bands as string[]} />;
     case 'teach':
-      return <Accuracy names={f.classes as string[]} table={f.confusion as number[][]} importance={f.importance as Record<string, number>} machine={f.machine as MachineFacts | undefined} />;
+      return <Accuracy names={f.classes as string[]} table={f.confusion as number[][]} importance={f.importance as Record<string, number>} machine={f.machine as MachineFacts | undefined} testedOn={f.tested_on as string | undefined} />;
     case 'compare':
       return (
         <dl>
@@ -112,7 +112,7 @@ function Dates({ x }: { x: Season }) {
 
 const signed = (v: number): string => `${v > 0 ? '+' : v < 0 ? '−' : ''}${Math.abs(v).toFixed(3)}`;
 
-function Accuracy({ names, table, importance, machine }: { names: string[]; table: number[][]; importance: Record<string, number>; machine?: MachineFacts }) {
+function Accuracy({ names, table, importance, machine, testedOn }: { testedOn?: string; names: string[]; table: number[][]; importance: Record<string, number>; machine?: MachineFacts }) {
   const sum = (a: number[]): number => a.reduce((x, y) => x + y, 0);
   const total = sum(table.map(sum));
   const right = sum(table.map((row, i) => row[i]));
@@ -123,6 +123,7 @@ function Accuracy({ names, table, importance, machine }: { names: string[]; tabl
   const most = top[0]?.[1] || 1;
   return (
     <>
+      {testedOn && <p>These figures were saved with the model. They come from the image it learned from ({testedOn}), and say nothing about this one.</p>}
       <p>
         Overall {sayShare(right / total)} right, kappa {kappa.toFixed(2)}, on {total} held-back clicks.{' '}
         <Hint tip="Kappa is 1 when every answer is right and 0 when they are no better than guessing in the same proportions." />
@@ -170,7 +171,7 @@ function Accuracy({ names, table, importance, machine }: { names: string[]; tabl
         </table>
       </div>
       <p class="small">
-        You chose these places yourself, so the map may do worse elsewhere. <ToAccuracy /> tests it at places drawn at random, and gives each figure its margin.
+        {testedOn ? 'For figures about this map,' : 'You chose these places yourself, so the map may do worse elsewhere.'} <ToAccuracy /> tests it at places drawn at random, and gives each figure its margin.
       </p>
       <p>
         What it relied on <Hint tip="How much each band or score helped to tell your classes apart. Bands that carry the same information share the credit." />

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import {
-  addClass, compareChoice, examplesFile, examplesInside, findSpots, FORMS, highlightChoice, MIN_EXAMPLES, openExamples, openPracticeSecond, openSecond, pickFile,
+  addClass, compareChoice, examplesFile, findSpots, FORMS, highlightChoice, MIN_EXAMPLES, newExamples, openExamples, openPracticeSecond, openSecond, pickFile,
   recolour, recolourTaught, recutShapes, removeClass, renameGroup, runCompare, runGroup, runHighlight, runShapes, runTeach, searchSecond, undoExample, MOST_CLASSES,
 } from '../../actions';
 import { CLASS_IDEAS, colourSets, isUsing, tooAlike } from '../../core/classColours';
@@ -20,6 +20,7 @@ import { sayPixels, seenResult } from '../../pixels';
 import * as s from '../../state';
 import { MethodPicture } from '../diagrams';
 import { fileStem, saveFile } from '../export';
+import { sortedNow, teachMissing } from '../../models';
 import { LayerControls, sayValue, unitOf } from '../LayerControls';
 import { runOutline } from '../../outlining';
 import { runNamed } from '../../named';
@@ -41,6 +42,7 @@ import { ChoosingAMethod, MethodPrompts, Noticed, openMethod, ResultPrompts } fr
 import { LearnAgain, LearnerChoice, LearnerDetail, MachineSettings, triedLearner, wayOf } from './Learner';
 import { Numbers } from './Numbers';
 import { Components, PatternTable } from './Patterns';
+import { ModelDecides, OpenGroups, OpenTrained, SavedGroups, TrainedModel } from './Saved';
 import { SecondMosaic } from './Mosaic';
 import { SeasonDates, SeasonFine, SeasonLooking, SeasonPixels, SeasonSize, SeasonViews } from './Season';
 import { OutlineControls } from './Outline';
@@ -184,14 +186,15 @@ function FineSettings({ id }: { id: MethodId }) {
   const tidy = s.tidy.value;
   const tidies = id === 'group' || id === 'teach' || id === 'compare';
   if (id === 'season') return <SeasonFine />;
+  const known = id === 'teach' ? s.trained.value?.model : id === 'group' ? s.sorted.value?.model : undefined;
   return (
     <>
       {id === 'unusual' && <UnusualFine />}
       {id === 'material' && <MaterialFine />}
-      {id !== 'compare' && <BandPicker />}
+      {known ? <ModelDecides model={known} /> : id !== 'compare' && <BandPicker />}
       {id === 'teach' && (
         <>
-          <Toggle id="texture" label="Look at texture too" tip="Adds how rough and how even the ground looks around each pixel. It helps tell forest from fields, and blurs edges a little." on={s.teachTexture.value} onChange={(v) => (s.teachTexture.value = v)} />
+          {!known && <Toggle id="texture" label="Look at texture too" tip="Adds how rough and how even the ground looks around each pixel. It helps tell forest from fields, and blurs edges a little." on={s.teachTexture.value} onChange={(v) => (s.teachTexture.value = v)} />}
           {s.teachBy.value === 'svm' ? <MachineSettings /> : <Slider id="trees" label={`Number of trees: ${s.teachTrees.value}`} tip="More trees give a steadier map and take longer. Beyond a few hundred the map hardly changes." min={50} max={500} step={50} value={s.teachTrees.value} low="Faster" high="Steadier" onInput={(v) => (s.teachTrees.value = v)} />}
         </>
       )}
@@ -239,11 +242,8 @@ function whatIsMissing(id: MethodId): string | null {
   if (id === 'named') return namedMissing();
   if (id === 'unusual' || id === 'material' || id === 'unmix') return spectralMissing(id);
   if (id === 'season') return seasonMissing();
-  if (id === 'teach') {
-    const counts = [...examplesInside(s.scene.value!).values()].map((l) => l.length);
-    const ready = counts.filter((n) => n >= MIN_EXAMPLES).length;
-    if (ready < 2) return `Ready once two classes have ${MIN_EXAMPLES} examples each.`;
-  }
+  if (id === 'teach') return teachMissing();
+  if (id === 'group' && sortedNow.value?.problem) return 'Your saved groups cannot be used with this image. Put them away to find new ones.';
   return null;
 }
 
@@ -445,25 +445,32 @@ function SeasonSettings() {
 }
 
 function GroupSettings() {
+  if (s.sorted.value) return <SavedGroups />;
   return (
-    <Slider id="groups" label={`Number of groups: ${s.groupCount.value}`} tip="Fewer give a simple picture. More split similar ground apart." min={2} max={10} step={1} value={s.groupCount.value} low="Simpler" high="Finer" onInput={(v) => (s.groupCount.value = v)} />
+    <>
+      <Slider id="groups" label={`Number of groups: ${s.groupCount.value}`} tip="Fewer give a simple picture. More split similar ground apart." min={2} max={10} step={1} value={s.groupCount.value} low="Simpler" high="Finer" onInput={(v) => (s.groupCount.value = v)} />
+      <OpenGroups />
+    </>
   );
 }
 
 function TeachSettings() {
   const scene = s.scene.value!;
-  const inside = examplesInside(scene);
+  const inside = newExamples(scene);
   const classes = s.teachClasses.value;
   const active = classes.find((c) => c.id === s.teachActive.value);
   const on = s.mapMode.value === 'teach';
   const unused = CLASS_IDEAS.map((i) => i.name).filter((i) => !classes.some((c) => c.name.toLowerCase() === i.toLowerCase()));
   return (
     <>
+      <TrainedModel />
       <LearnerChoice />
       <FingerprintChoice />
       <ol class="classes">
         {classes.map((c) => {
-          const n = inside.get(c.id)?.length ?? 0;
+          const here = inside.get(c.id)?.length ?? 0;
+          const saved = s.savedExamples.value.get(c.id) ?? 0;
+          const n = here + saved;
           return (
             <li key={c.id} class={on && active?.id === c.id ? 'on' : ''}>
               <input
@@ -474,7 +481,7 @@ function TeachSettings() {
                 onInput={(e) => recolourTaught(c.id, e.currentTarget.value)}
               />
               <input type="text" value={c.name} aria-label="Class name" data-tip="Rename this class." onInput={(e) => (s.teachClasses.value = classes.map((x) => (x.id === c.id ? { ...x, name: e.currentTarget.value } : x)))} />
-              <span class="small muted" data-tip={n < MIN_EXAMPLES ? `${MIN_EXAMPLES - n} more to reach the minimum.` : n < 20 ? 'Enough to run. Around 20 makes a better map.' : 'A good number of examples.'}>
+              <span class="small muted" data-tip={saved ? `${saved} from the trained model and ${here} new on this image.` : n < MIN_EXAMPLES ? `${MIN_EXAMPLES - n} more to reach the minimum.` : n < 20 ? 'Enough to run. Around 20 makes a better map.' : 'A good number of examples.'}>
                 {n < 20 ? `${n} of 20` : `${n}`}
               </span>
               <Button
@@ -542,6 +549,7 @@ function KeepExamples() {
           Download these examples
         </button>
       )}
+      <OpenTrained />
       <button type="button" class="link" data-tip="Opens points with a class: a file saved here, or any GeoJSON, KML, GPX, GeoPackage or shapefile. The class is read from a column called “class”, or else from the name of each point." onClick={() => file.current?.click()}>
         Open examples from a file
       </button>
@@ -748,7 +756,7 @@ function ResultCard() {
             if (r.method === 'teach') s.showing.value = 'unsure';
           }}
         >
-          {r.naming ? 'Ask for something else' : r.shapes || r.outlines ? 'How it works' : r.method === 'teach' ? 'Add examples' : r.method === 'material' ? 'Change the clicks' : alike ? 'Change the examples' : 'Change settings'}
+          {r.naming ? 'Ask for something else' : r.shapes || r.outlines ? 'How it works' : r.method === 'teach' ? 'Add examples' : r.method === 'material' && r.taught ? 'Change the clicks' : alike ? 'Change the examples' : 'Change settings'}
         </Button>
       </div>
     </>
@@ -760,6 +768,8 @@ function TryAnother() {
   const r = s.result.value!;
   const busy = s.busy.value !== null;
   if (r.method === 'group') {
+    // With saved groups the number is given.
+    if (s.sorted.value) return null;
     return (
       <label class="row small again" for="again">
         Try another number

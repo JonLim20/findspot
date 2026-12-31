@@ -361,6 +361,22 @@ async function openLand(t) {
   await t.page.waitForFunction(() => document.querySelectorAll('.classes li').length === 3);
 }
 
+/** Opens the practice image of 2020 as a file of the user's own, and goes on to Analyse. */
+async function dropEarlier(t) {
+  await t.drop({ 'angkor-2020-01-14.tif': readFileSync(join(root, 'public/practice/angkor-2020-01-14.tif')) });
+  await t.page.click('#confirm-bands');
+  await t.page.waitForSelector('text=Take a look around');
+  await t.idle();
+  await t.page.click('#next');
+}
+
+/** The same on a new page, which knows nothing of what was done before. */
+async function openEarlier(t) {
+  await t.page.reload();
+  await t.page.waitForFunction(() => window.findspotMap?.loaded());
+  await dropEarlier(t);
+}
+
 /** Works the confusion matrix and the overall accuracy out once more, from nothing but the files that the page saves. Returns the number of check points. */
 async function recount(t) {
   await t.page.click('#part-report');
@@ -2131,6 +2147,181 @@ const scenarios = {
     await t.page.click('.noticed .ask:has-text("open water")');
     await t.page.click('.options button:has-text("Add a class for water")');
     assert.match(await t.page.locator('.banner').innerText(), /places that are water/);
+  },
+
+  /** Saves a trained model, and uses it on an image of six years earlier: as it is, with more examples, and after a mistake. */
+  async trained(t) {
+    const files = join(shots, 'trained-files');
+    mkdirSync(files, { recursive: true });
+    const keep = async (button, as) => {
+      const f = await t.download(button);
+      writeFileSync(join(files, as), f.data);
+      return f;
+    };
+    await t.practice();
+    await t.method('Teach');
+    await openLand(t);
+    await t.run();
+    await t.page.click('.ask:has-text("Can I use this on another image")');
+    await t.shot('question');
+    const model = await t.download('#save-model-here');
+    assert.match(model.name, /^findspot-angkor-.*-model\.onnx$/);
+    // Opened where it was made, it does not count its own examples twice.
+    await t.page.click('text=Add examples');
+    await t.page.setInputFiles('#open-model', { name: model.name, mimeType: 'application/octet-stream', buffer: model.data });
+    await t.page.waitForSelector('#trained-model');
+    assert.match(await t.page.locator('#model-plan').innerText(), /make the map as it is/);
+    assert.equal(await t.page.locator('.classes li').count(), 3);
+    assert.match(await t.panel(), /8 of 20[\s\S]*8 of 20[\s\S]*8 of 20/);
+    await t.page.click('#trained-model >> text=Put away');
+    assert.equal(await t.page.locator('.classes li').count(), 3, 'classes with examples of their own stay');
+    await t.page.click('.steps button:has-text("Download")');
+    await t.shot('save');
+    await t.page.click('#hide-location');
+    const again = await keep('#save-model', 'model.onnx');
+    assert.doesNotMatch(`${again.name} ${again.data.toString('latin1')}`, /angkor/i, 'nothing in it tells where it comes from');
+    const table = (await keep('#save-table', 'training.csv')).data.toString().trim().split('\r\n');
+    assert.match(table[0], /^class,class_id,example,blue,green,red,.*ndvi.*texture_rough,texture_even$/);
+    assert.ok(table.length > 200 && table.length <= 24 * 9 + 1);
+    await t.page.click('#hide-location');
+    await keep('#save-tiff', 'map-2026.tif');
+    await keep('#save-bands', 'bands-2026.tif');
+
+    // On a new page, without an image, it waits.
+    await t.page.reload();
+    await t.page.waitForFunction(() => window.findspotMap?.loaded());
+    await t.drop({ [model.name]: model.data });
+    assert.match(await t.page.locator('.workspace').innerText(), /It waits in Teach/);
+    await dropEarlier(t);
+    await t.method('Teach');
+    assert.match(await t.page.locator('#trained-model').innerText(), /random forest, 3 classes from 24 examples on .*2 January 2026/);
+    await tipped(t, 'Teach with a trained model');
+    await t.page.locator('#trained-model').scrollIntoViewIfNeeded();
+    await t.shot('opened');
+    await answered(t, 'Teach with a trained model');
+    await t.page.click('#section-fine summary');
+    assert.match(await t.panel(), /The saved model decides what to look at: blue, green/);
+    await t.shot('fine');
+    // Specks are tidied up after the model has done its work, so the file cannot know of it.
+    await t.page.locator('#tidy').fill('0');
+    await t.run();
+    assert.match(await t.panel(), /nothing was learned anew/);
+    await t.page.click('summary:has-text("The numbers behind it")');
+    assert.match(await t.panel(), /say nothing about this one/);
+    await tipped(t, 'the map of a trained model');
+    await answered(t, 'the map of a trained model');
+    await t.shot('applied');
+    await t.page.click('.steps button:has-text("Download")');
+    await keep('#save-tiff', 'map-2020.tif');
+    await keep('#save-bands', 'bands-2020.tif');
+    const recipe = JSON.parse((await t.download('#save-recipe')).data);
+    assert.equal(recipe.result.settings.learned_again, false);
+
+    // It goes on learning from new examples, also of a class that it did not know.
+    await t.page.click('.steps button:has-text("Analyse")');
+    await t.page.click('text=Add examples');
+    const fields = await t.page.locator('.classes input[type=text]').evaluateAll((all) => all.findIndex((e) => e.value === 'Fields'));
+    await t.page.locator('.classes li').nth(fields).locator('button:text-is("Add")').click();
+    for (const [x, y] of [[0.2, 0.75], [0.9, 0.8], [0.12, 0.6]]) await t.clickImage(x, y);
+    assert.match(await t.page.locator('#model-plan').innerText(), /learn again from its own examples and 3 new ones/);
+    assert.match(await t.panel(), /11 of 20/);
+    await t.page.locator('.classes').scrollIntoViewIfNeeded();
+    await t.shot('more-examples');
+    await t.run();
+    assert.match(await t.panel(), /It learned from 24 examples in your trained model and 3 on this image/);
+    await t.shot('learned-on');
+    assert.equal(await t.page.locator('.layers-window .stack .layer-name:has-text("Land cover")').count(), 2, 'the map of the saved model is still there');
+    // Put away, only the class with examples here is left.
+    await t.page.click('text=Add examples');
+    await t.page.click('#trained-model >> text=Put away');
+    assert.equal(await t.page.locator('.classes li').count(), 1);
+
+    // Files that are something else, or damaged, change nothing and say why.
+    for (const [name, data, why] of [['other.onnx', Buffer.from('not a model'), /not an ONNX model/], ['short.onnx', model.data.subarray(0, model.data.length / 2), /damaged/]]) {
+      await t.page.setInputFiles('#open-model', { name, mimeType: 'application/octet-stream', buffer: data });
+      await t.page.waitForSelector('[role=alert]');
+      assert.match(await t.page.locator('[role=alert]').first().innerText(), why);
+      assert.equal(await t.page.locator('#trained-model').count(), 0);
+    }
+  },
+
+  /** The same groups on a second image. */
+  async regroup(t) {
+    const files = join(shots, 'trained-files');
+    mkdirSync(files, { recursive: true });
+    await t.practice();
+    await t.method('Group');
+    await t.run();
+    // Two groups become one, and the file knows.
+    const names = t.page.locator('.keys input[type=text]');
+    const second = await names.nth(1).inputValue();
+    await names.first().fill(second);
+    await names.first().press('Enter');
+    await t.page.waitForFunction(() => document.querySelectorAll('.keys li').length === 5);
+    const kept = await names.evaluateAll((all) => all.map((e) => e.value));
+    await t.page.click('.ask:has-text("same groups on another image")');
+    const groups = await t.download('#save-model-here');
+    writeFileSync(join(files, 'groups.onnx'), groups.data);
+    await openEarlier(t);
+    // Dropped on the page, a file goes to the method that it belongs to.
+    await t.drop({ [groups.name]: groups.data });
+    await t.page.waitForSelector('#saved-groups');
+    await tipped(t, 'Group with saved groups');
+    await t.shot('groups');
+    await answered(t, 'Group with saved groups');
+    await t.page.click('#section-fine summary');
+    await t.page.locator('#tidy').fill('0');
+    await t.run();
+    assert.equal(await t.page.locator('.panel h1').innerText(), '5 saved groups');
+    assert.deepEqual((await names.evaluateAll((all) => all.map((e) => e.value))).sort(), kept.sort());
+    await t.page.click('summary:has-text("The numbers behind it")');
+    await tipped(t, 'the saved groups');
+    await answered(t, 'the saved groups');
+    await t.shot('groups-applied');
+    await t.page.click('text=Check and download');
+    writeFileSync(join(files, 'groups-2020.tif'), (await t.download('#save-tiff')).data);
+  },
+
+  /** Looks for the materials of one image in another, by the table that Unmix saves. */
+  async spectra(t) {
+    await t.practice();
+    await t.method('Unmix');
+    await t.run();
+    await t.page.click('text=Check and download');
+    const spectra = await t.download('#save-spectra');
+    const materials = spectra.data.toString().split('\r\n')[0].split(',').slice(3);
+    assert.equal(materials.length, 4);
+    await openEarlier(t);
+    await t.drop({ 'spectra.csv': spectra.data });
+    await t.page.waitForSelector('h1:text-is("Unmix")');
+    assert.equal(await t.page.locator('.choice[aria-checked=true]').innerText(), 'A table of spectra\n4 in the table');
+    await tipped(t, 'Unmix with a table');
+    await t.shot('spectra');
+    await t.run();
+    assert.deepEqual(await t.page.locator('.keys input[type=text]').evaluateAll((all) => all.map((e) => e.value)), materials);
+    await answered(t, 'the mixture of a table');
+    await t.shot('spectra-applied');
+    await t.page.click('.back');
+
+    await t.method('Find material');
+    await t.page.click('.choice:has-text("A spectrum from a file")');
+    await t.page.selectOption('#which-spectrum', '1');
+    assert.match(await t.panel(), /Usual ground here/);
+    await tipped(t, 'Find material with a table');
+    await answered(t, 'Find material with a table');
+    await t.shot('spectrum');
+    await t.run();
+    assert.equal((await t.page.locator('.panel h1').innerText()).toLowerCase(), `find ${materials[1].toLowerCase()}`);
+    assert.doesNotMatch(await t.panel(), /your clicks/i);
+    await tipped(t, 'a material from a table');
+    await answered(t, 'a material from a table');
+    await t.shot('spectrum-applied');
+    // A table for another sensor says so, and cannot be run.
+    await t.page.click('text=Change settings');
+    await t.page.setInputFiles('#open-spectra', { name: 'field.csv', mimeType: 'text/csv', buffer: Buffer.from('band;Chalk\nred;0,4\nnir;0,5\n') });
+    await t.page.waitForFunction(() => /say nothing about/.test(document.querySelector('.panel').innerText));
+    assert.equal(await t.page.locator('#run').getAttribute('aria-disabled'), 'true');
+    await t.shot('misfit');
   },
 
   /** The same examples through a support vector machine, beside the map that the trees made. */

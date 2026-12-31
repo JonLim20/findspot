@@ -194,6 +194,12 @@ select.slim { width: auto; min-height: 34px; padding: 3px 8px; font-size: 14px; 
 .about-index .ramp { margin-top: 0; }
 .about-index .ends { align-items: flex-start; gap: 20px; }
 .about-index .links { flex-wrap: wrap; gap: 4px 16px; }
+/* A file with something that was learned on another image. */
+.in-use { padding: 10px 12px 12px; border: 1px solid var(--line); border-radius: var(--radius); display: flex; flex-direction: column; gap: 6px; }
+.in-use > * { margin: 0; }
+.in-use .btn { flex: none; margin: -6px -8px -6px 0; }
+.file-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.small.warn { padding: 7px 10px; border-radius: 8px; background: var(--warn-soft); }
 .missing .index-card { color: var(--muted); }
 
 .licence { white-space: pre-line; }

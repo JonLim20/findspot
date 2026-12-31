@@ -124,7 +124,7 @@ export function LearnAgain() {
 
 /** What is calculated, in a paragraph. */
 export function LearnerDetail() {
-  const texture = s.teachTexture.value;
+  const texture = s.trained.value ? s.trained.value.model.scale !== null : s.teachTexture.value;
   const doubts = 'Stripes mark pixels further from your examples than those examples are from one another, or where';
   if (s.teachBy.value === 'forest') {
     return (
