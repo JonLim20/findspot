@@ -50,11 +50,11 @@ const CALLS: Partial<Record<string, { op: Op; takes: 1 | 2 }>> = {
 };
 
 /** How a band is written in a formula. */
-const TYPED: Partial<Record<BandKey, string>> = { rededge: 'redEdge', nir: 'NIR', nir2: 'NIR2', swir1: 'SWIR1', swir2: 'SWIR2', vv: 'VV', vh: 'VH' };
+const TYPED: Partial<Record<BandKey, string>> = { rededge: 'redEdge', rededge2: 'redEdge2', rededge3: 'redEdge3', nir: 'NIR', nirNarrow: 'NIRnarrow', nir2: 'NIR2', swir1: 'SWIR1', swir2: 'SWIR2', vv: 'VV', vh: 'VH' };
 export const typedBand = (k: BandKey): string => TYPED[k] ?? k;
 
-const BANDS: BandKey[] = ['coastal', 'blue', 'greenI', 'green', 'yellow', 'red', 'rededge', 'nir', 'nir2', 'swir1', 'swir2', 'vv', 'vh', 'height', 'slope', 'relief'];
-const ALSO: Partial<Record<string, BandKey>> = { r: 'red', g: 'green', b: 'blue', n: 'nir', re: 'rededge', rededge1: 'rededge', re1: 'rededge', nearinfrared: 'nir', nir1: 'nir', swir: 'swir1', green1: 'greenI', green2: 'green', aerosol: 'coastal', dem: 'height', elevation: 'height', steepness: 'slope' };
+const BANDS: BandKey[] = ['coastal', 'blue', 'greenI', 'green', 'yellow', 'red', 'rededge', 'rededge2', 'rededge3', 'nir', 'nirNarrow', 'nir2', 'swir1', 'swir2', 'heat', 'vv', 'vh', 'height', 'slope', 'relief'];
+const ALSO: Partial<Record<string, BandKey>> = { r: 'red', g: 'green', b: 'blue', n: 'nir', re: 'rededge', rededge1: 'rededge', re1: 'rededge', re2: 'rededge2', re3: 'rededge3', b8a: 'nirNarrow', nir8a: 'nirNarrow', narrownir: 'nirNarrow', temperature: 'heat', thermal: 'heat', nearinfrared: 'nir', nir1: 'nir', swir: 'swir1', green1: 'greenI', green2: 'green', aerosol: 'coastal', dem: 'height', elevation: 'height', steepness: 'slope' };
 
 /** The band a word stands for. numbers says what B1, B2 and so on mean in the open image. */
 function bandCalled(word: string, numbers: ReadonlyMap<number, BandKey> | null): BandKey | null {
@@ -79,6 +79,7 @@ function split(text: string): Token[] {
     .replace(/\*\*/g, '^')
     .replace(/²/g, '^2')
     .replace(/³/g, '^3')
+    .replace(/red[\s_-]*edge[\s_]+([123])\b/gi, 'redEdge$1')
     .replace(/red[\s_-]+edge/gi, 'redEdge')
     .replace(/near[\s_-]+infrared/gi, 'NIR')
     .replace(/\bswir[\s_-]+([12])\b/gi, 'SWIR$1');
@@ -243,6 +244,8 @@ const bandsIn = (n: Node): BandKey[] => (n.is === 'band' ? [n.k] : n.is === 'sum
 
 /** Made-up reflectance, different for every band, to see how a formula behaves. */
 export function trial(k: BandKey, scale = 1): Float32Array {
+  // Twice the light does not make the ground any warmer.
+  if (k === 'heat') return trial('swir1').map((v) => 270 + 80 * v);
   const seed = [...k].reduce((a, c) => (a * 31 + c.charCodeAt(0)) % 9973, 7);
   return Float32Array.from({ length: 24 }, (_, i) => scale * (0.02 + 0.6 * ((((seed * (i + 3)) % 997) * 0.618) % 1)));
 }

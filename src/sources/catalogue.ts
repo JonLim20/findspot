@@ -16,6 +16,8 @@ export interface Archive {
   collection: string;
   /** Asset holding each band. A number after # picks a band inside one file. */
   assets: Partial<Record<BandKey, string>>;
+  /** Bands that are read only when an index asks for one. Where the name differs from one satellite of the series to the next, all of them stand here. */
+  more?: Partial<Record<BandKey, string[]>>;
   cloudAsset?: string;
   /** Small ready-made colour image inside the archive, for list pictures. */
   colourAsset?: string;
@@ -63,6 +65,8 @@ const PC = 'https://planetarycomputer.microsoft.com/api/stac/v1/search';
 const ES = 'https://earth-search.aws.element84.com/v1/search';
 
 const LANDSAT_BANDS = { blue: 'blue', green: 'green', red: 'red', nir: 'nir08', swir1: 'swir16', swir2: 'swir22' };
+/** The heat of the ground. Landsat 8 and 9 have two such bands, of which the first is the reliable one. */
+const LANDSAT_HEAT = { heat: ['lwir11', 'lwir'] };
 const LANDSAT_PREVIEW = 'assets=red&assets=green&assets=blue&color_formula=gamma+RGB+2.7%2C+saturation+1.5%2C+sigmoidal+RGB+15+0.55';
 const LANDSAT_CREDIT = 'Landsat image courtesy of the U.S. Geological Survey';
 
@@ -92,6 +96,7 @@ export const SENSORS: Sensor[] = [
         search: ES,
         collection: 'sentinel-2-l2a',
         assets: { coastal: 'coastal', blue: 'blue', green: 'green', red: 'red', rededge: 'rededge1', nir: 'nir', swir1: 'swir16', swir2: 'swir22' },
+        more: { rededge2: ['rededge2'], rededge3: ['rededge3'], nirNarrow: ['nir08'] },
         cloudAsset: 'scl',
         colourAsset: 'visual',
         signed: false,
@@ -102,6 +107,7 @@ export const SENSORS: Sensor[] = [
         search: PC,
         collection: 'sentinel-2-l2a',
         assets: { coastal: 'B01', blue: 'B02', green: 'B03', red: 'B04', rededge: 'B05', nir: 'B08', swir1: 'B11', swir2: 'B12' },
+        more: { rededge2: ['B06'], rededge3: ['B07'], nirNarrow: ['B8A'] },
         cloudAsset: 'SCL',
         colourAsset: 'visual',
         signed: true,
@@ -126,7 +132,7 @@ export const SENSORS: Sensor[] = [
     usual: 'three',
     lookBackMonths: 24,
     credit: () => LANDSAT_CREDIT,
-    archives: [{ name: 'Planetary Computer', host: 'Microsoft', search: PC, collection: 'landsat-c2-l2', assets: LANDSAT_BANDS, cloudAsset: 'qa_pixel', preview: LANDSAT_PREVIEW, signed: true }],
+    archives: [{ name: 'Planetary Computer', host: 'Microsoft', search: PC, collection: 'landsat-c2-l2', assets: LANDSAT_BANDS, more: LANDSAT_HEAT, cloudAsset: 'qa_pixel', preview: LANDSAT_PREVIEW, signed: true }],
     extraQuery: { platform: { in: ['landsat-4', 'landsat-5', 'landsat-8', 'landsat-9'] } },
   },
   {
@@ -148,7 +154,7 @@ export const SENSORS: Sensor[] = [
     usual: 'all',
     lookBackMonths: 330,
     credit: () => LANDSAT_CREDIT,
-    archives: [{ name: 'Planetary Computer', host: 'Microsoft', search: PC, collection: 'landsat-c2-l2', assets: LANDSAT_BANDS, cloudAsset: 'qa_pixel', preview: LANDSAT_PREVIEW, signed: true }],
+    archives: [{ name: 'Planetary Computer', host: 'Microsoft', search: PC, collection: 'landsat-c2-l2', assets: LANDSAT_BANDS, more: LANDSAT_HEAT, cloudAsset: 'qa_pixel', preview: LANDSAT_PREVIEW, signed: true }],
     extraQuery: { platform: { in: ['landsat-7'] } },
   },
   {
@@ -336,6 +342,8 @@ interface StacPage {
 
 async function stacSearch(sensor: Sensor, a: Archive, area: LngLatBox, from: string, to: string, signal?: AbortSignal, onFound?: (scenes: number) => void): Promise<StacItem[]> {
   const wanted = [...new Set(Object.values(a.assets).map((x) => x!.split('#')[0])), a.cloudAsset, a.colourAsset].filter(Boolean);
+  // A picture without these is still a good one.
+  const welcome = Object.values(a.more ?? {}).flat();
   let body: Record<string, unknown> = {
     collections: [a.collection],
     bbox: area,
@@ -345,7 +353,7 @@ async function stacSearch(sensor: Sensor, a: Archive, area: LngLatBox, from: str
         'id', 'geometry', 'properties.datetime', 'properties.platform', 'properties.eo:cloud_cover', 'properties.proj:epsg', 'properties.proj:code',
         'properties.grid:code', 'properties.s2:mgrs_tile', 'properties.s2:processing_baseline', 'properties.earthsearch:boa_offset_applied',
         'properties.sat:orbit_state', 'properties.sat:relative_orbit', 'properties.landsat:wrs_path', 'properties.landsat:wrs_row', 'properties.landsat:collection_category', 'properties.updated', 'properties.gsd',
-        ...wanted.map((x) => `assets.${x}`),
+        ...[...wanted, ...welcome].map((x) => `assets.${x}`),
       ],
       exclude: ['links'],
     },
@@ -564,7 +572,7 @@ export async function joinTiles(
     const part: Grid = joined ? { ...grid, left: grid.left + gap.left * grid.resX, top: grid.top - gap.top * grid.resY, width: gap.width, height: gap.height } : grid;
     const r = await open(it.assets[asset].href);
     const got = await readOntoGrid(r, samples, part, { categorical, smooth: !categorical && (rasterPixelSize(r).x > grid.resX * 1.5 || c.sensor.id === 'dem'), signal, onProgress: (p) => onProgress?.((n + p) / tiles.length) });
-    const { scale, offset } = categorical ? { scale: 1, offset: 0 } : calibration(c.sensor, c.archive, it);
+    const { scale, offset } = categorical ? { scale: 1, offset: 0 } : calibration(c.sensor, c.archive, it, asset);
     // A cloud map says in its own code where it has nothing.
     if (categorical) for (const g of got) for (let i = 0; i < g.length; i++) if (hasNoCode(asset, g[i])) g[i] = NaN;
     if (scale !== 1 || offset !== 0) for (const g of got) for (let i = 0; i < g.length; i++) g[i] = g[i] * scale + offset;
@@ -583,11 +591,17 @@ export async function joinTiles(
   return joined ?? samples.map(() => new Float32Array(grid.width * grid.height).fill(NaN));
 }
 
+/** The file that holds a band of a picture, for the bands that are read with every picture as well as for those read later. */
+export function fileOf(c: Candidate, key: BandKey): string | undefined {
+  const { assets, more } = c.archive;
+  return assets[key] ?? more?.[key]?.find((asset) => c.items.some((it) => it.assets[asset]));
+}
+
 /** Reads the chosen picture over the area, joining tiles where needed. "coarser" makes its pixels that many times larger. */
 export async function loadCandidate(
   c: Candidate,
   area: LngLatBox,
-  options: Omit<ReadOptions, 'cache'> & { coarser?: Coarser; onProgress?: (share: number, what: string) => void } = {},
+  options: Omit<ReadOptions, 'cache'> & { coarser?: Coarser; /** Reads these bands and nothing else. */ only?: BandKey[]; onProgress?: (share: number, what: string) => void } = {},
 ): Promise<Scene> {
   const { sensor, archive, items } = c;
   const { signal, onProgress } = options;
@@ -597,7 +611,10 @@ export async function loadCandidate(
     if (!opened.has(href)) opened.set(href, signedHref(href, archive, signal).then((u) => openRaster(u, signal)));
     return opened.get(href)!;
   };
-  const entries = Object.entries(archive.assets) as [BandKey, string][];
+  const { only } = options;
+  const entries = only ? only.flatMap((k): [BandKey, string][] => { const asset = fileOf(c, k); return asset ? [[k, asset]] : []; }) : (Object.entries(archive.assets) as [BandKey, string][]);
+  const cloudAsset = only ? undefined : archive.cloudAsset;
+  if (!entries.length) throw new PlainError('This picture came without that band.');
   const grid = options.onto ?? coarsen(await gridFor(c, area, open), options.coarser ?? 1);
 
   const files = new Map<string, { key: BandKey; sample: number }[]>();
@@ -606,7 +623,7 @@ export async function loadCandidate(
     files.set(name, [...(files.get(name) ?? []), { key, sample: Number(n ?? 0) }]);
   }
   // How far each file has come, from 0 to 1.
-  const shares = new Array<number>(files.size + (archive.cloudAsset ? 1 : 0)).fill(0);
+  const shares = new Array<number>(files.size + (cloudAsset ? 1 : 0)).fill(0);
   const teller = (n: number, what: string) => (p: number): void => {
     shares[n] = p;
     onProgress?.(shares.reduce((a, b) => a + b, 0) / shares.length, what);
@@ -618,8 +635,8 @@ export async function loadCandidate(
     const got = await joinTiles(c, asset, wants.map((w) => w.sample), grid, open, { signal, onProgress: teller(n, capital(BAND_NAMES[wants[0].key] ?? asset)) });
     wants.forEach((w, k) => data.set(w.key, got[k]));
   });
-  if (archive.cloudAsset) {
-    const asset = archive.cloudAsset;
+  if (cloudAsset) {
+    const asset = cloudAsset;
     jobs.push(async () => {
       const [codes] = await joinTiles(c, asset, [0], grid, open, { categorical: true, signal, onProgress: teller(files.size, 'Cloud map') });
       cloud = Uint8Array.from(codes, (q) => (isCloud(sensor.id, q) ? 1 : 0));
@@ -657,6 +674,7 @@ export async function loadCandidate(
     credit: sensor.credit((c.date ?? '').slice(0, 4)),
     sources: items.map((i) => `${archive.name}/${archive.collection}/${i.id}`),
     notes,
+    canRead: Object.keys(archive.more ?? {}).filter((k) => fileOf(c, k as BandKey)) as BandKey[],
   };
 }
 
@@ -693,8 +711,9 @@ export async function gridFor(c: Candidate, area: LngLatBox, open: (href: string
   return gridForArea(area, { proj, epsg: epsg ?? undefined, resX: res, resY: res, originX, originY }, most);
 }
 
-/** Turns stored whole numbers into reflectance. */
-export function calibration(sensor: Sensor, archive: Archive, it: Pick<StacItem, 'properties'>): { scale: number; offset: number } {
+/** Turns stored whole numbers into reflectance, or into kelvin for the heat of the ground. */
+export function calibration(sensor: Sensor, archive: Archive, it: Pick<StacItem, 'properties'>, asset = ''): { scale: number; offset: number } {
+  if (LANDSAT_HEAT.heat.includes(asset)) return { scale: 0.00341802, offset: 149 };
   if (sensor.id === 'landsat' || sensor.id === 'landsat7') return { scale: 0.0000275, offset: -0.2 };
   if (sensor.id !== 'sentinel2') return { scale: 1, offset: 0 };
   // ESA added 1,000 to every value from processing baseline 04.00. Earth Search has usually taken it off again

@@ -1,16 +1,19 @@
 import { batch, signal } from '@preact/signals';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { sayDate } from '../core/describe';
-import { byFame, byName, CATALOGUE, citationsFor, countFor, inCatalogue, libraryFor, rankApart, searchLibrary, shortName, SOURCE, TOPICS, type Entry, type Listed, type Pictured, type Topic } from '../core/library';
-import type { Measure } from '../core/measures';
+import { byFame, byName, CATALOGUE, citationsFor, countFor, inCatalogue, libraryFor, listed, rankApart, sayingOf, searchLibrary, shortName, SOURCE, TOPICS, type Entry, type Listed, type Pictured, type Topic } from '../core/library';
+import { BAND_NAMES, bandOf, type Measure } from '../core/measures';
 import { cite, paper, reference, type PaperId, type Reading } from '../core/papers';
-import { gapsBetween, type Gap } from '../core/separate';
+import { gapsBetween, readingsOf, type Gap } from '../core/separate';
+import type { Scene } from '../core/types';
 import { scoreView } from '../core/views';
 import { addView } from '../layers';
 import { followed, seasonChoice, seasonMeasure } from '../season';
 import { compareChoice, highlightChoice } from '../actions';
+import { moreFailed, readingMore, readMore, readsItself } from '../moreBands';
 import * as s from '../state';
 import { LETTERS, SPOT_COLOURS } from './MapView';
+import { Lesson } from './IndexLesson';
 import { OnHills } from './OnHills';
 import { Papers } from './Papers';
 import { Button, Hint, Icon, More, Prompt } from './parts';
@@ -97,13 +100,20 @@ export function Library({ use }: { use: s.LibraryUse }) {
   const scene = s.scene.value!;
   const about: Pictured = use === 'season' ? followed.value : scene;
   const all = libraryFor(about);
-  const cutting = useMemo(() => cutOut(scene, s.onScreen.value, 96, 96, s.hideCloud.value), [scene, s.onScreen.value, s.hideCloud.value]);
+  const more = s.moreRead.value;
+  const waiting = all.filter((x) => x.waits.length);
+  // The bands that these need are read as soon as the list is open, because few people open it only to leave again.
+  useEffect(() => {
+    if (waiting.length && readsItself(scene) && !moreFailed.value) void readMore();
+  }, [scene, all]);
+  const cutting = useMemo(() => cutOut(scene, s.onScreen.value, 96, 96, s.hideCloud.value), [scene, s.onScreen.value, s.hideCloud.value, more]);
   const spots = s.spotReadings.value;
   const pair = spots.length > 1 ? ([spots.length - 2, spots.length - 1] as const) : null;
   const gaps = useMemo(() => {
     if (order.value !== 'apart' || !pair) return null;
-    const usable = all.flatMap((x) => (x.problem ? [] : [x.measure!]));
-    return new Map(gapsBetween(scene, usable, spots[pair[0]].values, spots[pair[1]].values).map((g) => [g.measure.id, g]));
+    const usable = all.flatMap((x) => (x.problem || x.waits.length ? [] : [x.measure!]));
+    const [a, b] = pair.map((i) => readingsOf(scene, spots[i]));
+    return new Map(gapsBetween(scene, usable, a, b).map((g) => [g.measure.id, g]));
   }, [scene, all, spots, order.value]);
 
   const sorted = [...all].sort(order.value === 'name' ? byName : byFame);
@@ -171,11 +181,12 @@ export function Library({ use }: { use: s.LibraryUse }) {
           ))}
         </div>
       </div>
+      {waiting.length > 0 && <Waiting scene={scene} list={waiting} />}
       {order.value === 'apart' && <Apart pair={pair} repeats={repeats} best={gaps && can.length ? (gaps.get(can[0].measure!.id)?.seen ?? 0) : 1} />}
       {can.length > 0 ? (
         <ul class="index-list" aria-label="Indices">
           {can.slice(0, most.value).map((x) => (
-            <Card key={x.key} x={x} use={use} cutting={x.measure!.needs.every((k) => scene.bands.some((b) => b.key === k)) ? cutting : null} gap={gaps?.get(x.measure!.id)} pair={pair} chosen={x.measure!.id === now} />
+            <Card key={x.key} x={x} use={use} cutting={x.measure!.needs.every((k) => bandOf(scene, k)?.data.length) ? cutting : null} gap={gaps?.get(x.measure!.id)} pair={pair} chosen={x.measure!.id === now} />
           ))}
         </ul>
       ) : (
@@ -256,6 +267,34 @@ function WhichIndex() {
   );
 }
 
+const bandsOf = (list: Listed[]): string => listed([...new Set(list.flatMap((x) => x.waits))].map((k) => BAND_NAMES[k]!));
+
+/** Bands that only a few indices need are read when the list is open. */
+function Waiting({ scene, list }: { scene: Scene; list: Listed[] }) {
+  const done = readingMore.value;
+  const n = `${list.length} of these`;
+  if (done !== null)
+    return (
+      <div class="waiting-bands" id="more-bands" role="status">
+        <p class="small muted">
+          Reading {bandsOf(list)} for {n}.
+        </p>
+        <div class={`bar ${done ? '' : 'wait'}`}>
+          <i style={done ? { width: `${Math.max(4, done * 100)}%` } : undefined} />
+        </div>
+      </div>
+    );
+  return (
+    <div class="waiting-bands" id="more-bands">
+      <p class="small muted">{moreFailed.value ? `The bands for ${n} could not be read. Your connection or the archive may have paused.` : `${upperFirst(n)} need ${bandsOf(list)}, which most people never use. ${readsItself(scene) ? '' : 'Your image is large, so this can take a minute.'}`}</p>
+      <Button id="read-more-bands" tip={`Reads ${bandsOf(list)} for your image. Everything else stays as it is.`} onClick={() => void readMore()}>
+        {moreFailed.value ? 'Try again' : 'Read them'}
+      </Button>
+    </div>
+  );
+}
+const upperFirst = (t: string): string => t[0].toUpperCase() + t.slice(1);
+
 /** What the order by two spots rests on, or how to get it. */
 function Apart({ pair, repeats, best }: { pair: readonly [number, number] | null; repeats: number; best: number }) {
   if (!pair)
@@ -285,8 +324,15 @@ function Card({ x, use, cutting, gap, pair, chosen }: { x: Listed; use: s.Librar
   }, [open]);
   const toggle = (): void => {
     openCard.value = open ? null : x.key;
-    if (!open && use === 'look' && x.measure && !x.problem) showOnMap(x.measure);
+    if (!open && use === 'look' && x.measure && !x.problem && !x.waits.length) showOnMap(x.measure);
   };
+  // One that was opened while its bands were still on their way goes on the map when they are there.
+  const waited = useRef(false);
+  const waits = x.waits.length > 0;
+  useEffect(() => {
+    if (open && waited.current && !waits && use === 'look' && x.measure) showOnMap(x.measure);
+    waited.current = waits;
+  }, [waits]);
   return (
     <li ref={line} class={`${open ? 'open' : ''} ${chosen ? 'chosen' : ''}`}>
       <button type="button" class="index-card" data-index={x.key} aria-expanded={open} data-tip={open ? 'Closes the details.' : x.problem ? 'Shows what it is for and where it was published.' : use === 'look' ? 'Shows it on the map, and says more about it here.' : 'Says more about it, and lets you choose it.'} onClick={toggle}>
@@ -303,7 +349,7 @@ function Card({ x, use, cutting, gap, pair, chosen }: { x: Listed; use: s.Librar
               </i>
               {pair.map((k, i) => (
                 <span key={k}>
-                  <b style={{ color: SPOT_COLOURS[k] }}>{LETTERS[k]}</b> {figure(i ? gap.b : gap.a)}
+                  <b style={{ color: SPOT_COLOURS[k] }}>{LETTERS[k]}</b> {figure(i ? gap.b : gap.a, gap.a - gap.b)}
                 </span>
               ))}
             </span>
@@ -315,7 +361,8 @@ function Card({ x, use, cutting, gap, pair, chosen }: { x: Listed; use: s.Librar
   );
 }
 
-const figure = (v: number): string => v.toFixed(Math.abs(v) >= 100 ? 0 : Math.abs(v) >= 10 ? 1 : 2).replace('-', '−');
+/** With as many decimals as it takes to tell the two apart, because some scores hardly move. */
+const figure = (v: number, apart: number): string => v.toFixed(Math.max(Math.abs(v) >= 100 ? 0 : Math.abs(v) >= 10 ? 1 : 2, apart ? Math.min(5, Math.ceil(-Math.log10(Math.abs(apart)))) : 0)).replace('-', '−');
 
 /** Everything about one index: what it does, how far to trust it, and where it comes from. */
 function About({ x, use }: { x: Listed; use: s.LibraryUse }) {
@@ -324,11 +371,11 @@ function About({ x, use }: { x: Listed; use: s.LibraryUse }) {
   if (e && !sources.some((p) => p.id === e.paper)) sources.push({ id: e.paper as PaperId, on: m ? 'the source that the catalogue gives for it' : 'the source of this index' });
   if (e && !sources.some((p) => p.id === CATALOGUE.id)) sources.push(CATALOGUE);
   const take = USES[use];
+  const waits = x.waits.length > 0;
   return (
     <div class="explain about-index">
       {m && !x.problem ? (
         <>
-          <p>{m.what}</p>
           {m.high && (
             <div>
               <div class="ramp" style={{ background: `linear-gradient(90deg, ${m.ramp.join(', ')})` }} />
@@ -347,7 +394,8 @@ function About({ x, use }: { x: Listed; use: s.LibraryUse }) {
           <Button
             kind="main"
             id="take-index"
-            tip={take.tip}
+            disabled={waits}
+            tip={waits ? `Findspot has to read ${bandsOf([x])} for your image first.` : take.tip}
             onClick={() =>
               batch(() => {
                 if (use !== 'formula') s.pickIndex(m.id);
@@ -372,12 +420,12 @@ function About({ x, use }: { x: Listed; use: s.LibraryUse }) {
           <strong>Differs from the catalogue.</strong> {e.corrected}
         </p>
       )}
+      <Lesson m={x.problem ? undefined : m} e={e} />
       {!x.problem && m && <OnHills m={m} />}
-      {m && !x.problem && <p class="small muted">{m.misleads}</p>}
       {e?.twin && <Twin twin={e.twin} />}
       {x.also.map((a) => (
         <p key={a.id} class="small">
-          <strong>Also published as {a.id}</strong>, {a.name}. <Source of={a} />
+          <strong>Also published as {a.id}</strong>, {a.name}. {sayingOf(a)} <Source of={a} />
         </p>
       ))}
       <Papers list={sources} title="Sources" />

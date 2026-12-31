@@ -1,10 +1,11 @@
 // Turns the Awesome Spectral Indices catalogue into src/core/awesome.ts and docs/INDICES.md. See README.md beside this file.
 // Run it from the top of the repository: node scripts/spectral-indices/build.mjs [the catalogue's own file, if you have it already]
-import { readFileSync, writeFileSync } from 'node:fs';
+import { readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { readFormula } from '../../src/core/formula.ts';
+import { GROUND, GROUND_BANDS } from '../../src/core/ground.ts';
 import { PAPERS } from '../../src/core/papers.ts';
 import { FREE, PAPER_FIXES } from './papers.mjs';
-import { BANDS, BUILT_IN, CARE, CORRECTED, ENDS, FORMULAS, TAKE_CARE, TO_BE_SET, WAVE_FORMULAS, WAVES, WHY, WHY_NOT } from './texts.mjs';
+import { BANDS, BUILT_IN, CARE, CORRECTED, ENDS, FORMULAS, HEAT, HEAT_AS, SHOW, STRETCH, TAKE_CARE, TO_BE_SET, WAVE_FORMULAS, WAVES, WHY, WHY_NOT } from './texts.mjs';
 
 const COMMIT = 'c90cdce0f3f93b8ab167188e05b0547d2efa49a6';
 const TAKEN = '2026-12-01';
@@ -32,6 +33,20 @@ const uses = new Map(
     .map(([id, topic, ends, use]) => [id, { topic, ends: ends === '-' ? null : ends, use }]),
 );
 for (const id of uses.keys()) if (!all.some((x) => x.acronym === id)) throw new Error(`uses.txt names ${id}, which is not in the catalogue`);
+
+/** Why these bands, how the formula works and where it misleads, by index. One that stands under another name has a line about itself alone. */
+const lessons = new Map();
+const sayings = new Map();
+for (const name of readdirSync(new URL('explain/', here))) {
+  for (const l of readFileSync(new URL(`explain/${name}`, here), 'utf8').split('\n')) {
+    if (!l.includes('|') || l.startsWith('#')) continue;
+    const [id, ...parts] = l.split('|').map((x) => x.trim());
+    const [first, same] = id.split(' = ');
+    if (lessons.has(first) || sayings.has(first)) throw new Error(`explain/${name} explains ${first} for the second time`);
+    if (same) sayings.set(first, { same, says: parts[0] });
+    else lessons.set(first, parts);
+  }
+}
 
 // ---------- Papers ----------
 
@@ -131,17 +146,25 @@ function typed(x) {
   if (why) return { why };
   if (WAVE_FORMULAS[x.acronym]) {
     const { of, write } = WAVE_FORMULAS[x.acronym];
-    return Object.fromEntries(Object.entries(WAVES).filter(([, w]) => of.every((k) => w[k])).map(([sensor, w]) => [sensor, write(w)]));
+    return Object.fromEntries(Object.entries(WAVES).filter(([, w]) => of.every((k) => w[k])).map(([sensor, w]) => [sensor, write(w, sensor === 'sentinel2' ? 'NIRnarrow' : 'NIR')]));
   }
   if (CORRECTED[x.acronym]) return { any: CORRECTED[x.acronym][0] };
   if (FORMULAS[x.acronym]) return { any: FORMULAS[x.acronym] };
+  // The narrow near-infrared band is a band of its own on Sentinel-2, and the only one on Landsat 8 and PlanetScope.
+  const forms = x.bands.includes('N2') ? (x.bands.some((b) => /^RE[23]$/.test(b)) ? { any: 'NIRnarrow' } : { sentinel2: 'NIRnarrow', other: 'NIR' }) : { any: 'NIR' };
+  return Object.fromEntries(Object.entries(forms).map(([sensor, narrow]) => [sensor, inWords(x, narrow)]));
+}
+
+function inWords(x, narrow) {
   const text = x.formula.replace(/[A-Za-z_][A-Za-z_\d]*/g, (w) => {
     if (w in x.constants) return NUMBER(x.constants[w].default_value);
+    if (w === 'N2') return narrow;
+    if (/^T1?$/.test(w)) return HEAT_AS[HEAT[x.acronym]];
     if (w in BANDS) return BANDS[w];
     if (w === 'log') return 'ln';
     throw new Error(`${x.acronym}: ${w} is not known. Add it to FORMULAS or WHY_NOT in texts.mjs.`);
   });
-  return { any: TO_BE_SET.includes(x.acronym) ? text : tidy(text) };
+  return TO_BE_SET.includes(x.acronym) ? text : tidy(text);
 }
 
 /** Works out what is only numbers, as in (1 - 0.74), and leaves out "1 *". Indices whose numbers are there to be changed keep them in sight. */
@@ -162,35 +185,23 @@ function whyNot(x) {
   if (WHY_NOT[x.acronym]) return WHY_NOT[x.acronym];
   const uses = [...x.bands, ...x.polarizations];
   if (uses.some((b) => /^R\d/.test(b))) return 'narrow';
-  if (uses.some((b) => /^T\d?$/.test(b))) return 'heat';
   if (uses.some((b) => /^H|^VH$/.test(b)) && uses.some((b) => /^H/.test(b))) return 'waves';
-  if (uses.some((b) => b === 'RE2' || b === 'RE3')) return 'edges';
   return null;
 }
 
 // ---------- How each one behaves on typical ground ----------
 
-const KEYS = ['coastal', 'blue', 'greenI', 'green', 'yellow', 'red', 'rededge', 'nir', 'swir1', 'swir2', 'vv', 'vh'];
-/** Rough reflectance of common ground, only used to check the texts and to see which way each band pulls. */
-const GROUND = {
-  forest: [0.02, 0.03, 0.04, 0.05, 0.045, 0.03, 0.08, 0.35, 0.16, 0.07, -8, -14],
-  crop: [0.03, 0.04, 0.07, 0.09, 0.07, 0.045, 0.13, 0.48, 0.22, 0.11, -9, -15],
-  sparse: [0.06, 0.07, 0.09, 0.1, 0.11, 0.11, 0.15, 0.26, 0.27, 0.19, -12, -19],
-  soil: [0.09, 0.11, 0.14, 0.16, 0.2, 0.22, 0.25, 0.31, 0.39, 0.34, -13, -22],
-  town: [0.12, 0.13, 0.135, 0.14, 0.15, 0.155, 0.165, 0.19, 0.21, 0.19, -3, -11],
-  clear: [0.06, 0.055, 0.045, 0.04, 0.025, 0.02, 0.014, 0.01, 0.006, 0.004, -20, -28],
-  muddy: [0.06, 0.07, 0.09, 0.1, 0.1, 0.09, 0.075, 0.035, 0.01, 0.006, -20, -28],
-  snow: [0.9, 0.91, 0.92, 0.92, 0.91, 0.9, 0.88, 0.8, 0.1, 0.07, -15, -22],
-  burnt: [0.035, 0.04, 0.045, 0.05, 0.055, 0.06, 0.07, 0.09, 0.17, 0.2, -13, -21],
-};
+const KEYS = GROUND_BANDS;
 const NAMES = Object.keys(GROUND);
+/** Scores of Findspot's own that the catalogue does not have. */
+const OWN_LESSONS = ['nbr', 'ferrous', 'rough', 'slope', 'relief'];
 let seed = 7;
 const chance = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
 /** Mixtures of that ground, so that bands go together as they do outdoors. */
 const MIXED = Array.from({ length: 1500 }, () => {
   const [a, b] = [GROUND[NAMES[Math.floor(chance() * NAMES.length)]], GROUND[NAMES[Math.floor(chance() * NAMES.length)]]];
   const w = chance();
-  return a.map((v, i) => (v * w + b[i] * (1 - w)) * (i < 10 ? 0.85 + 0.3 * chance() : 0.95 + 0.1 * chance()));
+  return a.map((v, i) => (v * w + b[i] * (1 - w)) * (KEYS[i] === 'heat' ? 0.99 + 0.02 * chance() : KEYS[i][0] === 'v' ? 0.95 + 0.1 * chance() : 0.85 + 0.3 * chance()));
 });
 const on = (f, rows, change = (v) => v) => f.run((k) => Float32Array.from(rows, (r) => change(r[KEYS.indexOf(k)], k)));
 
@@ -200,7 +211,7 @@ function pulls(f) {
   const up = [];
   const down = [];
   for (const k of f.bands) {
-    const more = on(f, MIXED, (v, key) => (key === k ? v + (k[0] === 'v' ? 0.2 : 0.004) : v));
+    const more = on(f, MIXED, (v, key) => (key === k ? v + (k[0] === 'v' ? 0.2 : k === 'heat' ? 1 : 0.004) : v));
     let plus = 0;
     let minus = 0;
     for (let i = 0; i < base.length; i++) {
@@ -216,7 +227,7 @@ function pulls(f) {
 const CHECKS = {
   cover: [['forest', 'crop'], ['soil', 'clear']], green: [['crop'], ['soil']], chl: [['forest', 'crop'], ['soil', 'clear']], wet: [['forest', 'crop'], ['soil', 'sparse']], dry: [['soil', 'sparse'], ['forest', 'crop']],
   water: [['clear', 'muddy'], ['forest', 'crop', 'soil', 'town']], land: [['forest', 'crop', 'soil', 'town'], ['clear', 'muddy']], snow: [['snow'], ['forest', 'crop', 'soil']], burnt: [['burnt'], ['forest', 'crop']], unburnt: [['forest', 'crop'], ['burnt', 'soil']],
-  town: [['town'], ['forest', 'crop', 'clear']], bare: [['soil'], ['forest', 'crop', 'clear']],
+  town: [['town'], ['forest', 'crop', 'clear']], hard: [['town', 'soil'], ['forest', 'crop']], bare: [['soil'], ['forest', 'crop', 'clear']],
 };
 function checkEnds(id, ends, f) {
   const v = on(f, NAMES.map((n) => GROUND[n]));
@@ -261,11 +272,13 @@ const entries = all.map((x) => {
     if (e.ends) checkEnds(e.id, e.ends, f);
     const sorted = [...e.values].filter(Number.isFinite).sort((a, b) => a - b);
     const middle = sorted[Math.floor(sorted.length * 0.95)] - sorted[Math.floor(sorted.length * 0.05)];
-    e.care = [...(TAKE_CARE[x.acronym] ?? []), ...(sorted.at(-1) - sorted[0] > 12 * middle ? ['wild'] : [])];
+    e.care = [...(TAKE_CARE[x.acronym] ?? []), ...(HEAT[x.acronym] ? ['heat', ...(CARE[HEAT[x.acronym]] ? [HEAT[x.acronym]] : [])] : []), ...(sorted.at(-1) - sorted[0] > 12 * middle ? [SHOW[x.acronym] ? 'shown' : 'wild'] : [])];
+    if (SHOW[x.acronym]) e.show = SHOW[x.acronym];
     if (!e.care.length) delete e.care;
     if (Object.keys(e.typed).length === 1) e.typed = Object.values(e.typed)[0];
   }
   e.published = x.formula;
+  if (HEAT[x.acronym] === 'image') e.stretch = true;
   if (CORRECTED[x.acronym]) e.corrected = CORRECTED[x.acronym][1];
   const set = Object.entries(x.constants).filter(([, c]) => c.default_value !== undefined);
   if (set.length) e.set = set.map(([k, c]) => [k, c.default_value, clean(c.description), said(c)]);
@@ -303,11 +316,18 @@ for (const e of standing) {
   }
 }
 
+for (const e of entries) {
+  const lesson = lessons.get(e.id);
+  if (e.as ? sayings.get(e.id)?.same !== e.as : !lesson) throw new Error(`${e.id} has no explanation in explain/${e.as ? `, as another name for ${e.as}` : ''}`);
+  if (lesson && lesson.length !== (e.why ? 2 : 3)) throw new Error(`The explanation of ${e.id} has ${lesson.length} parts`);
+}
+for (const id of [...lessons.keys(), ...sayings.keys()]) if (!entries.some((e) => e.id === id) && !OWN_LESSONS.includes(id)) throw new Error(`explain/ names ${id}, which is not in the catalogue`);
+
 // ---------- The table for the app ----------
 
 const say = (v) => (typeof v === 'string' ? `'${v.replace(/\\/g, '\\\\').replace(/'/g, "\\'")}'` : Array.isArray(v) ? `[${v.map(say).join(', ')}]` : typeof v === 'object' ? `{ ${Object.entries(v).map(([k, x]) => `${/^\w+$/.test(k) ? k : say(k)}: ${say(x)}`).join(', ')} }` : String(v));
 const line = (e, keys) => `  { ${keys.filter((k) => e[k] !== undefined && e[k] !== '').map((k) => `${k}: ${say(e[k])}`).join(', ')} },`;
-const KEPT = ['id', 'name', 'topic', 'ends', 'use', 'typed', 'why', 'up', 'down', 'care', 'corrected', 'published', 'set', 'paper', 'cited', 'by', 'built', 'as', 'twin'];
+const KEPT = ['id', 'name', 'topic', 'ends', 'use', 'typed', 'stretch', 'show', 'why', 'up', 'down', 'care', 'corrected', 'published', 'set', 'paper', 'cited', 'by', 'built', 'as', 'twin'];
 
 const table = `/*
  * GENERATED by scripts/spectral-indices/build.mjs. Change the files there, not this one.
@@ -338,12 +358,16 @@ export interface Entry {
   ends?: keyof typeof ENDS;
   use?: string;
   /** The formula as Findspot reads it, or one for each satellite whose wavelengths it needs. */
-  typed?: string | Partial<Record<'sentinel2' | 'landsat' | 'planet', string>>;
+  typed?: string | Partial<Record<'sentinel2' | 'landsat' | 'planet' | 'other', string>>;
+  /** Its formula holds STRETCH, in which the coolest and hottest ground of an image belong. */
+  stretch?: true;
   /** Why Findspot cannot work it out. */
   why?: keyof typeof WHY;
   /** The bands that raise the score, and those that lower it, on nearly all ground. */
   up?: BandKey[];
   down?: BandKey[];
+  /** The values that take the first and the last colour to begin with. */
+  show?: [number, number];
   care?: (keyof typeof CARE)[];
   /** Where Findspot's formula follows the paper instead of the catalogue, and how they differ. */
   corrected?: string;
@@ -382,6 +406,9 @@ export const ENDS = {
 ${Object.entries(ENDS).map(([k, v]) => `  ${k}: ${say(v)},`).join('\n')}
 } as const;
 
+/** Heat from 0 to 1, for the 40 kelvin above 280 until the numbers of an image take their place. */
+export const STRETCH = ${say(readFormula(STRETCH).text)};
+
 export const WHY = {
 ${Object.entries(WHY).map(([k, v]) => `  ${k}: ${say(v)},`).join('\n')}
 } as const;
@@ -400,6 +427,25 @@ ${entries.map((e) => line(e, KEPT)).join('\n')}
 ];
 `;
 writeFileSync(new URL('../../src/core/awesome.ts', here), table);
+
+writeFileSync(
+  new URL('../../src/core/lessons.ts', here),
+  `/*
+ * GENERATED by scripts/spectral-indices/build.mjs from the files in scripts/spectral-indices/explain. Change those, not this one.
+ * Written for Findspot. The indices come from Awesome Spectral Indices, which awesome.ts credits.
+ */
+
+/** For each index: why it uses these bands, how its formula works, and where it misleads. One that Findspot cannot work out has the first two. */
+export const LESSONS: Record<string, [bands: string, formula: string, misleads?: string]> = {
+${[...lessons].map(([id, parts]) => `  ${say(id)}: ${say(parts)},`).join('\n')}
+};
+
+/** What to say about a second name for the same numbers. */
+export const SAME: Record<string, string> = {
+${[...sayings].map(([id, { says }]) => `  ${say(id)}: ${say(says)},`).join('\n')}
+};
+`,
+);
 
 // ---------- The table for people ----------
 
@@ -436,6 +482,10 @@ ${Object.entries(TOPICS)
 | Index | What it is for | Formula | Paper |
 | --- | --- | --- | --- |
 ${rows.map((e) => `| **[${e.id}](https://awesome-spectral-indices.github.io/awesome-spectral-indices/indices/${e.id}.html)** ${cell(e.name)} | ${cell([e.use, e.why && WHY[e.why], e.corrected].filter(Boolean).join(' '))} | \`${cell(e.published)}\`${e.set ? ` with ${e.set.map(([k, v]) => `${k} = ${v}`).join(', ')}` : ''} | [${refs.indexOf(e.paper) + 1}](#papers) |`).join('\n')}
+
+### How they work${t === 'plants' ? '\n\nWhy each index uses its bands, how its formula works, and where it misleads. The app shows this beside the index, with what it gives on common kinds of ground.' : ''}
+
+${rows.map((e) => `- **${e.id}**${e.as ? ` is ${e.as}. ${sayings.get(e.id).says}` : `. ${lessons.get(e.id).map((x, i) => `*${['The bands.', 'The formula.', 'Where it misleads.'][i]}* ${x}`).join(' ')}`}`).join('\n')}
 `;
   })
   .join('')}

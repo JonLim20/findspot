@@ -84,17 +84,30 @@ Two indices are for built-up ground: NDBI, and PISI for images without shortwave
 
 ### Choose among the published indices
 
-A Sentinel-2 image can make more than 200 indices, and an 8-band PlanetScope image more than 120. **Find another index** stands under the suggested views, in Highlight, Compare and Seasonal change, beside your own formula, and in Layers. There are three ways to get from hundreds to a few.
+A Sentinel-2 image can make almost 250 indices, and an 8-band PlanetScope image more than 120. **Find another index** stands under the suggested views, in Highlight, Compare and Seasonal change, beside your own formula, and in Layers. There are three ways to get from hundreds to a few.
 
 - **Say what you are after.** Type a word such as “moisture” or “iron”, a short name such as NDRE, a band or an author. Or pick a topic: plants, water, soil, rock, towns, burnt ground, snow, cloud or radar.
 - **Look at the small pictures.** Each index stands beside a picture of the ground that is on your screen now. Move the map, and the pictures follow.
 - **Let two spots decide.** Click your feature on the map, and then the ordinary ground beside it. The list then puts first what gives the two the most different colours. With so many indices some come first by luck, so click a second pair and see which ones stay near the top.
 
-Click an index to see it on the map at once. **Use this view** keeps it, and **Back to Look** brings back the view you had. The panel says what high and low scores mean, and gives its formula, the numbers in it that you can change, whether it holds on hills, and its sources. **Copy the references** gives you the paper of the index and that of the catalogue, ready to paste. The recipe file names them too.
+Click an index to see it on the map at once. **Use this view** keeps it, and **Back to Look** brings back the view you had. The panel says what high and low scores mean, and gives its formula, the numbers in it that you can change, whether it holds on hills, and its sources. Below the formula stands a page that teaches how it works:
+
+- **Why these bands.** What the light in them has to do with plants, water or soil. A chart shows what four kinds of common ground reflect, with the bands of this index marked.
+- **How the formula works.** What each part of it does.
+- **What it gives on common ground.** The score of those four kinds of ground, beside the spots that you clicked yourself. The numbers are round ones for typical places in summer.
+- **Where it misleads.** What else scores high or low, and what to check.
+
+The same page opens under **How this index works** wherever an index is in use: on Look, in Highlight and beside your own formula. Indices that no image here can make have their explanation too.
+
+**Copy the references** gives you the paper of the index and that of the catalogue, ready to paste. The recipe file names them too.
+
+**Bands that are read later.** Fifty indices need a band that most people never use: two more red edge bands and the narrow near-infrared band of Sentinel-2, or the heat band of Landsat. Images open without them. Findspot reads them when you open the list, or when an index that you chose needs them. A mosaic does not have them, so open a single date for these indices.
+
+**Heat** is the temperature of the ground at the moment of the picture, as the USGS works it out for Landsat. It is read about every 100 metres on the ground. Papers put it into their formulas on different scales, and Findspot uses that of each paper.
 
 - **Relatives.** Many indices put places in the same order as a better known one, or turn its order round. Findspot says so, because two such indices that agree are not two proofs.
 - **Not tested here.** Findspot has checked that its formulas give the same numbers as those of the catalogue. Whether an index suits your ground is for you to find out.
-- **What cannot be made.** Indices that need other bands stay in the list, each with the reason. Many need a spectrometer or a thermal band.
+- **What cannot be made.** Indices that need other bands stay in the list, each with the reason. Most of them need a spectrometer, which measures many narrow bands.
 
 [INDICES.md](INDICES.md) is the whole list, with every formula and paper.
 

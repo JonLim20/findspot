@@ -1,0 +1,50 @@
+# Those that Findspot cannot work out. The app says why, so the last part is left out.
+
+CARI | Orange leaf pigments, called carotenoids, take in light at 521 nanometres. At 720 nanometres neither they nor much chlorophyll does. | One is divided by the other and 1 is taken off, so leaves without orange pigment score about 0.
+CCRI | When a crop starts to age or falls ill, chlorophyll goes first and the orange pigments stay. | A score for orange pigment, CARI, is divided by one for chlorophyll, from 750 and 705 nanometres.
+CRI550 | Orange pigments take in light at 510 nanometres, and so does chlorophyll. At 550 nanometres only chlorophyll does, and weakly. | One divided by a band is large where that band is dark. Taking the second from the first leaves the orange pigments.
+CRI700 | Orange pigments take in light at 510 nanometres, and so does chlorophyll. At 700 nanometres only chlorophyll does. | One divided by a band is large where that band is dark. Taking the second from the first leaves the orange pigments.
+LCI | At 710 nanometres chlorophyll takes in part of the light, and at 680 nearly all of it. | The climb from 710 to 850 nanometres is divided by the climb from 680 to 850. The shine of the leaf cancels out.
+OPSNDa | Chlorophyll a takes in most light near 680 nanometres, and nothing in the leaf takes in light at 800. | The two are compared as in NDVI. The letter O stands for the band that worked best in the tests.
+OPSNDb | Chlorophyll b takes in light at 635 nanometres, where chlorophyll a takes in less. | It is compared with 800 nanometres as in NDVI.
+OPSNDc | Orange pigments take in light at 470 nanometres, together with chlorophyll. | It is compared with 800 nanometres as in NDVI.
+OPSSRa | Chlorophyll a takes in most light near 680 nanometres, and nothing in the leaf takes in light at 800. | 800 nanometres is divided by 680. The letter O stands for the band that worked best in the tests.
+OPSSRb | Chlorophyll b takes in light at 635 nanometres, where chlorophyll a takes in less. | 800 nanometres is divided by 635.
+OPSSRc | Orange pigments take in light at 470 nanometres, together with chlorophyll. | 800 nanometres is divided by 470.
+PSNDa | Chlorophyll a takes in most light near 675 nanometres. | It is compared with 800 nanometres as in NDVI.
+PSNDb | Chlorophyll b takes in light at 650 nanometres. | It is compared with 800 nanometres as in NDVI.
+PSNDc | Orange pigments take in light up to about 500 nanometres. | It is compared with 800 nanometres as in NDVI.
+PSSRa | Chlorophyll a takes in most light near 675 nanometres. | 800 nanometres is divided by 675.
+PSSRb | Chlorophyll b takes in light at 650 nanometres. | 800 nanometres is divided by 650.
+PSSRc | Orange pigments take in light up to about 500 nanometres. | 800 nanometres is divided by 500.
+PRI550 | When a leaf gets more sun than it can use, one of its yellow pigments changes within minutes and darkens a narrow band at 531 nanometres. | That band is compared with 550 nanometres, which stays as it was, as a difference over a sum.
+PRI570 | When a leaf gets more sun than it can use, one of its yellow pigments changes within minutes and darkens a narrow band at 531 nanometres. | That band is compared with 570 nanometres, which stays as it was, as a difference over a sum. This is the form most used today.
+PRIm1 | The band at 531 nanometres shows how hard a leaf is working. In conifers, the shape of the crown disturbs it. | It is compared with 512 nanometres, which crown shape changes in the same way.
+PRIm4 | The band at 531 nanometres shows how hard a leaf is working. In conifers, the shape of the crown disturbs it. | It is compared with 570 nanometres, and red is brought in to take out some of the effect of the crown.
+PSRI | A leaf that ages or a fruit that ripens loses chlorophyll and keeps its orange pigments. Red brightens while 500 nanometres stays dark. | The gap between the two is divided by 750 nanometres, which gives the brightness of the leaf. It rises with age.
+RARSa | Light at 675 nanometres is taken in by chlorophyll a, and at 700 the pigments hardly matter. | One is divided by the other, a method tried on soybean leaves.
+RARSb | Chlorophyll b takes in light at 650 nanometres, together with chlorophyll a. | 675 nanometres is divided by 650 times 700, which takes most of chlorophyll a out.
+RARSc | Orange pigments take in light at 500 nanometres. | 760 nanometres, where no pigment takes in light, is divided by 500.
+RVSI | Under stress, the climb through the red edge bends the other way in its middle, near 733 nanometres. | The band in the middle is taken from the average of the two beside it, at 714 and 752.
+SARBR1 | Green, at 550 nanometres, is the band that changed most evenly with chlorophyll in eucalyptus leaves. | 750 nanometres is divided by 550. The scatter of each leaf was taken out first.
+SARBR2 | At 700 nanometres the light taken in still grows with chlorophyll in very green leaves. | 750 nanometres is divided by 700. The scatter of each leaf was taken out first.
+SARBR3 | Green, at 550 nanometres, is the band that changed most evenly with chlorophyll in eucalyptus leaves. | 860 nanometres is divided by 550. The scatter of each leaf was taken out first.
+SARBR4 | At 708 nanometres the light taken in still grows with chlorophyll in very green leaves. | 860 nanometres is divided by 708. The scatter of each leaf was taken out first.
+SARBR5 | Two bands follow chlorophyll in eucalyptus leaves, 550 and 708 nanometres. | 860 nanometres is divided by the two multiplied, which stretches the green end.
+URBR1 | Green, at 550 nanometres, is the band that changed most evenly with chlorophyll in eucalyptus leaves. | 750 nanometres is divided by 550, straight from what the instrument measured.
+URBR2 | At 700 nanometres the light taken in still grows with chlorophyll in very green leaves. | 750 nanometres is divided by 700, straight from what the instrument measured.
+URBR3 | At 672 nanometres chlorophyll takes in all it can, so the band no longer changes and shows the leaf surface. At 550 it still changes. | 672 nanometres is divided by 550.
+URBR4 | At 672 nanometres chlorophyll takes in all it can, so the band no longer changes and shows the leaf surface. At 708 it still changes. | 672 nanometres is divided by 708.
+URBR5 | At 672 nanometres chlorophyll takes in all it can, so the band no longer changes. At 550 and 708 it still does. | 672 nanometres is divided by the two others multiplied.
+NDLI | Lignin, which makes wood stiff, takes in light at 1,754 nanometres. | The band is compared with its neighbour at 1,680. Logarithms turn brightness into the amount of light taken in.
+NDNI | Proteins, which hold the nitrogen of a leaf, take in light at 1,510 nanometres. | The band is compared with its neighbour at 1,680. Logarithms turn brightness into the amount of light taken in.
+NDISI | Ice takes in light between 1,000 and 1,800 nanometres, and more of it the larger its grains are. | A band near 1,100 nanometres is compared with one near 1,780, to tell snow, ice and icy snow apart.
+CWI | Water is dark in shortwave infrared 2 and keeps some blue. | Blue is divided by shortwave infrared 2, after both were measured against the brightest place in the image.
+NDRS | A tree that dies from bark beetle loses chlorophyll, which brightens red, and water, which brightens shortwave infrared. | It is DRS, stretched from 0 for the healthiest to 1 for the driest tree of the forest in the image.
+NIRvP | NIRv shows how much of the sunlight the leaves can catch. How much sun there was is the other half of growth. | NIRv is multiplied by the sunlight measured at that hour. It follows the faint glow of working leaves closely.
+NIRvH2 | A spectrometer sees the whole climb from red to near-infrared, and how steeply the soil below climbs. | The soil’s climb is taken off near-infrared, which leaves the light that comes from leaves.
+kEVI | It uses the bands of EVI: near-infrared, red and blue. | Each product of two bands in EVI is replaced by how alike they are on a bell-shaped curve, which spreads out dense plants.
+kVARI | It uses the bands of VARI: green, red and blue. | Each product of two bands in VARI is replaced by how alike they are on a bell-shaped curve, which spreads out dense plants.
+DpRVIHH | Radar waves that swing sideways (HH) reach the ground through leaves. Leaves and twigs turn some of them upright (HV). | Four times the turned echo is divided by the sum of both.
+QpRVI | A radar that sends and hears both kinds of waves tells ground, trunks and leaves apart. Leaves turn the waves most. | Eight times the turned echo is divided by the sum of all echoes. It is 0 on smooth ground and near 1 in dense plants.
+RFDI | In an intact forest, leaves turn many of the waves. Where trees are cut, trunks and ground send them straight back. | The plain echo and the turned one are compared as a difference over a sum. It rises as forest is damaged.

@@ -182,6 +182,8 @@ select.slim { width: auto; min-height: 34px; padding: 3px 8px; font-size: 14px; 
 .index-list > li.open { padding-bottom: 12px; background: var(--wash); }
 .index-card { display: flex; align-items: flex-start; gap: 12px; width: 100%; padding: 8px 10px; border: 0; border-radius: 14px; background: none; line-height: 1.35; text-align: left; }
 .index-card:hover { background: var(--wash); }
+.waiting-bands { display: grid; gap: 6px; justify-items: start; }
+.waiting-bands .bar { width: 100%; }
 .index-card canvas, .no-picture { flex: none; width: 64px; height: 64px; border-radius: 10px; background: #e6eceb; }
 .chosen .index-card canvas { outline: 3px solid var(--accent); outline-offset: 1px; }
 .index-name { display: block; font-size: 15px; }
@@ -193,6 +195,22 @@ select.slim { width: auto; min-height: 34px; padding: 3px 8px; font-size: 14px; 
 .about-index { display: flex; flex-direction: column; gap: 9px; margin: 4px 14px 0 12px; }
 .about-index .ramp { margin-top: 0; }
 .about-index .ends { align-items: flex-start; gap: 20px; }
+.lesson { display: flex; flex-direction: column; gap: 10px; }
+.lesson h4 { margin: 0 0 2px; color: var(--ink); font-size: 14px; font-weight: 700; }
+.lesson p { margin: 0 0 4px; }
+.lesson .curves { margin: 8px 0 2px; }
+.curves .used { fill: var(--accent-soft); }
+.curves rect.used:hover { fill: var(--accent-soft); }
+.curves .on { font-weight: 700; fill: var(--ink); }
+.curves .end { font-weight: 600; }
+.lesson-scores { width: 100%; margin: 4px 0 6px; border-collapse: collapse; font-size: 13.5px; }
+.lesson-scores th, .lesson-scores td { padding: 4px 0; border-bottom: 1px solid var(--line); text-align: left; font-weight: 500; }
+.lesson-scores th > :is(b, i) { display: inline-block; width: 14px; margin-right: 8px; }
+.lesson-scores td:nth-child(2) { padding: 0 10px; text-align: right; font-variant-numeric: tabular-nums; color: var(--ink); }
+.lesson-scores td:last-child { width: 34%; }
+.line-key { height: 3px; border-radius: 2px; vertical-align: 0.25em; }
+.place-on { position: relative; display: block; height: 6px; margin: 0 6px; border-radius: 6px; }
+.place-on i { position: absolute; top: 50%; width: 10px; height: 10px; border: 2px solid #fff; border-radius: 50%; background: var(--ink); box-shadow: 0 0 0 1px rgb(18 40 45 / 0.25); transform: translate(-50%, -50%); }
 .about-index .links { flex-wrap: wrap; gap: 4px 16px; }
 .missing .index-card { color: var(--muted); }
 

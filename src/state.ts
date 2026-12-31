@@ -172,6 +172,8 @@ export const source = signal<Source | null>(null);
 /** Everything the open image covers, kept so the user can return after focusing on a part. */
 export const wholeBox = signal<LngLatBox | null>(null);
 export const scene = signal<Scene | null>(null);
+/** Goes up when bands that were read later arrive in an open picture, so that whatever may use them is worked out again. */
+export const moreRead = signal(0);
 /** Too few pixels to analyse on their own. */
 const FEWEST_INSIDE = 60;
 /** How the outline of the study area falls on the open image. Null when no part of it does. */
@@ -232,7 +234,9 @@ function findable(id: unknown): boolean {
 const MOST_PICKED = 8;
 /** Puts an index at the top of the menus. One that is there already stays where it is. */
 export function pickIndex(id: string): void {
-  if (!pickedIndices.value.includes(id)) pickedIndices.value = [id, ...pickedIndices.value].slice(0, MOST_PICKED);
+  // What follows the @ goes with one image, and the index is the same one.
+  const same = (k: string): boolean => k === id || (id.startsWith('asi-') && k.split('@')[0] === id.split('@')[0]);
+  pickedIndices.value = pickedIndices.value.some(same) ? pickedIndices.value.map((k) => (same(k) ? id : k)) : [id, ...pickedIndices.value].slice(0, MOST_PICKED);
 }
 /** What the long list of indices was opened for. It takes the place of the step until the user goes back. */
 export type LibraryUse = 'look' | 'highlight' | 'compare' | 'season' | 'layer' | 'formula';
@@ -250,8 +254,10 @@ export const classColours = signal<Readonly<Record<string, string>>>({});
 export const scoreOf = (r: AnalysisResult): string => (r.season ? `season ${r.season.shown}${r.season.shown === 'date' ? ` ${r.season.measure}${r.season.beside ? ' beside' : ''}` : ''}` : r.pca && r.pca.shown !== 'mix' ? `component ${r.pca.shown}` : r.mixture ? `unmix ${r.mixture.shown}` : String(r.settings.score ?? r.method));
 /** What the colours and limits of a result are kept under. A score has the same ones wherever it is shown, but a copy or a score that the user kept has its own. */
 export const styleName = (l: ResultLayer): string => (l.copy || (l.result.method === 'highlight' && !l.trial) ? `layer ${l.id}` : formulaOf(scoreOf(l.result)));
+/** Clips more of a score that jumps far off on a few pixels, until the user says otherwise. */
+const usualStyle = (score: string): LayerStyle | undefined => (score.startsWith('asi-') ? measureById(score).usualStyle : undefined);
 /** The user's colours and limits for a result. */
-export const styleOf = (l: ResultLayer): LayerStyle | undefined => layerStyles.value[styleName(l)];
+export const styleOf = (l: ResultLayer): LayerStyle | undefined => layerStyles.value[styleName(l)] ?? usualStyle(scoreOf(l.result));
 /** Share of the darkest and of the brightest pixels that go fully dark or bright, to stretch the contrast. */
 export const clip = signal(0.02);
 export const brightness = signal(0);
@@ -523,11 +529,15 @@ export interface Problem {
 export const problem = signal<Problem | null>(null);
 export const helpOpen = signal(false);
 
-export const views = computed(() => (scene.value ? viewsFor(scene.value, { mix: mix.value, index: indexId.value, kept: keptIndices.value, picked: pickedIndices.value.map((id) => onSensor(id, scene.value?.sensorId)) }) : []));
+export const views = computed(() => {
+  const now = scene.value;
+  void moreRead.value;
+  return now ? viewsFor(now, { mix: mix.value, index: indexId.value, kept: keptIndices.value, picked: pickedIndices.value.map((id) => onSensor(id, now)) }) : [];
+});
 /** A view with the colours and limits that the user gave it. */
 export const styledView = (v: View): View => styled(v)!;
 const styled = (v: View | null): View | null => {
-  const style = v && isLayer(v) ? layerStyles.value[layerKey(v)] : undefined;
+  const style = v && isLayer(v) ? (layerStyles.value[layerKey(v)] ?? (v.measure ? usualStyle(v.measure) : undefined)) : undefined;
   return v && style ? { ...v, style } : v;
 };
 export const view = computed((): View | null => styled(views.value.find((x) => x.id === viewId.value) ?? views.value[0] ?? null));

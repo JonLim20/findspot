@@ -78,11 +78,11 @@ MCARI1 | plants | cover | Leaf area in crops, little changed by chlorophyll.
 MTVI1 | plants | cover | Leaf area in crops, little changed by chlorophyll.
 MCARI2 | plants | cover | Leaf area in crops, corrected for soil.
 MTVI2 | plants | cover | Growth in crops, apart from their colour.
-MCARI705 | plants | - | Chlorophyll in crops, from the red edge.
-MCARIOSAVI705 | plants | - | Chlorophyll in crops, from the red edge, with soil taken down.
+MCARI705 | plants | chl | Chlorophyll in crops, from the red edge.
+MCARIOSAVI705 | plants | chl | Chlorophyll in crops, from the red edge, with soil taken down.
 TCARIOSAVI705 | plants | - | Chlorophyll in crops, from the red edge, with soil taken down.
-MSR705 | plants | - | Chlorophyll in crops, from the red edge.
-MTCI | plants | - | Chlorophyll in crops and forest, from the red edge.
+MSR705 | plants | chl | Chlorophyll in crops, from the red edge.
+MTCI | plants | chl | Chlorophyll in crops and forest, from the red edge.
 TCI | plants | - | Chlorophyll in crops.
 MGRVI | plants | green | Growth of barley in drone photos without near-infrared.
 RGBVI | plants | green | Growth of barley in drone photos, from all three colours.
@@ -103,18 +103,18 @@ LSWI | plants | wet | Water in leaves and soil, used in models of forest growth.
 NDPI | plants | cover | The start of spring in leafy forest, little upset by snow.
 NDREI | plants | chl | Crops that are already dense, where plant health levels off.
 NDVI | plants | cover | Plants of every kind, and how they change.
-NDVI705 | plants | - | Chlorophyll in leaves, from the red edge.
-ND705 | plants | - | Chlorophyll in leaves, from the red edge.
-RENDVI | plants | - | Leaves losing their green in autumn, from the red edge.
-SR555 | plants | - | Chlorophyll in leaves, red edge over green.
-SR705 | plants | - | Chlorophyll in leaves, as a ratio of two red edge bands.
-mND705 | plants | - | Chlorophyll in leaves of any shape, with their shine taken out.
-mSR705 | plants | - | Chlorophyll in leaves of any shape, with their shine taken out.
-GM1 | plants | - | Chlorophyll in leaves, red edge over green.
-GM2 | plants | - | Chlorophyll in leaves, from two red edge bands.
-NDVI4RE | plants | - | Living plant cover from Sentinel-2, with four red and red edge bands.
-RVI4RE | plants | - | Living plant cover from Sentinel-2, as a ratio of red edge bands.
-SAVI4RE | plants | - | Living plant cover from Sentinel-2, corrected for soil.
+NDVI705 | plants | chl | Chlorophyll in leaves, from the red edge.
+ND705 | plants | chl | Chlorophyll in leaves, from the red edge.
+RENDVI | plants | chl | Leaves losing their green in autumn, from the red edge.
+SR555 | plants | chl | Chlorophyll in leaves, red edge over green.
+SR705 | plants | chl | Chlorophyll in leaves, as a ratio of two red edge bands.
+mND705 | plants | chl | Chlorophyll in leaves of any shape, with their shine taken out.
+mSR705 | plants | chl | Chlorophyll in leaves of any shape, with their shine taken out.
+GM1 | plants | chl | Chlorophyll in leaves, red edge over green.
+GM2 | plants | chl | Chlorophyll in leaves, from two red edge bands.
+NDVI4RE | plants | cover | Living plant cover from Sentinel-2, with four red and red edge bands.
+RVI4RE | plants | cover | Living plant cover from Sentinel-2, as a ratio of red edge bands.
+SAVI4RE | plants | cover | Living plant cover from Sentinel-2, corrected for soil.
 NDTI4RE | plants | - | Dead plant cover, such as straw and litter, from Sentinel-2.
 SNDTI4RE | plants | - | Dead plant cover from Sentinel-2, corrected for soil.
 STI4RE | plants | - | Dead plant cover from Sentinel-2, as a ratio.
@@ -129,12 +129,12 @@ RDVI | plants | cover | Leaf area and light caught by plants, thin and dense ali
 NMDI | plants | - | Drought in soil and plants.
 NPCI | plants | - | Crops short of nitrogen or water, made for sunflower.
 OSAVI | plants | cover | Plant cover in farmland, with a fixed soil correction.
-IRECI | plants | - | Chlorophyll and leaf area in crops, from Sentinel-2.
-S2REP | plants | - | Where the red edge lies, which follows chlorophyll.
+IRECI | plants | chl | Chlorophyll and leaf area in crops, from Sentinel-2.
+S2REP | plants | chl | Where the red edge lies, which follows chlorophyll.
 REDSI | plants | - | Yellow rust in wheat.
 RGRI | plants | - | Chlorophyll in rice leaves from ordinary colours.
 RI | soil | - | Red soils and laterite, and correcting plant scores for red ground.
-RVI | plants | - | How green turf is.
+RVI | plants | cover | How green turf is.
 SARVI | plants | cover | Plant cover, corrected for soil and haze.
 SAVI | plants | cover | Fields where soil shows between the rows.
 SAVI2 | plants | cover | Plant cover, once you set the line that your own soil follows.
@@ -157,7 +157,7 @@ TMTCfourth | soil | - | What is left after brightness, greenness and wetness. Mo
 TMTCfifth | soil | - | What is left over. Rarely useful by itself.
 TMTCsixth | soil | - | What is left over. Rarely useful by itself.
 TRRVI | plants | - | Water in fruit trees.
-TTVI | plants | - | Leaf area of winter wheat.
+TTVI | plants | cover | Leaf area of winter wheat.
 TVI | plants | cover | The first form of plant health, with a square root.
 TriVI | plants | cover | Leaf area and chlorophyll in crops.
 VARI | plants | green | Green plants in colour photos from the air.
@@ -201,7 +201,7 @@ S2WI | water | water | Open water in Sentinel-2 pictures, from the red edge.
 SCoWI | water | water | The water's edge along coasts.
 SRWI | water | water | Open water, by a formula that a computer search found.
 SWM | water | water | Open water in Sentinel-2 pictures.
-TWI | water | - | Open water in Sentinel-2 pictures, kept apart from shadow.
+TWI | water | water | Open water in Sentinel-2 pictures, kept apart from shadow.
 VAWI | water | - | Flooded fields and open water among crops.
 VAWIND | water | - | Flooded fields among crops, as a normalised difference.
 VAWIlog | water | - | Flooded fields among crops, as a logarithm.
@@ -215,7 +215,7 @@ WRI | water | water | Open water in Landsat pictures.
 BAI | burnt | burnt | Recent fires, when there is no shortwave infrared.
 BAIM | burnt | burnt | Recent burns, from near and longer shortwave infrared. Made for the MODIS satellites.
 IBAIM | burnt | burnt | Recent burns, a later version of BAIM.
-BAIS2 | burnt | - | Recent burns in Sentinel-2 pictures, using its red edge bands.
+BAIS2 | burnt | burnt | Recent burns in Sentinel-2 pictures, using its red edge bands.
 CSI | burnt | unburnt | Charred ground against bare soil, for how severe a fire was.
 MIRBI | burnt | burnt | Burnt savannah and shrub.
 NBR | burnt | unburnt | Burnt ground, and plants growing back. Low values mean burnt.
@@ -286,3 +286,25 @@ VHVVR | radar | - | Growth of maize, from radar.
 VVVHD | radar | - | Growth of maize, from radar.
 VVVHS | radar | - | Growth of maize, from radar.
 NDPolI | radar | - | Landslides and other hazards in the ground, from radar.
+
+# With the heat band of Landsat.
+CSIT | burnt | unburnt | How badly ground burnt, with its heat added to the char soil index.
+NBRT1 | burnt | unburnt | How badly ground burnt, with its heat added to the burn ratio.
+NBRT2 | burnt | unburnt | How badly ground burnt, with its heat added to the burn ratio in another place.
+NBRT3 | burnt | unburnt | How badly ground burnt, with its heat taken from near-infrared.
+NDVIT | burnt | unburnt | Burnt ground among plants, with its heat added to NDVI.
+SAVIT | burnt | unburnt | Burnt ground among thin plants, with its heat added to SAVI.
+VI6T | burnt | unburnt | Burnt ground, from near-infrared light and heat.
+NSTv1 | burnt | unburnt | How badly forest burnt, from its burn ratio times its temperature.
+NSTv2 | burnt | unburnt | How badly forest burnt, from light and temperature together.
+DBI | towns | hard | Buildings in dry places, where bare ground looks much like them.
+EBBI | towns | town | Buildings and bare ground in one score, from shortwave light and heat.
+NBUI | towns | town | Buildings, with plants and water taken out.
+NDISIb | towns | hard | Hard ground such as roofs and roads, with blue light.
+NDISIg | towns | hard | Hard ground such as roofs and roads, with green light.
+NDISIr | towns | hard | Hard ground such as roofs and roads, with red light.
+NDISImndwi | towns | town | Hard ground such as roofs and roads, with water and sand held apart by MNDWI.
+NDISIndwi | towns | town | Hard ground such as roofs and roads, with water held apart by NDWI.
+NDBaI | soil | bare | Bare ground, which is bright in shortwave infrared for how warm it is.
+NBLI | soil | bare | Bare ground, from red light and heat.
+NBLIOLI | soil | bare | Bare ground, from red light and heat, for Landsat 8.

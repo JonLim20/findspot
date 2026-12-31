@@ -86,7 +86,7 @@ const CORS = { 'access-control-allow-origin': '*', 'access-control-allow-headers
 
 /** The made-up land that the mosaic scenario photographs: fields in squares, and a clearing that appears in 2025. */
 const GROUND = { left: 370000, top: 1488000, size: 20, across: 600 };
-const SHADES = { coastal: [400, 600], blue: [500, 700], green: [800, 1000], red: [600, 1300], rededge1: [1500, 1700], nir: [3200, 2400], swir16: [1800, 2600], swir22: [900, 1700] };
+const SHADES = { coastal: [400, 600], blue: [500, 700], green: [800, 1000], red: [600, 1300], rededge1: [1500, 1700], rededge2: [2600, 1850], rededge3: [3000, 2100], nir: [3200, 2400], nir08: [3300, 2450], swir16: [1800, 2600], swir22: [900, 1700] };
 const isSoil = (x, y, year) => (Math.floor(x / 40) + Math.floor(y / 40)) % 2 === 1 || (year >= 2025 && x > 260 && x < 340 && y > 260 && y < 340);
 
 /**
@@ -3781,11 +3781,15 @@ const scenarios = {
     await t.page.fill('#find-index', 'moisture');
     assert.ok((await cards()).includes('MSI'));
     await open('MSI');
-    await t.page.waitForSelector('.about-index:has-text("Plants short of water. High where")');
+    await t.page.waitForSelector('.about-index .lesson');
     assert.notEqual(await t.map(), first);
     const about = await t.page.locator('.about-index').innerText();
     assert.match(about, /SWIR1 ÷ NIR/);
     assert.match(about, /Findspot has not tested this index/);
+    // The page on it explains the bands, the formula, what it gives on common ground, and where it misleads.
+    assert.deepEqual(await t.page.locator('.lesson h4').allInnerTexts(), ['Why these bands', 'How the formula works', 'What it gives on common ground', 'Where it misleads']);
+    assert.deepEqual(await t.page.locator('.lesson .curves text.on').allTextContents(), ['NIR', 'SWIR1'], 'the bands it uses are marked');
+    assert.deepEqual(await t.page.locator('.lesson-scores th').allInnerTexts().then((x) => x.map((y) => y.trim())), ['Dry, bare soil', 'Thin, dry plants', 'Clear water', 'Green crop']);
     assert.match(about, /Montero and others 2023/);
     await tipped(t, 'One index');
     await t.shot('one');
@@ -3807,12 +3811,12 @@ const scenarios = {
     // What this image cannot make stays in sight, with the reason and the source.
     await t.page.click('#missing-indices');
     await t.page.click('.missing [data-index="CARI"]');
-    assert.match(await t.page.locator('.missing').innerText(), /Needs a spectrometer[^]*Zhou and others 2017/);
+    assert.match(await t.page.locator('.missing').innerText(), /Needs a spectrometer[^]*Why these bands[^]*carotenoids[^]*Zhou and others 2017/);
     await tipped(t, 'Indices that this image cannot make');
     await t.shot('missing');
     await t.page.click('#missing-indices');
 
-    // By two spots on the map, which can be clicked while the list is open.
+    // By two spots on the map, which can be clicked while the list is open. The page of an index then sets them beside common ground.
     await t.page.click('#order-apart');
     await t.page.waitForSelector('#need-spots');
     await t.clickImage(0.55, 0.745);
@@ -3846,8 +3850,15 @@ const scenarios = {
     await t.page.waitForSelector('#apart-note');
     await t.page.fill('#find-index', 'GVMI');
     await open('GVMI');
+    assert.equal(await t.page.locator('.lesson-scores tr:has-text("Your spot")').count(), 3);
     await t.page.click('#take-index');
     assert.match(await t.page.locator('#view').innerText(), /Global Vegetation Moisture Index/);
+    // Its page is there on Look too, folded up until somebody wants it.
+    assert.equal(await t.page.locator('.lesson:visible').count(), 0);
+    await t.page.click('text=How this index works');
+    await t.page.waitForSelector('.lesson .curves');
+    await tipped(t, 'Look, with the page of an index');
+    await t.shot('lesson');
 
     // Its formula can be changed, and is still known for what it is.
     await t.page.click('#browse-indices');
@@ -3953,6 +3964,74 @@ const scenarios = {
     assert.match(await run('Unmix'), /Keshava and Mustard 2002/);
     await t.page.click('.back');
     assert.match(await run('Shapes'), /Zingman and others 2016/);
+  },
+
+  /** Bands that only a few indices need are read when the list of indices is open, and a reading that fails can be tried again. */
+  async morebands(t) {
+    const asked = [];
+    let down = true;
+    await archive(t.page, ['2024-02-15', '2025-02-15'], (day, asset) => (asked.push(asset), photograph(Number(day.slice(0, 4)), Number(day.slice(5, 7)), asset)));
+    await t.page.route(/files\.test\/.*\/rededge2\.tif/, (r) => (down ? r.abort() : r.fallback()));
+    await t.page.fill('#place', '13.41, 103.87');
+    await t.page.click('.found button');
+    await t.page.click('#next');
+    await t.page.click('[data-source=sentinel2]');
+    await t.page.fill('#date-from', '2025-01-01');
+    await t.page.fill('#date-to', '2025-02-28');
+    await t.page.click('.pictures button >> nth=0');
+    await t.page.waitForSelector('text=Take a look around');
+    await t.idle();
+    assert.ok(asked.includes('red') && !asked.some((a) => ['rededge2', 'rededge3', 'nir08'].includes(a)), 'the picture opens without the bands that few people need');
+
+    await t.page.click('#browse-indices');
+    await t.page.waitForSelector('#read-more-bands:text-is("Try again")');
+    assert.match(await t.page.locator('#more-bands').innerText(), /The bands for 30 of these could not be read/);
+    await tipped(t, 'The list of indices, with bands missing');
+    await t.page.fill('#find-index', 'S2REP');
+    await t.page.click('[data-index="S2REP"]');
+    assert.equal(await t.page.getAttribute('#take-index', 'aria-disabled'), 'true');
+    // Everything about it can be read meanwhile.
+    assert.match(await t.page.locator('.lesson').innerText(), /The steep climb from red to near-infrared[^]*Dry, bare soil/);
+    await t.shot('waiting');
+    t.errors.length = 0;
+    down = false;
+    const before = await t.map();
+    await t.page.click('#read-more-bands');
+    await t.page.waitForSelector('#take-index:not([aria-disabled])');
+    assert.equal(await t.page.locator('#more-bands').count(), 0);
+    assert.notEqual(await t.map(), before, 'it shows on the map as soon as its bands are there');
+    assert.deepEqual(await t.page.locator('.lesson .curves text.on').allTextContents(), ['Red', 'RE', 'RE2', 'RE3']);
+    await tipped(t, 'An index of bands read later');
+    await t.shot('read');
+    await t.page.click('#take-index');
+    assert.match(await t.page.locator('#view').innerText(), /Sentinel-2 Red-Edge Position/);
+    // Its scores mean nothing beyond the wavelengths of leaves, so the colours keep to those.
+    assert.deepEqual(await Promise.all(['#layer-low-value', '#layer-high-value'].map((x) => t.page.inputValue(x).then(Number))), [705, 735]);
+
+    // Highlight and Compare work it out too, and Compare reads the same bands for its second date.
+    await t.page.click('#next');
+    await t.method('Highlight');
+    await t.page.locator('#more-scores').click();
+    await t.page.click('[role=option]:has-text("Sentinel-2 Red-Edge Position")');
+    await t.run();
+    await t.page.click('.steps button:has-text("Download")');
+    const recipe = JSON.parse((await t.download('#save-recipe')).data);
+    assert.deepEqual(recipe.image.bands_read_for_indices, ['rededge2', 'rededge3', 'nirNarrow']);
+    await t.page.click('.steps button:has-text("Analyse")');
+    await t.page.click('.back');
+    await t.method('Compare');
+    asked.length = 0;
+    await t.page.click('.pictures button >> nth=0');
+    await t.page.waitForSelector('text=Choose another date');
+    await t.page.click('#browse-indices');
+    await t.page.fill('#find-index', 'S2REP');
+    await t.page.click('[data-index="S2REP"]');
+    await t.page.click('#take-index');
+    await t.run();
+    assert.ok(asked.includes('rededge3'), 'the second date gets the bands as well');
+    assert.equal(await t.page.locator('.panel h1').innerText(), 'Change in Sentinel-2 red-edge position');
+    assert.match(await t.panel(), /Dropped a lot\s+2%[^]*No clear change\s+98%/, 'only the clearing changed');
+    await t.shot('compare');
   },
 
   /** Every control on every screen must explain itself. */

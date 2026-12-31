@@ -78,7 +78,7 @@ Findspot is a lightweight remote sensing laboratory that lives in your web brows
 - a catalogue of open imagery from Sentinel-2, Landsat, Sentinel-1 radar, and NAIP aerial photos, with filters for date, season, and cloud over your own area
 - cloud-free mosaics, which combine the clear parts of many dates into one picture
 - ready-made views, your own band mixes and indices, colour ramps, and resampling to larger or smaller pixels
-- more than 200 [published indices](docs/INDICES.md) to search by topic or word, each with a small picture of your own ground and its own paper, or sorted by what tells two spots of yours apart
+- almost 300 [published indices](docs/INDICES.md) to search by topic or word, or sorted by what tells two spots of yours apart. Each has a small picture of your own ground, its paper, and a page that teaches why it uses its bands, how its formula works, and where it misleads
 - twelve ways to find patterns, from principal components to deep learning models, each with a diagram of how it works and links to the published research behind it
 - satellite fingerprints, which sum up a whole year of satellite measurements, so that *Teach* can learn more from few examples
 - layers that you can stack, blend, and fade, a split screen, and a hillshade, slope map, and tree heights of anywhere in the world
@@ -203,7 +203,7 @@ Your own files can be in any coordinate system that names itself. Findspot lines
 |---|---|
 | [docs/USING_FINDSPOT.md](docs/USING_FINDSPOT.md) | Every step and tool: images it can read, mosaics, bands and indices, resampling, layers and blending, colours, your own files, the accuracy assessment, privacy, and speed |
 | [docs/METHODS.md](docs/METHODS.md) | Each method: how it works, how it was tested, its scores, and where it goes wrong |
-| [docs/INDICES.md](docs/INDICES.md) | Every index of the catalogue: what it is for, its formula, its paper, and why some cannot be worked out |
+| [docs/INDICES.md](docs/INDICES.md) | Every index of the catalogue: what it is for, its formula, how it works, where it misleads, its paper, and why some cannot be worked out |
 | [docs/BUILDING.md](docs/BUILDING.md) | Running, testing, and publishing the site, and how the code is laid out |
 
 </details>
@@ -296,7 +296,7 @@ If GeoAI helps your research, please cite it as its author asks:
 
 **[Awesome Spectral Indices](https://github.com/awesome-spectral-indices/awesome-spectral-indices)** is an open catalogue of spectral indices by [David Montero Loaiza](https://github.com/davemlz) and its [contributors](https://github.com/awesome-spectral-indices/awesome-spectral-indices/graphs/contributors), under the [MIT licence](https://github.com/awesome-spectral-indices/awesome-spectral-indices/blob/main/LICENSE) (Copyright © 2021 David Montero Loaiza). It gives the formula, the constants, and the source of each index in one standard form. The list behind *Find another index* is made from it.
 
-Findspot holds all 340 indices that the catalogue had on 1 December 2026 (commit [`c90cdce`](https://github.com/awesome-spectral-indices/awesome-spectral-indices/tree/c90cdce0f3f93b8ab167188e05b0547d2efa49a6)). It can work out 242 of them, and says what is missing for the others. What each index is for, in plain words, was written for Findspot, and references that the catalogue leaves incomplete were looked up by hand. In three indices (AWEInsh, NDDI, and VARI700), the formula differs from the paper that the catalogue names. Findspot follows the paper there, and says so in the app.
+Findspot holds all 340 indices that the catalogue had on 1 December 2026 (commit [`c90cdce`](https://github.com/awesome-spectral-indices/awesome-spectral-indices/tree/c90cdce0f3f93b8ab167188e05b0547d2efa49a6)). It can work out 292 of them, and says what is missing for the others. What each index is for and the explanation of how it works, in plain words, were written for Findspot, and references that the catalogue leaves incomplete were looked up by hand. In five indices (AWEInsh, mND705, mSR705, NDDI, and VARI700), the formula differs from the paper that the catalogue names. Findspot follows the paper there, and says so in the app.
 
 [docs/INDICES.md](docs/INDICES.md) lists every index with its paper, who added it to the catalogue, and the full licence.
 

@@ -1,7 +1,8 @@
 import { signal } from '@preact/signals';
 import { useLayoutEffect, useState } from 'preact/hooks';
+import { inText } from '../core/describe';
 import { bestApart, countFor, shortName, type Best } from '../core/library';
-import { compareReadings } from '../core/separate';
+import { compareReadings, readingsOf } from '../core/separate';
 import * as s from '../state';
 import { shortBand } from './bandNames';
 import { docked, layersShown, NARROW } from './dock';
@@ -211,12 +212,14 @@ function nice(v: number): number {
 /** Which band and which index tell the last two spots apart, which is how a specialist chooses what to highlight. */
 function Verdict() {
   const scene = s.scene.value!;
+  // Bands that were read later bring more indices to choose from.
+  void s.moreRead.value;
   const spots = s.spotReadings.value;
   const [i, j] = [spots.length - 2, spots.length - 1];
   const d = compareReadings(scene, spots[i].values, spots[j].values);
   const pair = `${LETTERS[i]} and ${LETTERS[j]}`;
   if (d.alike) return <p class="small verdict">{pair} look nearly the same in every band, so no index will separate them in this image. Another season or another source might.</p>;
-  const best = bestApart(scene, spots[i].values, spots[j].values);
+  const best = bestApart(scene, readingsOf(scene, spots[i]), readingsOf(scene, spots[j]));
   const usual = best?.usual ?? null;
   const m = usual?.gap.measure;
   return (
@@ -226,13 +229,13 @@ function Verdict() {
         <Hint tip="The widest gap on the chart is not always the most telling. A band that varies a lot all over the image needs a wider gap to mean something. So each gap is measured against the range of its band over the whole image, and indices are judged the same way." />{' '}
         {m && usual.gap.gap >= d.band.gap * 0.6 && (
           <>
-            {best!.first === usual ? `Of the ${best!.of} indices that this image can make, the one` : 'Of the usual indices, the one'} that sets them furthest apart is <strong>{m.name.toLowerCase()}</strong> ({m.technical}), {signed(usual.gap.a)} against {signed(usual.gap.b)}. {sayName(m.id)} {best!.first !== usual && <Beyond best={best!} />}
+            {best!.first === usual ? `Of the ${best!.of} indices that ${best!.of < countFor(scene) ? 'Findspot can work out so far' : 'this image can make'}, the one` : 'Of the usual indices, the one'} that sets them furthest apart is <strong>{inText(m.name)}</strong> ({m.technical}), {signed(usual.gap.a)} against {signed(usual.gap.b)}. {sayName(m.id)} {best!.first !== usual && <Beyond best={best!} />}
           </>
         )}
       </p>
       <div class="row wrap">
         {m && s.view.value?.measure !== m.id && s.views.value.some((v) => v.id === m.id) && (
-          <Button kind="quiet" id="show-best" tip={`Shows ${m.name.toLowerCase()} on the map, as if you had picked it from the suggested views.`} onClick={() => (s.viewId.value = m.id)}>
+          <Button kind="quiet" id="show-best" tip={`Shows ${inText(m.name)} on the map, as if you had picked it from the suggested views.`} onClick={() => (s.viewId.value = m.id)}>
             Show it on the map
           </Button>
         )}

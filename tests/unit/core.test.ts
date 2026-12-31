@@ -319,6 +319,14 @@ describe('methods', () => {
     expect(new Set(r.labels)).toEqual(new Set([3]));
   });
 
+  it('calls a place that stayed the same unchanged, even for a score without a smallest difference', () => {
+    const before = new Float32Array(1000).fill(720);
+    const after = before.slice();
+    after.fill(712, 0, 40);
+    const { labels } = findChange(before, after, new Uint8Array(1000).fill(1), { strict: 3, floor: 0, removeShift: true });
+    expect([labels.filter((v) => v === 1).length, labels.filter((v) => v === 3).length]).toEqual([40, 960]);
+  });
+
   it('principal components are ordered and account for most of the variation', () => {
     const { bands } = blobs(2000, centres);
     const r = pca(bands, validMask(bands), bands[0].length);

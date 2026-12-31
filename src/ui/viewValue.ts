@@ -1,5 +1,5 @@
 import { lngLatToPixel } from '../core/geo';
-import { measureById } from '../core/measures';
+import { bandOf, measureById } from '../core/measures';
 import type { LngLat, Scene } from '../core/types';
 import { isLayer, layerValues, type View } from '../core/views';
 import { hides, inSight } from '../layers';
@@ -37,7 +37,7 @@ export function describeViews(at: LngLat, face: s.Face): string[] {
   if (!scene) return [];
   const said = viewsInSight(face).map((v) => {
     // The second date can lack a band that the view needs.
-    if (v.measure ? !measureById(v.measure).needs.every((k) => scene.bands.some((b) => b.key === k)) : !scene.bands.some((b) => b.key === v.bands[0])) return null;
+    if (v.measure ? !measureById(v.measure).needs.every((k) => bandOf(scene, k)) : !bandOf(scene, v.bands[0])) return null;
     const value = valueAt(scene, v, at);
     return value && `${viewLabel(v)}: ${value}`;
   });

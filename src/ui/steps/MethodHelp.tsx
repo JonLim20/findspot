@@ -7,7 +7,7 @@ import { list, sayDate, sayShare } from '../../core/describe';
 import { GOALS, suggestMethods } from '../../core/suggest';
 import { measureById, measureProblem } from '../../core/measures';
 import { bestApart } from '../../core/library';
-import { compareReadings } from '../../core/separate';
+import { compareReadings, readingsOf } from '../../core/separate';
 import type { AnalysisResult, BandKey, MethodId, PcaTable, Scene } from '../../core/types';
 import { lower, type Mix } from '../../core/views';
 import { capital } from '../../sources/local';
@@ -184,7 +184,7 @@ function WhichScore() {
   const spots = s.spotReadings.value;
   if (spots.length > 1) {
     const d = compareReadings(scene, spots.at(-2)!.values, spots.at(-1)!.values);
-    const m = bestApart(scene, spots.at(-2)!.values, spots.at(-1)!.values)?.usual?.gap.measure;
+    const m = bestApart(scene, readingsOf(scene, spots.at(-2)!), readingsOf(scene, spots.at(-1)!))?.usual?.gap.measure;
     if (m && !d.alike) items.unshift({ label: 'Whatever separates my last two spots', why: `${m.name}. Of the usual indices, it sets the two places you clicked in Look furthest apart.`, pick: () => void (s.highlightMeasure.value = m.id), on: now === m.id });
   }
   items.unshift({ label: 'I have not looked at this image yet', why: 'Strongest patterns (PCA). It lets the image decide, and it often brings out things nobody thought to look for. Pick an index afterwards, once you know which bands tell things apart.', pick: () => void (s.highlightMeasure.value = 'pca'), on: now === 'pca' });

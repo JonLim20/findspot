@@ -16,6 +16,7 @@ import { LeftBehind } from '../Layers';
 import { AddRelief, Covered, KeepView } from '../AddLayer';
 import { BrowseIndices } from '../Library';
 import { Menu } from '../Menu';
+import { LessonLink } from '../IndexLesson';
 import { OnHills, ScorePapers } from '../OnHills';
 import { Papers } from '../Papers';
 import { Button, Icon, More, Options, Prompt, Slider, Toggle, type Option } from '../parts';
@@ -274,6 +275,7 @@ function ReadyViews({ view }: { view: View }) {
       <Channels view={view} />
       <div class="explain">
         <p>{view.tip}</p>
+        {m && <LessonLink m={m} />}
         {m && <OnHills m={m} />}
         {m ? <ScorePapers m={m} /> : <Papers list={view.papers ?? []} />}
       </div>
@@ -286,7 +288,7 @@ function LayerOf({ view }: { view: View }) {
   const scene = s.scene.value!;
   const m = view.measure ? measureById(view.measure) : null;
   const clear = useMemo(() => (scene.cloud && s.hideCloud.value ? invert(scene.cloud) : null), [scene, s.hideCloud.value]);
-  return <LayerControls id="layer" name={layerKey(view)} values={layerValues(scene, view)} clear={clear} usual={layerStops({ ...view, style: undefined })} unit={unitOf(scene, { band: view.bands[0], measure: m ?? undefined })} low={m?.low} high={m?.high} />;
+  return <LayerControls id="layer" name={layerKey(view)} values={layerValues(scene, view)} clear={clear} usual={layerStops({ ...view, style: undefined })} start={view.style} unit={unitOf(scene, { band: view.bands[0], measure: m ?? undefined })} low={m?.low} high={m?.high} />;
 }
 
 function WhichView() {
