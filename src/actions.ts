@@ -2,11 +2,12 @@ import { batch, computed } from '@preact/signals';
 import { tooCoarse } from './core/bandsets';
 import type { BlockCache } from './core/blocks';
 import { boxesOverlap, lngLatToPixel, sharedBox, pixelSizeM, pixelToLngLat, gridBox } from './core/geo';
-import { sayArea, sayDate, sayKm, sayShare, seasonGap, trim, sayWhen } from './core/describe';
+import { list, sayArea, sayDate, sayKm, sayShare, seasonGap, trim, sayWhen } from './core/describe';
 import { CHANGE_COLOURS, CLASS_IDEAS, OWN_COLOURS } from './core/classColours';
 import { nameGroups } from './core/groups';
 import { examplesOf, writeExamples } from './core/examples';
-import { computeMeasure, measureById, measureProblem, MEASURES } from './core/measures';
+import { computeMeasure, measureById, measureProblem, MEASURES, type Measure } from './core/measures';
+import { HELPERS, measuresOf, suits, type GroupModel, type SavedModel, type TaughtModel } from './core/model';
 import { readPattern } from './core/patterns';
 import { paintComponent } from './core/pca';
 import { covers } from './core/outline';
@@ -615,6 +616,7 @@ export function renameGroup(value: number, name: string): void {
     s.result.value = {
       ...r,
       labels: r.labels!.map((l) => (l === value ? twin.value : l)),
+      model: r.model?.method === 'group' ? { ...r.model, of: r.model.of.map((c) => (c === value - 1 ? twin.value - 1 : c)) } : r.model,
       classes: r.classes!.filter((c) => c.value !== value).map((c) => (c.value === twin.value ? { ...c, share: c.share + gone.share, areaM2: c.areaM2 + gone.areaM2 } : c)),
       settings: { ...r.settings, joined: `${joined}${gone.name} into ${twin.name}` },
     };
@@ -654,7 +656,63 @@ export function recolourTaught(id: number, color: string): void {
 
 const lower = (t: string): string => t.charAt(0).toLowerCase() + t.slice(1);
 
+/** The facts about an image that whoever uses a model later needs to know. */
+const imageOf = (scene: Scene): SavedModel['image'] => {
+  const { x, y } = pixelSizeM(scene.grid);
+  return { sensorId: scene.sensorId, sensorName: scene.sensorName, kind: scene.kind, units: scene.units, date: scene.date, pixel: Number(Math.sqrt(x * y).toPrecision(6)) };
+};
+const bandsIn = (scene: Scene): SavedModel['bands'] => scene.bands.filter((b) => b.key !== 'shade').map(({ key, label }) => ({ key, label }));
+
+/** The image that a model learned from, in a few words. */
+export const learnedOn = ({ image }: SavedModel): string => `${image.sensorName}${image.date ? `, ${sayDate(image.date)}` : ''}`;
+
+/** Whether an opened model can be used with the open image. */
+export const suitsHere = (m: SavedModel, scene: Scene) => suits(m, scene, imageOf(scene).pixel);
+
+/** The bands that a model looks at, from this image. Stops with the reason when it cannot be used here. */
+function bandsFor(m: SavedModel, scene: Scene): Band[] {
+  const { problem } = suitsHere(m, scene);
+  if (problem) throw new PlainError(`This cannot be used with this image. ${problem}`);
+  return m.used.map((k) => scene.bands.find((b) => b.key === k)!);
+}
+
+/** Sorts the image into groups that were found in another one. */
+function sortAgain({ model }: s.Opened<GroupModel>): Promise<void> {
+  const scene = s.scene.value!;
+  return whileBusy('Sorting into your saved groups', async (signal, report) => {
+    const bands = bandsFor(model, scene);
+    const { width, height } = scene.grid;
+    const r = await runJob('group', { bands: bands.map((b) => b.data), hide: hideMask(scene), k: model.of.length, known: model.sorting, tidy: s.tidy.value, width, height }, report, signal);
+    const labels = r.labels.map((l) => (l ? model.of[l - 1] + 1 : 0));
+    const classes = classTable(labels, scene.grid, model.classes.map((c, i) => ({ value: i + 1, name: c.name, color: c.color })));
+    const empty = classes.filter((c) => c.share === 0);
+    showResult({
+      method: 'group',
+      title: `${classes.length} saved groups`,
+      technical: 'K-means clustering, with centres from another image',
+      grid: scene.grid,
+      kind: 'classes',
+      labels,
+      classes,
+      meaning: [
+        `Every pixel went to the nearest of the groups that were found in another image (${learnedOn(model)}). A colour means the same kind of ground in both maps.`,
+        ...(empty.length ? [`Nothing here belongs to ${list(empty.map((c) => c.name))}.`] : []),
+      ],
+      checks: [
+        'Ground that the first image did not have goes to the group it is least unlike, and nothing marks it. If a group looks wrong here, look for new groups instead.',
+        'Light, haze and season change what the same ground reflects. Check a few places in each group against the picture.',
+      ],
+      settings: { groups: classes.length, tidy: s.tidy.value, bands: model.used, groups_found_in: learnedOn(model) },
+      // Joined groups have several rows here, and the table shows the first.
+      figures: { centres: classes.map((_, i) => r.centres[model.of.indexOf(i)]), bands: model.used },
+      model,
+    });
+  });
+}
+
 export function runGroup(): Promise<void> {
+  const known = s.sorted.value;
+  if (known) return sortAgain(known);
   const scene = s.scene.value!;
   const k = s.groupCount.value;
   return whileBusy('Sorting into groups', async (signal, report) => {
@@ -682,6 +740,7 @@ export function runGroup(): Promise<void> {
       checks: ['One group can mix different things that reflect light in the same way, such as pale soil and rooftops.', 'Check a few places in each group against the picture before you trust its name.'],
       settings: { groups: k, tidy: s.tidy.value, bands: bands.map((b) => b.key) },
       figures: { centres: r.centres, bands: bands.map((b) => b.key) },
+      model: { method: 'group', bands: bandsIn(scene), used: bands.map((b) => b.key), image: imageOf(scene), saved: today(), classes: names.map((n) => ({ name: n.name, color: n.color })), sorting: r.sorting, of: names.map((_, i) => i) },
     });
   });
 }
@@ -786,23 +845,43 @@ export async function openExamples(files: File[]): Promise<void> {
   }
 }
 
-/** The classes with enough examples in the image to learn from. */
-const taughtClasses = (scene: Scene): s.TeachClass[] => {
+/** The classes with enough examples to learn from, in the image or in the trained model that is open. Those of the model come first, in its order. */
+export const taughtClasses = (scene: Scene): s.TeachClass[] => {
   const inside = examplesInside(scene);
-  return s.teachClasses.value.filter((c) => (inside.get(c.id)?.length ?? 0) >= MIN_EXAMPLES);
+  const saved = s.savedExamples.value;
+  const enough = s.teachClasses.value.filter((c) => (inside.get(c.id)?.length ?? 0) + (saved.get(c.id) ?? 0) >= MIN_EXAMPLES);
+  return [...[...saved.keys()].flatMap((id) => enough.find((c) => c.id === id) ?? []), ...enough.filter((c) => !saved.has(c.id))];
 };
 
-export function buildTraining(scene: Scene, bands: Float32Array[], hide: Uint8Array | null, prints: Prints | null = null): { training: TrainingSet; classes: s.TeachClass[] } {
+/** Reads what lies under the examples. A trained model adds the pixels that it learned from. "fresh" counts the examples it did not have yet. */
+export function buildTraining(scene: Scene, bands: Float32Array[], hide: Uint8Array | null, prints: Prints | null = null, known: { training: TrainingSet; ids: number[] } | null = null): { training: TrainingSet; classes: s.TeachClass[]; fresh: number } {
   const inside = examplesInside(scene);
   const classes = taughtClasses(scene);
+  const F = bands.length + (prints?.numbers.length ?? 0);
   const x: number[] = [];
   const y: number[] = [];
   const group: number[] = [];
   let g = 0;
+  let fresh = 0;
+  const had = new Set<string>();
+  classes.forEach((c, ci) => {
+    const own = known?.ids.indexOf(c.id) ?? -1;
+    const renumbered = new Map<number, number>();
+    known?.training.y.forEach((k, i) => {
+      if (k !== own) return;
+      const row = known.training.x.subarray(i * F, (i + 1) * F);
+      had.add(row.join());
+      for (const v of row) x.push(v);
+      y.push(ci);
+      const click = known.training.group[i];
+      if (!renumbered.has(click)) renumbered.set(click, g++);
+      group.push(renumbered.get(click)!);
+    });
+  });
   const { width, height } = scene.grid;
   classes.forEach((c, ci) => {
     for (const p of inside.get(c.id)!) {
-      let any = false;
+      const start = y.length;
       // Each click teaches the pixel and its eight neighbours.
       for (let dy = -1; dy <= 1; dy++) {
         for (let dx = -1; dx <= 1; dx++) {
@@ -817,41 +896,83 @@ export function buildTraining(scene: Scene, bands: Float32Array[], hide: Uint8Ar
           if (prints) for (const n of prints.numbers) x.push(PRINT_VALUES[n[print] + 128]);
           y.push(ci);
           group.push(g);
-          any = true;
         }
       }
-      if (any) g++;
+      if (y.length === start) continue;
+      // The examples of a model can still be on the map that it was made from. They must not count twice.
+      if (known && Array.from({ length: y.length - start }, (_, k) => Float32Array.from(x.slice((start + k) * F, (start + k + 1) * F)).join()).every((row) => had.has(row))) {
+        x.length = start * F;
+        y.length = group.length = start;
+        continue;
+      }
+      g++;
+      fresh++;
     }
   });
-  return { training: { x: Float32Array.from(x), y: Uint8Array.from(y), group: Int32Array.from(group), features: bands.length + (prints?.numbers.length ?? 0), classes: classes.length }, classes };
+  return { training: { x: Float32Array.from(x), y: Uint8Array.from(y), group: Int32Array.from(group), features: F, classes: classes.length }, classes, fresh };
+}
+
+/** Whether Teach is set to learn in the way that a model already did. */
+const sameWay = ({ learnt }: TaughtModel): boolean => (s.teachBy.value === 'svm' ? learnt.machine !== undefined && s.teachSetting.value === null : learnt.trees?.roots.length === s.teachTrees.value);
+
+/** Whether a trained model labels the image as it is. Otherwise it goes on learning, from its own examples and the new ones. */
+export const usesAsItIs = (scene: Scene): boolean => {
+  const t = s.trained.value;
+  if (!t || !sameWay(t.model)) return false;
+  const classes = taughtClasses(scene);
+  const inside = examplesInside(scene);
+  return classes.length === t.ids.length && classes.every((c, i) => c.id === t.ids[i] && !inside.get(c.id)?.length);
+};
+
+/** Everything a decision goes by. A trained model brings its own choice, and otherwise the settings of Teach decide. */
+async function featuresFor(scene: Scene, model: TaughtModel | null, signal: AbortSignal, report: (p: number | null, label: string) => void) {
+  // Examples from outside the study area still teach what their kind of ground looks like.
+  const cloud = cloudMask(scene);
+  const bands = model ? bandsFor(model, scene) : analysisBands(scene);
+  // Ready-made scores help the method learn from few examples.
+  const usable = new Set(bands.map((b) => b.key));
+  const extra: Measure[] = model ? measuresOf(model) : MEASURES.filter((m) => HELPERS.includes(m.id) && m.kinds.includes(scene.kind) && m.needs.every((k) => usable.has(k)) && !measureProblem(m, scene));
+  const { width, height } = scene.grid;
+  const ground = (model ? model.scale : s.teachTexture.value) ? await runJob('texture', { bands: bands.map((b) => b.data), hide: cloud, scale: model?.scale, width, height }, report, signal) : null;
+  const read = (model ? model.prints : s.teachPrints.value) ? await fingerprintsOf(scene, signal, report) : null;
+  if (model?.prints && !read) throw new PlainError('This model goes by satellite fingerprints, and there are none of this place. They cover land and the water near it.');
+  return {
+    bands,
+    extra,
+    scale: ground?.scale ?? null,
+    values: [...bands.map((b) => b.data), ...extra.map((m) => computeMeasure(m, scene)), ...(ground ? [ground.rough, ground.even] : [])],
+    names: [...bands.map((b) => b.label), ...extra.map((m) => m.name), ...(ground ? ['How rough the ground looks', 'How even the ground looks'] : [])],
+    read,
+  };
 }
 
 export function runTeach(): Promise<void> {
   const scene = s.scene.value!;
-  return whileBusy('Learning from your examples', async (signal, report) => {
+  const open = s.trained.value;
+  const old = open?.model ?? null;
+  return whileBusy(open && usesAsItIs(scene) ? 'Using your trained model' : 'Learning from your examples', async (signal, report) => {
     if (taughtClasses(scene).length < 2) throw new PlainError(`Findspot needs at least two classes with ${MIN_EXAMPLES} examples each, inside the picture and away from cloud.`);
     const hide = hideMask(scene);
-    // Examples from outside the study area still teach what their kind of ground looks like.
-    const cloud = cloudMask(scene);
-    const bands = analysisBands(scene);
-    // Ready-made scores help the method learn from few examples.
-    const usable = new Set(bands.map((b) => b.key));
-    const extra = MEASURES.filter((m) => ['ndvi', 'ndwi', 'bsi', 'gli', 'rvi'].includes(m.id) && m.kinds.includes(scene.kind) && m.needs.every((k) => usable.has(k)) && !measureProblem(m, scene));
-    const { width, height } = scene.grid;
-    const ground = s.teachTexture.value ? await runJob('texture', { bands: bands.map((b) => b.data), hide: cloud, width, height }, report, signal) : null;
-    const features = [...bands.map((b) => b.data), ...extra.map((m) => computeMeasure(m, scene)), ...(ground ? [ground.rough, ground.even] : [])];
-    const names = [...bands.map((b) => b.label), ...extra.map((m) => m.name), ...(ground ? ['How rough the ground looks', 'How even the ground looks'] : [])];
-    const read = s.teachPrints.value ? await fingerprintsOf(scene, signal, report) : null;
+    const { bands, extra, scale, values: features, names, read } = await featuresFor(scene, old, signal, report);
     const prints = read?.prints ?? null;
-    const { training, classes } = buildTraining(scene, features, cloud, prints);
+    const { width, height } = scene.grid;
+    const built = buildTraining(scene, features, cloudMask(scene), prints, open && { training: open.model.training, ids: open.ids });
+    const { classes, fresh } = built;
+    // Nothing new to learn from, so the model labels the image just as it was saved.
+    const asItIs = old !== null && fresh === 0 && sameWay(old) && classes.length === open!.ids.length && classes.every((c, i) => c.id === open!.ids[i]);
+    const training = asItIs ? old.training : built.training;
     const svm = s.teachBy.value === 'svm';
     const trees = s.teachTrees.value;
-    const r = await runJob('teach', { bands: features, prints, hide, training, by: svm ? { learner: 'svm', setting: s.teachSetting.value } : { learner: 'forest', trees }, tidy: s.tidy.value, width, height }, report, signal);
+    const r = await runJob('teach', { bands: features, prints, hide, training, by: svm ? { learner: 'svm', setting: s.teachSetting.value } : { learner: 'forest', trees }, known: asItIs ? old.learnt : null, tidy: s.tidy.value, width, height }, report, signal);
+    const { confusion, importance } = r.test ?? old!;
+    const own = r.learnt.machine;
+    const clicks = new Set(training.group).size;
+    const machine = r.test?.machine ?? (own && old?.setting ? { cost: old.setting.cost, gamma: own.gamma, vectors: own.starts[own.classes], clicks: old.setting.clicks } : undefined);
 
-    const right = r.confusion.reduce((a, row, i) => a + row[i], 0);
-    const tested = r.confusion.flat().reduce((a, b) => a + b, 0);
+    const right = confusion.reduce((a, row, i) => a + row[i], 0);
+    const tested = confusion.flat().reduce((a, b) => a + b, 0);
     let worst = { n: 0, a: 0, b: 0 };
-    r.confusion.forEach((row, a) => row.forEach((n, b) => a !== b && n > worst.n && (worst = { n, a, b })));
+    confusion.forEach((row, a) => row.forEach((n, b) => a !== b && n > worst.n && (worst = { n, a, b })));
     const unreliable = new Uint8Array(r.labels.length);
     let bad = 0;
     let seen = 0;
@@ -864,22 +985,28 @@ export function runTeach(): Promise<void> {
     }
     const share = bad / (seen || 1);
     // One of the 64 numbers by itself means nothing to anyone, so they are judged together.
-    const relied: [string, number][] = names.map((n, i) => [n, r.importance[i]]);
-    if (prints) relied.push(['Satellite fingerprints', r.importance.slice(names.length).reduce((a, b) => a + b, 0)]);
+    const relied: [string, number][] = names.map((n, i) => [n, importance[i]]);
+    if (prints) relied.push(['Satellite fingerprints', importance.slice(names.length).reduce((a, b) => a + b, 0)]);
     const top = [...relied].sort((a, b) => b[1] - a[1]).slice(0, 2).map(([n]) => n.toLowerCase());
-    const meaning = [
-      `When tested on examples it had not seen, it got ${right} of ${tested} right.`,
-      `${sayShare(share)} of the map is marked as unreliable, because the ground there looks unlike your examples or the method was torn between classes.`,
+    const count = (n: number): string => n.toLocaleString('en-GB');
+    const meaning = asItIs
+      ? [
+          `Your trained model made this map. It learned from ${count(clicks)} examples on another image (${learnedOn(old)}), and nothing was learned anew.`,
+          `There it got ${right} of ${tested} right on examples it had not seen. That does not say how good it is here.`,
+        ]
+      : [...(old ? [`It learned from ${count(clicks - fresh)} examples in your trained model and ${fresh ? count(fresh) : 'none'} on this image.`] : []), `When tested on examples it had not seen, it got ${right} of ${tested} right.`];
+    meaning.push(
+      `${sayShare(share)} of the map is marked as unreliable, because the ground there looks unlike ${asItIs ? 'the examples it learned from' : 'your examples'} or the method was torn between classes.`,
       `It relied most on ${top.join(' and ')}.`,
-    ];
-    const clicks = new Set(training.group).size;
-    if (r.machine && r.machine.clicks < clicks) meaning.push(`It learned from ${r.machine.clicks.toLocaleString('en-GB')} of your ${clicks.toLocaleString('en-GB')} examples, taken evenly from every class, because a support vector machine slows down steeply with more. A random forest uses them all.`);
-    if (s.teachPrints.value && !read) meaning.push('There are no satellite fingerprints of this place, so the map was made without them.');
+    );
+    if (machine && machine.clicks < clicks) meaning.push(`It learned from ${count(machine.clicks)} of your ${count(clicks)} examples, taken evenly from every class, because a support vector machine slows down steeply with more. A random forest uses them all.`);
+    if (!old && s.teachPrints.value && !read) meaning.push('There are no satellite fingerprints of this place, so the map was made without them.');
     const checks: string[] = [];
-    if (worst.n > 0) checks.push(`It most often mistook ${classes[worst.a].name} for ${classes[worst.b].name}. A few more examples of both would help.`);
-    if (share > 0.15) checks.push('Add examples inside the striped areas, then run it again. The map should improve.');
-    if (tested < 60) checks.push(`${tested} examples is a small test, so treat the score as a rough guide.`);
-    checks.push('Your examples decide the score. It is only fair if they are spread across the whole area.');
+    if (asItIs) checks.push('Light, season and haze differ from image to image, and a model takes no notice. Compare each class with the picture before you rely on it.');
+    if (worst.n > 0) checks.push(`${asItIs ? 'On the image it learned from, it' : 'It'} most often mistook ${classes[worst.a].name} for ${classes[worst.b].name}. A few more examples of both would help.`);
+    if (share > 0.15) checks.push(asItIs ? 'Add a few examples inside the striped areas, then run it again. It then learns from them as well as from those it has.' : 'Add examples inside the striped areas, then run it again. The map should improve.');
+    if (!asItIs && tested < 60) checks.push(`${tested} examples is a small test, so treat the score as a rough guide.`);
+    if (!asItIs) checks.push('Your examples decide the score. It is only fair if they are spread across the whole area.');
     showResult({
       method: 'teach',
       title: 'Your land cover map',
@@ -893,10 +1020,24 @@ export function runTeach(): Promise<void> {
       unreliableShare: share,
       meaning,
       checks,
-      settings: { ...(r.machine ? { learner: 'support vector machine', cost: r.machine.cost, gamma: Number(r.machine.gamma.toPrecision(4)), settings_chosen_by_testing: s.teachSetting.value === null } : { learner: 'random forest', trees }), texture: ground !== null, fingerprints: read ? read.plan.year : false, tidy: s.tidy.value, bands: bands.map((b) => b.key) },
+      settings: {
+        ...(machine ? { learner: 'support vector machine', cost: machine.cost, gamma: Number(machine.gamma.toPrecision(4)), settings_chosen_by_testing: s.teachSetting.value === null } : { learner: 'random forest', trees }),
+        texture: scale !== null,
+        fingerprints: read ? read.plan.year : false,
+        tidy: s.tidy.value,
+        bands: bands.map((b) => b.key),
+        ...(old ? { trained_model_from: learnedOn(old), learned_again: !asItIs } : {}),
+      },
       credit: read ? PRINTS_CREDIT.text : undefined,
       taught: s.examples.value.filter((e) => classes.some((c) => c.id === e.classId)).map((e) => e.at),
-      figures: { classes: classes.map((c) => c.name), confusion: r.confusion, importance: Object.fromEntries(relied), machine: r.machine },
+      figures: { classes: classes.map((c) => c.name), confusion, importance: Object.fromEntries(relied), machine, ...(asItIs ? { tested_on: learnedOn(old) } : {}) },
+      model: asItIs
+        ? old
+        : {
+            method: 'teach', bands: bandsIn(scene), used: bands.map((b) => b.key), image: imageOf(scene), saved: today(), classes: classes.map(({ name, color }) => ({ name, color })),
+            measures: extra.map((m) => m.id), scale, prints: read?.plan.year ?? null, learnt: r.learnt, training, before: old ? [...new Set([...old.before, learnedOn(old)])] : [],
+            confusion, importance, ...(machine ? { setting: { cost: machine.cost, clicks: machine.clicks } } : {}),
+          },
     });
   });
 }
