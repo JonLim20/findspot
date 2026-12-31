@@ -5,12 +5,13 @@ import { sayPixels } from '../../pixels';
 import { curvesFile } from '../../season';
 import * as s from '../../state';
 import { ToAccuracy } from '../accuracy/ToAccuracy';
-import { featuresFile, fileStem, makeBandsFile, makeGeoTiff, makePicture, makeSeasonStack, placesFile, recipe, saveFile, shapesFile } from '../export';
+import { featuresFile, fileStem, makeBandsFile, makeGeoTiff, makePicture, makeSeasonStack, modelFile, placesFile, recipe, saveFile, shapesFile, spectraFile, trainingFile } from '../export';
 import { flyToPoint, LETTERS } from '../MapView';
 import { Button, Hint, Icon, Prompt, Toggle } from '../parts';
 import { AlikeFiles, sayTally } from './Alike';
 import { Legend } from './Analyse';
 import { NamedFiles } from './Named';
+import { MODEL_NAME } from './Saved';
 
 export function SaveStep() {
   const r = s.result.value;
@@ -109,6 +110,30 @@ export function SaveStep() {
               <Said what="The outlines" saved={saved}>For QGIS and ArcGIS (GeoJSON)</Said>
             </li>
           )}
+          {r?.model && (
+            <li>
+              <Button id="save-model" tip="What was learned here, as one file (ONNX). Open it on another image, in Teach or in Group, or run it in QGIS or Python. It holds what the example pixels reflect, but no positions." onClick={() => void save('-model.onnx', 'The model', modelFile)}>
+                <Icon name="download" /> {MODEL_NAME[r.model.method]}
+              </Button>
+              <Said what="The model" saved={saved}>For other images, QGIS and Python (ONNX)</Said>
+            </li>
+          )}
+          {r?.model?.method === 'teach' && (
+            <li>
+              <Button id="save-table" tip="Every pixel that taught the map, with its class, bands and indices, as a table. Teach any other method with it in R, Python or a spreadsheet. It holds no positions." onClick={() => void save('-training.csv', 'The training table', trainingFile)}>
+                <Icon name="download" /> Training table
+              </Button>
+              <Said what="The training table" saved={saved}>For R, Python or a spreadsheet (CSV)</Said>
+            </li>
+          )}
+          {(r?.mixture || r?.method === 'material') && (
+            <li>
+              <Button id="save-spectra" tip="What each material reflects in every band, as a table. Open it in Unmix or Find material on another image, or in a spreadsheet, R or Python. It holds no positions." onClick={() => void save('-spectra.csv', 'The spectra', spectraFile)}>
+                <Icon name="download" /> Spectra
+              </Button>
+              <Said what="The spectra" saved={saved}>To look for the same in other images (CSV)</Said>
+            </li>
+          )}
           <li>
             <Button id="save-bands" disabled={hide} tip={hide ? 'Switched off while the exact location is hidden.' : 'Every band of the open image or mosaic as a GeoTIFF, for your own work in QGIS or ArcGIS. You can also open it here again.'} onClick={() => void save('-bands.tif', 'The image file', makeBandsFile, fileStem(s.scene.value?.title))}>
               <Icon name="download" /> Image bands
@@ -184,6 +209,9 @@ function WhichFile() {
         </li>
         <li>
           <strong>To work on the picture itself there:</strong> image bands. This is also how to keep a mosaic, since no archive holds it.
+        </li>
+        <li>
+          <strong>To map another image in the same way:</strong> the trained model from Teach, the groups from Group, or the spectra from Unmix and Find material. Each method opens its own file again. The training table is for teaching a method in another program.
         </li>
         <li>
           <strong>To go and look:</strong> places to check. Phones and GPS apps that read GeoJSON can open it.

@@ -137,8 +137,8 @@ describe('support vector machine', () => {
     expect(share(truth.map((c, i) => Number(r.labels[i] === c + 1)))).toBeGreaterThan(0.95);
     expect(r.unlike[1234]).toBe(1);
     expect(share(r.unlike)).toBeLessThan(0.15);
-    expect(r.machine).toMatchObject({ cost: 10, clicks: 60 });
-    expect(r.machine!.vectors).toBeGreaterThan(2);
+    expect(r.test!.machine).toMatchObject({ cost: 10, clicks: 60 });
+    expect(r.test!.machine!.vectors).toBeGreaterThan(2);
     expect(said.every((x) => x.startsWith('true'))).toBe(true);
   });
 });

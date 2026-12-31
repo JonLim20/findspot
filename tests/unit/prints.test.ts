@@ -132,7 +132,7 @@ describe('fingerprints as bands', () => {
       expect(r.labels[i], `pixel ${i}`).toBe(blank ? 0 : i % width < 30 ? 1 : 2);
     }
     expect(r.labels[last]).toBe(0);
-    expect(r.importance).toHaveLength(65);
-    expect(r.importance[0]).toBeLessThan(0.1);
+    expect(r.test!.importance).toHaveLength(65);
+    expect(r.test!.importance[0]).toBeLessThan(0.1);
   });
 });

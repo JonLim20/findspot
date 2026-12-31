@@ -22,7 +22,7 @@ export const SNIPPETS = 32;
 /** Pixels along the side of a snippet. */
 export const SNIPPET_SIDE = 3;
 /** The scores are averaged over a square that reaches this many pixels to each side. */
-const REACH = 2;
+export const REACH = 2;
 /** Pixels beside a piece of the image that its scores depend on. */
 export const MARGIN = REACH + 1;
 /** Likeness and unlikeness to each snippet are numbers of their own, because a high score for one is not simply a low one for the other. */
@@ -31,7 +31,7 @@ export const SNIPPET_BANDS = SNIPPETS * 2;
 const TAPS = SNIPPET_SIDE ** 2;
 /** Keeps snippets that hardly differ from one another from being blown up. As in the paper's own code. */
 export const CALM = 0.001;
-const BIAS = -1;
+export const BIAS = -1;
 
 /** Cuts snippets at random places. The same image always gives the same ones. */
 export function cutSnippets(bands: Float32Array[], mask: Uint8Array, width: number, height: number, seed = 5): Snippets {

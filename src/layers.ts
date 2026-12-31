@@ -20,11 +20,15 @@ const seasonOf = (l: s.Layer): Season | undefined => (s.isResult(l) ? l.result.s
 /** Whether the user works on one result bit by bit, such as by adding examples or moving a slider. A new run then brings the same one up to date. */
 export const buildsOn = (r: AnalysisResult): boolean => r.season !== undefined || r.method === 'teach' || r.method === 'material' || r.method === 'alike' || r.method === 'named' || r.method === 'outline' || r.method === 'shapes';
 
+/** Whether a trained model from a file made this map without learning anything new. */
+export const byModel = (r: AnalysisResult): boolean => r.settings.learned_again === false;
+
 /** Two results with the same key answer the same question, so the newer one takes the place of the older. Other settings ask another question. */
 function keyOf(r: AnalysisResult): string {
   if (r.season) return `season ${r.season.measure} ${r.settings.from} ${r.settings.to}`;
   if (r.naming) return `named ${r.naming.word}`;
-  if (r.method === 'teach') return `teach ${r.settings.learner} ${Boolean(r.settings.fingerprints)}`;
+  // The map of a saved model stays beside the one from the user's own examples.
+  if (r.method === 'teach') return `teach ${r.settings.learner} ${Boolean(r.settings.fingerprints)} ${byModel(r) ? r.settings.trained_model_from : ''}`;
   if (r.method === 'material') return `material ${r.settings.material} ${r.settings.scored_by}`;
   if (buildsOn(r)) return r.method;
   // Which part of it is on the map is not a setting of the run.
@@ -38,7 +42,7 @@ export function nameOf(r: AnalysisResult): string {
   if (r.outlines) return r.outlines.list.length === 1 ? r.outlines.list[0].name : `${r.outlines.list.length} traced features`;
   // The same map made from more than the bands is another layer, and has to be told apart.
   const also = r.also ? `, with ${sayAlso(r.also)}` : '';
-  if (r.method === 'teach') return `Land cover, ${r.settings.learner}${r.settings.fingerprints ? ', with fingerprints' : ''}${also}`;
+  if (r.method === 'teach') return `Land cover, ${r.settings.learner}${r.settings.fingerprints ? ', with fingerprints' : ''}${also}${byModel(r) ? ', saved model' : ''}`;
   if (r.shapes) return `${r.title}${also}`;
   if (r.mixture) return `Unmix, ${typeof r.mixture.shown === 'number' ? lowerFirst(r.mixture.materials[r.mixture.shown - 1].name) : r.mixture.shown === 'mix' ? 'all materials' : 'misfit'}`;
   if (r.method === 'material') return `${r.title}, ${r.settings.scored_by === 'matched filter' ? 'how much' : 'how closely'}`;

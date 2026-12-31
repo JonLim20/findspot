@@ -16,9 +16,10 @@ describe('what Teach and Shapes can use besides the bands', () => {
     const grey = at((x, y) => x / 60 + 0.1 * grain(1)(x, y));
     const same = await runners.pca({ bands: [grey, grey.slice(), grey.map((v) => v * 2 + 1)], hide: null, width, all: true }, quiet);
     expect(same.components).toHaveLength(3);
-    expect(worthCounting(same)).toHaveLength(1);
+    expect(worthCounting(same).components).toHaveLength(1);
+    expect(worthCounting(same).loadings).toEqual([same.loadings[0]]);
     const four = await runners.pca({ bands: [1, 2, 3, 4].map((k) => at((x, y) => x / 60 + grain(k)(x, y))), hide: null, width, all: true }, quiet);
-    expect(worthCounting(four)).toHaveLength(4);
+    expect(worthCounting(four).components).toHaveLength(4);
   });
 
   it('lets components bring out a difference that the bands drown', async () => {
@@ -37,7 +38,7 @@ describe('what Teach and Shapes can use besides the bands', () => {
       }
       return top;
     };
-    const parts = worthCounting(await runners.pca({ bands, hide: null, width, all: true }, quiet));
+    const parts = worthCounting(await runners.pca({ bands, hide: null, width, all: true }, quiet)).components;
     expect(best(parts)).toBeGreaterThan(best(bands) + 0.2);
   });
 

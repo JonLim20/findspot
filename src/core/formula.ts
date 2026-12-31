@@ -12,13 +12,15 @@ export interface Formula {
   /** Set for (a − b) ÷ (a + b), the usual form of an index. */
   pair: [BandKey, BandKey] | null;
   run: (get: (k: BandKey) => Float32Array) => Float32Array;
+  /** Goes through the sum from the inside out, to write it down in another language. */
+  fold: <T>(to: { number: (v: number) => T; band: (k: BandKey) => T; sum: (op: Op, of: T[]) => T }) => T;
 }
 
 /** Its message is written for the user. */
 export class FormulaError extends Error {}
 
 type Node = { is: 'number'; v: number } | { is: 'band'; k: BandKey } | { is: 'sum'; op: Op; of: Node[] };
-type Op = '+' | '-' | '*' | '/' | '^' | 'neg' | 'sqrt' | 'abs' | 'ln' | 'log' | 'exp' | 'tanh' | 'min' | 'max';
+export type Op = '+' | '-' | '*' | '/' | '^' | 'neg' | 'sqrt' | 'abs' | 'ln' | 'log' | 'exp' | 'tanh' | 'min' | 'max';
 
 const SUMS: Record<Op, (a: number, b: number) => number> = {
   '+': (a, b) => a + b,
@@ -240,6 +242,10 @@ function work(n: Node, get: (k: BandKey) => Float32Array, length: number): Float
   return out;
 }
 
+function fold<T>(n: Node, to: { number: (v: number) => T; band: (k: BandKey) => T; sum: (op: Op, of: T[]) => T }): T {
+  return n.is === 'number' ? to.number(n.v) : n.is === 'band' ? to.band(n.k) : to.sum(n.op, n.of.map((x) => fold(x, to)));
+}
+
 const bandsIn = (n: Node): BandKey[] => (n.is === 'band' ? [n.k] : n.is === 'sum' ? n.of.flatMap(bandsIn) : []);
 
 /** Made-up reflectance, different for every band, to see how a formula behaves. */
@@ -265,6 +271,7 @@ export function readFormula(text: string, numbers: ReadonlyMap<number, BandKey> 
     scaleFree: alike(run((k) => trial(k)), run((k) => trial(k, 2))),
     pair: pairIn(top),
     run,
+    fold: (to) => fold(top, to),
   };
 }
 

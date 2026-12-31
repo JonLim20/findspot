@@ -1,9 +1,10 @@
-import { findSpots } from '../../actions';
+import { analysisBands, findSpots } from '../../actions';
 import { sayShare } from '../../core/describe';
 import { averageOf } from '../../core/material';
 import { percentiles } from '../../core/stats';
 import type { AnalysisResult, BandKey, Mixture, Scene } from '../../core/types';
 import { SIZES } from '../../core/unusual';
+import { spectraNow } from '../../models';
 import {
   canUndoPlace, changeMaterial, changePlaces, classesToUnmix, GOOD_CLICKS, MATERIAL_COLOUR, materialReadings, materialsWanted, mostMaterials, runMaterial, runUnmix, runUnusual, sayPixels, showPart, takeSpots, undoPlace,
 } from '../../spectral';
@@ -12,6 +13,7 @@ import { shortBand } from '../bandNames';
 import { Lines, sayIn, type Line } from '../Lines';
 import { Papers } from '../Papers';
 import { Button, Choice, Hint, Icon, Options, Prompt, Slider, Toggle } from '../parts';
+import { OpenSpectra } from './Saved';
 
 /** Settings, results and questions of Find unusual, Find material and Unmix. */
 
@@ -23,11 +25,17 @@ export function spectralMissing(id: 'unusual' | 'material' | 'unmix'): string | 
   const bands = scene.bands.filter((b) => b.key !== 'shade').length;
   if (id === 'material') {
     if (bands < 2) return 'This image has a single band. Telling one material from another takes at least two.';
+    if (s.materialFrom.value === 'file') return s.spectra.value ? (spectraNow(materialReadings.value.bands, s.spectra.value.picked)!.problem ?? null) : 'Open a table of spectra and this will be ready.';
     return materialReadings.value.list.some((x) => x.values) ? null : 'Click the material on the map and this will be ready.';
   }
   if (id === 'unmix') {
     if (scene.kind !== 'optical') return 'Unmix needs an optical image. Light from the parts of a pixel adds up, and radar echoes and heights do not.';
     if (bands < 3) return 'This image has too few bands. Unmix needs at least three.';
+    if (s.mixFrom.value === 'file') {
+      const f = s.spectra.value;
+      if (!f) return 'Open a table of spectra and this will be ready.';
+      return f.model.materials.length < 2 ? 'This table has only one material. Unmix needs at least two.' : spectraNow(analysisBands(scene))!.problem;
+    }
     if (s.mixFrom.value === 'examples' && classesToUnmix(scene).length < 2) return 'Ready once Teach has two classes with an example in this image.';
   }
   return null;
@@ -140,9 +148,23 @@ export function MaterialSettings() {
   const read = list.filter((x) => x.values !== null);
   const fresh = s.spotReadings.value.filter((x) => !s.materialPlaces.value.some((p) => p.at.join() === x.at.join()));
   const chart = bands.length > 1 && read.length > 0;
+  const file = s.materialFrom.value === 'file';
   return (
     <>
       <div class="field">
+        <span class="label">What to look for</span>
+        <Choice
+          label="What to look for"
+          value={s.materialFrom.value}
+          options={[
+            { id: 'clicks', name: 'What I click', note: 'on the map', tip: 'You click places where the material lies in this image. The usual way.' },
+            { id: 'file', name: 'A spectrum from a file', note: s.spectra.value ? `${s.spectra.value.model.materials.length} in the table` : 'saved or measured', tip: 'Uses what the material reflected in another image or in the field. For looking for the same thing elsewhere, or where you cannot click any.' },
+          ]}
+          onChange={(v) => ((s.materialFrom.value = v), (s.mapMode.value = 'none'))}
+        />
+      </div>
+      {file && <MaterialFromFile />}
+      {!file && <div class="field">
         <span class="label">
           {list.length ? `Your clicks: ${list.length}` : 'Click the material on the map'} <Hint tip={`Places where the material lies. One is enough to try. About ${GOOD_CLICKS}, on different patches, are steadier, because a single place can be shaded, damp or mixed.`} />
         </span>
@@ -186,12 +208,12 @@ export function MaterialSettings() {
             Use the {fresh.length === 1 ? 'spot' : `${fresh.length} spots`} you clicked in Look
           </button>
         )}
-      </div>
+      </div>}
       <div class="field">
         <label class="label" for="material-name">
           What do you call it? <Hint tip="Only a name for the result and its files. You can leave it empty. With another name, the next result does not replace this one." />
         </label>
-        <input id="material-name" type="text" maxLength={40} placeholder="Such as slag, white clay or reeds" value={s.materialName.value} data-tip="A name for the result. It does not change what is found." onInput={(e) => (s.materialName.value = e.currentTarget.value)} />
+        <input id="material-name" type="text" maxLength={40} placeholder={file && s.spectra.value ? s.spectra.value.model.materials[s.spectra.value.picked].name : 'Such as slag, white clay or reeds'} value={s.materialName.value} data-tip="A name for the result. It does not change what is found." onInput={(e) => (s.materialName.value = e.currentTarget.value)} />
       </div>
       <div class="field">
         <span class="label">Score by</span>
@@ -209,6 +231,50 @@ export function MaterialSettings() {
   );
 }
 
+/** The spectrum to look for, chosen from the opened table, with its line on the chart. */
+function MaterialFromFile() {
+  const scene = s.scene.value!;
+  const f = s.spectra.value;
+  const { bands } = materialReadings.value;
+  const now = f && spectraNow(bands, f.picked)!;
+  const [it] = now?.materials ?? [];
+  return (
+    <div class="field">
+      {f && (
+        <>
+          <label class="row small" for="which-spectrum">
+            Material
+            <select id="which-spectrum" class="slim" value={f.picked} data-tip={`The materials in “${f.name}”. Choose the one to look for.`} onChange={(e) => (s.spectra.value = { ...f, picked: Number(e.currentTarget.value) })}>
+              {f.model.materials.map((m, i) => (
+                <option key={i} value={i}>
+                  {m.name}
+                </option>
+              ))}
+            </select>
+          </label>
+          {now!.problem && <p class="small warn">{now!.problem}</p>}
+          {it && (
+            <>
+              <Lines bands={bands} units={scene.units} label={`What ${it.name} reflects, beside the usual ground of the image`} lines={[{ id: 'usual', name: 'usual ground', color: '#6f8286', values: bands.map((b) => usual(scene, b.key)), dashed: true }, { id: 'known', name: it.name, color: MATERIAL_COLOUR, values: it.values }]} />
+              <p class="small muted line-key">
+                <span>
+                  <i style={{ background: MATERIAL_COLOUR }} /> {it.name}
+                </span>
+                <span>
+                  <i class="dashed" /> Usual ground here
+                </span>
+              </p>
+            </>
+          )}
+        </>
+      )}
+      <p class="row small links">
+        <OpenSpectra use="material" />
+      </p>
+    </div>
+  );
+}
+
 const linesOf = (scene: Scene, keys: BandKey[], clicks: { id: number; values: number[] }[]): Line[] => [
   { id: 'usual', name: 'usual ground', color: '#6f8286', values: keys.map((k) => usual(scene, k)), dashed: true },
   ...clicks.map((c, i) => ({ id: c.id, name: `click ${i + 1}`, color: MATERIAL_COLOUR, values: c.values, faint: true })),
@@ -223,7 +289,7 @@ export function MaterialPrompts() {
   const by = (v: 'amount' | 'kind') => ({ pick: () => void (s.materialBy.value = v), on: s.materialBy.value === v });
   return (
     <>
-      <Prompt id="good-clicks" ask="Where should I click?">
+      {s.materialFrom.value === 'clicks' && <Prompt id="good-clicks" ask="Where should I click?">
         <ul class="plain">
           <li>
             <strong>Where it is purest.</strong> The middle of the largest patch, away from its edge, trees and shade.
@@ -239,6 +305,15 @@ export function MaterialPrompts() {
           </li>
         </ul>
         <Papers list={[{ id: 'sivitskis', on: 'a material learned from slag heaps that had been surveyed on foot' }]} />
+      </Prompt>}
+      <Prompt id="clicks-or-file" ask="My clicks, or a spectrum from a file?">
+        <Options
+          items={[
+            { label: 'My clicks', why: 'If you can point to the material in this image. It is then seen in the same light and season as everything else, which gives the surest scores.', pick: () => void (s.materialFrom.value = 'clicks'), on: s.materialFrom.value === 'clicks' },
+            { label: 'A spectrum from a file', why: 'If you know the material from another image, or from a spectrometer in the field, and not where it lies here. Damp, dust and season change what it reflects, so expect rougher scores.', pick: () => void ((s.materialFrom.value = 'file'), (s.mapMode.value = 'none')), on: s.materialFrom.value === 'file' },
+          ]}
+        />
+        <Papers list={[{ id: 'somers', on: 'how much one material varies from place to place' }]} />
       </Prompt>
       <Prompt id="which-match" ask="How much of it, or how closely it matches?">
         <Options
@@ -270,17 +345,33 @@ export function UnmixSettings() {
           options={[
             { id: 'image', name: 'Found in the image', note: 'the purest ground in it', tip: 'Looks for the places that differ most from each other, each made of one kind of ground. Nothing to prepare.' },
             { id: 'examples', name: 'Your examples in Teach', note: classes.length ? `${classes.length} with examples` : 'none yet', tip: 'Uses the average of your examples of each class. Best when you know places that hold nothing but one kind of ground.' },
+            { id: 'file', name: 'A table of spectra', note: s.spectra.value ? `${s.spectra.value.model.materials.length} in the table` : 'saved or measured', tip: 'Uses materials that you saved from another image, or that were measured in the field. The shares are then of the same materials in every image, so that dates can be compared.' },
           ]}
           onChange={(v) => (s.mixFrom.value = v)}
         />
       </div>
       {s.mixFrom.value === 'image' ? (
         most >= 2 && <Slider id="materials" label={`Number of materials: ${materialsWanted(scene)}`} tip={`Fewer give a simple picture. More explain the image better, but soon two of them are nearly the same. With ${most} bands it can tell ${most} apart at most.`} min={2} max={most} step={1} value={materialsWanted(scene)} low="Simpler" high="Finer" onInput={(v) => (s.mixCount.value = v)} />
+      ) : s.mixFrom.value === 'file' ? (
+        <div class="field">
+          <SpectraToUnmix most={most} />
+          <p class="row small links">
+            <OpenSpectra use="unmix" />
+          </p>
+        </div>
       ) : (
         <p class="small muted">{classes.length ? `${classes.slice(0, most).map((c) => c.name).join(', ')}.${classes.length > most ? ` Only the first ${most} are used.` : ''}` : 'Teach has no examples in this image yet.'}</p>
       )}
     </>
   );
+}
+
+function SpectraToUnmix({ most }: { most: number }) {
+  const f = s.spectra.value;
+  if (!f) return null;
+  const { problem } = spectraNow(analysisBands(s.scene.value!))!;
+  const names = f.model.materials.map((m) => m.name);
+  return problem ? <p class="small warn">{problem}</p> : <p class="small muted">{`${names.slice(0, most).join(', ')}.${names.length > most ? ` Only the first ${most} are used.` : ''}`}</p>;
 }
 
 export function UnmixPrompts() {
@@ -301,11 +392,12 @@ export function UnmixPrompts() {
         <p>Look at the chart in the result. If two lines run nearly together, ask for one fewer.</p>
         <Papers list={[{ id: 'small', on: 'soil, plants and dark ground in nearly every image' }, { id: 'changDu', on: 'estimating how many kinds of ground an image can tell apart' }]} />
       </Prompt>
-      <Prompt id="which-pure" ask="Found in the image, or my own examples?">
+      <Prompt id="which-pure" ask="Found in the image, my own examples, or a table?">
         <Options
           items={[
             { label: 'Found in the image', why: 'A quick start. The purest ground in the image may still be a mixture, so read the names as guesses.', pick: () => void (s.mixFrom.value = 'image'), on: s.mixFrom.value === 'image' },
             { label: 'My examples in Teach', why: 'More trustworthy if you can point to pure places: the middle of a pond, a bare field, closed forest. The classes have to cover everything in the image.', pick: () => void (s.mixFrom.value = 'examples'), on: s.mixFrom.value === 'examples' },
+            { label: 'A table of spectra', why: 'To follow the same materials through several images. Save the spectra from the first result, and use them on the others. Season and damp change them, so check the misfit in each image.', pick: () => void (s.mixFrom.value = 'file'), on: s.mixFrom.value === 'file' },
           ]}
         />
         <Papers list={[{ id: 'somers', on: 'why one line on the chart never fits a material everywhere' }]} />
@@ -320,7 +412,7 @@ export function MixtureParts({ m }: { m: Mixture }) {
     <section class="controls">
       <h2>What the pixels are made of</h2>
       <p class="small">
-        {m.from === 'image' ? 'The purest kinds of ground in this image, and their share of all of it. The names are guesses, so rename what you recognise.' : 'Your classes from Teach, and their share of the whole image.'}
+        {m.from === 'image' ? 'The purest kinds of ground in this image, and their share of all of it. The names are guesses, so rename what you recognise.' : m.from === 'file' ? 'The materials in your table, and their share of the whole image.' : 'Your classes from Teach, and their share of the whole image.'}
       </p>
       <ul class="keys">
         {m.materials.map((x, i) => (
@@ -424,7 +516,7 @@ export function SpectralAgain({ r }: { r: AnalysisResult }) {
     return (
       <label class="row small again" for="again">
         Score it by
-        <select id="again" class="slim" disabled={busy} value={r.settings.scored_by === 'matched filter' ? 'amount' : 'kind'} data-tip="Scores the same clicks in the other way at once. The result you have stays in Layers, so you can compare the two." onChange={(e) => ((s.materialBy.value = e.currentTarget.value as 'amount' | 'kind'), void runMaterial())}>
+        <select id="again" class="slim" disabled={busy} value={r.settings.scored_by === 'matched filter' ? 'amount' : 'kind'} data-tip="Scores the same material in the other way at once. The result you have stays in Layers, so you can compare the two." onChange={(e) => ((s.materialBy.value = e.currentTarget.value as 'amount' | 'kind'), void runMaterial())}>
           <option value="amount">How much of it</option>
           <option value="kind">How closely it matches</option>
         </select>
@@ -529,9 +621,9 @@ export function SpectralNumbers({ r }: { r: AnalysisResult }) {
   return (
     <>
       <p>
-        Your material stands out from the usual ground by {round(f.stands_out_by as number)} <Hint tip="Mahalanobis distance between your clicks and the average of the image. Below about 3 the scores are rough. One divided by it is how far the matched filter wanders where there is none of the material." />
+        Your material stands out from the usual ground by {round(f.stands_out_by as number)} <Hint tip="Mahalanobis distance between the material and the average of the image. Below about 3 the scores are rough. One divided by it is how far the matched filter wanders where there is none of the material." />
       </p>
-      <Table keys={keys} rows={[{ name: 'Your clicks', color: MATERIAL_COLOUR, values: f.average_of_clicks as number[] }, { name: 'Usual ground', color: '#6f8286', values: keys.map((k) => usual(scene, k)) }]} scene={scene} />
+      <Table keys={keys} rows={[{ name: f.spectrum ? 'Your spectrum' : 'Your clicks', color: MATERIAL_COLOUR, values: (f.spectrum ?? f.average_of_clicks) as number[] }, { name: 'Usual ground', color: '#6f8286', values: keys.map((k) => usual(scene, k)) }]} scene={scene} />
     </>
   );
 }

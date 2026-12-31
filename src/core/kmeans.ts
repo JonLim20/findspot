@@ -1,12 +1,24 @@
 import { symmetricEigen } from './pca';
 import { meanAndSd, seededRandom } from './stats';
 
+/** All it takes to sort other pixels into the same groups. */
+export interface Sorting {
+  /** The scale that each band was put on. */
+  mean: Float64Array;
+  sd: Float64Array;
+  /** Row c holds how much of each scaled band goes into direction c (see evenOut). */
+  turn: Float64Array;
+  /** The middle of each group along those directions, one group after another. */
+  centres: Float64Array;
+}
+
 export interface KMeansResult {
   /** 0 where there is no data, otherwise 1 to k. */
   labels: Uint8Array;
   /** Average band values of each group, in the original units. */
   centres: number[][];
   counts: number[];
+  sorting: Sorting;
 }
 
 /**
@@ -40,7 +52,7 @@ export function kmeans(
   const v = new Float64Array(d);
   for (let s = 0; s < m; s++) {
     for (let b = 0; b < d; b++) v[b] = pts[s * d + b];
-    turn(v, pts, s * d);
+    turnBy(turn, v, pts, s * d);
   }
 
   let best: Float64Array | null = null;
@@ -53,18 +65,26 @@ export function kmeans(
     }
     onProgress?.(((r + 1) / restarts) * 0.5);
   }
-  const c = best!;
+  const sorting: Sorting = { mean: Float64Array.from(stats, (x) => x.mean), sd: Float64Array.from(stats, (x) => x.sd), turn, centres: best! };
+  return { ...sortInto(sorting, bands, mask, (p) => onProgress?.(0.5 + p * 0.5)), sorting };
+}
 
+/** Gives every pixel to the nearest group. */
+export function sortInto({ mean, sd, turn, centres: c }: Sorting, bands: Float32Array[], mask: Uint8Array, onProgress?: (p: number) => void): Omit<KMeansResult, 'sorting'> {
+  const d = bands.length;
+  const n = mask.length;
+  const k = c.length / d;
   const labels = new Uint8Array(n);
   const counts = new Array<number>(k).fill(0);
   const sums = new Float64Array(k * d);
+  const v = new Float64Array(d);
   const at = new Float64Array(d);
   const report = Math.ceil(n / 10);
   for (let i = 0; i < n; i++) {
-    if (i % report === 0) onProgress?.(0.5 + (i / n) * 0.5);
+    if (i % report === 0) onProgress?.(i / n);
     if (!mask[i]) continue;
-    for (let b = 0; b < d; b++) v[b] = (bands[b][i] - stats[b].mean) / stats[b].sd;
-    turn(v, at, 0);
+    for (let b = 0; b < d; b++) v[b] = (bands[b][i] - mean[b]) / sd[b];
+    turnBy(turn, v, at, 0);
     let near = 0;
     let nearD = Infinity;
     for (let g = 0; g < k; g++) {
@@ -82,8 +102,8 @@ export function kmeans(
     counts[near]++;
     for (let b = 0; b < d; b++) sums[near * d + b] += bands[b][i];
   }
-  // A group that only the sample had members of has no average of its own. No pixel carries its number.
-  const centres = Array.from({ length: k }, (_, g) => bands.map((_b, b) => (counts[g] ? sums[g * d + b] / counts[g] : stats[b].mean)));
+  // A group without a single pixel here has no average of its own. No pixel carries its number.
+  const centres = Array.from({ length: k }, (_, g) => bands.map((_b, b) => (counts[g] ? sums[g * d + b] / counts[g] : mean[b])));
   return { labels, centres, counts };
 }
 
@@ -97,7 +117,7 @@ const NOTHING = 1e-9;
  * spread would go too far the other way and let noise in. In our tests on a PlanetScope scene and seven Sentinel-2
  * pictures, halfway was better than either end.
  */
-function evenOut(pts: Float64Array, m: number, d: number): (from: Float64Array, to: Float64Array, at: number) => void {
+function evenOut(pts: Float64Array, m: number, d: number): Float64Array {
   const cov = Array.from({ length: d }, () => new Array<number>(d).fill(0));
   const mean = new Float64Array(d);
   for (let s = 0; s < m; s++) for (let b = 0; b < d; b++) mean[b] += pts[s * d + b] / m;
@@ -108,13 +128,16 @@ function evenOut(pts: Float64Array, m: number, d: number): (from: Float64Array, 
   values.forEach((v, c) => {
     if (v > NOTHING) for (let b = 0; b < d; b++) turn[c * d + b] = vectors[b][c] / Math.sqrt(Math.sqrt(v));
   });
-  return (from, to, at) => {
-    for (let c = 0; c < d; c++) {
-      let t = 0;
-      for (let b = 0; b < d; b++) t += turn[c * d + b] * from[b];
-      to[at + c] = t;
-    }
-  };
+  return turn;
+}
+
+function turnBy(turn: Float64Array, from: Float64Array, to: Float64Array, at: number): void {
+  const d = from.length;
+  for (let c = 0; c < d; c++) {
+    let t = 0;
+    for (let b = 0; b < d; b++) t += turn[c * d + b] * from[b];
+    to[at + c] = t;
+  }
 }
 
 function lloyd(pts: Float64Array, m: number, d: number, k: number, random: () => number): { centres: Float64Array; cost: number } {

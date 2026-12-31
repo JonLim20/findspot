@@ -16,6 +16,9 @@ export interface PcaResult {
   pattern: number[];
 }
 
+/** The amounts that make components out of bands, for making the same ones from another image. */
+export type Patterns = Pick<PcaResult, 'loadings' | 'mean' | 'sd'>;
+
 /** Distance between the pixels that are compared to tell pattern from grain. */
 const APART = 2;
 

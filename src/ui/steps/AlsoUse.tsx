@@ -63,7 +63,11 @@ export function WhatElse({ of }: { of: Takes }) {
         ];
   return (
     <Prompt id="what-else" ask="Would PCA components or the slope help?">
-      <Options items={items.filter((_, i) => i === 0 || (i === 1 ? can.patterns : can.slope))} />
+      {of === 'teach' && s.trained.value ? (
+        <p>Your trained model has settled this. Put it away to choose for yourself.</p>
+      ) : (
+        <Options items={items.filter((_, i) => i === 0 || (i === 1 ? can.patterns : can.slope))} />
+      )}
       {can.patterns && (
         <p>
           <strong>Why all the components?</strong>{' '}
@@ -115,11 +119,13 @@ export const alsoPapers = (of: Takes, { patterns, slope }: AlsoUsed): Reading[] 
 export function AlsoDetail({ of }: { of: Takes }) {
   const can = canUse(s.scene.value!.bands);
   const { patterns, slope } = s.alsoUse[of];
+  const model = of === 'teach' ? s.trained.value?.model : undefined;
   return (
     <>
       {can.patterns && patterns.value && (
         <p>
-          The components are those of a principal component analysis of the bands you use, on the same ground. {of === 'teach' ? 'All of them join the bands, indices and texture, each as one more number for every pixel.' : 'All of them stand in for the bands, and each is divided by its own spread (PCA whitening).'}
+          {model ? 'The components are those of the image that your trained model learned from. The bands are added up in the same amounts here, so that component 2 shows the same thing in both.' : 'The components are those of a principal component analysis of the bands you use, on the same ground.'}{' '}
+          {of === 'teach' ? 'All of them join the bands, indices and texture, each as one more number for every pixel.' : 'All of them stand in for the bands, and each is divided by its own spread (PCA whitening).'}
         </p>
       )}
       {can.slope && slope.value && (

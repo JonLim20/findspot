@@ -45,13 +45,17 @@ export function HowItSeesTexture() {
           <span>How alike they are becomes a score</span>
         </figcaption>
       </figure>
-      <Options
-        items={[
-          { label: 'Snippets of your image', why: `A sound first choice. Findspot cuts ${SNIPPETS} squares of 3 by 3 pixels at random places, and scores every place by how much it looks like each of them. So your own ground decides what counts as texture.`, ...pick('snippets') },
-          { label: 'Rough and even', why: 'When you must be able to explain every number in a report. There are two: how much neighbouring pixels differ, and how even the ground is.', ...pick('rough') },
-          { label: 'None', why: 'When you look for something only a few pixels wide, such as a narrow bank. Texture is measured over 5 to 7 pixels, so it blurs such things.', ...pick('off') },
-        ]}
-      />
+      {s.trained.value ? (
+        <p>Your trained model has settled this. Put it away to choose for yourself.</p>
+      ) : (
+        <Options
+          items={[
+            { label: 'Snippets of your image', why: `A sound first choice. Findspot cuts ${SNIPPETS} squares of 3 by 3 pixels at random places, and scores every place by how much it looks like each of them. So your own ground decides what counts as texture.`, ...pick('snippets') },
+            { label: 'Rough and even', why: 'When you must be able to explain every number in a report. There are two: how much neighbouring pixels differ, and how even the ground is.', ...pick('rough') },
+            { label: 'None', why: 'When you look for something only a few pixels wide, such as a narrow bank. Texture is measured over 5 to 7 pixels, so it blurs such things.', ...pick('off') },
+          ]}
+        />
+      )}
       <p>
         We tried all three on six Sentinel-2 images and checked the maps against the ESA WorldCover map. With 8 examples in each class, a random forest was right at 69 places out of 100 with snippets, at 64 with rough and even, and at 62 with colour only. With 20 examples it was 74, 69 and 67. A support vector machine gained less, about 2 places out of 100. Together with satellite fingerprints, all three came out alike. We have not tested them on archaeological sites, or on images sharper than 10 m.
       </p>
