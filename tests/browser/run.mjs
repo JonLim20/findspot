@@ -1708,7 +1708,7 @@ const scenarios = {
         await page.click('#section-fine > summary');
         assert.equal(await page.locator('[aria-label="Texture"] [aria-checked=true] .choice-name').innerText(), 'Snippets');
         await tipped(t, 'Teach, fine settings');
-        await page.locator('[aria-label="Texture"]').scrollIntoViewIfNeeded();
+        await page.evaluate(() => document.querySelector('[aria-label="Texture"]').scrollIntoView({ block: 'center' }));
         await t.shot('choice');
         await page.click('#section-papers > summary');
         assert.match(await page.locator('#section-papers').innerText(), /random convolutional features, a method also known as MOSAIKS/);
@@ -1759,6 +1759,7 @@ const scenarios = {
     assert.equal(await page.locator('#fingerprint-year').inputValue(), '2025');
     assert.match(await t.panel(), /Your image is from 2026, and the newest fingerprints are of 2025/);
     await tipped(t, 'Teach with fingerprints');
+    assert.match(await page.locator('#texture-spare').textContent(), /texture made no difference/);
     archive.answers = 'fails';
     await page.click('#run');
     await page.waitForSelector('.problem >> text=The archive of satellite fingerprints did not answer');
@@ -2415,7 +2416,7 @@ const scenarios = {
     await t.practice();
     assert.match(await t.page.locator('.methods li:has(strong:text-is("Teach"))').innerText(), /Random forest or support vector machine/);
     await t.method('Teach');
-    assert.equal(await t.page.locator('.choice[aria-checked=true]').innerText(), 'Random forest\nMany small trees vote');
+    assert.equal(await t.page.locator('[aria-label="How it learns"] [aria-checked=true]').innerText(), 'Random forest\nMany small trees vote');
     await openLand(t);
     await t.run();
     assert.match(await t.panel(), /Random forest classification/);

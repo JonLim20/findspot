@@ -158,7 +158,10 @@ function Source({ year }: { year: number }) {
           <strong>What was left out.</strong> Pieces under 0.09 ha or over 500 ha, and pieces that three maps of cropland hardly show as cropland at all.
         </p>
         <p>
-          <strong>Certainty</strong> is the average chance of lying inside a field, over the whole field. It is good for ranking fields. A certainty of 80 does not mean that 80 out of 100 such fields are real, because no such check against the ground has been published.
+          <strong>Certainty</strong> is the average chance of lying inside a field, over the whole field. It is good for ranking fields. A certainty of 80 does not mean that 80 out of 100 such fields are real. Its makers never measured that.
+        </p>
+        <p>
+          <strong>How right it is.</strong> This second edition has not been checked against the ground. The first one was, for 2024, with the field registers of three countries. Of the ground that it called field, 90% was field in Austria, 87% in Latvia and 65% in Finland. That test did not ask whether the borders between fields were right.
         </p>
         <p>
           <strong>Look out for</strong> narrow strips and small plots that were joined into one, and for fields that are missing. In our own look at six places, large fields in England and Italy followed the picture well, and strips in the Khabur valley in Syria ran together. A field here says nothing about who owns the land.
@@ -176,7 +179,7 @@ function Source({ year }: { year: number }) {
           </Away>
           .
         </p>
-        <Papers list={[{ id: 'kerner', on: 'the examples behind such models, and how well models do' }]} />
+        <Papers list={[{ id: 'firstFields', on: 'how the first edition of this map was made and checked' }, { id: 'kerner', on: 'the examples behind such models, and how well models do' }]} />
       </More>
     </div>
   );

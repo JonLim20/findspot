@@ -20,6 +20,11 @@ export function TextureChoice() {
         Texture <Hint tip="What Teach sees of the ground around each pixel, besides the pixel’s own colour. It helps tell forest from fields, and blurs edges a little." />
       </span>
       <Choice label="Texture" value={s.teachTexture.value} options={WAYS} onChange={(id) => (s.teachTexture.value = id)} />
+      {s.teachPrints.value && s.teachTexture.value !== 'off' && (
+        <p class="small muted" id="texture-spare">
+          With satellite fingerprints, texture made no difference in our tests on images of 10 m. None is the quickest.
+        </p>
+      )}
     </div>
   );
 }
@@ -48,7 +53,7 @@ export function HowItSeesTexture() {
         ]}
       />
       <p>
-        We tried all three on six Sentinel-2 images and checked the maps against the ESA WorldCover map. With 8 examples in each class, a random forest was right at 69 places out of 100 with snippets, at 64 with rough and even, and at 62 with colour only. With 20 examples it was 74, 69 and 67. A support vector machine gained less, about 2 places out of 100. We have not tested them on archaeological sites, or on images sharper than 10 m.
+        We tried all three on six Sentinel-2 images and checked the maps against the ESA WorldCover map. With 8 examples in each class, a random forest was right at 69 places out of 100 with snippets, at 64 with rough and even, and at 62 with colour only. With 20 examples it was 74, 69 and 67. A support vector machine gained less, about 2 places out of 100. Together with satellite fingerprints, all three came out alike. We have not tested them on archaeological sites, or on images sharper than 10 m.
       </p>
       <Papers list={[{ id: 'rolf', on: 'where the idea of snippets comes from, and maps of forest, roads and more made with it' }, { id: 'haralick', on: 'the older way, by measures of texture' }]} />
     </Prompt>
