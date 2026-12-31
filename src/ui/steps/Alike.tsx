@@ -12,7 +12,7 @@ import { fileStem, saveFile } from '../export';
 import { Button, Choice, Hint, Icon, More, Toggle } from '../parts';
 
 /** A square cut from the picture as it is on the map, with the place itself framed in the middle. */
-function Cutout({ x, y, size }: { x: number; y: number; size: number }) {
+export function Cutout({ x, y, size }: { x: number; y: number; size: number }) {
   const ref = useRef<HTMLCanvasElement>(null);
   const scene = s.scene.value!;
   const { rgba } = picture(scene);
@@ -216,12 +216,12 @@ export function AlikeFiles() {
   );
 }
 
-function MapFiles({ id, name, note, what, make }: { id: string; name: string; note: string; what: string; make: () => Mark[] }) {
+export function MapFiles({ id, name, note, what, make, method = 'find alike' }: { method?: string; id: string; name: string; note: string; what: string; make: () => Mark[] }) {
   const hide = s.hideLocation.value;
   const save = (kind: 'geojson' | 'kml'): void => {
     const marks = make();
     const [text, type] = kind === 'kml' ? [marksKml(marks, `Findspot, ${name.toLowerCase()}`), 'application/vnd.google-earth.kml+xml'] : [marksGeoJson(marks), 'application/geo+json'];
-    saveFile(`${fileStem(`find alike ${name}`)}.${kind}`, new Blob([text], { type }));
+    saveFile(`${fileStem(`${method} ${name}`)}.${kind}`, new Blob([text], { type }));
     s.unsavedVerdicts.value = false;
   };
   const tip = (rest: string): string => (hide ? 'Switched off while the exact location is hidden. The switch is on the Download step.' : `${what} ${rest}`);

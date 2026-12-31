@@ -10,6 +10,7 @@ import { flyToPoint, LETTERS } from '../MapView';
 import { Button, Hint, Icon, Prompt, Toggle } from '../parts';
 import { AlikeFiles, sayTally } from './Alike';
 import { Legend } from './Analyse';
+import { NamedFiles } from './Named';
 
 export function SaveStep() {
   const r = s.result.value;
@@ -92,7 +93,7 @@ export function SaveStep() {
               <Said what="The curves" saved={saved}>For a spreadsheet (CSV)</Said>
             </li>
           )}
-          {r?.outlines && (
+          {r?.method === 'outline' && r.outlines && (
             <li>
               <Button id="save-outlines" disabled={hide || !r.outlines.list.length} tip={hide ? 'Switched off while the exact location is hidden.' : r.outlines.list.length ? 'Your traced features with their names, areas, lengths and widths, as GeoJSON.' : 'Trace a feature first.'} onClick={() => void save('-outlines.geojson', 'The outlines', featuresFile)}>
                 <Icon name="download" /> Outlines
@@ -128,6 +129,7 @@ export function SaveStep() {
           </li>
         </ul>
         {r?.method === 'alike' && <AlikeFiles />}
+        {r?.naming && r.outlines!.list.length > 0 && <NamedFiles count={r.outlines!.list.length} />}
         <div class="prompts">
           <WhichFile />
           <HideOrNot />

@@ -59,6 +59,7 @@ export function suggestMethods(goal: GoalId, scene: SceneFacts): Suggestion[] {
     shapes: 'Picks out whole features by their form, with nothing to prepare.',
     outline: 'For something you can already see. It traces the edge so that you can measure it and take it to QGIS.',
     alike: 'For when you have found one and want to know where the others are.',
+    named: 'For computers with a graphics card. You type a word or box an example, and every match gets an outline.',
     unusual: 'A short list of places that do not match the ground around them, with nothing to prepare.',
     material: 'Follows one soil, stone or plant across the image, from a few clicks on it.',
     unmix: 'Says how much of each pixel is soil, plants or water, where Group and Teach give it one name.',
@@ -80,6 +81,7 @@ export function suggestMethods(goal: GoalId, scene: SceneFacts): Suggestion[] {
       start.highlight = highlight('This may make an outline easier to see.');
       also.outline = 'Traces one enclosure or pond that you point at, where Shapes searches the whole image.';
       also.group = 'Sorts by colour alone, so it does not know one form from another.';
+      also.named = 'Goes by a word, such as “circle” or “building”, and outlines every match. It needs a graphics card.';
       also.alike = 'Shapes goes by form alone. This goes by the whole look of an example that you mark.';
       also.unusual = 'Goes by colour and size, and not by form. Good for a building or pond that stands alone.';
       break;
@@ -96,6 +98,7 @@ export function suggestMethods(goal: GoalId, scene: SceneFacts): Suggestion[] {
       also.material = 'For when what you know is a soil or a stone, and not a thing with a form.';
       start.highlight = highlight('If what you found stands out in one of them, the others may too.');
       also.teach = 'Takes longer, and suits things that cover much of the image, such as one kind of field.';
+      also.named = 'Takes a box around one, or a word, and gives each match its outline. It needs a graphics card.';
       also.shapes = 'If they all share a form, such as round or rectangular, this finds the others without an example.';
       also.unusual = 'If what you found differs from everything around it, the others may be on this list.';
       break;
@@ -110,6 +113,7 @@ export function suggestMethods(goal: GoalId, scene: SceneFacts): Suggestion[] {
     case 'edge':
       start.outline = 'You draw a box around it and a vision model traces its edge, ready to measure or save.';
       start.highlight = highlight('This may make an edge easier to see before you trace it.');
+      also.named = 'Outlines all things of one kind at once, from a word or one example. It needs a graphics card.';
       also.shapes = 'Outlines everything in the image at once, with nothing to draw. The edges are rougher.';
       also.group = 'Its borders run where the colour changes, which is not always where the feature ends.';
       also.teach = 'For the edge of a whole kind of ground, such as a forest, and not of one feature.';
@@ -146,6 +150,7 @@ export function suggestMethods(goal: GoalId, scene: SceneFacts): Suggestion[] {
       also.group = 'Usually puts open water in a group of its own.';
       also.shapes = 'Outlines ponds, moats and channels as whole pieces.';
       also.outline = 'Water has a clear edge, so a single pond or moat is quick to trace and measure.';
+      also.named = 'Type “pond” or “river”, and it outlines each one it sees. It needs a graphics card.';
       also.alike = 'Mark one pond or moat, and it lists the others that look like it.';
       break;
     case 'ground':
@@ -167,7 +172,7 @@ export function suggestMethods(goal: GoalId, scene: SceneFacts): Suggestion[] {
     also.group = 'Works, though this image has few bands, so groups may be coarse.';
     also.teach = 'Works, though more bands would help it tell classes apart.';
   }
-  return (['highlight', 'group', 'unusual', 'material', 'unmix', 'teach', 'compare', 'season', 'shapes', 'outline', 'alike'] as const).map((method) => ({
+  return (['highlight', 'group', 'unusual', 'material', 'unmix', 'teach', 'compare', 'season', 'shapes', 'outline', 'alike', 'named'] as const).map((method) => ({
     method,
     start: method in start,
     reason: start[method] ?? also[method],
