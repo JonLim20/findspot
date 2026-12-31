@@ -2825,6 +2825,7 @@ const scenarios = {
     await t.page.click('.banner >> text=Done');
     await t.page.fill('#material-name', 'Open water');
     assert.match(await t.panel(), /Your clicks on average/);
+    assert.ok(await t.page.locator('p.line-key').evaluate((e) => e.clientHeight >= e.scrollHeight), 'the key under the chart has room for its words');
     await tipped(t, 'Find material');
     await t.shot('clicks');
     await answered(t, 'Find material');
