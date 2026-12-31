@@ -4755,6 +4755,62 @@ const online = {
     assert.match(card, /A\s+Stood out clearly from 2\d June 2018 to \d August 2018, lower than the ground beside it/);
     assert.match(card, /B\s+Never clearly stood out/);
   },
+
+  /** Maiden Castle: a component on two dates, shapes from the slope of fine heights, and a component opened again. */
+  async hillfort(t) {
+    const { page } = t;
+    await page.fill('#place', '50.6945, -2.4700');
+    await page.click('.found button');
+    await page.click('#next');
+    await page.click('[data-source=sentinel2]');
+    await page.fill('#date-from', '2023-05-01');
+    await page.fill('#date-to', '2023-09-30');
+    await page.waitForSelector('.thumb.ready');
+    await page.click('.pictures button >> nth=0');
+    await page.waitForSelector('text=Take a look around', { timeout: 90_000 });
+    await t.idle();
+    await page.click('#next');
+    await t.method('Highlight');
+    await t.run();
+    await page.click('#component-2');
+    await t.shot('component');
+    await page.click('#component-view');
+    console.log(await page.locator('#component-kept').innerText());
+    await page.click('text=Next: download');
+    const saved = await t.download('#save-tiff');
+    await page.click('.steps button:has-text("Analyse")');
+    await page.click('text=All methods');
+    await t.method('Shapes');
+    await page.click('text=Fine settings');
+    await page.check('#also-pca');
+    await page.check('#also-slope');
+    console.log(await page.locator('#slope-note').innerText());
+    const began = Date.now();
+    await page.click('#run');
+    await page.waitForSelector('text=What it shows', { timeout: 200_000 });
+    await t.idle();
+    console.log(`shapes from components and slope: ${((Date.now() - began) / 1000).toFixed(0)} s`);
+    await page.evaluate(() => { window.findspotMap.jumpTo({ center: [-2.47, 50.6945], zoom: 14.2 }); });
+    await t.shot('shapes');
+    await page.click('text=All methods');
+    await t.method('Compare');
+    await page.waitForSelector('.pictures li');
+    await page.click('.pictures button >> nth=1');
+    await page.waitForSelector('text=Choose another date', { timeout: 90_000 });
+    await page.click('#more-scores');
+    await page.click('[role=option]:has-text("PCA 2 of")');
+    await t.run();
+    assert.match(await t.panel(), /PCA 2 of \d+ \w+ 2023/);
+    await t.shot('compared');
+    await page.click('.steps button:has-text("Place")');
+    await page.setInputFiles('#own-image', { name: 'renamed.tif', mimeType: 'image/tiff', buffer: saved.data });
+    await page.waitForSelector('text=Is this right?');
+    assert.match(await t.panel(), /It holds PCA component 2, from an image of \d+ \w+ 2023/);
+    await page.click('#confirm-bands');
+    await page.waitForSelector('text=Take a look around');
+    await t.idle();
+    await t.shot('reopened');
+  },
 };
 
 /** Where a whole file opens coarsely, because the computer has little memory, and a part of it in full detail. */

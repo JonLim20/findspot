@@ -285,7 +285,7 @@ function aboutComponent(name: string, f: Formula): Pick<Measure, 'technical' | '
   if (!(Math.abs(at(() => 3) - all) <= 1e-3 * (Math.abs(nothing) + amounts.reduce((sum, x) => sum + 3 * Math.abs(x.by), 0)))) return null;
   const [up, down] = [amounts.find((x) => x.by > 0), amounts.find((x) => x.by < 0)];
   return {
-    technical: 'a PCA component',
+    technical: 'PCA component',
     what: `Component ${from.component} of a principal component analysis (PCA), kept as a formula. The amounts of each band were worked out on one image, ${from.from}, and stay the same on every other, so that dates can be compared.`,
     high: up ? `${upper(typedBand(up.k))} is stronger` : '',
     low: down ? `${upper(typedBand(down.k))} is stronger` : '',

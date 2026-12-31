@@ -50,8 +50,8 @@ describe('a component as a formula', () => {
     expect(m.papers.map((p) => p.id)).toContain('agapiou');
     expect(onHills(m)!.evens).toBe(false);
     // A name alone does not make a formula a component.
-    expect(ownIndex('PCA 2 of 3 Jun 2024 = (NIR - red) / (NIR + blue)', []).technical).not.toBe('a PCA component');
-    expect(ownIndex('Mine = 2 * NIR - red', []).technical).not.toBe('a PCA component');
+    expect(ownIndex('PCA 2 of 3 Jun 2024 = (NIR - red) / (NIR + blue)', []).technical).not.toBe('PCA component');
+    expect(ownIndex('Mine = 2 * NIR - red', []).technical).not.toBe('PCA component');
     const scene = { bands: [{ key: 'nir', label: 'NIR', data: Float32Array.of(0.3) }, { key: 'swir1', label: 'SWIR', data: Float32Array.of(0.2) }, { key: 'blue', label: 'Blue', data: Float32Array.of(0.1) }, { key: 'red', label: 'Red', data: Float32Array.of(0.1) }] } as unknown as Scene;
     expect(computeMeasure(m, scene)[0]).toBeCloseTo(0, 5);
   });
