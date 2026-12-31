@@ -9,7 +9,9 @@ import { percentiles } from './core/stats';
 import type { AnalysisResult, Band, LngLat, Material, Mixture, Scene } from './core/types';
 import { nameMaterials } from './core/unmix';
 import { SIZES } from './core/unusual';
+import { lower as midSentence } from './core/views';
 import { revealLayer } from './layers';
+import { oneInstead } from './raster';
 import { spectraNow } from './models';
 import * as s from './state';
 import { runJob } from './worker/client';
@@ -19,13 +21,13 @@ import { runJob } from './worker/client';
 const NOTHING = 'There is no picture left to work on. Cloud or the outline of your study area covers all of it.';
 
 /** Side of a pixel in metres, on average over both directions. */
-export const pixelSide = (scene: Scene): number => {
+export const pixelSide = (scene: Pick<Scene, 'grid'>): number => {
   const { x, y } = pixelSizeM(scene.grid);
   return Math.sqrt(x * y);
 };
 
 /** A number of pixels as a length on the ground. */
-export const sayPixels = (n: number, scene: Scene): string => sayKm(Number((n * pixelSide(scene)).toPrecision(2)) / 1000);
+export const sayPixels = (n: number, scene: Pick<Scene, 'grid'>): string => sayKm(Number((n * pixelSide(scene)).toPrecision(2)) / 1000);
 
 function needsPixels(hide: Uint8Array | null): void {
   if (hide?.every((v) => v)) throw new PlainError(NOTHING);
@@ -37,31 +39,35 @@ export function runUnusual(): Promise<void> {
   const scene = s.scene.value!;
   const against = s.oddAgainst.value;
   return whileBusy('Looking for what is unusual', async (signal, report) => {
+    const one = await oneInstead('unusual', signal, report);
     const bands = analysisBands(scene);
-    const { width, height } = scene.grid;
-    const hide = hideMask(scene);
+    const grid = one?.grid ?? scene.grid;
+    const { width, height } = grid;
+    const hide = one ? one.hide : hideMask(scene);
     needsPixels(hide);
     const sizes = against === 'image' ? [1] : s.oddSize.value === null ? SIZES : [s.oddSize.value];
     const ring = s.oddRing.value;
-    const r = await runJob('unusual', { bands: bands.map((b) => b.data), hide, sizes: against === 'image' ? null : sizes, ring, width, height }, report, signal);
+    const r = await runJob('unusual', { bands: one ? [one.values] : bands.map((b) => b.data), hide, sizes: against === 'image' ? null : sizes, ring, width, height }, report, signal);
     const [middle, high, top] = percentiles(r.values, [0.5, 0.997, 1], null, 300_000);
     if (!(top > 0)) throw new PlainError(against === 'ground' ? 'Too little of the picture is left to compare places with the ground around them. Compare them with the whole image instead, or look less far around.' : NOTHING);
     showResult({
       method: 'unusual',
       title: against === 'ground' ? 'Unlike the ground around it' : 'Unlike the rest of the image',
       technical: against === 'ground' ? 'Local RX anomaly detection' : 'Global RX anomaly detection',
-      grid: scene.grid,
+      raster: one ? { name: one.name } : undefined,
+      credit: one?.credit,
+      grid,
       kind: 'score',
       values: r.values,
       range: [middle, Math.max(high, 1.2)],
       ramp: RAMPS.magma.stops,
       lowLabel: 'Ordinary',
       highLabel: 'Unusual',
-      odd: { against, bands: bands.map((b) => b.key), sizes, best: r.best, ring },
+      odd: { against, bands: one ? [] : bands.map((b) => b.key), sizes, best: r.best, ring, one: one ? { label: one.name, data: one.values } : undefined },
       meaning: [
         against === 'ground'
-          ? `Each place is compared with the ground around it, out to about ${sayPixels(ring, scene)}, by its mix of colours. Something can stand out without being very bright or dark in any one band.`
-          : 'Each pixel is compared with the usual ground of the whole image, by its mix of colours. What is rare in the image scores high, wherever it lies.',
+          ? `Each place is compared with the ground around it, out to about ${sayPixels(ring, { grid })}, by its ${one ? `value of ${midSentence(one.name)}. Very high and very low values stand out alike` : 'mix of colours. Something can stand out without being very bright or dark in any one band'}.`
+          : `Each pixel is compared with the usual ground of the whole image, by its ${one ? `value of ${midSentence(one.name)}` : 'mix of colours'}. What is rare in the image scores high, wherever it lies.`,
         `Only one ${sizes.length > 1 ? 'place in a hundred of the same size' : 'pixel in a hundred'} scores above 1. The strongest here reaches ${top.toFixed(1)}.`,
       ],
       checks: [
@@ -69,7 +75,7 @@ export function runUnusual(): Promise<void> {
         'It says that a place differs, and not why. Look at each one in natural colour, and then on another date.',
         ...(scene.cloud ? ['Thin cloud and the edges of shadows that the cloud map missed are unusual too.'] : []),
       ],
-      settings: { compared_with: against === 'ground' ? 'surroundings' : 'whole image', ...(against === 'ground' ? { sizes_in_pixels: sizes.join(', '), ring_in_pixels: ring } : {}), bands: bands.map((b) => b.key) },
+      settings: { compared_with: against === 'ground' ? 'surroundings' : 'whole image', ...(against === 'ground' ? { sizes_in_pixels: sizes.join(', '), ring_in_pixels: ring } : {}), ...(one ? { raster: one.name } : { bands: bands.map((b) => b.key) }) },
       figures: { one_stands_for: Object.fromEntries(sizes.map((n, i) => [`${n} px`, Number(r.marks[i].toFixed(3))])), strongest: Number(top.toFixed(3)) },
     });
   });

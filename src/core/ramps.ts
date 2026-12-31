@@ -50,6 +50,15 @@ export interface LayerStyle {
   hideOutside?: boolean;
 }
 
+/** The colour at a place along a ramp, from 0 to 1. */
+export function mixRamp(stops: string[], at: number): string {
+  const x = Math.min(1, Math.max(0, at)) * (stops.length - 1);
+  const k = Math.min(stops.length - 2, Math.floor(x));
+  if (stops.length < 2) return stops[0];
+  const part = (hex: string, i: number): number => parseInt(hex.slice(1 + 2 * i, 3 + 2 * i), 16);
+  return `#${[0, 1, 2].map((i) => Math.round(part(stops[k], i) + (part(stops[k + 1], i) - part(stops[k], i)) * (x - k)).toString(16).padStart(2, '0')).join('')}`;
+}
+
 export function stopsFor(usual: string[], style?: LayerStyle): string[] {
   const stops = style?.ramp ? RAMPS[style.ramp].stops : usual;
   return style?.flip ? [...stops].reverse() : stops;

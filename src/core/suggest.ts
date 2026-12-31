@@ -52,6 +52,7 @@ export function suggestMethods(goal: GoalId, scene: SceneFacts): Suggestion[] {
   start.highlight = highlight('');
   const also: Record<MethodId, string> = {
     highlight: '',
+    threshold: 'Cuts one index, band or slope map at values you choose, and counts and measures every patch as a polygon.',
     group: 'A fast overview, with nothing to prepare.',
     teach: 'Takes a few minutes of clicking examples, and gives you classes you named yourself.',
     compare: 'Worth trying once you have a second date in mind.',
@@ -111,6 +112,7 @@ export function suggestMethods(goal: GoalId, scene: SceneFacts): Suggestion[] {
       also.alike = 'Goes by the look of a place, so it suits things with a form better than a soil.';
       break;
     case 'edge':
+      also.threshold = 'Draws an edge wherever a value crosses your limit, over the whole image at once.';
       start.outline = 'You draw a box around it and a vision model traces its edge, ready to measure or save.';
       start.highlight = highlight('This may make an edge easier to see before you trace it.');
       also.named = 'Outlines all things of one kind at once, from a word or one example. It needs a graphics card.';
@@ -119,6 +121,7 @@ export function suggestMethods(goal: GoalId, scene: SceneFacts): Suggestion[] {
       also.teach = 'For the edge of a whole kind of ground, such as a forest, and not of one feature.';
       break;
     case 'amounts':
+      also.threshold = 'For the area of one kind of ground that a single index sets apart, such as green plants or open water, in hectares.';
       start.unmix = 'It works out how much of every pixel is soil, plants, water and so on, as a percentage.';
       start.highlight = highlight('This also hints at how many things there are to tell apart.');
       also.material = 'For the amount of one thing only, which you click on the map.';
@@ -132,6 +135,7 @@ export function suggestMethods(goal: GoalId, scene: SceneFacts): Suggestion[] {
       start.highlight = highlight('This also hints at how many kinds of ground there are.');
       break;
     case 'landcover':
+      also.threshold = 'For a map of one or two classes that a single index sets apart. It needs no examples, only a limit that you can defend.';
       start.teach = 'You choose the classes and show a few examples of each, so the map uses your categories.';
       also.group = 'Handy as a first look, to see which classes the image can tell apart.';
       also.unmix = 'Better than classes where plants and soil share every pixel, as in dry land.';
@@ -144,6 +148,7 @@ export function suggestMethods(goal: GoalId, scene: SceneFacts): Suggestion[] {
       start.highlight = highlight('That is a good way to get to know one date before you compare two.');
       break;
     case 'water':
+      start.threshold = 'Water stands apart from land in one index, so a single limit is often enough to map it, and every pond and channel gets its area.';
       start.highlight = directly('water and damp ground');
       also.compare = 'Shows where water has come or gone between two dates.';
       also.season = 'Shows when each place was at its wettest and its driest.';
@@ -172,7 +177,7 @@ export function suggestMethods(goal: GoalId, scene: SceneFacts): Suggestion[] {
     also.group = 'Works, though this image has few bands, so groups may be coarse.';
     also.teach = 'Works, though more bands would help it tell classes apart.';
   }
-  return (['highlight', 'group', 'unusual', 'material', 'unmix', 'teach', 'compare', 'season', 'shapes', 'outline', 'alike', 'named'] as const).map((method) => ({
+  return (['highlight', 'threshold', 'group', 'unusual', 'material', 'unmix', 'teach', 'compare', 'season', 'shapes', 'outline', 'alike', 'named'] as const).map((method) => ({
     method,
     start: method in start,
     reason: start[method] ?? also[method],

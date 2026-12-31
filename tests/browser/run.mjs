@@ -9,6 +9,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { crc32, deflateSync } from 'node:zlib';
+import { unzipSync } from 'fflate';
 import { fromArrayBuffer } from 'geotiff';
 import { chromium } from 'playwright-core';
 import { zxyToTileId } from 'pmtiles';
@@ -60,9 +61,13 @@ async function tipped(t, screen) {
   assert.deepEqual(bare, [], `no tip on ${screen}`);
   const wide = await t.page.evaluate(() => {
     const p = document.querySelector('.panel .body');
-    return p.scrollWidth - p.clientWidth;
+    const over = p.scrollWidth - p.clientWidth;
+    if (over <= 0) return '';
+    const edge = p.getBoundingClientRect().left + p.clientWidth;
+    const out = [...p.querySelectorAll('*')].filter((e) => e.checkVisibility() && e.getBoundingClientRect().right > edge).at(-1);
+    return `${over} px too wide, at ${out?.outerHTML.slice(0, 160)}`;
   });
-  assert.ok(wide <= 0, `${screen} is ${wide} px too wide`);
+  assert.equal(wide, '', screen);
 }
 
 /** Questions on Analyse that are about the user's next step or about Planet's shop, and not about a technique. */
@@ -642,6 +647,140 @@ const scenarios = {
     assert.match(await look(), /2 January 2026[\s\S]*Natural colour/);
   },
 
+  /** One raster cut into ranges, with every patch as a polygon that is counted, measured and saved. */
+  async threshold(t) {
+    const { page } = t;
+    await t.practice();
+    assert.match(await page.locator('.methods li').nth(1).innerText(), /^Threshold/, 'it stands near the top of the list');
+    await t.shot('list');
+    await t.method('Threshold');
+    await t.shot('settings');
+    await tipped(t, 'Threshold, settings');
+    await page.click('#raster');
+    await t.shot('rasters');
+    const listed = await page.locator('.raster .menu-title').allInnerTexts();
+    assert.deepEqual(listed, ['The ground', 'Indices, worked out from the bands', 'Single bands']);
+    await page.keyboard.press('Escape');
+    const how = async () => [await page.locator('#placing').innerText(), await page.locator('#range-count').inputValue()].join().replace(/\s+/g, ' ');
+    assert.match(await how(), /^Natural breaks.*,3$/);
+    // Open water begins with the limit published for it, and another raster does not inherit that.
+    await t.raster('Open water');
+    assert.match(await how(), /^Water above 0.*,2$/);
+    assert.match(await t.panel(), /McFeeters 1996/);
+    await t.raster('Plant health');
+    assert.match(await how(), /^Natural breaks.*,3$/);
+    await t.raster('Open water');
+    await page.click('#placing');
+    await t.shot('placing');
+    await page.keyboard.press('Escape');
+    await answered(t, 'Threshold');
+    await page.click('text=What exactly is calculated');
+    await tipped(t, 'Threshold, all of its settings');
+    await t.run();
+    await t.shot('result');
+    const total = async () => Number((await page.locator('#range-total').innerText()).match(/^([\d,]+) polygon/)[1].replaceAll(',', ''));
+    const names = () => page.locator('.range-keys input[type=text]').evaluateAll((all) => all.map((x) => x.value));
+    assert.deepEqual(await names(), ['Land', 'Water']);
+    await page.locator('#range-total').scrollIntoViewIfNeeded();
+    await t.shot('ranges');
+    await tipped(t, 'Threshold, result');
+    await answered(t, 'Threshold, result');
+    const first = await t.map();
+    const all = await total();
+    const file = JSON.parse((await t.download('#polygons-geojson')).data);
+    assert.equal(file.features.length, all, 'the file holds as many polygons as the page says');
+    const table = (await t.download('#range-table')).data.toString().replace('\uFEFF', '').trim().split('\r\n').map((l) => l.split(','));
+    const column = (name) => table[0].indexOf(name);
+    for (const [i, name] of ['Land', 'Water'].entries()) {
+      const mine = file.features.filter((f) => f.properties.name === name);
+      assert.equal(mine.length, Number(table[i + 1][column('polygons')]));
+      const area = mine.reduce((n, f) => n + f.properties.area_m2, 0);
+      assert.ok(Math.abs(area / Number(table[i + 1][column('area_m2')]) - 1) < 0.001, 'their areas add up to the table');
+    }
+    const zip = unzipSync((await t.download('#polygons-shapefile')).data);
+    assert.deepEqual(Object.keys(zip).map((n) => n.split('.').pop()).sort(), ['cpg', 'dbf', 'prj', 'shp', 'shx']);
+    assert.match((await t.download('#polygons-kml')).data.toString(), /<Folder><name>Water<\/name>/);
+    // Leaving out small patches, moving a limit, a name and a range that is not wanted.
+    await page.click('#drop-small');
+    await page.waitForTimeout(300);
+    assert.ok((await total()) < all);
+    await page.locator('#limit-1').focus();
+    for (let i = 0; i < 8; i++) await page.keyboard.press('ArrowLeft');
+    await page.waitForTimeout(300);
+    assert.match(await page.locator('#placing').innerText(), /By hand/);
+    assert.notEqual(await t.map(), first, 'the map follows the limit');
+    await page.fill('#limit-1-value', '-0.1');
+    await page.keyboard.press('Tab');
+    await page.waitForTimeout(300);
+    assert.match(await page.locator('.range-keys').innerText(), /−0\.1 and above/);
+    assert.deepEqual(await names(), ['Land', 'Water'], 'the names stay with their ranges');
+    await page.locator('.range-keys input[type=text]').nth(1).fill('Ponds and moats');
+    await page.keyboard.press('Tab');
+    await page.uncheck('#keep-1');
+    await page.waitForTimeout(300);
+    await t.shot('by-hand');
+    const water = await total();
+    await page.click('#draw-polygons');
+    await t.idle();
+    await page.waitForTimeout(300);
+    assert.match(await page.locator('.layers-window').innerText(), /Open water: Ponds and moats/);
+    await t.shot('drawn');
+    await page.click('text=Next: download');
+    await t.shot('download');
+    const recipe = JSON.parse((await t.download('#save-recipe')).data);
+    assert.equal(recipe.result.figures.polygons, water);
+    assert.deepEqual(recipe.result.settings.limits, ['−0.1']);
+    await t.download('#save-picture');
+    await page.check('#hide-location');
+    assert.equal(await page.locator('#polygons-shapefile').getAttribute('aria-disabled'), 'true');
+    await page.uncheck('#hide-location');
+  },
+
+  /** Every method says at the top what it works on, and four of them can take one raster. */
+  async raster(t) {
+    const { page } = t;
+    await t.practice();
+    const methods = await page.locator('.methods li strong').allInnerTexts();
+    assert.equal(methods.length, 13);
+    for (const name of methods.map((n) => n.replace('Suggested start: ', ''))) {
+      await t.method(name);
+      const box = await page.locator('.raster').boundingBox();
+      assert.match(await page.locator('.raster').innerText(), /^Raster to analyse/, name);
+      assert.ok(box.y < 420, `${name} shows it without scrolling`);
+      await t.shot(name.toLowerCase().replaceAll(' ', '-'));
+      await page.click('text=All methods');
+    }
+    // A PCA component made in Highlight can be chosen in the others.
+    await t.method('Highlight');
+    await t.run();
+    await page.click('text=All methods');
+    await t.method('Threshold');
+    await t.raster('PCA component 1');
+    await t.run();
+    assert.match(await page.locator('.panel h1').innerText(), /^PCA component 1 in 3 ranges$/);
+    await t.shot('from-pca');
+    await page.click('text=All methods');
+    await t.method('Group');
+    await t.raster('Plant health');
+    await tipped(t, 'Group, from one raster');
+    await t.run();
+    assert.match(await t.panel(), /Made from: Plant health[\s\S]*numbered from the lowest to the highest/);
+    await t.shot('group-one');
+    await page.click('text=All methods');
+    await t.method('Shapes');
+    await t.raster('Plant health');
+    await t.run();
+    assert.match(await t.panel(), /Made from: Plant health/);
+    await page.click('text=All methods');
+    await t.method('Find unusual');
+    await t.raster('Plant health');
+    await t.run();
+    assert.match(await page.locator('.spots').innerText(), /(higher|lower) in plant health/);
+    await t.shot('unusual-one');
+    const layers = (await page.locator('.layers-window li .layer-name strong').allInnerTexts()).join();
+    assert.match(layers, /Unlike the ground around it, from plant health[\s\S]*Shapes in your image, from plant health[\s\S]*6 groups, from plant health/);
+  },
+
   /** Shapes and Teach made from all components and the slope as well, each with its own explanation and a name that says so. */
   async also(t) {
     const { page } = t;
@@ -650,7 +789,6 @@ const scenarios = {
     await t.method('Shapes');
     await page.click('.ask:has-text("Would PCA components or the slope help?")');
     await t.shot('question');
-    await page.click('text=Fine settings');
     await tipped(t, 'Shapes, settings');
     await answered(t, 'Shapes');
     await t.run();
@@ -691,7 +829,6 @@ const scenarios = {
       await page.click(`.goal:has-text("+ ${name}")`);
       for (const [x, y] of spots) await t.clickImage(x, y);
     }
-    // The fine settings stay open from one method to the next.
     assert.equal(await page.locator('#also-pca').isChecked(), false);
     await page.check('#also-pca');
     await page.check('#also-slope');
@@ -2090,13 +2227,13 @@ const scenarios = {
     await t.method('Highlight');
     await t.run();
     await page.click('text=All methods');
-    // The picture comes first, and the PCA is one click away.
+    // The picture comes first, and the PCA is in the list of rasters.
     await t.method('Outline');
     const plain = await t.map();
     assert.match(await reads(), /^The model reads: natural colour/);
     await tipped(t, 'Outline, what it reads');
     await answered(t, 'Outline, what it reads');
-    await page.click('#read-other');
+    await t.raster('PCA component 1');
     assert.match(await reads(), /^The model reads: PCA component 1/);
     const pca = await t.map();
     assert.notEqual(pca, plain);
@@ -2110,7 +2247,7 @@ const scenarios = {
     await t.traced(1);
     await t.shot('traced-on-pca');
     // The next one is traced on the picture with a slope map over it, and the first stays on the map.
-    await page.click('#read-picture');
+    await t.raster('Natural colour');
     assert.match(await reads(), /natural colour/);
     assert.equal(await page.locator('.outline-mark').count(), 1);
     await hillyArchive(page);
@@ -2138,7 +2275,7 @@ const scenarios = {
     assert.match(await reads(), /reads: natural colour/);
     const bare = await cutout(shaded);
     assert.ok(bare.every((v, k) => v > shaded[k] + 1), `the slope map darkens what the model gets, from ${bare} to ${shaded}`);
-    await page.click('#read-other');
+    await t.raster('PCA component 1');
     const mixed = await cutout(bare);
     assert.ok(apart(mixed, bare) > 20, `the PCA has colours of its own, ${mixed} and not ${bare}`);
     await page.click('#run');
@@ -3178,7 +3315,7 @@ const scenarios = {
     await t.page.click('text=Which method suits my question?');
     await t.page.click('.goal:has-text("Changes over time")');
     assert.match(await t.page.locator('.methods li:has(strong:text-is("Compare"))').innerText(), /Suits your question/);
-    assert.equal(await t.page.locator('.methods li').count(), 12, 'every method stays open');
+    assert.equal(await t.page.locator('.methods li').count(), 13, 'every method stays open');
     await t.shot('suggestions');
     await t.method('Compare');
     await t.page.click('text=Use the practice image from January 2020');
@@ -4593,7 +4730,7 @@ const scenarios = {
     await t.practice();
     const cited = () => t.page.locator('.panel .papers a:visible').allInnerTexts();
     const names = await t.page.locator('.methods strong').allInnerTexts();
-    assert.equal(names.length, 12);
+    assert.equal(names.length, 13);
     await t.page.click('header >> text=Prompts on');
     for (const [i, name] of names.entries()) {
       await t.page.locator('.methods button').nth(i).click();
@@ -5210,6 +5347,40 @@ const online = {
     assert.match(card, /B\s+Never clearly stood out/);
   },
 
+  /** Threshold on a real image: Hickling Broad in Norfolk, a lake of about 1.3 square kilometres among reeds. */
+  async broad(t) {
+    const { page } = t;
+    await page.fill('#place', '52.7400, 1.5800');
+    await page.click('.found button');
+    await page.click('#next');
+    await page.click('[data-source=sentinel2]');
+    await page.fill('#date-from', '2023-05-01');
+    await page.fill('#date-to', '2023-09-30');
+    await page.waitForSelector('.thumb.ready');
+    await page.click('.pictures button >> nth=0');
+    await page.waitForSelector('text=Take a look around', { timeout: 90_000 });
+    await t.idle();
+    await page.click('#next');
+    await t.method('Threshold');
+    await t.raster('Open water');
+    await t.shot('settings');
+    await t.run();
+    await page.click('#drop-small');
+    await page.waitForTimeout(400);
+    await t.shot('water');
+    const { features } = JSON.parse((await t.download('#polygons-geojson')).data);
+    const water = features.map((f) => f.properties).filter((p) => p.name === 'Water').sort((a, b) => b.area_ha - a.area_ha);
+    console.log(`${water.length} polygons of water, the largest ${water.slice(0, 3).map((p) => p.area_ha).join(', ')} ha`);
+    await page.click('text=Change settings');
+    await t.raster('Slope of the ground');
+    await t.run();
+    await page.click('#placing');
+    await page.click('[role=option]:has-text("Slope classes of the FAO")');
+    await page.waitForTimeout(600);
+    await t.shot('slope');
+    console.log(await page.locator('.range-keys').innerText());
+  },
+
   /** Maiden Castle: a component on two dates, shapes from the slope of fine heights, and a component opened again. */
   async hillfort(t) {
     const { page } = t;
@@ -5235,7 +5406,6 @@ const online = {
     await page.click('.steps button:has-text("Analyse")');
     await page.click('text=All methods');
     await t.method('Shapes');
-    await page.click('text=Fine settings');
     await page.check('#also-pca');
     await page.check('#also-slope');
     console.log(await page.locator('#slope-note').innerText());
@@ -5345,6 +5515,11 @@ async function tools(browser, name, address) {
     async score(label) {
       await t.method('Highlight');
       await page.click(`.choice:has-text("${label}")`);
+    },
+    /** Chooses what the open method works on. */
+    async raster(label) {
+      await page.click('#raster');
+      await page.locator(`.raster [role=option]:has(.choice-name:text-is("${label}"))`).first().click();
     },
     async run() {
       await page.click('#run');

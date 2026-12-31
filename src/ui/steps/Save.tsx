@@ -12,6 +12,7 @@ import { AlikeFiles, sayTally } from './Alike';
 import { Legend } from './Analyse';
 import { NamedFiles } from './Named';
 import { MODEL_NAME } from './Saved';
+import { PolygonFiles } from './Threshold';
 
 export function SaveStep() {
   const r = s.result.value;
@@ -108,6 +109,11 @@ export function SaveStep() {
                 <Icon name="download" /> Outlines
               </Button>
               <Said what="The outlines" saved={saved}>For QGIS and ArcGIS (GeoJSON)</Said>
+            </li>
+          )}
+          {r?.ranges && (
+            <li class="whole-row">
+              <PolygonFiles r={r} />
             </li>
           )}
           {r?.model && (

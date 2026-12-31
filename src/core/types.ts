@@ -3,6 +3,7 @@ import type { SavedModel } from './model';
 import type { ResampleId } from './resample';
 import type { Season } from './season';
 import type { Form, Shape, ShapeTree } from './shapes';
+import type { Placing, RangeCount, Spread } from './threshold';
 
 /** Names Findspot uses for bands, whichever satellite or file they came from. */
 export type BandKey =
@@ -104,7 +105,7 @@ export type LngLat = [number, number];
 /** How Teach learns from the examples. */
 export type Learner = 'forest' | 'svm';
 
-export type MethodId = 'highlight' | 'group' | 'teach' | 'compare' | 'shapes' | 'outline' | 'alike' | 'named' | 'unusual' | 'material' | 'unmix' | 'season';
+export type MethodId = 'highlight' | 'threshold' | 'group' | 'teach' | 'compare' | 'shapes' | 'outline' | 'alike' | 'named' | 'unusual' | 'material' | 'unmix' | 'season';
 
 export interface ClassInfo {
   /** Value in the label raster, from 1. */
@@ -149,6 +150,26 @@ export interface ShapeCut {
   form: Form;
   /** How well shape n matches the form, at n. 0 when it does not match closely enough, or when no form was chosen. */
   match: Float32Array;
+}
+
+/** How Threshold cut a raster, so that the user can move the limits without another run. */
+export interface RangeFacts {
+  /** What was cut: its name, and what its values are, which decides how they are written. */
+  raster: { id: string; name: string; band?: BandKey; measure?: string };
+  values: Float32Array;
+  hide: Uint8Array | null;
+  spread: Spread;
+  /** The colours from low to high that the ranges are taken from. */
+  ramp: string[];
+  /** The values between the ranges, the lowest first. */
+  limits: number[];
+  by: Placing;
+  /** Names that came with published limits, or that the user typed. Null stands for the values themselves. */
+  names: (string | null)[];
+  keep: boolean[];
+  tidy: number;
+  smallest: number;
+  counts: RangeCount[];
 }
 
 /** What a method was given besides the bands themselves. */
@@ -214,6 +235,8 @@ export interface OddFacts {
   sizes: number[];
   best: Uint8Array | null;
   ring: number;
+  /** Set when it looked at one raster and not at the bands. */
+  one?: { label: string; data: Float32Array };
 }
 
 /** One pure material of a mixture. */
@@ -265,6 +288,9 @@ export interface AnalysisResult {
   shapes?: ShapeCut;
   /** What the method was given besides the bands themselves. */
   also?: AlsoUsed;
+  ranges?: RangeFacts;
+  /** The one raster that a method worked on which usually takes every band. */
+  raster?: { name: string };
   outlines?: { list: OutlinedFeature[]; /** The one being worked on. */ active: number | null };
   naming?: Naming;
   /** 1 where the method itself says not to trust the map. */

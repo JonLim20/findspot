@@ -3,7 +3,7 @@ import { blending } from './core/blend';
 import { sayAlso } from './core/describe';
 import type { AnalysisResult, MethodId } from './core/types';
 import type { Season } from './core/season';
-import type { View } from './core/views';
+import { lower, type View } from './core/views';
 import * as s from './state';
 
 /** What lies over the open image: which layers are on the map, in what order, and which result is being worked on. */
@@ -18,7 +18,7 @@ const bytesOf = (list: s.Layer[]): number => [...new Set(list.map(seasonOf))].re
 const seasonOf = (l: s.Layer): Season | undefined => (s.isResult(l) ? l.result.season : undefined);
 
 /** Whether the user works on one result bit by bit, such as by adding examples or moving a slider. A new run then brings the same one up to date. */
-export const buildsOn = (r: AnalysisResult): boolean => r.season !== undefined || r.method === 'teach' || r.method === 'material' || r.method === 'alike' || r.method === 'named' || r.method === 'outline' || r.method === 'shapes';
+export const buildsOn = (r: AnalysisResult): boolean => r.season !== undefined || r.method === 'teach' || r.method === 'material' || r.method === 'alike' || r.method === 'named' || r.method === 'outline' || r.method === 'shapes' || r.method === 'threshold';
 
 /** Whether a trained model from a file made this map without learning anything new. */
 export const byModel = (r: AnalysisResult): boolean => r.settings.learned_again === false;
@@ -30,7 +30,8 @@ function keyOf(r: AnalysisResult): string {
   // The map of a saved model stays beside the one from the user's own examples.
   if (r.method === 'teach') return `teach ${r.settings.learner} ${Boolean(r.settings.fingerprints)} ${byModel(r) ? r.settings.trained_model_from : ''}`;
   if (r.method === 'material') return `material ${r.settings.material} ${r.settings.scored_by}`;
-  if (buildsOn(r)) return r.method;
+  if (r.ranges) return `threshold ${r.ranges.raster.id}`;
+  if (buildsOn(r)) return `${r.method} ${r.raster?.name ?? ''}`;
   // Which part of it is on the map is not a setting of the run.
   return JSON.stringify([r.method, { ...r.settings, shown: undefined }, r.inside?.name]);
 }
@@ -43,6 +44,7 @@ export function nameOf(r: AnalysisResult): string {
   // The same map made from more than the bands is another layer, and has to be told apart.
   const also = r.also ? `, with ${sayAlso(r.also)}` : '';
   if (r.method === 'teach') return `Land cover, ${r.settings.learner}${r.settings.fingerprints ? ', with fingerprints' : ''}${also}${byModel(r) ? ', saved model' : ''}`;
+  if (r.raster) return `${r.title}, from ${lower(r.raster.name)}`;
   if (r.shapes) return `${r.title}${also}`;
   if (r.mixture) return `Unmix, ${typeof r.mixture.shown === 'number' ? lowerFirst(r.mixture.materials[r.mixture.shown - 1].name) : r.mixture.shown === 'mix' ? 'all materials' : 'misfit'}`;
   if (r.method === 'material') return `${r.title}, ${r.settings.scored_by === 'matched filter' ? 'how much' : 'how closely'}`;

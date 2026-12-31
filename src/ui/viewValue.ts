@@ -4,7 +4,7 @@ import type { LngLat, Scene } from '../core/types';
 import { isLayer, layerValues, type View } from '../core/views';
 import { hides, inSight } from '../layers';
 import * as s from '../state';
-import { sayValue, unitOf } from './LayerControls';
+import { sayValue, unitOf } from '../core/units';
 
 /** What a view that shows one value for each pixel is called, with its short name where that says more. */
 export function viewLabel(v: View): string {

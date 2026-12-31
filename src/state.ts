@@ -11,6 +11,7 @@ import type { Canopy, TreeColours } from './core/trees';
 import type { ResampleId } from './core/resample';
 import type { Pixels } from './core/layerPixels';
 import type { Form } from './core/shapes';
+import type { Placing } from './core/threshold';
 import type { MatchBy } from './core/material';
 import { clicksPerClass, type GroupModel, type TaughtModel } from './core/model';
 import type { Spectra } from './core/spectra';
@@ -255,6 +256,21 @@ export function pickIndex(id: string): void {
   pickedIndices.value = pickedIndices.value.some(same) ? pickedIndices.value.map((k) => (same(k) ? id : k)) : [id, ...pickedIndices.value].slice(0, MOST_PICKED);
 }
 /** What the long list of indices was opened for. It takes the place of the step until the user goes back. */
+export interface Cutting {
+  /** How many ranges. */
+  count: number;
+  by: Placing;
+  /** Typed or published limits. Other ways of placing them work them out from the raster. */
+  limits: number[];
+  names: (string | null)[];
+  /** Ranges that do not become polygons are false. What is missing counts as true. */
+  keep: boolean[];
+  tidy: number;
+  smallest: number;
+  /** The raster that these were chosen for. Another one starts afresh. */
+  on?: string;
+}
+
 export type LibraryUse = 'look' | 'highlight' | 'compare' | 'season' | 'layer' | 'formula';
 export const library = signal<LibraryUse | null>(null);
 // It belongs to the step it was opened on.
@@ -297,6 +313,10 @@ export const methodFace = signal<'explain' | 'result'>('explain');
 /** Bands that are left out of the analysis: the user's choice, or what leftOutAtFirst says until they make one. */
 export const bandsLeftOut = signal<BandKey[]>([]);
 export const highlightMeasure = signal<string | null>(null);
+/** The raster that each method is to work on, where the user chose one. The names are those of src/raster.ts. */
+export const rasterFor = signal<Partial<Record<MethodId, string>>>({});
+/** How Threshold is to cut the next raster. */
+export const cutting = signal<Cutting>({ count: 3, by: 'breaks', limits: [], names: [], keep: [], tidy: 0, smallest: 1 });
 export const groupCount = signal(6);
 export const tidy = signal(1);
 export const compareMeasure = signal<string | null>(null);
@@ -707,6 +727,8 @@ export function showScene(next: Scene, from: Source | null): void {
       bandsLeftOut.value = leftOutAtFirst(next);
       highlightMeasure.value = null;
       compareMeasure.value = null;
+      rasterFor.value = {};
+      cutting.value = { ...cutting.value, on: undefined };
     }
   });
 }

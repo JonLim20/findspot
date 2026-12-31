@@ -82,6 +82,46 @@ function PatternsPicture() {
 
 const KIND = (c: number, r: number): number => (r + c * 0.6 < 4 ? 0 : c > 3 && r > 2 ? 2 : 1);
 
+/** One value for each pixel, its histogram cut by two limits, and the patches as numbered outlines. */
+function ThresholdPicture() {
+  const pond = (c: number, r: number): boolean => c >= 1 && c <= 3 && r >= 1 && r <= 3;
+  const spot = (c: number, r: number): boolean => c === 5 && r >= 4 && r <= 5;
+  const damp = (c: number, r: number): boolean => r === 5 && c >= 0 && c <= 2;
+  const range = (c: number, r: number): number => (pond(c, r) || spot(c, r) ? 2 : damp(c, r) ? 1 : 0);
+  const colours = ['#ecdcb9', '#9dcfdf', '#2f87bd'];
+  const greys = [76, 55, 30];
+  const bars = [5, 14, 27, 36, 25, 11, 4, 9, 16, 10, 3, 6, 18, 24, 13, 4];
+  const cuts = [6.5, 10.5];
+  return (
+    <Frame label="A raster of one value per pixel. A chart of its values is cut by two limits into three ranges. The pixels of each range that touch become polygons with a number and an area.">
+      <Pixels x={4} y={10} fill={(c, r) => `hsl(200 6% ${greys[range(c, r)] + wobble(c, r) * 9}%)`} />
+      <Arrow x={106} />
+      <g transform="translate(132 14)">
+        {bars.map((h, i) => (
+          <rect key={i} x={i * 6} y={74 - h * 1.7} width="5" height={h * 1.7} rx="1" fill={colours[cuts.filter((v) => i > v).length]} stroke="#12282d" stroke-opacity="0.18" stroke-width="0.5" />
+        ))}
+        <path d="M0 74.500h96" stroke="#7d9296" stroke-width="1.500" />
+        {cuts.map((v) => (
+          <path key={v} d={`M${v * 6 + 2.5} 8V80`} stroke="#12282d" stroke-width="1.800" stroke-dasharray="4 3" />
+        ))}
+        <text x="10" y="92">low</text>
+        <text x="86" y="92">high</text>
+      </g>
+      <Arrow x={236} />
+      <g transform="translate(258 10)">
+        <rect width="89.500" height="89.500" rx="3" fill={colours[0]} />
+        <path d="M13 13h39v39h-39z" fill={colours[2]} stroke="#12282d" stroke-width="1.600" />
+        <path d="M65 52h12.500v26h-12.500z" fill={colours[2]} stroke="#12282d" stroke-width="1.600" />
+        <path d="M0 65h39v12.500h-39z" fill={colours[1]} stroke="#12282d" stroke-width="1.600" />
+        <text x="32" y="30" style="fill:#fff">1</text>
+        <text x="32" y="43" style="fill:#fff">9 ha</text>
+        <text x="71" y="47">2</text>
+        <text x="19" y="75">3</text>
+      </g>
+    </Frame>
+  );
+}
+
 function GroupPicture() {
   const raw = [
     ['#3f7a52', '#4b8459', '#46805a'],
@@ -533,6 +573,8 @@ export function MethodPicture({ id, patterns, learner }: { id: MethodId; pattern
   switch (id) {
     case 'highlight':
       return patterns ? <PatternsPicture /> : <HighlightPicture />;
+    case 'threshold':
+      return <ThresholdPicture />;
     case 'group':
       return <GroupPicture />;
     case 'teach':

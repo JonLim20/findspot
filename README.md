@@ -55,7 +55,7 @@ Show Findspot a few examples of each kind of ground. It will map everything else
   <img src="docs/images/teach-a-map.webp" width="800" alt="Clicking examples of desert, fields, town, and water around Saqqara, and the land cover map made from them" />
 </p>
 
-This is one of twelve methods. Others sort the ground into groups for you, point out what does not fit in, compare two dates, trace the edge of a feature, or look for more places like one that you already know. Even a change of season can be enough:
+This is one of thirteen methods. Others cut a map into ranges and measure every patch, sort the ground into groups for you, point out what does not fit in, compare two dates, trace the edge of a feature, or look for more places like one that you already know. Even a change of season can be enough:
 
 <p align="center">
   <img src="docs/images/before-after.jpg" width="100%" alt="The same field in May and in July 2018, with the streets of a Roman town showing in July" />
@@ -79,7 +79,9 @@ Findspot is a lightweight remote sensing laboratory that lives in your web brows
 - cloud-free mosaics, which combine the clear parts of many dates into one picture
 - ready-made views, your own band mixes and indices, colour ramps, and resampling to larger or smaller pixels
 - almost 300 [published indices](docs/INDICES.md) to search by topic or word, or sorted by what tells two spots of yours apart. Each has a small picture of your own ground, its paper, and a page that teaches why it uses its bands, how its formula works, and where it misleads
-- twelve ways to find patterns, from principal components to deep learning models, each with a diagram of how it works and links to the published research behind it
+- thirteen ways to find patterns, from a simple threshold to principal components to deep learning models, each with a diagram of how it works and links to the published research behind it
+- a list at the top of each method in which you choose the raster to analyse: your image, an index, a band, a slope map, or something you made here
+- areas you can count and measure: *Threshold* cuts any raster into ranges and saves every patch as a polygon with its area, for ArcGIS Pro, QGIS, and Google Earth
 - methods that build on each other: trace a feature on a PCA component or a slope map, let *Teach* and *Shapes* use components and slope too, or measure one component on many dates
 - satellite fingerprints, which sum up a whole year of satellite measurements, so that *Teach* can learn more from few examples
 - texture from small snippets of your own image, so that *Teach* sees more than colour
@@ -96,6 +98,7 @@ New to remote sensing? Small questions sit beside every choice, such as *How muc
 | Method | The question it answers | Technical name | Published sources |
 |---|---|---|---|
 | **Highlight** | Can I make faint features stand out? | Band indices and principal component analysis | [Jolliffe and Cadima 2016](https://doi.org/10.1098/rsta.2015.0202); [Agapiou et al. 2013](https://doi.org/10.3390/rs5126560); [Lasaponara and Masini 2007](https://doi.org/10.1016/j.jas.2006.04.014) |
+| **Threshold** | How much of the area has values like these? | Thresholding, or density slicing, into polygons | [Otsu 1979](https://doi.org/10.1109/TSMC.1979.4310076); [Fisher 1958](https://doi.org/10.2307/2281952); [Ji et al. 2009](https://doi.org/10.14358/PERS.75.11.1307) |
 | **Group** | What kinds of ground are here? | K-means clustering | [Lloyd 1982](https://doi.org/10.1109/TIT.1982.1056489); [Jain 2010](https://doi.org/10.1016/j.patrec.2009.09.011) |
 | **Find unusual** | What does not fit in with its surroundings? | RX anomaly detection | [Reed and Yu 1990](https://doi.org/10.1109/29.60107); [Matteoli et al. 2010](https://doi.org/10.1109/MAES.2010.5546306); [Tilton et al. 2012](https://ntrs.nasa.gov/citations/20120011782) |
 | **Find material** | Where is there more of this, even a little? | Matched filter and adaptive cosine estimator (ACE) | [Manolakis et al. 2003](https://archive.ll.mit.edu/publications/journal/pdf/vol14_no1/14_1hyperspectralprocessing.pdf); [Kraut et al. 2001](https://doi.org/10.1109/78.890324); [Sivitskis et al. 2019](https://doi.org/10.3390/rs11243014) |

@@ -32,6 +32,9 @@ import { NamedPrompts, NamedResultPrompts } from './Named';
 import { MaterialPrompts, SpectralResultPrompts, UnmixPrompts, UnusualPrompts } from './Spectral';
 import { ReusePrompt } from './Saved';
 import { SeasonPrompts, SeasonResultPrompts } from './Season';
+import { WhichRaster } from './RasterChoice';
+import { ThresholdPrompts, ThresholdResultPrompts } from './Threshold';
+import { chooseRaster, IMAGE, takesOne, usesBands } from '../../raster';
 
 /** The questions a specialist would ask at each point of the Analyse step, each with a short answer. */
 
@@ -119,6 +122,8 @@ export function MethodPrompts({ id }: { id: MethodId }) {
   return (
     <div class="prompts">
       {id === 'highlight' && <WhichScore />}
+      {(id === 'threshold' || takesOne(id)) && <WhichRaster id={id} />}
+      {id === 'threshold' && <ThresholdPrompts />}
       {id === 'group' && <HowManyGroups />}
       {id === 'teach' && <WhichLearner />}
       {id === 'teach' && <HowItSeesTexture />}
@@ -129,8 +134,8 @@ export function MethodPrompts({ id }: { id: MethodId }) {
       {id === 'unusual' && <UnusualPrompts />}
       {id === 'material' && <MaterialPrompts />}
       {id === 'unmix' && <UnmixPrompts />}
-      {(id === 'group' || id === 'teach' || id === 'shapes' || id === 'unusual' || id === 'material' || id === 'unmix') && <WhichBands id={id} />}
-      {(id === 'teach' || id === 'shapes') && <WhatElse of={id} />}
+      {(id === 'group' || id === 'teach' || id === 'shapes' || id === 'unusual' || id === 'material' || id === 'unmix') && usesBands(id) && <WhichBands id={id} />}
+      {(id === 'teach' || (id === 'shapes' && usesBands(id))) && <WhatElse of={id} />}
       {id === 'outline' && <WhatIsTheEdge />}
       {id === 'outline' && <WhichPicture id="outline" />}
       {id === 'alike' && <GoodExample />}
@@ -517,6 +522,7 @@ export function ResultPrompts({ r }: { r: AnalysisResult }) {
           <Papers list={[{ id: 'osco', on: 'boxes, clicks and words tried on satellite and aerial images' }]} />
         </Prompt>
       )}
+      {r.ranges && <ThresholdResultPrompts r={r} />}
       {r.season && <SeasonResultPrompts />}
       <Prompt id="how-far-trust" ask="How far can I trust this?">
         <ul class="plain">{r.checks.map((t) => <li key={t}>{t}</li>)}</ul>
@@ -543,12 +549,21 @@ function NextStep({ r }: { r: AnalysisResult }) {
   const items: Record<MethodId, Option[]> = {
     highlight: r.pca ? afterPca(r.pca, save) : [
       ...(s.results.value.some((l) => l.result.pca) ? [] : [{ label: 'See the strongest patterns (PCA)', why: 'An index only answers the question you put to it. The strongest patterns can show what you did not think to ask about.', pick: openPca }]),
+      ...(r.kind === 'score' ? [{ label: 'Turn it into polygons with areas', why: 'Threshold. It cuts these scores at limits you choose, and counts and measures every patch, ready for ArcGIS Pro or QGIS.', pick: () => (chooseRaster('threshold', `index ${String(r.settings.score)}`), openMethod('threshold')) }] : []),
       { label: 'Try a second index', why: 'Pick one at the top of this result. If the feature shows in two indices that use different bands, it is less likely to be chance.', pick: () => void document.getElementById('again')?.focus() },
       { label: 'Look for it on another date', why: 'Compare. Something buried tends to come back in the same place, while a wet patch or a mown strip does not.', pick: goTo('compare') },
       { label: 'Look for its form', why: 'Shapes. Straight sides and right angles say more about people than any score.', pick: goTo('shapes') },
       ...(canTest()
         ? testIt('Test its strongest places', 'It asks you about places drawn at random, inside and outside the marked part, and counts how often the score is right.')
         : [{ label: 'Show only its strongest places', why: 'Move the slider above to the left. What is left can be tested with Check accuracy, which counts how often it is right.', pick: () => void document.getElementById('top-share')?.focus() }]),
+      save,
+    ],
+    threshold: [
+      { label: 'Look at a few polygons of each range', why: 'Fade the result, or split the screen with the picture. Ten of each range show quickly whether a limit sits too high or too low.', pick: () => void (s.showing.value = 'picture') },
+      { label: 'Cut another raster', why: 'Go back and choose one at the top. If the same patches come out of two rasters that use different bands, they are less likely to be chance.', pick: again },
+      ...testIt('Test it at random places', 'It asks you what is really there at places drawn at random, and counts how often the ranges are right. With that you can also correct the areas.'),
+      { label: 'Go by form as well', why: 'Shapes. Threshold knows only values. Shapes can pick out the round or rectangular ones, from the same raster if you choose it there.', pick: () => (chooseRaster('shapes', r.ranges && !r.ranges.raster.id.startsWith('layer') ? r.ranges.raster.id : IMAGE), openMethod('shapes')) },
+      { label: 'Let several bands decide', why: 'Teach. If two things share a range whatever you do, one raster is not enough to tell them apart.', pick: goTo('teach') },
       save,
     ],
     group: [
@@ -574,7 +589,7 @@ function NextStep({ r }: { r: AnalysisResult }) {
     shapes: [
       { label: 'Check the matches one by one', why: 'Start with the largest. Fields and roofs are regular too, so rule those out first.', pick: () => void (s.step.value = 'save') },
       { label: 'See whether another index shows them', why: 'Highlight. A shape that is also damp, or greener, is a stronger lead than a shape alone.', pick: goTo('highlight') },
-      ...(r.also?.slope || !canUse(s.scene.value!.bands).slope ? [] : [{ label: 'Let the slope of the ground count too', why: 'Banks, mounds and ditches then make edges of their own. This switches it on under Fine settings, and you find the shapes again.', pick: () => (again(), (s.alsoUse.shapes.slope.value = true), void (s.sections.value = { ...s.sections.value, fine: true })) }]),
+      ...(r.also?.slope || !canUse(s.scene.value!.bands).slope ? [] : [{ label: 'Let the slope of the ground count too', why: 'Banks, mounds and ditches then make edges of their own. This switches it on, and you find the shapes again.', pick: () => (again(), chooseRaster('shapes', IMAGE), void (s.alsoUse.shapes.slope.value = true)) }]),
       { label: 'Trace one of them exactly', why: 'Outline. Its edge follows the picture more closely, and you can correct it by hand.', pick: goTo('outline') },
       ...testIt('Count how many matches are right', 'It asks you about places drawn at random, inside and outside the matches, so you also learn how much was missed.'),
     ],

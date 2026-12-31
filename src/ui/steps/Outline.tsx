@@ -5,7 +5,7 @@ import * as s from '../../state';
 import { boxOf, nameOutline, pickOutline, pickSize, removeOutline, undoOutline } from '../../outlining';
 import { flyTo } from '../MapView';
 import { Button, Choice, Hint } from '../parts';
-import { ModelReads } from './ModelReads';
+import { RasterChoice } from './RasterChoice';
 
 /** The traced features, and the controls for the one being worked on. */
 export function OutlineControls() {
@@ -33,7 +33,7 @@ export function OutlineControls() {
           </Button>
         )}
       </div>
-      <ModelReads />
+      <RasterChoice id="outline" />
       {list.length > 0 && (
         <ol class="outlined">
           {list.map((o, i) => (

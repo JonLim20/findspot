@@ -435,7 +435,7 @@ describe('gentle suggestions', () => {
     for (const scene of Object.values(scenes)) {
       for (const goal of [...GOALS.map((g) => g.id), 'unsure' as const]) {
         const s = suggestMethods(goal, scene);
-        expect(s.map((x) => x.method)).toEqual(['highlight', 'group', 'unusual', 'material', 'unmix', 'teach', 'compare', 'season', 'shapes', 'outline', 'alike', 'named']);
+        expect(s.map((x) => x.method)).toEqual(['highlight', 'threshold', 'group', 'unusual', 'material', 'unmix', 'teach', 'compare', 'season', 'shapes', 'outline', 'alike', 'named']);
         const marked = s.filter((x) => x.start).length;
         expect(marked).toBeGreaterThanOrEqual(1);
         expect(marked).toBeLessThanOrEqual(2);
@@ -445,7 +445,7 @@ describe('gentle suggestions', () => {
   });
   it('leads to every method from one question or another', () => {
     const led = GOALS.flatMap((g) => suggestMethods(g.id, scenes.sentinel).filter((x) => x.start).map((x) => x.method));
-    expect(new Set(led).size).toBe(11);
+    expect(new Set(led).size).toBe(12);
   });
   it('never gives orders', () => {
     for (const goal of GOALS) for (const s of suggestMethods(goal.id, scenes.sentinel)) expect(s.reason).not.toMatch(/\b(must|should|need to|have to)\b/i);
