@@ -136,8 +136,22 @@ export const markPlace = signal(true);
 export interface OwnLayer extends VectorLayer, VectorStyle {
   id: number;
   shown: boolean;
+  /** Set when these are field boundaries that Findspot fetched, and not a file of the user's. There is one such layer at most. */
+  fields?: FieldsAsked;
 }
 export const ownLayers = signal<OwnLayer[]>([]);
+
+/** Which field boundaries a layer shows. */
+export interface FieldsAsked {
+  /** The year the user chose. Null follows the image. */
+  year: number | null;
+  /** Of a very large image only the part around a place is read. Null is its middle. */
+  around: LngLat | null;
+  /** What the shapes in the layer were read for, or null before any were. */
+  read: { of: string; year: number; part: LngLatBox | null } | null;
+}
+/** Set while field boundaries are being read, and when that failed. */
+export const fieldsWait = signal<{ progress: number } | { failed: string } | null>(null);
 
 /** A study area that follows an outline from the user's own file, rather than a box. */
 export interface StudyArea {
@@ -322,7 +336,9 @@ export const teachBy = signal<Learner>('forest');
 export const teachTrees = signal(100);
 /** Null while Findspot chooses the settings of the support vector machine by testing. */
 export const teachSetting = signal<Setting | null>(null);
-export const teachTexture = signal(true);
+/** How Teach looks at texture: by comparing each place with snippets of the image, by how rough and even the ground looks, or not at all. */
+export type Texture = 'snippets' | 'rough' | 'off';
+export const teachTexture = signal<Texture>('snippets');
 /** Whether Teach learns from satellite fingerprints too, and from which year. Null follows the image. */
 export const teachPrints = signal(false);
 export const teachPrintYear = signal<number | null>(null);

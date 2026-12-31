@@ -26,7 +26,7 @@
 | Find unusual | What does not fit in with its surroundings? | RX anomaly detection | [Reed and Yu 1990](https://doi.org/10.1109/29.60107); [Matteoli et al. 2010](https://doi.org/10.1109/MAES.2010.5546306); [Tilton et al. 2012](https://ntrs.nasa.gov/citations/20120011782) |
 | Find material | Where is there more of this, even a little? | Matched filter and adaptive cosine estimator (ACE) | [Manolakis et al. 2003](https://archive.ll.mit.edu/publications/journal/pdf/vol14_no1/14_1hyperspectralprocessing.pdf); [Kraut et al. 2001](https://doi.org/10.1109/78.890324); [Sivitskis et al. 2019](https://doi.org/10.3390/rs11243014) |
 | Unmix | How much plant, soil and water is in each pixel? | Linear spectral unmixing | [Keshava and Mustard 2002](https://doi.org/10.1109/79.974727); [Winter 1999](https://doi.org/10.1117/12.366289); [Heinz and Chang 2001](https://doi.org/10.1109/36.911111); [Small and Sousa 2022](https://doi.org/10.3390/rs14225748) |
-| Teach | Can I map land cover? | Random forest or support vector machine, with unreliable places marked | [Breiman 2001](https://doi.org/10.1023/A:1010933404324); [Cortes and Vapnik 1995](https://doi.org/10.1007/BF00994018); [Belgiu and Drăguţ 2016](https://doi.org/10.1016/j.isprsjprs.2016.01.011); [Orengo et al. 2020](https://doi.org/10.1073/pnas.2005583117); [Brown et al. 2025](https://arxiv.org/abs/2507.22291) |
+| Teach | Can I map land cover? | Random forest or support vector machine, with unreliable places marked | [Breiman 2001](https://doi.org/10.1023/A:1010933404324); [Cortes and Vapnik 1995](https://doi.org/10.1007/BF00994018); [Belgiu and Drăguţ 2016](https://doi.org/10.1016/j.isprsjprs.2016.01.011); [Orengo et al. 2020](https://doi.org/10.1073/pnas.2005583117); [Rolf et al. 2021](https://doi.org/10.1038/s41467-021-24638-z); [Brown et al. 2025](https://arxiv.org/abs/2507.22291) |
 | Compare | What has changed? | Index difference | [Singh 1989](https://doi.org/10.1080/01431168908903939); [Casana and Laugier 2017](https://doi.org/10.1371/journal.pone.0188589) |
 | Seasonal change | What shows for only part of the year? | Time series analysis | [Agapiou et al. 2013](https://doi.org/10.1016/j.jas.2012.10.036); [Abate et al. 2020](https://doi.org/10.3390/rs12081309); [Agapiou et al. 2023](https://doi.org/10.3390/rs15020464) |
 | Shapes | Is anything here a regular shape? | Superpixels and region merging, with form measures | [Achanta and Süsstrunk 2017](https://openaccess.thecvf.com/content_cvpr_2017/html/Achanta_Superpixels_and_Polygons_CVPR_2017_paper.html); [Beaulieu and Goldberg 1989](https://doi.org/10.1109/34.16711); [Trier et al. 2009](https://doi.org/10.1002/arp.339); [Zingman et al. 2016](https://scholarlypublications.universiteitleiden.nl/handle/1887/3156937) |
@@ -113,11 +113,35 @@ We tried both on six Sentinel-2 images of 8 by 8 km from 2021. The examples were
 
 Findspot tests each map on examples that had no part in making it, nor in choosing the settings. On average that score was within 2 points of the figures above.
 
+### Texture, and why it is cut from your own image
+
+A pixel by itself is only a colour, and woodland can have the same colour as a green field. So Teach also looks at the ground around each pixel. There are three choices.
+
+- **Snippets**, the first choice. Findspot cuts 32 squares of 3 by 3 pixels from your image, at random places that stay the same from run to run, and scores every place by how much it looks like each of them. The snippets are first freed of what they have in common, so that each looks for something of its own. This is the method of [Rolf and others (2021)](https://doi.org/10.1038/s41467-021-24638-z), called MOSAIKS. Nothing is trained in it and nothing is downloaded. The 64 scores are averaged over 5 by 5 pixels and join the bands.
+- **Rough and even.** Two scores after [Haralick and others (1973)](https://doi.org/10.1109/TSMC.1973.4309314): how much neighbouring pixels differ, and how even the ground is. They are quicker, and you can explain each of them in a report.
+- **None.** Each pixel by itself. This keeps the edges of narrow things sharp.
+
+We tried them on the same six areas, with images of 2021 and four draws for each figure. This test counts every kind of ground that covers at least half a percent of an area, so compare its figures with each other and not with the table above. All in this table are for a random forest.
+
+| Area | 8 examples a class, rough and even | Snippets | 20 examples a class, rough and even | Snippets |
+| --- | --- | --- | --- | --- |
+| Stonehenge, England | 76% | 80% | 79% | 83% |
+| Po plain, Italy | 63% | 68% | 70% | 74% |
+| Angkor, Cambodia | 65% | 69% | 72% | 74% |
+| Cahokia, Illinois | 66% | 67% | 70% | 74% |
+| Saqqara, Egypt | 61% | 64% | 63% | 67% |
+| Khabur valley, Syria | 52% | 66% | 62% | 71% |
+| **All six** | **64%** | **69%** | **69%** | **74%** |
+
+Colour alone gave 62% and 67%. With 8 examples a class, the ground without stripes was right 86% of the time with snippets and 74% with rough and even, and more of the map was striped, 36% against 27%. A support vector machine gained less: 67% against 65% with 8 examples, and 73% against 71% with 20.
+
+Snippets take longer, about 6 seconds instead of 2 for 800 by 800 pixels with a random forest, and 16 instead of 4 with a support vector machine, on one processor core. They blur edges by a few pixels, as every measure of texture does. They were not tested on archaeological sites, or on images sharper than 10 m.
+
 ### With satellite fingerprints
 
 One image shows one day. **Learn from satellite fingerprints too** adds what [AlphaEarth Foundations](https://arxiv.org/abs/2507.22291), a model by Google DeepMind, worked out from a whole year of optical, radar and other satellite measurements: 64 numbers for every 10 m of land, for each year from 2017 to 2025. Ground that behaves alike through the year gets similar numbers. Findspot reads the part under your image from a public archive and says beforehand how much that is, about 125 MB for 8 by 8 km. Your image is not sent anywhere.
 
-We tried them on the same six areas, with images and fingerprints of 2021 and six draws for each figure. This test was set up separately. It counts every kind of ground that covers at least half a percent of an area, so compare its figures with each other and not with the table above. All are for a random forest.
+We tried them on the same six areas, with images and fingerprints of 2021 and six draws for each figure. It counts every kind of ground in the same way as the test of texture above. All are for a random forest, and those without fingerprints have rough and even as their texture.
 
 | Area | 8 examples a class, without | With fingerprints | 20 examples a class, without | With fingerprints |
 | --- | --- | --- | --- | --- |
@@ -130,7 +154,9 @@ We tried them on the same six areas, with images and fingerprints of 2021 and si
 
 A support vector machine gained about as much. The stripes that mark unreliable places can be trusted more, too. With 8 examples a class, the ground without stripes was right 90% of the time with fingerprints and 76% without, and about as much of the map was striped, 28% with them and 26% without.
 
-They have limits. They describe a whole year, so a flood or a mark in crops that lasted for a few weeks may hardly show in them. A narrow road or bank inside a 10 m square shares its fingerprint with what lies beside it. They were not tested on archaeological sites, on images sharper than 10 m, or on images and fingerprints from different years. The WorldCover map that we scored them against was itself made from satellite images of the same year, which may flatter them.
+Snippets close part of the gap. Over the six areas, the map was right at 69% of the places with snippets and no fingerprints, and at 78% with fingerprints, with 8 examples a class. With 20 it was 74% and 81%. Once fingerprints are in, texture adds nothing: snippets, rough and even, and none came within 0.1 points of each other, at 78% and 82% in four draws. With a support vector machine, snippets came out a point lower than the other two. So **None** is a sound choice then, at least for images of 10 m.
+
+Fingerprints have limits. They describe a whole year, so a flood or a mark in crops that lasted for a few weeks may hardly show in them. A narrow road or bank inside a 10 m square shares its fingerprint with what lies beside it. They were not tested on archaeological sites, on images sharper than 10 m, or on images and fingerprints from different years. The WorldCover map that we scored them against was itself made from satellite images of the same year, which may flatter them.
 
 ## Seasonal change, and how far to trust it
 
@@ -230,6 +256,15 @@ These scores are not comparable with those of Find alike, because the lists of k
 
 **What we could not test.** No real graphics card was at hand. We ran all three parts through WebGPU, which is how a browser reaches the card, on a driver that imitates one. The numbers from the picture reader agreed with those of the processor to within a thousandth, and the finder marked the same 15 places as the full model, with outlines that overlapped by 99.7%. How long a part takes on your card is not known before the first run. Findspot measures it then, and tells you before the next one.
 
+## Field boundaries, and how far to trust them
+
+The fields in Layers are not worked out by Findspot. They come from the [Global Data, 2nd edition](https://source.coop/ftw/global-data-2e) of Fields of The World and Taylor Geospatial, one set for each year from 2017 to 2025. A deep learning model looked at four Sentinel-2 pictures of each year and gave every 2.5 m of ground a chance of lying inside a field, and of lying on a border. Findspot joins the fields that lie across two map tiles and leaves out corners that move an edge by less than 2 m. For 8 by 8 km around six places, the areas that it gets agree with those in the data to within 1%, for the middle field of each place.
+
+- **How right they are.** The second edition has not been checked against the ground. The first edition was checked for 2024, with the field registers of three countries ([Robinson and others 2026](https://arxiv.org/abs/2605.11055)). Of the ground that it called field, 90% was field in Austria, 87% in Latvia and 65% in Finland. That test did not ask whether the borders between fields were right.
+- **Certainty** is the model's own figure. Its makers say that it is not a measured chance, so use it only to rank fields.
+- **Small fields.** In our own look at the six places, large fields in England and Italy followed the picture well, and narrow strips in the Khabur valley ran together.
+- **Two years cannot be compared.** Around Angkor there are 6,397 fields in 2020 and 1,458 in 2024 in the same 8 by 8 km, and the ground is unlikely to have changed that much.
+
 ## Published sources
 
 These are the papers that the app names beside each method. The small print says what each one is for. "Free to read" means that anybody can open the whole text without paying. The sources of the published indices are in [INDICES.md](INDICES.md#papers).
@@ -298,6 +333,7 @@ These are the papers that the app names beside each method. The small print says
 **With either**
 
 - Brown, C. F., Kazmierski, M. R., Pasquarella, V. J. and others (2025). [AlphaEarth Foundations: An embedding field model for accurate and efficient global mapping from sparse label data](https://arxiv.org/abs/2507.22291). arXiv:2507.22291. Free to read. <sub>How the satellite fingerprints were made and tested.</sub>
+- Rolf, E., Proctor, J., Carleton, T., Bolliger, I., Shankar, V., Ishihara, M., Recht, B. and Hsiang, S. (2021). [A generalizable and accessible approach to machine learning with global satellite imagery](https://doi.org/10.1038/s41467-021-24638-z). Nature Communications 12, 4392. Free to read. <sub>Texture from snippets of the images themselves.</sub>
 - Haralick, R. M., Shanmugam, K. and Dinstein, I. (1973). [Textural features for image classification](https://doi.org/10.1109/TSMC.1973.4309314). IEEE Transactions on Systems, Man, and Cybernetics SMC-3(6), 610–621. <sub>Measuring texture.</sub>
 - Meyer, H. and Pebesma, E. (2021). [Predicting into unknown space? Estimating the area of applicability of spatial prediction models](https://doi.org/10.1111/2041-210X.13650). Methods in Ecology and Evolution 12(9), 1620–1633. Free to read. <sub>Marking where a map is unreliable.</sub>
 - Huang, X., Lu, Q., Zhang, L. and Plaza, A. (2014). [New postprocessing methods for remote sensing image classification: A systematic study](https://doi.org/10.1109/TGRS.2014.2308192). IEEE Transactions on Geoscience and Remote Sensing 52(11), 7140–7159. <sub>Ways to tidy up a finished map, compared.</sub>
@@ -353,3 +389,9 @@ These are the papers that the app names beside each method. The small print says
 - Carion, N. and others (2026). [SAM 3: Segment Anything with Concepts](https://arxiv.org/abs/2511.16719). International Conference on Learning Representations. Free to read. <sub>The model used here.</sub>
 - Dabaja, M. and Celik, T. (2026). [Promptable Concept Segmentation from Above: Evaluating Zero-Shot Textual and Visual Prompting of SAM 3 in Remote Sensing](https://arxiv.org/abs/2607.09583). arXiv 2607.09583. Free to read. <sub>How it does on satellite and aerial images, with words and with examples.</sub>
 - Zeng, C., Jiang, Y., Gao, G., Wang, S., Danier, D., Zhu, B., Rudinac, S., Bull, D. and Zhang, F. (2026). [SAM3-LiteText: An Anatomical Study of the SAM3 Text Encoder for Efficient Vision-Language Segmentation](https://arxiv.org/abs/2602.12173). arXiv 2602.12173. Free to read. <sub>The small reader for words that are not on the list.</sub>
+
+### Field boundaries
+
+- Robinson, C., Muhawenayo, G., Khanal, S. and others (2026). [The first global agricultural field boundary map at 10 m resolution](https://arxiv.org/abs/2605.11055). arXiv:2605.11055. Free to read. <sub>How the first edition of the map was made and checked.</sub>
+- Kerner, H., Chaudhari, S., Ghosh, A. and others (2024). [Fields of The World: A machine learning benchmark dataset for global agricultural field boundary segmentation](https://arxiv.org/abs/2409.16252). arXiv:2409.16252. Free to read. <sub>The examples behind such models, and how well models do.</sub>
+- Traviglia, A. and Torsello, A. (2017). [Landscape pattern detection in archaeological remote sensing](https://doi.org/10.3390/geosciences7040128). Geosciences 7(4), 128. Free to read. <sub>Finding ancient field systems by the direction of today's borders.</sub>

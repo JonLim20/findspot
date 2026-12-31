@@ -28,12 +28,20 @@ export interface VectorStyle {
 /** All but the colour, which differs from file to file. */
 export const USUAL_LOOK: Omit<VectorStyle, 'color'> = { stroke: 'solid', width: 2.2, fillColor: null, fillStrength: 0.06, mark: 'circle', size: 11, labels: 'none' };
 
-export const looksUsual = (l: VectorStyle): boolean => (Object.keys(USUAL_LOOK) as (keyof typeof USUAL_LOOK)[]).every((k) => l[k] === USUAL_LOOK[k]);
+/** Fields lie side by side in their thousands, so they get a thin line and nothing inside that would tint the image. */
+export const FIELDS_LOOK: Omit<VectorStyle, 'color'> = { ...USUAL_LOOK, width: 1.2, fillStrength: 0 };
+
+export const looksUsual = (l: VectorStyle, usual = USUAL_LOOK): boolean => (Object.keys(usual) as (keyof typeof usual)[]).every((k) => l[k] === usual[k]);
 
 export const fillOf = (l: VectorStyle): string => l.fillColor ?? l.color;
 
 /** The dark edge that keeps every colour in sight on bright ground. How much wider it is than a line, and how wide around a point. */
 export const EDGE = { color: '#12282d', line: 2.3, lineStrength: 0.5, mark: 1.5 };
+
+/** How much wider the dark edge is than a line. Seen from far, thousands of fields side by side would be nothing but edges, so theirs are thinner. */
+export const edgeOf = (l: { fields?: unknown }): number => (l.fields ? 1.1 : EDGE.line);
+/** For the same reason the lines of fields shrink as the map moves away. This is what is left of them where a whole image fits on the screen. */
+export const FIELDS_AFAR = 0.75;
 
 export const LABEL = { size: 13, color: '#12282d', halo: '#ffffff', haloWidth: 1.8 };
 

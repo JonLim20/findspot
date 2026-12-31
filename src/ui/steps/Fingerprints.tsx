@@ -75,7 +75,7 @@ export function WhatAreFingerprints() {
         ]}
       />
       <p>
-        We tried them on six Sentinel-2 images and checked the maps against the ESA WorldCover map. With 8 examples in each class, a random forest agreed with that map at 78 places out of 100 with fingerprints, and at 65 without. With 20 examples it was 81 and 70. We have not tested them on archaeological sites, or on images sharper than 10 m.
+        We tried them on six Sentinel-2 images and checked the maps against the ESA WorldCover map. With 8 examples in each class, a random forest agreed with that map at 78 places out of 100 with fingerprints. Without them it was 69 with snippets as its texture, and 64 with rough and even. With 20 examples it was 81, 74 and 69. With fingerprints, the choice of texture made no difference. We have not tested them on archaeological sites, or on images sharper than 10 m.
       </p>
       <p>Look at the edges of the map with care. A narrow road or bank inside a 10 m square shares its fingerprint with whatever lies beside it.</p>
       <Papers list={[{ id: 'alphaEarth', on: 'how the fingerprints were made and tested' }]} />
