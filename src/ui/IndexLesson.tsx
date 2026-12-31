@@ -37,7 +37,7 @@ function Curves({ needs, kinds }: { needs: BandKey[]; kinds: Common[] }) {
   for (let i = 1; i < ends.length; i++) ends[i].y = Math.max(ends[i].y, ends[i - 1].y + 13);
   const over = Math.max(0, ends.at(-1)!.y - BASE + 2);
   // Neighbouring names need room, and those of the bands in use come first.
-  const half = (i: number): number => sayBand(bands[i]).length * 3.4 + 2;
+  const half = (i: number): number => sayBand(bands[i]).length * 3.3 + 1.5;
   const named = new Set<number>();
   for (const used of [true, false]) bands.forEach((k, i) => needs.includes(k) === used && [...named].every((o) => Math.abs(x(o) - x(i)) > half(o) + half(i)) && named.add(i));
   return (
