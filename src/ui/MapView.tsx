@@ -322,7 +322,8 @@ function labelPicture(text: string): { picture: ImageData; pixelRatio: number } 
 function ownLayers(m: MapLibre): () => void {
   const drawn = new Map<number, s.OwnLayer>();
   for (const mark of MARKS) if (mark !== 'circle') m.addImage(`mark ${mark}`, markPicture(mark), { sdf: true });
-  m.on('styleimagemissing', ({ id }) => {
+  // Not in the event `styleimagemissing`: by then the map has given up on the picture, and often never draws it.
+  m.setMissingStyleImageResolver((id) => {
     if (!id.startsWith(LABEL_PICTURE) || m.hasImage(id)) return;
     const { picture, pixelRatio } = labelPicture(id.slice(LABEL_PICTURE.length));
     m.addImage(id, picture, { pixelRatio });
