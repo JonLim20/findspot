@@ -690,6 +690,9 @@ const scenarios = {
     await t.shot('result');
     const total = async () => Number((await page.locator('#range-total').innerText()).match(/^([\d,]+) polygon/)[1].replaceAll(',', ''));
     const names = () => page.locator('.range-keys input[type=text]').evaluateAll((all) => all.map((x) => x.value));
+    /** The result follows a change by itself. A busy computer takes a while, so this waits for what the page should say. */
+    const says = (where, what) => page.waitForFunction(([q, text]) => new RegExp(text).test(document.querySelector(q).innerText), [where, what.source]);
+    const recounted = (before) => page.waitForFunction((old) => document.querySelector('#range-total').innerText !== old, before);
     assert.deepEqual(await names(), ['Land', 'Water']);
     await page.locator('#range-total').scrollIntoViewIfNeeded();
     await t.shot('ranges');
@@ -711,29 +714,28 @@ const scenarios = {
     assert.deepEqual(Object.keys(zip).map((n) => n.split('.').pop()).sort(), ['cpg', 'dbf', 'prj', 'shp', 'shx']);
     assert.match((await t.download('#polygons-kml')).data.toString(), /<Folder><name>Water<\/name>/);
     // Leaving out small patches, moving a limit, a name and a range that is not wanted.
+    let counted = await page.locator('#range-total').innerText();
     await page.click('#drop-small');
-    await page.waitForTimeout(300);
+    await recounted(counted);
     assert.ok((await total()) < all);
     await page.locator('#limit-1').focus();
     for (let i = 0; i < 8; i++) await page.keyboard.press('ArrowLeft');
-    await page.waitForTimeout(300);
-    assert.match(await page.locator('#placing').innerText(), /By hand/);
+    await says('#placing', /By hand/);
     assert.notEqual(await t.map(), first, 'the map follows the limit');
     await page.fill('#limit-1-value', '-0.1');
     await page.keyboard.press('Tab');
-    await page.waitForTimeout(300);
-    assert.match(await page.locator('.range-keys').innerText(), /−0\.1 and above/);
+    await says('.range-keys', /−0\.1 and above/);
     assert.deepEqual(await names(), ['Land', 'Water'], 'the names stay with their ranges');
     await page.locator('.range-keys input[type=text]').nth(1).fill('Ponds and moats');
     await page.keyboard.press('Tab');
+    counted = await page.locator('#range-total').innerText();
     await page.uncheck('#keep-1');
-    await page.waitForTimeout(300);
+    await recounted(counted);
     await t.shot('by-hand');
     const water = await total();
     await page.click('#draw-polygons');
     await t.idle();
-    await page.waitForTimeout(300);
-    assert.match(await page.locator('.layers-window').innerText(), /Open water: Ponds and moats/);
+    await says('.layers-window', /Open water: Ponds and moats/);
     await t.shot('drawn');
     await page.click('text=Next: download');
     await t.shot('download');
