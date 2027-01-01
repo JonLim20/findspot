@@ -48,7 +48,7 @@ import { Numbers } from './Numbers';
 import type { Takes } from '../../alsoUse';
 import { AlsoDetail, alsoPapers } from './AlsoUse';
 import { Components, PatternTable } from './Patterns';
-import { ModelDecides, OpenGroups, OpenTrained, SavedGroups, TrainedModel } from './Saved';
+import { ModelDecides, OpenGroups, OpenTrained, SavedGroups, SaveLearned, TrainedModel } from './Saved';
 import { SecondMosaic } from './Mosaic';
 import { SeasonDates, SeasonFine, SeasonLooking, SeasonPixels, SeasonSize, SeasonViews } from './Season';
 import { OutlineControls } from './Outline';
@@ -787,6 +787,7 @@ function ResultCard() {
       <Numbers r={r} />
       <div class="run">
         {r.outlines?.list.length !== 0 && <KeepResult />}
+        <SaveLearned r={r} />
         <Button id="to-download" kind={s.layer.value!.trial ? 'plain' : 'main'} tip={r.naming && !r.outlines?.list.length ? 'There is nothing on the list to download.' : r.outlines?.list.length === 0 ? 'Trace a feature first.' : 'Check it against the picture, then download it.'} disabled={r.outlines?.list.length === 0} onClick={() => (s.step.value = 'save')}>
           Next: download
         </Button>

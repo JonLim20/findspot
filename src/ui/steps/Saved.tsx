@@ -165,19 +165,45 @@ export const OpenSpectra = ({ use }: { use: 'material' | 'unmix' }) => (
 
 // ---------- After a result ----------
 
-/** Whether a result has something in it to use on another image. */
-export const canReuse = (r: AnalysisResult): boolean => r.model !== undefined || r.mixture !== undefined || r.method === 'material';
+/** What a result learned that can be used on another image, and the file that holds it. Groups of one raster have none, because another image has no such raster yet. */
+export function learnedBy(r: AnalysisResult): { name: 'trained model' | 'groups' | 'spectra'; tip: string; save(): void } | null {
+  if (r.model) {
+    const teach = r.model.method === 'teach';
+    return {
+      name: teach ? 'trained model' : 'groups',
+      tip: teach
+        ? `What was learned here, as one file (ONNX). Open it in Teach on another image${r.settings.fingerprints ? '' : ', or run it in QGIS or Python'}. It holds what the example pixels reflect, but no positions.`
+        : 'These groups with their names and colours, as one file (ONNX). Open it in Group on another image, or run it in QGIS or Python. It holds no positions.',
+      save: () => saveFile(`${fileStem()}-model.onnx`, modelFile()),
+    };
+  }
+  if (r.mixture || r.method === 'material')
+    return {
+      name: 'spectra',
+      tip: 'What each material reflects in every band, as a table (CSV). Open it in Unmix or Find material on another image, or in a spreadsheet, R or Python. It holds no positions.',
+      save: () => saveFile(`${fileStem()}-spectra.csv`, spectraFile()),
+    };
+  return null;
+}
 
-/** What the file is called where it is offered. */
-export const MODEL_NAME = { teach: 'Trained model', group: 'Groups' };
+/** Saves what was learned. It stands at the foot of a result, and once more where its use is explained. */
+export function SaveLearned({ r, id = 'save-learned' }: { r: AnalysisResult; id?: string }) {
+  const it = learnedBy(r);
+  return it && (
+    <Button id={id} tip={it.tip} onClick={it.save}>
+      <Icon name="download" /> Save the {it.name}
+    </Button>
+  );
+}
 
 /** How to use what was learned on another image or in another program, and what to expect of it. */
 export function ReusePrompt({ r }: { r: AnalysisResult }) {
+  if (!learnedBy(r)) return null;
   if (r.method === 'teach') {
     return (
       <Prompt id="reuse" ask="Can I use this on another image, or in another program?">
         <p>Yes. Save the trained model, open another image, and open the file in Teach there. It maps the image without new examples, or learns on from the ones you add.</p>
-        <SaveModel what="trained model" />
+        <SaveLearned r={r} id="save-model-here" />
         <ul class="plain">
           <li>
             <strong>Expect it to do worse there.</strong> Light, damp and plants change between two pictures, so the same ground reflects something else. In our test on six areas, a model was right 74% of the time on its own image, 63% on the same place a year later, 59% in another season, and 49% at another place. The same satellite, season and kind of land work best.
@@ -207,29 +233,24 @@ export function ReusePrompt({ r }: { r: AnalysisResult }) {
     return (
       <Prompt id="reuse" ask="Can I use the same groups on another image?">
         <p>Yes. Group finds new groups in every image, so “group 3” means something else each time. Name and join your groups first, save them, and open the file in Group on another image. A colour then means the same ground in both maps.</p>
-        <SaveModel what="groups" />
+        <SaveLearned r={r} id="save-model-here" />
         <p>It works best with the same satellite and a similar season. Every pixel joins its nearest group, even ground that the first image did not have, and nothing marks that. If a group looks wrong there, find new ones instead.</p>
         <p>The file is in the open format ONNX, which QGIS (with the free plugin Deepness) and Python can run too. <GuideLink /></p>
         <Papers list={[{ id: 'woodcockForest', on: 'using what one image taught at other places and dates' }, { id: 'deepness', on: 'the QGIS plugin that runs such files' }]} />
       </Prompt>
     );
   }
-  if (r.mixture || r.method === 'material') {
-    const it = r.mixture ? 'these materials' : 'this material';
-    return (
-      <Prompt id="reuse" ask={`Can I look for ${it} in another image?`}>
-        <p>
-          Yes. Save what {r.mixture ? 'they reflect' : 'it reflects'} as a table, open another image, and open the table in {r.mixture ? 'Unmix' : 'Find material'} there.{r.mixture ? ' The shares are then of the same materials, so they can be compared between dates.' : ' You then need no clicks.'}
-        </p>
-        <Button id="save-spectra-here" tip="A table with a row for each band and a column for each material (CSV). A spreadsheet, R or Python can open it too. It holds no positions." onClick={() => saveFile(`${fileStem()}-spectra.csv`, spectraFile())}>
-          <Icon name="download" /> Save the spectra
-        </Button>
-        <p>Use surface reflectance, from the same satellite. The same soil reflects less when it is damp and more when it is freshly dry, so spectra from another season can be off.</p>
-        <Papers list={[{ id: 'somers', on: 'why one line on the chart never fits a material everywhere' }]} />
-      </Prompt>
-    );
-  }
-  return null;
+  const it = r.mixture ? 'these materials' : 'this material';
+  return (
+    <Prompt id="reuse" ask={`Can I look for ${it} in another image?`}>
+      <p>
+        Yes. Save what {r.mixture ? 'they reflect' : 'it reflects'} as a table, open another image, and open the table in {r.mixture ? 'Unmix' : 'Find material'} there.{r.mixture ? ' The shares are then of the same materials, so they can be compared between dates.' : ' You then need no clicks.'}
+      </p>
+      <SaveLearned r={r} id="save-spectra-here" />
+      <p>Use surface reflectance, from the same satellite. The same soil reflects less when it is damp and more when it is freshly dry, so spectra from another season can be off.</p>
+      <Papers list={[{ id: 'somers', on: 'why one line on the chart never fits a material everywhere' }]} />
+    </Prompt>
+  );
 }
 
 /** Steps for other programs change with those programs, so they stand in the guide and not here. */
@@ -237,10 +258,4 @@ const GuideLink = () => (
   <a href="https://github.com/JonLim20/findspot/blob/main/docs/USING_FINDSPOT.md#use-what-a-method-learned-elsewhere" target="_blank" rel="noreferrer" data-tip="The steps in QGIS, and a short Python script, in the guide on GitHub. Opens in a new tab.">
     See the steps
   </a>
-);
-
-const SaveModel = ({ what }: { what: string }) => (
-  <Button id="save-model-here" tip="One file with everything that was learned (ONNX). It holds what the example pixels reflect, but no positions." onClick={() => saveFile(`${fileStem()}-model.onnx`, modelFile())}>
-    <Icon name="download" /> Save the {what}
-  </Button>
 );

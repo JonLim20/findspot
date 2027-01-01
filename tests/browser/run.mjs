@@ -425,6 +425,16 @@ async function openEarlier(t) {
   await dropEarlier(t);
 }
 
+/** What was learned, saved with the button at the foot of a result, which shares a line with what the map itself is kept by. */
+async function learnedAtFoot(t, label) {
+  const button = t.page.locator('#save-learned');
+  assert.equal((await button.innerText()).trim(), label);
+  const [save, kept] = [await button.boundingBox(), await t.page.locator('#kept').boundingBox()];
+  assert.equal(save.y, kept.y, 'they share a line');
+  assert.ok(save.y + save.height < 860, 'in sight without scrolling');
+  return t.download('#save-learned');
+}
+
 /** Works the confusion matrix and the overall accuracy out once more, from nothing but the files that the page saves. Returns the check points. */
 async function recount(t) {
   await t.page.click('#part-report');
@@ -680,6 +690,9 @@ const scenarios = {
     await t.shot('result');
     const total = async () => Number((await page.locator('#range-total').innerText()).match(/^([\d,]+) polygon/)[1].replaceAll(',', ''));
     const names = () => page.locator('.range-keys input[type=text]').evaluateAll((all) => all.map((x) => x.value));
+    /** The result follows a change by itself. A busy computer takes a while, so this waits for what the page should say. */
+    const says = (where, what) => page.waitForFunction(([q, text]) => new RegExp(text).test(document.querySelector(q).innerText), [where, what.source]);
+    const recounted = (before) => page.waitForFunction((old) => document.querySelector('#range-total').innerText !== old, before);
     assert.deepEqual(await names(), ['Land', 'Water']);
     await page.locator('#range-total').scrollIntoViewIfNeeded();
     await t.shot('ranges');
@@ -701,29 +714,28 @@ const scenarios = {
     assert.deepEqual(Object.keys(zip).map((n) => n.split('.').pop()).sort(), ['cpg', 'dbf', 'prj', 'shp', 'shx']);
     assert.match((await t.download('#polygons-kml')).data.toString(), /<Folder><name>Water<\/name>/);
     // Leaving out small patches, moving a limit, a name and a range that is not wanted.
+    let counted = await page.locator('#range-total').innerText();
     await page.click('#drop-small');
-    await page.waitForTimeout(300);
+    await recounted(counted);
     assert.ok((await total()) < all);
     await page.locator('#limit-1').focus();
     for (let i = 0; i < 8; i++) await page.keyboard.press('ArrowLeft');
-    await page.waitForTimeout(300);
-    assert.match(await page.locator('#placing').innerText(), /By hand/);
+    await says('#placing', /By hand/);
     assert.notEqual(await t.map(), first, 'the map follows the limit');
     await page.fill('#limit-1-value', '-0.1');
     await page.keyboard.press('Tab');
-    await page.waitForTimeout(300);
-    assert.match(await page.locator('.range-keys').innerText(), /−0\.1 and above/);
+    await says('.range-keys', /−0\.1 and above/);
     assert.deepEqual(await names(), ['Land', 'Water'], 'the names stay with their ranges');
     await page.locator('.range-keys input[type=text]').nth(1).fill('Ponds and moats');
     await page.keyboard.press('Tab');
+    counted = await page.locator('#range-total').innerText();
     await page.uncheck('#keep-1');
-    await page.waitForTimeout(300);
+    await recounted(counted);
     await t.shot('by-hand');
     const water = await total();
     await page.click('#draw-polygons');
     await t.idle();
-    await page.waitForTimeout(300);
-    assert.match(await page.locator('.layers-window').innerText(), /Open water: Ponds and moats/);
+    await says('.layers-window', /Open water: Ponds and moats/);
     await t.shot('drawn');
     await page.click('text=Next: download');
     await t.shot('download');
@@ -765,6 +777,7 @@ const scenarios = {
     await tipped(t, 'Group, from one raster');
     await t.run();
     assert.match(await t.panel(), /Made from: Plant health[\s\S]*numbered from the lowest to the highest/);
+    assert.equal(await page.locator('#save-learned, .ask:has-text("same groups on another image")').count(), 0, 'groups of one raster cannot be used on another image, so nothing offers it');
     await t.shot('group-one');
     await page.click('text=All methods');
     await t.method('Shapes');
@@ -2832,9 +2845,12 @@ const scenarios = {
     await t.method('Teach');
     await openLand(t);
     await t.run();
+    // The button is in sight without opening anything, and once more where the use of the file is explained.
+    const foot = await learnedAtFoot(t, 'Save the trained model');
     await t.page.click('.ask:has-text("Can I use this on another image")');
     await t.shot('question');
     const model = await t.download('#save-model-here');
+    assert.ok(model.data.equals(foot.data) && model.name === foot.name, 'both save the same file');
     assert.match(model.name, /^findspot-angkor-.*-model\.onnx$/);
     // Opened where it was made, it does not count its own examples twice.
     await t.page.click('text=Add examples');
@@ -2930,8 +2946,10 @@ const scenarios = {
     await names.first().press('Enter');
     await t.page.waitForFunction(() => document.querySelectorAll('.keys li').length === 5);
     const kept = await names.evaluateAll((all) => all.map((e) => e.value));
+    const foot = await learnedAtFoot(t, 'Save the groups');
     await t.page.click('.ask:has-text("same groups on another image")');
     const groups = await t.download('#save-model-here');
+    assert.ok(groups.data.equals(foot.data), 'both save the same file');
     writeFileSync(join(files, 'groups.onnx'), groups.data);
     await openEarlier(t);
     // Dropped on the page, a file goes to the method that it belongs to.
@@ -2958,8 +2976,12 @@ const scenarios = {
     await t.practice();
     await t.method('Unmix');
     await t.run();
+    const foot = await learnedAtFoot(t, 'Save the spectra');
+    await t.page.click('.ask:has-text("Can I look for these materials in another image?")');
+    assert.ok((await t.download('#save-spectra-here')).data.equals(foot.data), 'both save the same file');
     await t.page.click('text=Next: download');
     const spectra = await t.download('#save-spectra');
+    assert.ok(spectra.data.equals(foot.data), 'and so does the Download step');
     const materials = spectra.data.toString().split('\r\n')[0].split(',').slice(3);
     assert.equal(materials.length, 4);
     await openEarlier(t);
@@ -2986,6 +3008,7 @@ const scenarios = {
     assert.doesNotMatch(await t.panel(), /your clicks/i);
     await tipped(t, 'a material from a table');
     await answered(t, 'a material from a table');
+    await learnedAtFoot(t, 'Save the spectra');
     await t.shot('spectrum-applied');
     // A table for another sensor says so, and cannot be run.
     await t.page.click('text=Change settings');
