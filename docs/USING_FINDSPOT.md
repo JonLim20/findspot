@@ -165,7 +165,7 @@ Group, Teach and Compare sort the ground into classes, and you choose the colour
 
 ## Use what a method learned elsewhere
 
-Four methods learn something that can be saved on the **Download** step, and used on another image or in another program. None of these files holds a position.
+Four methods learn something that can be saved, and used on another image or in another program. The button stands at the foot of the result, beside **Kept in Layers**, and again on the **Download** step. None of these files holds a position.
 
 | Method | File | What is in it | Open it again in |
 | --- | --- | --- | --- |

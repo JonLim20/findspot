@@ -11,7 +11,7 @@ import { Button, Hint, Icon, Prompt, Toggle } from '../parts';
 import { AlikeFiles, sayTally } from './Alike';
 import { Legend } from './Analyse';
 import { NamedFiles } from './Named';
-import { MODEL_NAME } from './Saved';
+import { learnedBy } from './Saved';
 import { PolygonFiles } from './Threshold';
 
 export function SaveStep() {
@@ -118,8 +118,8 @@ export function SaveStep() {
           )}
           {r?.model && (
             <li>
-              <Button id="save-model" tip="What was learned here, as one file (ONNX). Open it on another image, in Teach or in Group, or run it in QGIS or Python. It holds what the example pixels reflect, but no positions." onClick={() => void save('-model.onnx', 'The model', modelFile)}>
-                <Icon name="download" /> {MODEL_NAME[r.model.method]}
+              <Button id="save-model" tip={learnedBy(r)!.tip} onClick={() => void save('-model.onnx', 'The model', modelFile)}>
+                <Icon name="download" /> {r.model.method === 'teach' ? 'Trained model' : 'Groups'}
               </Button>
               <Said what="The model" saved={saved}>For other images, QGIS and Python (ONNX)</Said>
             </li>
@@ -134,7 +134,7 @@ export function SaveStep() {
           )}
           {(r?.mixture || r?.method === 'material') && (
             <li>
-              <Button id="save-spectra" tip="What each material reflects in every band, as a table. Open it in Unmix or Find material on another image, or in a spreadsheet, R or Python. It holds no positions." onClick={() => void save('-spectra.csv', 'The spectra', spectraFile)}>
+              <Button id="save-spectra" tip={learnedBy(r)!.tip} onClick={() => void save('-spectra.csv', 'The spectra', spectraFile)}>
                 <Icon name="download" /> Spectra
               </Button>
               <Said what="The spectra" saved={saved}>To look for the same in other images (CSV)</Said>

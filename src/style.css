@@ -431,6 +431,8 @@ dt { color: var(--muted); }
 .run { position: sticky; bottom: -24px; margin: 4px -24px -24px; padding: 14px 24px 18px; background: linear-gradient(transparent, var(--paper) 14px); display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; }
 .run .main { flex: 1 1 100%; min-height: 48px; font-size: 17px; }
 .run .in-layers { flex: 1 1 100%; }
+/* The map is kept and what it learned can be saved: the two share a line. */
+.run .in-layers:has(+ #save-learned), #save-learned { flex: 1 1 auto; gap: 6px; padding-inline: 8px; white-space: nowrap; }
 .run .in-layers ~ .main { flex: 0 1 auto; min-height: 42px; font-size: inherit; }
 .btn.in-layers { border-color: transparent; background: var(--accent-soft); color: var(--accent-deep); }
 .btn.in-layers .icon { width: 18px; height: 18px; }
@@ -805,7 +807,7 @@ kbd { padding: 1px 7px; border: 1px solid #c5d5d3; border-bottom-width: 2px; bor
 .too-small { min-height: 100%; display: flex; flex-direction: column; justify-content: center; gap: 14px; max-width: 420px; margin: auto; padding: 32px; }
 .too-small .logo { width: 44px; height: 44px; }
 
-@media (max-width: 1080px) { .panel { width: 390px; } .map-top, .spot-card { left: 426px; } .spot-card { width: 330px; } #show-curves { left: 426px; } }
+@media (max-width: 1080px) { .panel { width: 390px; } .run .in-layers:has(+ #save-learned), #save-learned { padding-inline: 6px; font-size: 15px; } .map-top, .spot-card { left: 426px; } .spot-card { width: 330px; } #show-curves { left: 426px; } }
 /* Two dates, the result, the view and the split screen fit on one line beside the list of layers. */
 @media (max-width: 1500px) {
   .map-bar select { max-width: 138px; text-overflow: ellipsis; }

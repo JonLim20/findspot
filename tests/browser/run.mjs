@@ -425,6 +425,16 @@ async function openEarlier(t) {
   await dropEarlier(t);
 }
 
+/** What was learned, saved with the button at the foot of a result, which shares a line with what the map itself is kept by. */
+async function learnedAtFoot(t, label) {
+  const button = t.page.locator('#save-learned');
+  assert.equal((await button.innerText()).trim(), label);
+  const [save, kept] = [await button.boundingBox(), await t.page.locator('#kept').boundingBox()];
+  assert.equal(save.y, kept.y, 'they share a line');
+  assert.ok(save.y + save.height < 860, 'in sight without scrolling');
+  return t.download('#save-learned');
+}
+
 /** Works the confusion matrix and the overall accuracy out once more, from nothing but the files that the page saves. Returns the check points. */
 async function recount(t) {
   await t.page.click('#part-report');
@@ -765,6 +775,7 @@ const scenarios = {
     await tipped(t, 'Group, from one raster');
     await t.run();
     assert.match(await t.panel(), /Made from: Plant health[\s\S]*numbered from the lowest to the highest/);
+    assert.equal(await page.locator('#save-learned, .ask:has-text("same groups on another image")').count(), 0, 'groups of one raster cannot be used on another image, so nothing offers it');
     await t.shot('group-one');
     await page.click('text=All methods');
     await t.method('Shapes');
@@ -2832,9 +2843,12 @@ const scenarios = {
     await t.method('Teach');
     await openLand(t);
     await t.run();
+    // The button is in sight without opening anything, and once more where the use of the file is explained.
+    const foot = await learnedAtFoot(t, 'Save the trained model');
     await t.page.click('.ask:has-text("Can I use this on another image")');
     await t.shot('question');
     const model = await t.download('#save-model-here');
+    assert.ok(model.data.equals(foot.data) && model.name === foot.name, 'both save the same file');
     assert.match(model.name, /^findspot-angkor-.*-model\.onnx$/);
     // Opened where it was made, it does not count its own examples twice.
     await t.page.click('text=Add examples');
@@ -2930,8 +2944,10 @@ const scenarios = {
     await names.first().press('Enter');
     await t.page.waitForFunction(() => document.querySelectorAll('.keys li').length === 5);
     const kept = await names.evaluateAll((all) => all.map((e) => e.value));
+    const foot = await learnedAtFoot(t, 'Save the groups');
     await t.page.click('.ask:has-text("same groups on another image")');
     const groups = await t.download('#save-model-here');
+    assert.ok(groups.data.equals(foot.data), 'both save the same file');
     writeFileSync(join(files, 'groups.onnx'), groups.data);
     await openEarlier(t);
     // Dropped on the page, a file goes to the method that it belongs to.
@@ -2958,8 +2974,12 @@ const scenarios = {
     await t.practice();
     await t.method('Unmix');
     await t.run();
+    const foot = await learnedAtFoot(t, 'Save the spectra');
+    await t.page.click('.ask:has-text("Can I look for these materials in another image?")');
+    assert.ok((await t.download('#save-spectra-here')).data.equals(foot.data), 'both save the same file');
     await t.page.click('text=Next: download');
     const spectra = await t.download('#save-spectra');
+    assert.ok(spectra.data.equals(foot.data), 'and so does the Download step');
     const materials = spectra.data.toString().split('\r\n')[0].split(',').slice(3);
     assert.equal(materials.length, 4);
     await openEarlier(t);
@@ -2986,6 +3006,7 @@ const scenarios = {
     assert.doesNotMatch(await t.panel(), /your clicks/i);
     await tipped(t, 'a material from a table');
     await answered(t, 'a material from a table');
+    await learnedAtFoot(t, 'Save the spectra');
     await t.shot('spectrum-applied');
     // A table for another sensor says so, and cannot be run.
     await t.page.click('text=Change settings');
